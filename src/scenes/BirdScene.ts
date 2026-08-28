@@ -118,7 +118,7 @@ export class BirdScene extends Phaser.Scene {
 
   private enterGameOver(): void {
     this.phase = 'gameOver';
-    const best = saveBest('Bird', this.scoreState.value); // persist immediately, not on button press
+    const best = saveBest(this.scene.key, this.scoreState.value); // persist immediately, not on button press
     this.finalScoreText.setText(`スコア: ${this.scoreState.value}\nベスト: ${best}`);
     this.gameOverUi.setVisible(true);
   }
@@ -192,7 +192,7 @@ export class BirdScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2 - 60;
 
-    const panel = this.add.rectangle(cx, cy, WIDTH - 80, 320, 0x0b1226, 0.92);
+    const panel = this.add.rectangle(cx, cy, WIDTH - 80, 350, 0x0b1226, 0.92);
     panel.setStrokeStyle(2, 0x4da6ff);
 
     const title = this.add
