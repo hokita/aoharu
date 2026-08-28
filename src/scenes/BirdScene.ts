@@ -20,10 +20,11 @@ import {
   PLAY_BOTTOM,
 } from '../core/tuning';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
 
-const TEXT_STYLE = { fontFamily: 'system-ui, sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 
 export class BirdScene extends Phaser.Scene {
   private phase: Phase = 'ready';
@@ -46,10 +47,10 @@ export class BirdScene extends Phaser.Scene {
 
   create(): void {
     this.drawBackground();
-    this.makeBirdTexture();
+    ensureBirdTexture(this);
 
     this.pipesGfx = this.add.graphics();
-    this.bird = this.add.sprite(BIRD_X, BIRD_START_Y, 'bird');
+    this.bird = this.add.sprite(BIRD_X, BIRD_START_Y, BIRD_TEXTURE);
     this.drawGround();
 
     this.scoreText = this.add
@@ -166,29 +167,6 @@ export class BirdScene extends Phaser.Scene {
     g.fillRect(0, PLAY_BOTTOM, WIDTH, 10);
   }
 
-  private makeBirdTexture(): void {
-    if (this.textures.exists('bird')) return;
-    const g = this.make.graphics({ x: 0, y: 0 }, false);
-    // Body
-    g.fillStyle(0x4da6ff);
-    g.fillEllipse(BIRD_WIDTH / 2, BIRD_HEIGHT / 2, BIRD_WIDTH, BIRD_HEIGHT);
-    // Belly
-    g.fillStyle(0xbfe3ff);
-    g.fillEllipse(BIRD_WIDTH / 2 - 4, BIRD_HEIGHT / 2 + 7, BIRD_WIDTH * 0.6, BIRD_HEIGHT * 0.45);
-    // Wing
-    g.fillStyle(0x2f7fd6);
-    g.fillEllipse(BIRD_WIDTH / 2 - 8, BIRD_HEIGHT / 2, 18, 12);
-    // Eye
-    g.fillStyle(0xffffff);
-    g.fillCircle(BIRD_WIDTH - 13, 12, 7);
-    g.fillStyle(0x1b2440);
-    g.fillCircle(BIRD_WIDTH - 11, 12, 3);
-    // Beak
-    g.fillStyle(0xffb347);
-    g.fillTriangle(BIRD_WIDTH - 4, 14, BIRD_WIDTH + 6, 18, BIRD_WIDTH - 4, 22);
-    g.generateTexture('bird', BIRD_WIDTH + 8, BIRD_HEIGHT);
-    g.destroy();
-  }
 
   // Hiding the container is not enough on its own: in practice its
   // interactive children still land in the pointer's hit-test while hidden,

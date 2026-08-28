@@ -10,7 +10,7 @@ export interface GameEntry {
 export const GAMES: GameEntry[] = [
   {
     title: '青鳥',
-    tagline: 'タップで羽ばたいて土管をくぐろう',
+    tagline: '空をとべ、どこまでも',
     sceneKey: 'Bird',
     accent: 0x4da6ff,
   },
