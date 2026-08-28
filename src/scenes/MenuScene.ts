@@ -9,7 +9,6 @@ const CARD_WIDTH = WIDTH - 60;
 const CARD_HEIGHT = 120;
 const CARD_TOP = 260;
 const CARD_SPACING = 24;
-const GROUND_HEIGHT = 90;
 
 const FONT = '"DotGothic16", sans-serif';
 
@@ -21,101 +20,60 @@ export class MenuScene extends Phaser.Scene {
   // No state is kept on the instance: create() runs on every scene.start,
   // so best scores re-read fresh each time the menu is entered.
   create(): void {
-    this.drawSky();
-    this.driftClouds();
-    this.drawGround();
+    this.drawNight();
     this.drawTitle();
     GAMES.forEach((entry, i) => this.buildCard(entry, i));
   }
 
-  private drawSky(): void {
+  private drawNight(): void {
     const g = this.add.graphics();
-    g.fillGradientStyle(0x8ed0ff, 0x8ed0ff, 0xd9f0ff, 0xd9f0ff, 1);
+    g.fillGradientStyle(0x070b1d, 0x070b1d, 0x14224a, 0x14224a, 1);
     g.fillRect(0, 0, WIDTH, HEIGHT);
-  }
 
-  private drawGround(): void {
-    const g = this.add.graphics();
-    g.fillStyle(0xc8a45a);
-    g.fillRect(0, HEIGHT - GROUND_HEIGHT, WIDTH, GROUND_HEIGHT);
-    g.fillStyle(0x7bb661);
-    g.fillRect(0, HEIGHT - GROUND_HEIGHT, WIDTH, 10);
-  }
-
-  private driftClouds(): void {
-    if (!this.textures.exists('menu-cloud')) {
-      const g = this.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(0xffffff);
-      g.fillEllipse(60, 40, 110, 44);
-      g.fillEllipse(105, 32, 80, 40);
-      g.fillEllipse(30, 32, 60, 34);
-      g.generateTexture('menu-cloud', 150, 64);
-      g.destroy();
-    }
-    const clouds: Array<[number, number, number, number]> = [
-      // y, scale, alpha, drift duration ms
-      [90, 1.0, 0.9, 46000],
-      [420, 0.7, 0.7, 60000],
-      [700, 1.2, 0.55, 52000],
-    ];
-    for (const [y, scale, alpha, duration] of clouds) {
-      const cloud = this.add
-        .image(Phaser.Math.Between(0, WIDTH), y, 'menu-cloud')
-        .setScale(scale)
-        .setAlpha(alpha);
-      // First leg starts from wherever the cloud spawned; every repeat is a
-      // full left-to-right crossing at the cloud's own pace.
-      const firstLeg = ((WIDTH + 120 - cloud.x) / (WIDTH + 240)) * duration;
-      this.tweens.add({
-        targets: cloud,
-        x: WIDTH + 120,
-        duration: firstLeg,
-        onComplete: () => {
-          cloud.x = -120;
-          this.tweens.add({
-            targets: cloud,
-            x: WIDTH + 120,
-            duration,
-            repeat: -1,
-            onRepeat: () => {
-              cloud.x = -120;
-            },
-          });
-        },
-      });
+    // Pixel stars: small squares on a fixed seed so the sky is stable
+    // between visits; a few of them twinkle.
+    const rng = new Phaser.Math.RandomDataGenerator(['aoharu-night']);
+    for (let i = 0; i < 40; i++) {
+      const size = rng.pick([2, 2, 3]);
+      const star = this.add.rectangle(
+        rng.between(8, WIDTH - 8),
+        rng.between(8, HEIGHT - 8),
+        size,
+        size,
+        0xdfe9ff,
+        rng.realInRange(0.35, 0.9),
+      );
+      if (i % 5 === 0) {
+        this.tweens.add({
+          targets: star,
+          alpha: 0.15,
+          duration: rng.between(900, 2200),
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
     }
   }
 
   private drawTitle(): void {
-    ensureBirdTexture(this);
-    const title = this.add
+    this.add
       .text(WIDTH / 2, 140, 'あおはる', {
         fontFamily: FONT,
         fontSize: '58px',
-        color: '#14243f',
+        color: '#e8f4ff',
       })
       .setOrigin(0.5)
-      .setShadow(0, 3, 'rgba(20, 36, 63, 0.25)', 6);
-
-    const bird = this.add
-      .sprite(title.x + title.width / 2 + 68, 132, BIRD_TEXTURE)
-      .setScale(1.1);
-    this.tweens.add({
-      targets: bird,
-      y: bird.y - 8,
-      duration: 900,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+      .setShadow(0, 0, 'rgba(120, 170, 255, 0.55)', 12, true, true);
   }
 
   private buildCard(entry: (typeof GAMES)[number], index: number): void {
     const cx = WIDTH / 2;
     const cy = CARD_TOP + index * (CARD_HEIGHT + CARD_SPACING) + CARD_HEIGHT / 2;
 
+    ensureBirdTexture(this);
     const panel = this.add
-      .rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0xffffff, 0.92)
+      .rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0x101c38, 0.88)
       .setStrokeStyle(2, entry.accent);
     const stripe = this.add.rectangle(
       -CARD_WIDTH / 2 + 4,
@@ -130,16 +88,16 @@ export class MenuScene extends Phaser.Scene {
 
     const left = -CARD_WIDTH / 2 + 96;
     const titleText = this.add
-      .text(left, -30, entry.title, { fontFamily: FONT, fontSize: '32px', color: '#14243f' })
+      .text(left, -30, entry.title, { fontFamily: FONT, fontSize: '32px', color: '#e8f4ff' })
       .setOrigin(0, 0.5);
     const tagline = this.add
-      .text(left, 8, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: '#5a6f8f' })
+      .text(left, 8, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: '#9fb4d8' })
       .setOrigin(0, 0.5);
     const best = this.add
       .text(left, 36, `ベスト: ${loadBest(entry.sceneKey)}`, {
         fontFamily: FONT,
         fontSize: '16px',
-        color: '#b07f00',
+        color: '#ffd166',
       })
       .setOrigin(0, 0.5);
 
