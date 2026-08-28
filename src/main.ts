@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 
-import { HelloScene } from './HelloScene';
 import { HEIGHT, WIDTH } from './gameConfig';
+import { MenuScene } from './scenes/MenuScene';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -13,5 +13,5 @@ new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [HelloScene],
+  scene: [MenuScene],
 });
