@@ -3,7 +3,8 @@ import {
   GAP_MAX_CENTER,
   GAP_MIN_CENTER,
   PIPE_GAP,
-  PIPE_SPACING,
+  PIPE_SPACING_MAX,
+  PIPE_SPACING_MIN,
   PIPE_SPEED,
   PIPE_WIDTH,
   PLAY_BOTTOM,
@@ -19,10 +20,20 @@ export interface Pipe {
 export interface PipesState {
   pipes: Pipe[];
   distanceSinceSpawn: number;
+  /** Distance the field must scroll before the next pipe spawns. */
+  nextSpacing: number;
 }
 
+/** Spacing for the very first pipe: createPipes takes no `random`, and the
+ *  state must stay a plain value, so the range's midpoint stands in. */
+const FIRST_SPACING = (PIPE_SPACING_MIN + PIPE_SPACING_MAX) / 2;
+
 export function createPipes(): PipesState {
-  return { pipes: [], distanceSinceSpawn: 0 };
+  return { pipes: [], distanceSinceSpawn: 0, nextSpacing: FIRST_SPACING };
+}
+
+function drawSpacing(random: () => number): number {
+  return PIPE_SPACING_MIN + random() * (PIPE_SPACING_MAX - PIPE_SPACING_MIN);
 }
 
 /** Scroll left, spawn every PIPE_SPACING px, cull off-screen. `random` is injected for determinism. */
@@ -33,8 +44,9 @@ export function step(state: PipesState, dtMs: number, random: () => number): Pip
     .filter((p) => p.x + PIPE_WIDTH > 0);
 
   let distance = state.distanceSinceSpawn + dx;
-  while (distance >= PIPE_SPACING) {
-    distance -= PIPE_SPACING;
+  let nextSpacing = state.nextSpacing;
+  while (distance >= nextSpacing) {
+    distance -= nextSpacing;
     // After the decrement, `distance` is how far the field has scrolled past
     // this pipe's spawn boundary — place it that far in from the right edge,
     // so spacing survives frames that overshoot or cross several boundaries.
@@ -43,8 +55,10 @@ export function step(state: PipesState, dtMs: number, random: () => number): Pip
       gapCenterY: GAP_MIN_CENTER + random() * (GAP_MAX_CENTER - GAP_MIN_CENTER),
       scored: false,
     });
+    // Each spawn decides how far the field travels before the next one.
+    nextSpacing = drawSpacing(random);
   }
-  return { pipes, distanceSinceSpawn: distance };
+  return { pipes, distanceSinceSpawn: distance, nextSpacing };
 }
 
 /** The pipe's two solid shafts — the single geometry used by both collision and drawing. */
@@ -70,5 +84,8 @@ export function passedPipe(
     }
     return p;
   });
-  return { state: { pipes, distanceSinceSpawn: state.distanceSinceSpawn }, passed };
+  return {
+    state: { pipes, distanceSinceSpawn: state.distanceSinceSpawn, nextSpacing: state.nextSpacing },
+    passed,
+  };
 }

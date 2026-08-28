@@ -13,8 +13,14 @@ export const MAX_FALL_VY = 1100;
 export const PIPE_SPEED = 180;
 /** Vertical opening between a pipe pair's shafts, px. */
 export const PIPE_GAP = 230;
-/** Horizontal distance between consecutive pipe spawns, px. */
-export const PIPE_SPACING = 260;
+/**
+ * Horizontal distance between consecutive pipe spawns, px. Each gap is drawn
+ * fresh from this range, so the run has a rhythm instead of a metronome. At
+ * PIPE_SPEED the clear air between two pipes buys 0.78s (min) to 1.44s (max)
+ * of reaction time.
+ */
+export const PIPE_SPACING_MIN = 220;
+export const PIPE_SPACING_MAX = 340;
 export const PIPE_WIDTH = 80;
 
 /** Bird collision box and fixed x position. */
