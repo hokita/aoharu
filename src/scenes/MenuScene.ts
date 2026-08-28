@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 
 import { loadBest } from '../core/highScore';
+import { type Entry } from '../core/leaderboard';
 import { GAMES } from '../games';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { fetchTop } from '../firebase';
 
 const CARD_WIDTH = WIDTH - 60;
 const CARD_HEIGHT = 120;
@@ -30,6 +32,7 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.drawSky();
     GAMES.forEach((entry, i) => this.buildCard(entry, i));
+    this.buildRankingPanel();
   }
 
   private drawSky(): void {
@@ -112,6 +115,45 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({ targets: card, scale: 1, duration: 60 });
       this.scene.start(entry.sceneKey);
     });
+  }
+
+  private buildRankingPanel(): void {
+    const cx = WIDTH / 2;
+
+    this.add
+      .rectangle(cx, 620, CARD_WIDTH, 330, 0x0b1226, 0.85)
+      .setStrokeStyle(2, 0x4da6ff);
+    this.add
+      .text(cx, 495, 'ランキング', { fontFamily: FONT, fontSize: '24px', color: '#e8f4ff' })
+      .setOrigin(0.5);
+
+    const rows = [0, 1, 2, 3, 4].map((i) =>
+      this.add
+        .text(cx - 140, 545 + i * 42, `${i + 1}  ...`, {
+          fontFamily: FONT,
+          fontSize: '20px',
+          color: '#9fb4d8',
+        })
+        .setOrigin(0, 0.5),
+    );
+
+    fetchTop(GAMES[0].gameKey)
+      .then((entries) => {
+        if (!this.sys.isActive()) return; // scene may have been left mid-fetch
+        rows.forEach((row, i) => {
+          const entry: Entry | undefined = entries[i];
+          if (!entry) {
+            row.setText(`${i + 1}  ---`);
+            return;
+          }
+          row.setText(`${i + 1}  ${entry.name}  ${entry.score}`).setColor('#e8f4ff');
+        });
+      })
+      .catch(() => {
+        if (!this.sys.isActive()) return;
+        rows.forEach((row) => row.setText(''));
+        rows[0].setText('ランキングを取得できませんでした').setFontSize(15);
+      });
   }
 }
 
