@@ -27,8 +27,12 @@ export class MenuScene extends Phaser.Scene {
 
   private drawNight(): void {
     const g = this.add.graphics();
-    g.fillGradientStyle(0x070b1d, 0x070b1d, 0x14224a, 0x14224a, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    // Dawn: indigo overhead melting into a warm band at the horizon.
+    const split = Math.round(HEIGHT * 0.55);
+    g.fillGradientStyle(0x141a3d, 0x141a3d, 0x584a7d, 0x584a7d, 1);
+    g.fillRect(0, 0, WIDTH, split);
+    g.fillGradientStyle(0x584a7d, 0x584a7d, 0xe8956b, 0xe8956b, 1);
+    g.fillRect(0, split, WIDTH, HEIGHT - split);
 
     // Pixel stars: small squares on a fixed seed so the sky is stable
     // between visits; a few of them twinkle.
@@ -37,11 +41,11 @@ export class MenuScene extends Phaser.Scene {
       const size = rng.pick([2, 2, 3]);
       const star = this.add.rectangle(
         rng.between(8, WIDTH - 8),
-        rng.between(8, HEIGHT - 8),
+        rng.between(8, Math.round(HEIGHT * 0.5)),
         size,
         size,
         0xdfe9ff,
-        rng.realInRange(0.35, 0.9),
+        rng.realInRange(0.25, 0.7),
       );
       if (i % 5 === 0) {
         this.tweens.add({
