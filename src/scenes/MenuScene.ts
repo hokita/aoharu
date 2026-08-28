@@ -23,6 +23,10 @@ export class MenuScene extends Phaser.Scene {
     super('Menu');
   }
 
+  // create() re-runs on every scene.start('Menu'); a fetch started by an
+  // earlier create() must not touch that call's (destroyed) row objects.
+  private buildGen = 0;
+
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
   }
@@ -30,6 +34,7 @@ export class MenuScene extends Phaser.Scene {
   // No state is kept on the instance: create() runs on every scene.start,
   // so best scores re-read fresh each time the menu is entered.
   create(): void {
+    this.buildGen += 1;
     this.drawSky();
     GAMES.forEach((entry, i) => this.buildCard(entry, i));
     this.buildRankingPanel();
@@ -137,9 +142,10 @@ export class MenuScene extends Phaser.Scene {
         .setOrigin(0, 0.5),
     );
 
+    const gen = this.buildGen;
     fetchTop(GAMES[0].gameKey)
       .then((entries) => {
-        if (!this.sys.isActive()) return; // scene may have been left mid-fetch
+        if (!this.sys.isActive() || gen !== this.buildGen) return; // scene may have been left mid-fetch
         rows.forEach((row, i) => {
           const entry: Entry | undefined = entries[i];
           if (!entry) {
@@ -150,7 +156,7 @@ export class MenuScene extends Phaser.Scene {
         });
       })
       .catch(() => {
-        if (!this.sys.isActive()) return;
+        if (!this.sys.isActive() || gen !== this.buildGen) return;
         rows.forEach((row) => row.setText(''));
         rows[0].setText('ランキングを取得できませんでした').setFontSize(15);
       });
