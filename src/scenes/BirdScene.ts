@@ -62,7 +62,8 @@ export class BirdScene extends Phaser.Scene {
 
     this.buildGameOverUi();
 
-    this.input.on('pointerdown', () => {
+    this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) => {
+      if (currentlyOver.length > 0) return;
       if (this.phase === 'ready') {
         this.phase = 'playing';
         this.flight = flap(this.flight);
