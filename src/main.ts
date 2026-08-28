@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 
 import { HelloScene } from './HelloScene';
+import { HEIGHT, WIDTH } from './gameConfig';
 
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'app',
-  width: 800,
-  height: 600,
+  width: WIDTH,
+  height: HEIGHT,
   backgroundColor: '#05070f',
   scale: {
     mode: Phaser.Scale.FIT,
