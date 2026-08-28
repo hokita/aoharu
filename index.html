@@ -6,6 +6,10 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#05070f" />
     <title>aoharu</title>
+    <meta name="apple-mobile-web-app-title" content="aoharu" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- Not black-translucent: that draws the canvas under the status bar. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <style>
       html,
       body {
@@ -15,7 +19,12 @@
         overscroll-behavior: none;
         touch-action: none;
         color-scheme: dark;
-        background: #05070f;
+        /* The portrait canvas is pillarboxed on anything wider than a phone;
+           this is what fills the bars, so the surround reads as part of the
+           game rather than as dead space. */
+        background:
+          radial-gradient(120% 80% at 50% 0%, #1b1f4b 0%, rgba(27, 31, 75, 0) 60%),
+          #05070f;
       }
 
       #app {
@@ -24,6 +33,11 @@
         display: flex;
         align-items: center;
         justify-content: center;
+      }
+
+      #app canvas {
+        /* Softens the seam between the pillarbox and the play area. */
+        box-shadow: 0 0 60px rgba(69, 224, 255, 0.12);
       }
     </style>
   </head>
