@@ -35,8 +35,11 @@ export function step(state: PipesState, dtMs: number, random: () => number): Pip
   let distance = state.distanceSinceSpawn + dx;
   while (distance >= PIPE_SPACING) {
     distance -= PIPE_SPACING;
+    // After the decrement, `distance` is how far the field has scrolled past
+    // this pipe's spawn boundary — place it that far in from the right edge,
+    // so spacing survives frames that overshoot or cross several boundaries.
     pipes.push({
-      x: WIDTH,
+      x: WIDTH - distance,
       gapCenterY: GAP_MIN_CENTER + random() * (GAP_MAX_CENTER - GAP_MIN_CENTER),
       scored: false,
     });

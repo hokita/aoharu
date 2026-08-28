@@ -77,3 +77,18 @@ describe('pipes', () => {
     expect(second.passed).toBe(0);
   });
 });
+
+describe('pipes spawn-boundary overshoot', () => {
+  it('positions a pipe by how far past the spawn boundary the frame scrolled', () => {
+    const s = step(createPipes(), msFor(PIPE_SPACING + 30), () => 0.5);
+    expect(s.pipes).toHaveLength(1);
+    expect(s.pipes[0].x).toBeCloseTo(WIDTH - 30);
+  });
+
+  it('keeps PIPE_SPACING between pipes when one frame crosses two boundaries', () => {
+    const s = step(createPipes(), msFor(PIPE_SPACING * 2 + 50), () => 0.5);
+    expect(s.pipes).toHaveLength(2);
+    expect(s.pipes[0].x).toBeCloseTo(WIDTH - (PIPE_SPACING + 50));
+    expect(s.pipes[1].x).toBeCloseTo(WIDTH - 50);
+  });
+});
