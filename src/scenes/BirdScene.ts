@@ -36,6 +36,8 @@ export class BirdScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
   private gameOverUi!: Phaser.GameObjects.Container;
+  private retryButton!: Phaser.GameObjects.Rectangle;
+  private toMenuButton!: Phaser.GameObjects.Rectangle;
   private finalScoreText!: Phaser.GameObjects.Text;
 
   constructor() {
@@ -120,7 +122,7 @@ export class BirdScene extends Phaser.Scene {
     this.phase = 'gameOver';
     const best = saveBest(this.scene.key, this.scoreState.value); // persist immediately, not on button press
     this.finalScoreText.setText(`スコア: ${this.scoreState.value}\nベスト: ${best}`);
-    this.gameOverUi.setVisible(true);
+    this.setGameOverUiActive(true);
   }
 
   private resetRun(): void {
@@ -130,7 +132,7 @@ export class BirdScene extends Phaser.Scene {
     this.scoreState = createScore();
     this.scoreText.setText('0');
     this.hint.setVisible(true);
-    this.gameOverUi.setVisible(false);
+    this.setGameOverUiActive(false);
     this.bird.setPosition(BIRD_X, BIRD_START_Y).setRotation(0);
     this.drawPipes();
   }
@@ -188,6 +190,23 @@ export class BirdScene extends Phaser.Scene {
     g.destroy();
   }
 
+  // Hiding the container is not enough on its own: in practice its
+  // interactive children still land in the pointer's hit-test while hidden,
+  // which both blocked the scene-level handler (via the currentlyOver guard)
+  // and left dead tap zones over the ready screen. input.enabled is the
+  // first check in Phaser's inputCandidate, so disabling input outright has
+  // no such subtlety.
+  private setGameOverUiActive(active: boolean): void {
+    this.gameOverUi.setVisible(active);
+    if (active) {
+      this.retryButton.setInteractive({ useHandCursor: true });
+      this.toMenuButton.setInteractive({ useHandCursor: true });
+    } else {
+      this.retryButton.disableInteractive();
+      this.toMenuButton.disableInteractive();
+    }
+  }
+
   private buildGameOverUi(): void {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2 - 60;
@@ -203,7 +222,7 @@ export class BirdScene extends Phaser.Scene {
       .text(cx, cy - 30, '', { ...TEXT_STYLE, fontSize: '26px', align: 'center' })
       .setOrigin(0.5);
 
-    const retry = this.add
+    this.retryButton = this.add
       .rectangle(cx, cy + 70, 220, 56, 0x4da6ff)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.resetRun());
@@ -211,7 +230,7 @@ export class BirdScene extends Phaser.Scene {
       .text(cx, cy + 70, 'もう一度', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
       .setOrigin(0.5);
 
-    const toMenu = this.add
+    this.toMenuButton = this.add
       .rectangle(cx, cy + 140, 220, 56, 0x0b1226)
       .setStrokeStyle(2, 0x9fb4d8)
       .setInteractive({ useHandCursor: true })
@@ -221,7 +240,15 @@ export class BirdScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.gameOverUi = this.add
-      .container(0, 0, [panel, title, this.finalScoreText, retry, retryLabel, toMenu, toMenuLabel])
+      .container(0, 0, [
+        panel,
+        title,
+        this.finalScoreText,
+        this.retryButton,
+        retryLabel,
+        this.toMenuButton,
+        toMenuLabel,
+      ])
       .setDepth(20)
       .setVisible(false);
   }
