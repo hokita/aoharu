@@ -98,7 +98,7 @@ export class MenuScene extends Phaser.Scene {
       .setShadow(0, 3, 'rgba(20, 36, 63, 0.25)', 6);
 
     const bird = this.add
-      .sprite(title.x + title.width / 2 + 44, 132, BIRD_TEXTURE)
+      .sprite(title.x + title.width / 2 + 68, 132, BIRD_TEXTURE)
       .setScale(1.1);
     this.tweens.add({
       targets: bird,
@@ -124,9 +124,11 @@ export class MenuScene extends Phaser.Scene {
       CARD_HEIGHT,
       entry.accent,
     );
-    const icon = this.add.sprite(-CARD_WIDTH / 2 + 44, 0, BIRD_TEXTURE);
+    // Centered in the band between the accent stripe (ends at +8) and the
+    // text column (starts at +96).
+    const icon = this.add.sprite(-CARD_WIDTH / 2 + 52, 0, BIRD_TEXTURE);
 
-    const left = -CARD_WIDTH / 2 + 76;
+    const left = -CARD_WIDTH / 2 + 96;
     const titleText = this.add
       .text(left, -30, entry.title, { fontFamily: FONT, fontSize: '32px', color: '#14243f' })
       .setOrigin(0, 0.5);
