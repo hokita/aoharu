@@ -48,6 +48,10 @@ export class BirdScene extends Phaser.Scene {
   private rankingRows: Phaser.GameObjects.Text[] = [];
   private rankingStatus!: Phaser.GameObjects.Text;
   private topPromise!: Promise<Entry[]>;
+  // Each game-over is one episode. Async continuations captured mid-flight
+  // must not touch the panel (or open a prompt) after a retry started a new
+  // one — phase alone cannot tell two consecutive game-overs apart.
+  private runId = 0;
 
   constructor() {
     super('Bird');
@@ -148,33 +152,40 @@ export class BirdScene extends Phaser.Scene {
     void this.runRankingFlow(this.scoreState.value);
   }
 
+  // True while `myRun` is still the current episode: the scene is active,
+  // still in game over, and no retry has started a newer episode since.
+  private stillCurrent(myRun: number): boolean {
+    return this.sys.isActive() && this.phase === 'gameOver' && this.runId === myRun;
+  }
+
   private async runRankingFlow(score: number): Promise<void> {
+    const myRun = this.runId;
     let entries: Entry[];
     try {
       entries = await this.topPromise;
     } catch {
-      if (this.sys.isActive() && this.phase === 'gameOver') {
+      if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
       }
       return;
     }
     // The player may have already tapped もう一度 or left the scene while the
     // fetch was in flight — never touch the panel (or prompt) if so.
-    if (!this.sys.isActive() || this.phase !== 'gameOver') return;
+    if (!this.stillCurrent(myRun)) return;
 
     this.renderRanking(entries);
     if (!qualifies(entries, score)) return;
 
     const name = await promptName();
-    if (name === null || !this.sys.isActive() || this.phase !== 'gameOver') return;
+    if (name === null || !this.stillCurrent(myRun)) return;
 
     try {
       const result = await submitScoreOnline(BIRD_GAME_KEY, score, name);
       this.topPromise = Promise.resolve(result.entries);
-      if (!this.sys.isActive() || this.phase !== 'gameOver') return;
+      if (!this.stillCurrent(myRun)) return;
       this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
     } catch {
-      if (this.sys.isActive() && this.phase === 'gameOver') {
+      if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('とうろくに失敗しました');
       }
     }
@@ -202,6 +213,7 @@ export class BirdScene extends Phaser.Scene {
 
   private resetRun(): void {
     this.phase = 'ready';
+    this.runId += 1;
     this.flight = createFlight(BIRD_START_Y);
     this.pipesState = createPipes();
     this.scoreState = createScore();
