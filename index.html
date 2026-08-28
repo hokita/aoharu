@@ -29,7 +29,14 @@
 
       #app {
         width: 100vw;
+        /* On mobile Safari/Chrome, 100vh is the viewport with the browser
+           controls retracted, which is taller than what is actually visible.
+           The canvas ratio now matches a phone's, so FIT sizes to height and
+           would run under those controls — and body's overflow: hidden means
+           the clipped strip cannot be scrolled to. dvh tracks the visible
+           area; the vh line above it is the fallback for browsers without it. */
         height: 100vh;
+        height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
