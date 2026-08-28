@@ -124,7 +124,9 @@ export class MenuScene extends Phaser.Scene {
       CARD_HEIGHT,
       entry.accent,
     );
-    const icon = this.add.sprite(-CARD_WIDTH / 2 + 40, 0, BIRD_TEXTURE);
+    // Centered in the band between the accent stripe (ends at +8) and the
+    // text column (starts at +96).
+    const icon = this.add.sprite(-CARD_WIDTH / 2 + 52, 0, BIRD_TEXTURE);
 
     const left = -CARD_WIDTH / 2 + 96;
     const titleText = this.add
