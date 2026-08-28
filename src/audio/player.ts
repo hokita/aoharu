@@ -51,6 +51,13 @@ export function playSfx(tones: ToneSpec[]): void {
   }
 }
 
+// A stalled main thread (backgrounded tab) throttles timers while the audio
+// clock keeps running; scheduling passes for the past would clamp every note
+// to "now" and burst them all at once. Skip what was missed instead.
+export function rebasePassStart(passStart: number, now: number): number {
+  return passStart >= now ? passStart : now + 0.05;
+}
+
 let bgmTimer: ReturnType<typeof setTimeout> | null = null;
 let bgmOut: GainNode | null = null;
 
@@ -66,6 +73,7 @@ export function startBgm(): void {
   const loop = bgmLoop();
   let passStart = ac.currentTime + 0.05;
   const schedulePass = (): void => {
+    passStart = rebasePassStart(passStart, ac.currentTime);
     for (const e of loop.events) {
       const end = e.time + Math.max(e.duration - BGM_NOTE_GAP, 0.05);
       scheduleTone(ac, out, 'triangle', e.freq, e.freq, 1, passStart + e.time, passStart + end);

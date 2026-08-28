@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bgmLoop, melodyToEvents, noteFreq, type MelodyNote } from '../audio/music';
+import { rebasePassStart } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 
 describe('noteFreq', () => {
@@ -109,5 +110,17 @@ describe('bgmLoop', () => {
       expect(e.freq).toBeGreaterThanOrEqual(noteFreq('C4') - 1);
       expect(e.freq).toBeLessThanOrEqual(noteFreq('C6') + 1);
     }
+  });
+});
+
+describe('rebasePassStart', () => {
+  it('keeps a pass start that is still in the future', () => {
+    expect(rebasePassStart(12.5, 10)).toBe(12.5);
+  });
+
+  it('moves a stale pass start to just after now, never into the past', () => {
+    const rebased = rebasePassStart(10, 130); // main thread stalled ~2 min
+    expect(rebased).toBeGreaterThan(130);
+    expect(rebased).toBeLessThan(131);
   });
 });
