@@ -16,6 +16,8 @@ on:
       - 'firebase.json'
       - '.firebaserc'
       - '.github/workflows/deploy.yml'
+      - 'functions/**'
+      - 'firestore.rules'
   workflow_dispatch:
 
 concurrency:
@@ -59,5 +61,5 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Deploy to Firebase Hosting
-        run: npx firebase-tools@15.28.2 deploy --only hosting --project aoharu-34d5b0 --non-interactive
+      - name: Deploy to Firebase
+        run: npx firebase-tools@15.28.2 deploy --only hosting,functions,firestore:rules --project aoharu-34d5b0 --non-interactive --force
