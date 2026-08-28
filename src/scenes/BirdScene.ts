@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 
 import { intersects, type Rect } from '../core/collision';
+import { playSfx, startBgm, stopBgm } from '../audio/player';
+import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { createFlight, flap, step as flightStep, tiltOf, type FlightState } from '../core/flight';
 import { saveBest } from '../core/highScore';
 import {
@@ -71,11 +73,16 @@ export class BirdScene extends Phaser.Scene {
         this.phase = 'playing';
         this.flight = flap(this.flight);
         this.hint.setVisible(false);
+        playSfx(FLAP);
+        startBgm();
       } else if (this.phase === 'playing') {
         this.flight = flap(this.flight);
+        playSfx(FLAP);
       }
       // gameOver: only the two buttons act — no tap-anywhere restart.
     });
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopBgm);
 
     this.resetRun();
   }
@@ -96,6 +103,7 @@ export class BirdScene extends Phaser.Scene {
     if (scored.passed > 0) {
       this.scoreState = increment(this.scoreState, scored.passed);
       this.scoreText.setText(String(this.scoreState.value));
+      playSfx(SCORE);
     }
 
     this.bird.setY(this.flight.y).setRotation(tiltOf(this.flight));
@@ -121,6 +129,8 @@ export class BirdScene extends Phaser.Scene {
 
   private enterGameOver(): void {
     this.phase = 'gameOver';
+    stopBgm();
+    playSfx(GAME_OVER);
     const best = saveBest(this.scene.key, this.scoreState.value); // persist immediately, not on button press
     this.finalScoreText.setText(`スコア: ${this.scoreState.value}\nベスト: ${best}`);
     this.setGameOverUiActive(true);
