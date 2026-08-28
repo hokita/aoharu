@@ -134,7 +134,7 @@ describe('applyScore', () => {
     const board = [e('a', 50), e('b', 40), e('c', 30), e('d', 20), e('e', 10)];
     const r = applyScore(board, e('f', 25, 1));
     expect(r.entries).toHaveLength(5);
-    expect(r.entries.map((x) => x.name)).toEqual(['a', 'b', 'c', 'd', 'f']);
+    expect(r.entries.map((x) => x.name)).toEqual(['a', 'b', 'c', 'f', 'd']);
     expect(r.qualified).toBe(true);
   });
 
