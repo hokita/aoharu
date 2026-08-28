@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 
 import { HEIGHT, WIDTH } from './gameConfig';
+import { BirdScene } from './scenes/BirdScene';
 import { MenuScene } from './scenes/MenuScene';
 
 new Phaser.Game({
@@ -13,5 +14,5 @@ new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [MenuScene],
+  scene: [MenuScene, BirdScene],
 });
