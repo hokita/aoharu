@@ -1,0 +1,58 @@
+// Geometry for the menu's card stack. Pure on purpose: the scene has to place
+// cards that change height as their ranking opens, and that arithmetic is
+// worth testing without a Phaser canvas in the room.
+
+import { WIDTH } from '../gameConfig';
+
+export const CARD_WIDTH = WIDTH - 60;
+export const CARD_SPACING = 24;
+/** Gap between the last card and the bottom of the canvas. */
+export const CARD_BOTTOM_MARGIN = 112;
+/** Floor for the top of the stack once it outgrows the space above it. */
+export const MIN_STACK_TOP = 24;
+
+/** Icon, title and tagline. */
+export const HEADER_HEIGHT = 100;
+/** The 「ランキング ▾」 row that toggles the body below it. */
+export const TOGGLE_HEIGHT = 36;
+export const COLLAPSED_CARD_HEIGHT = HEADER_HEIGHT + TOGGLE_HEIGHT;
+
+export const RANKING_ROW_HEIGHT = 34;
+export const RANKING_ROWS = 5;
+const RANKING_PAD_TOP = 12;
+const RANKING_PAD_BOTTOM = 8;
+/** The board revealed under the toggle row. */
+export const RANKING_BODY_HEIGHT =
+  RANKING_PAD_TOP + RANKING_ROWS * RANKING_ROW_HEIGHT + RANKING_PAD_BOTTOM;
+export const EXPANDED_CARD_HEIGHT = COLLAPSED_CARD_HEIGHT + RANKING_BODY_HEIGHT;
+
+/** Centre of the nth board row, measured from the top of its card. */
+export function rankingRowY(index: number): number {
+  return COLLAPSED_CARD_HEIGHT + RANKING_PAD_TOP + RANKING_ROW_HEIGHT / 2 + index * RANKING_ROW_HEIGHT;
+}
+
+export function cardHeight(open: boolean): number {
+  return open ? EXPANDED_CARD_HEIGHT : COLLAPSED_CARD_HEIGHT;
+}
+
+/**
+ * Top edge of each card, in registry order.
+ *
+ * The stack hangs from the bottom of the canvas rather than from a fixed y so
+ * it stays clear of the artwork's wordmark and face as the registry grows —
+ * one game sits over the denim, more grow upward. Opening a card's ranking
+ * therefore lifts everything above it and leaves the cards below in place.
+ */
+export function cardTops(heights: number[], canvasHeight: number): number[] {
+  if (heights.length === 0) return [];
+
+  const stack =
+    heights.reduce((sum, h) => sum + h, 0) + (heights.length - 1) * CARD_SPACING;
+  let y = Math.max(MIN_STACK_TOP, canvasHeight - CARD_BOTTOM_MARGIN - stack);
+
+  return heights.map((height) => {
+    const top = y;
+    y += height + CARD_SPACING;
+    return top;
+  });
+}

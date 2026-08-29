@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  CARD_BOTTOM_MARGIN,
+  CARD_SPACING,
+  COLLAPSED_CARD_HEIGHT,
+  EXPANDED_CARD_HEIGHT,
+  MIN_STACK_TOP,
+  cardTops,
+} from '../ui/menuLayout';
+
+const CANVAS = 932;
+
+/** Where the stack's last card ends. */
+function stackBottom(tops: number[], heights: number[]): number {
+  return tops[tops.length - 1] + heights[heights.length - 1];
+}
+
+describe('cardTops', () => {
+  it('hangs a collapsed stack from the bottom margin', () => {
+    const heights = [COLLAPSED_CARD_HEIGHT, COLLAPSED_CARD_HEIGHT];
+
+    const tops = cardTops(heights, CANVAS);
+
+    expect(stackBottom(tops, heights)).toBe(CANVAS - CARD_BOTTOM_MARGIN);
+    expect(tops[1] - tops[0]).toBe(COLLAPSED_CARD_HEIGHT + CARD_SPACING);
+  });
+
+  it('pushes the cards above an expanded one upward, keeping the bottom pinned', () => {
+    const collapsed = [COLLAPSED_CARD_HEIGHT, COLLAPSED_CARD_HEIGHT];
+    const expanded = [EXPANDED_CARD_HEIGHT, COLLAPSED_CARD_HEIGHT];
+
+    const before = cardTops(collapsed, CANVAS);
+    const after = cardTops(expanded, CANVAS);
+
+    // The opened card grew downward from where its own body starts, so its
+    // header rides up by exactly the body it revealed; the card below it does
+    // not move, because the stack is anchored at the bottom.
+    expect(before[0] - after[0]).toBe(EXPANDED_CARD_HEIGHT - COLLAPSED_CARD_HEIGHT);
+    expect(after[1]).toBe(before[1]);
+    expect(stackBottom(after, expanded)).toBe(CANVAS - CARD_BOTTOM_MARGIN);
+  });
+
+  it('clamps at the top rather than running off the canvas', () => {
+    // Six cards with one open is far taller than the canvas; the overflow has
+    // to eat the bottom margin, never the top of the screen.
+    const heights = [EXPANDED_CARD_HEIGHT, ...Array(5).fill(COLLAPSED_CARD_HEIGHT)];
+
+    const tops = cardTops(heights, CANVAS);
+
+    expect(tops[0]).toBe(MIN_STACK_TOP);
+    expect(tops[1] - tops[0]).toBe(EXPANDED_CARD_HEIGHT + CARD_SPACING);
+  });
+
+  it('returns nothing for an empty registry', () => {
+    expect(cardTops([], CANVAS)).toEqual([]);
+  });
+});
