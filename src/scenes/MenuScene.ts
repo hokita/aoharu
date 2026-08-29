@@ -1,28 +1,50 @@
 import Phaser from 'phaser';
 
-import { loadBest } from '../core/highScore';
 import { glyphsOf, type Entry } from '../core/leaderboard';
-import { GAMES } from '../games';
+import { GAMES, type GameEntry } from '../games';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
 import { fetchTop } from '../firebase';
-
-const CARD_WIDTH = WIDTH - 60;
-const CARD_HEIGHT = 120;
-const CARD_SPACING = 24;
-/** Gap between the last card and the bottom of the canvas. */
-const CARD_BOTTOM_MARGIN = 112;
-
-const RANKING_ROW_HEIGHT = 34;
-const RANKING_HEIGHT = 236;
-/** Breathing room between the ranking panel and the card stack below it. */
-const RANKING_GAP = 24;
+import {
+  CARD_WIDTH,
+  COLLAPSED_CARD_HEIGHT,
+  HEADER_HEIGHT,
+  RANKING_BODY_HEIGHT,
+  RANKING_ROWS,
+  TOGGLE_HEIGHT,
+  cardHeight,
+  cardTops,
+  rankingRowY,
+} from '../ui/menuLayout';
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
 
 const FONT = '"DotGothic16", sans-serif';
+const STRIPE_WIDTH = 8;
+const PANEL_FILL = 0x101c38;
+const PANEL_ALPHA = 0.88;
+const DIM = '#9fb4d8';
+const BRIGHT = '#e8f4ff';
+
+const OPEN_DURATION = 180;
+
+/** One game's row in the menu: a header that plays, and a ranking that opens. */
+interface Card {
+  entry: GameEntry;
+  container: Phaser.GameObjects.Container;
+  panel: Phaser.GameObjects.Rectangle;
+  stripe: Phaser.GameObjects.Rectangle;
+  arrow: Phaser.GameObjects.Text;
+  names: Phaser.GameObjects.Text[];
+  scores: Phaser.GameObjects.Text[];
+  status: Phaser.GameObjects.Text;
+  /** Everything below the toggle row, hidden while the card is closed. */
+  body: Phaser.GameObjects.Text[];
+  /** Tween target for the panel's height; Phaser needs a real object. */
+  size: { h: number };
+}
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -33,17 +55,27 @@ export class MenuScene extends Phaser.Scene {
   // earlier create() must not touch that call's (destroyed) row objects.
   private buildGen = 0;
 
+  private cards: Card[] = [];
+  /** Which card's ranking is open, or -1. Only one at a time. */
+  private openIndex = -1;
+  /** Boards in flight or fetched, keyed by gameKey. Reset on every create(). */
+  private boards = new Map<string, Promise<Entry[]>>();
+
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
   }
 
-  // No state is kept on the instance: create() runs on every scene.start,
-  // so best scores re-read fresh each time the menu is entered.
+  // No state survives a scene.start: create() runs again, so every menu entry
+  // starts with all rankings closed and fetches fresh boards on demand.
   create(): void {
     this.buildGen += 1;
+    this.openIndex = -1;
+    this.boards.clear();
+
     this.drawSky();
-    GAMES.forEach((entry, i) => this.buildCard(entry, i));
-    this.buildRankingPanel();
+    this.cards = GAMES.map((entry, i) => this.buildCard(entry, i));
+    this.layout(false);
+    this.cards.forEach((card, i) => this.playEntrance(card, i));
   }
 
   private drawSky(): void {
@@ -67,125 +99,265 @@ export class MenuScene extends Phaser.Scene {
     scrim.fillRect(0, scrimTop, WIDTH, HEIGHT - scrimTop);
   }
 
-  private buildCard(entry: (typeof GAMES)[number], index: number): void {
-    const cx = WIDTH / 2;
-    const cy = cardTop() + index * (CARD_HEIGHT + CARD_SPACING) + CARD_HEIGHT / 2;
-
+  /**
+   * Builds one card. Children are laid out downward from the container's
+   * origin, which sits at the card's top edge — so revealing the ranking grows
+   * the card downward without shifting the header inside it.
+   */
+  private buildCard(entry: GameEntry, index: number): Card {
     ensureBirdTexture(this);
+
     const panel = this.add
-      .rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0x101c38, 0.88)
+      .rectangle(0, 0, CARD_WIDTH, COLLAPSED_CARD_HEIGHT, PANEL_FILL, PANEL_ALPHA)
+      .setOrigin(0.5, 0)
       .setStrokeStyle(2, entry.accent);
-    const stripe = this.add.rectangle(
-      -CARD_WIDTH / 2 + 4,
-      0,
-      8,
-      CARD_HEIGHT,
-      entry.accent,
-    );
+    const stripe = this.add
+      .rectangle(-CARD_WIDTH / 2 + 4, 0, STRIPE_WIDTH, COLLAPSED_CARD_HEIGHT, entry.accent)
+      .setOrigin(0.5, 0);
+
     // Centered in the band between the accent stripe (ends at +8) and the
     // text column (starts at +96).
-    const icon = this.add.sprite(-CARD_WIDTH / 2 + 52, 0, BIRD_TEXTURE);
+    const icon = this.add.sprite(-CARD_WIDTH / 2 + 52, HEADER_HEIGHT / 2, BIRD_TEXTURE);
 
     const left = -CARD_WIDTH / 2 + 96;
-    const titleText = this.add
-      .text(left, -30, entry.title, { fontFamily: FONT, fontSize: '32px', color: '#e8f4ff' })
+    const title = this.add
+      .text(left, 34, entry.title, { fontFamily: FONT, fontSize: '30px', color: BRIGHT })
       .setOrigin(0, 0.5);
     const tagline = this.add
-      .text(left, 8, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: '#9fb4d8' })
+      .text(left, 68, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: DIM })
       .setOrigin(0, 0.5);
-    const best = this.add
-      .text(left, 36, `ベスト: ${loadBest(entry.sceneKey)}`, {
+
+    const divider = this.add.rectangle(0, HEADER_HEIGHT, CARD_WIDTH - 24, 1, entry.accent, 0.35);
+    const toggleY = HEADER_HEIGHT + TOGGLE_HEIGHT / 2;
+    const toggleLabel = this.add
+      .text(-CARD_WIDTH / 2 + 24, toggleY, 'ランキング', {
         fontFamily: FONT,
         fontSize: '16px',
-        color: '#ffd166',
+        color: DIM,
       })
       .setOrigin(0, 0.5);
+    const arrow = this.add
+      .text(CARD_WIDTH / 2 - 24, toggleY, '▾', { fontFamily: FONT, fontSize: '16px', color: DIM })
+      .setOrigin(1, 0.5);
 
-    const card = this.add.container(cx, cy + 20, [panel, stripe, icon, titleText, tagline, best]);
-    card.setAlpha(0);
+    const names: Phaser.GameObjects.Text[] = [];
+    const scores: Phaser.GameObjects.Text[] = [];
+    for (let i = 0; i < RANKING_ROWS; i++) {
+      const y = rankingRowY(i);
+      names.push(
+        this.add
+          .text(-CARD_WIDTH / 2 + 28, y, `${i + 1}  ...`, {
+            fontFamily: FONT,
+            fontSize: '17px',
+            color: DIM,
+          })
+          .setOrigin(0, 0.5),
+      );
+      scores.push(
+        this.add
+          .text(CARD_WIDTH / 2 - 28, y, '', {
+            fontFamily: FONT,
+            fontSize: '17px',
+            color: DIM,
+          })
+          .setOrigin(1, 0.5),
+      );
+    }
+    const status = this.add
+      .text(0, COLLAPSED_CARD_HEIGHT + RANKING_BODY_HEIGHT / 2, '', {
+        fontFamily: FONT,
+        fontSize: '15px',
+        color: DIM,
+      })
+      .setOrigin(0.5);
 
-    // Staggered entrance.
+    // Two fixed-size hit areas rather than one interactive panel: the panel's
+    // height changes as the ranking opens, and a resized rectangle keeps the
+    // hit area it was given at setInteractive time.
+    const playHit = this.add
+      .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
+    const toggleHit = this.add
+      .rectangle(0, toggleY, CARD_WIDTH, TOGGLE_HEIGHT, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
+
+    const body = [...names, ...scores, status];
+    body.forEach((object) => object.setVisible(false));
+
+    const container = this.add.container(WIDTH / 2, 0, [
+      panel,
+      stripe,
+      icon,
+      title,
+      tagline,
+      divider,
+      toggleLabel,
+      arrow,
+      ...body,
+      playHit,
+      toggleHit,
+    ]);
+
+    const card: Card = {
+      entry,
+      container,
+      panel,
+      stripe,
+      arrow,
+      names,
+      scores,
+      status,
+      body,
+      size: { h: COLLAPSED_CARD_HEIGHT },
+    };
+
+    // Press feedback: sink on touch, launch on release.
+    playHit.on('pointerdown', () => {
+      this.tweens.add({ targets: container, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
+    });
+    playHit.on('pointerout', () => {
+      this.tweens.add({ targets: container, scale: 1, duration: 90 });
+    });
+    playHit.on('pointerup', () => {
+      this.tweens.add({ targets: container, scale: 1, duration: 60 });
+      this.scene.start(entry.sceneKey);
+    });
+    toggleHit.on('pointerup', () => this.toggleRanking(index));
+
+    return card;
+  }
+
+  private playEntrance(card: Card, index: number): void {
+    const y = card.container.y;
+    card.container.setAlpha(0).setY(y + 20);
     this.tweens.add({
-      targets: card,
+      targets: card.container,
       alpha: 1,
-      y: cy,
+      y,
       duration: 220,
       delay: index * 80,
       ease: 'Sine.easeOut',
     });
-
-    // Press feedback: sink on touch, launch on release.
-    panel.setInteractive({ useHandCursor: true });
-    panel.on('pointerdown', () => {
-      this.tweens.add({ targets: card, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
-    });
-    panel.on('pointerout', () => {
-      this.tweens.add({ targets: card, scale: 1, duration: 90 });
-    });
-    panel.on('pointerup', () => {
-      this.tweens.add({ targets: card, scale: 1, duration: 60 });
-      this.scene.start(entry.sceneKey);
-    });
   }
 
-  private buildRankingPanel(): void {
-    const cx = WIDTH / 2;
-    // Sits directly above the card stack, which hangs from the bottom of the
-    // canvas — so the panel rides up with it as the registry grows instead of
-    // being overrun by a fixed y.
-    const bottom = cardTop() - RANKING_GAP;
-    const top = bottom - RANKING_HEIGHT;
+  /** Opens the tapped card's ranking, closing whichever was open. */
+  private toggleRanking(index: number): void {
+    this.openIndex = this.openIndex === index ? -1 : index;
 
-    // Same fill and alpha as the game cards: the panel reads as one more
-    // element of the menu's stack rather than a slab dropped on the artwork.
-    this.add
-      .rectangle(cx, (top + bottom) / 2, CARD_WIDTH, RANKING_HEIGHT, 0x101c38, 0.88)
-      .setStrokeStyle(2, 0x4da6ff);
-    this.add
-      .text(cx, top + 26, 'ランキング', { fontFamily: FONT, fontSize: '22px', color: '#e8f4ff' })
-      .setOrigin(0.5);
-
-    const rows = [0, 1, 2, 3, 4].map((i) =>
-      this.add
-        .text(cx - 140, top + 62 + i * RANKING_ROW_HEIGHT, `${i + 1}  ...`, {
-          fontFamily: FONT,
-          fontSize: '19px',
-          color: '#9fb4d8',
-        })
-        .setOrigin(0, 0.5),
-    );
-
-    const gen = this.buildGen;
-    fetchTop(GAMES[0].gameKey)
-      .then(async (entries) => {
-        if (!this.sys.isActive() || gen !== this.buildGen) return; // scene may have been left mid-fetch
-        // Canvas text never reflows, so the names' font subsets must be in
-        // before they are drawn — see ensureGlyphs.
-        await ensureGlyphs(glyphsOf(entries));
-        if (!this.sys.isActive() || gen !== this.buildGen) return;
-        rows.forEach((row, i) => {
-          const entry: Entry | undefined = entries[i];
-          if (!entry) {
-            row.setText(`${i + 1}  ---`);
-            return;
-          }
-          row.setText(`${i + 1}  ${entry.name}  ${entry.score}`).setColor('#e8f4ff');
+    this.cards.forEach((card, i) => {
+      const open = i === this.openIndex;
+      card.arrow.setText(open ? '▴' : '▾');
+      // A fade from a previous toggle would otherwise fight this one.
+      this.tweens.killTweensOf(card.body);
+      card.body.forEach((object) => object.setVisible(open));
+      if (open) {
+        // Fades up as the panel grows, so the rows are never drawn outside it.
+        card.body.forEach((object) => object.setAlpha(0));
+        this.tweens.add({
+          targets: card.body,
+          alpha: 1,
+          duration: OPEN_DURATION,
+          ease: 'Sine.easeOut',
         });
-      })
-      .catch(() => {
-        if (!this.sys.isActive() || gen !== this.buildGen) return;
-        rows.forEach((row) => row.setText(''));
-        rows[0].setText('ランキングを取得できませんでした').setFontSize(15);
-      });
-  }
-}
+      }
+      this.growPanel(card, cardHeight(open));
+    });
 
-/**
- * Top of the card stack. The stack hangs from the bottom of the canvas rather
- * than from a fixed y so it stays clear of the artwork's wordmark and face as
- * the registry grows — one game sits over the denim, more grow upward.
- */
-function cardTop(): number {
-  const stack = GAMES.length * CARD_HEIGHT + (GAMES.length - 1) * CARD_SPACING;
-  return HEIGHT - CARD_BOTTOM_MARGIN - stack;
+    this.layout(true);
+    if (this.openIndex >= 0) void this.showBoard(this.cards[this.openIndex]);
+  }
+
+  private growPanel(card: Card, height: number): void {
+    this.tweens.killTweensOf(card.size);
+    this.tweens.add({
+      targets: card.size,
+      h: height,
+      duration: OPEN_DURATION,
+      ease: 'Sine.easeOut',
+      onUpdate: () => {
+        card.panel.setSize(CARD_WIDTH, card.size.h);
+        card.stripe.setSize(STRIPE_WIDTH, card.size.h);
+      },
+    });
+  }
+
+  private layout(animate: boolean): void {
+    const tops = cardTops(
+      this.cards.map((_, i) => cardHeight(i === this.openIndex)),
+      HEIGHT,
+    );
+    this.cards.forEach((card, i) => {
+      this.tweens.killTweensOf(card.container);
+      if (animate) {
+        this.tweens.add({
+          targets: card.container,
+          y: tops[i],
+          duration: OPEN_DURATION,
+          ease: 'Sine.easeOut',
+        });
+      } else {
+        card.container.setY(tops[i]);
+      }
+    });
+  }
+
+  /**
+   * The board for one game, fetched the first time its card is opened rather
+   * than on menu entry — a closed ranking should not cost a request.
+   */
+  private loadBoard(gameKey: string): Promise<Entry[]> {
+    const cached = this.boards.get(gameKey);
+    if (cached) return cached;
+
+    // A failure is not cached: dropping it lets closing and reopening the card
+    // retry, and leaves the other games' boards alone.
+    const pending = fetchTop(gameKey).catch((error: unknown) => {
+      if (this.boards.get(gameKey) === pending) this.boards.delete(gameKey);
+      throw error;
+    });
+    this.boards.set(gameKey, pending);
+    return pending;
+  }
+
+  private async showBoard(card: Card): Promise<void> {
+    const gen = this.buildGen;
+    this.resetBoard(card);
+    try {
+      const entries = await this.loadBoard(card.entry.gameKey);
+      if (!this.stillCurrent(gen)) return;
+      // Canvas text never reflows, so the names' font subsets must be in
+      // before they are drawn — see ensureGlyphs.
+      await ensureGlyphs(glyphsOf(entries));
+      if (!this.stillCurrent(gen)) return;
+      this.renderBoard(card, entries);
+    } catch {
+      if (!this.stillCurrent(gen)) return;
+      card.names.forEach((row) => row.setVisible(false));
+      card.scores.forEach((row) => row.setVisible(false));
+      card.status.setText('ランキングを取得できませんでした');
+    }
+  }
+
+  private stillCurrent(gen: number): boolean {
+    return this.sys.isActive() && gen === this.buildGen;
+  }
+
+  private resetBoard(card: Card): void {
+    card.status.setText('');
+    card.names.forEach((row, i) => row.setVisible(true).setText(`${i + 1}  ...`).setColor(DIM));
+    card.scores.forEach((row) => row.setVisible(true).setText(''));
+  }
+
+  private renderBoard(card: Card, entries: Entry[]): void {
+    card.names.forEach((row, i) => {
+      const entry: Entry | undefined = entries[i];
+      if (!entry) {
+        row.setText(`${i + 1}  ---`).setColor(DIM);
+        card.scores[i].setText('');
+        return;
+      }
+      row.setText(`${i + 1}  ${entry.name}`).setColor(BRIGHT);
+      card.scores[i].setText(String(entry.score)).setColor(BRIGHT);
+    });
+  }
 }
