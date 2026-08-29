@@ -67,14 +67,20 @@ permission to act.
    to project `aoharu-34d5b0`, amount ¥100. Under "Manage notifications",
    tick **Connect a Pub/Sub topic** and select `billing-alerts` — without this
    the budget only emails and the kill switch never runs.
-4. Let the function's runtime service account change billing on the *billing
-   account* (needs Billing Account Administrator to grant):
+4. Let the function's runtime service account detach billing. Detaching needs
+   `resourcemanager.projects.deleteBillingAssignment`, which lives in
+   `roles/billing.projectManager` — a Resource Manager permission on the
+   *project*, so the binding goes on the project, not the billing account:
 
    ```bash
-   gcloud billing accounts add-iam-policy-binding BILLING_ACCOUNT_ID \
+   gcloud projects add-iam-policy-binding aoharu-34d5b0 \
      --member "serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
      --role roles/billing.projectManager
    ```
+
+   Granting the same role on the billing account instead would leave the
+   function without that permission, and `updateProjectBillingInfo` would fail
+   with `PERMISSION_DENIED` at the one moment it is needed.
 
 Budget data lags a few hours, so the switch caps a runaway at roughly the
 budget rather than exactly ¥0 — `maxInstances: 1` on both functions is what
