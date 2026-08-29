@@ -9,6 +9,8 @@ const promptName = vi.hoisted(() => vi.fn());
 
 vi.mock('../firebase', () => ({ fetchTop: vi.fn(), submitScoreOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
+// Touches document.fonts, which the node environment has no business owning.
+vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 
 const { BirdScene } = await import('../scenes/BirdScene');

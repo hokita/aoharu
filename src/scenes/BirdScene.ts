@@ -5,7 +5,7 @@ import { playSfx, startBgm, stopBgm } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { createFlight, flap, step as flightStep, tiltOf, type FlightState } from '../core/flight';
 import { saveBest } from '../core/highScore';
-import { BIRD_GAME_KEY, qualifies, type Entry } from '../core/leaderboard';
+import { BIRD_GAME_KEY, glyphsOf, qualifies, type Entry } from '../core/leaderboard';
 import {
   createPipes,
   passedPipe,
@@ -25,6 +25,7 @@ import {
 import { fetchTop, submitScoreOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { ensureGlyphs } from '../ui/fontReady';
 import { promptName } from '../ui/nameInput';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
@@ -173,6 +174,9 @@ export class BirdScene extends Phaser.Scene {
     // fetch was in flight — never touch the panel (or prompt) if so.
     if (!this.stillCurrent(myRun)) return;
 
+    await ensureGlyphs(glyphsOf(entries));
+    if (!this.stillCurrent(myRun)) return;
+
     this.renderRanking(entries);
     if (!qualifies(entries, score)) return;
 
@@ -185,6 +189,8 @@ export class BirdScene extends Phaser.Scene {
       // topPromise with its own fetch, which is fresher than this response.
       if (!this.stillCurrent(myRun)) return;
       this.topPromise = Promise.resolve(result.entries);
+      await ensureGlyphs(glyphsOf(result.entries));
+      if (!this.stillCurrent(myRun)) return;
       this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
     } catch {
       if (this.stillCurrent(myRun)) {

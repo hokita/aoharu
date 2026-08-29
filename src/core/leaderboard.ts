@@ -20,6 +20,24 @@ export function qualifies(entries: Entry[], score: number): boolean {
   return score > entries[entries.length - 1].score;
 }
 
+/**
+ * Truncates to `max` code points. Spreading the string iterates by code
+ * point, so a surrogate pair is never split in half the way slice() would.
+ */
+export function trimToCodePoints(value: string, max: number): string {
+  const chars = [...value];
+  return chars.length <= max ? value : chars.slice(0, max).join('');
+}
+
+/**
+ * Every character a rendered board draws. Player names are arbitrary text,
+ * so their DotGothic16 unicode-range subsets cannot be preloaded from a
+ * fixed sample the way the UI labels are — they have to be loaded per board.
+ */
+export function glyphsOf(entries: Entry[]): string {
+  return entries.map((e) => `${e.name}${e.score}`).join('');
+}
+
 /** Returns the cleaned name, or null if nothing valid remains. */
 export function sanitizeName(raw: string): string | null {
   const cleaned = raw.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { qualifies, sanitizeName, type Entry } from '../core/leaderboard';
+import {
+  glyphsOf,
+  qualifies,
+  sanitizeName,
+  trimToCodePoints,
+  type Entry,
+} from '../core/leaderboard';
 
 const e = (name: string, score: number): Entry => ({ name, score, at: 0 });
 
@@ -26,6 +32,45 @@ describe('qualifies', () => {
 
   it('zero never qualifies', () => {
     expect(qualifies([], 0)).toBe(false);
+  });
+});
+
+describe('trimToCodePoints', () => {
+  it('leaves a short value alone', () => {
+    expect(trimToCodePoints('とり', 10)).toBe('とり');
+  });
+
+  it('trims by code points, not UTF-16 units', () => {
+    // Ten emoji are twenty UTF-16 units but only ten code points: all fit.
+    const tenEmoji = '🐦'.repeat(10);
+    expect(trimToCodePoints(tenEmoji, 10)).toBe(tenEmoji);
+    expect([...trimToCodePoints('🐦'.repeat(12), 10)]).toHaveLength(10);
+  });
+
+  it('never splits a surrogate pair', () => {
+    const trimmed = trimToCodePoints('🐦'.repeat(11), 10);
+    expect(trimmed).toBe('🐦'.repeat(10));
+    expect(trimmed.endsWith('\uD83D')).toBe(false);
+  });
+
+  it('trims plain Japanese text at the code-point limit', () => {
+    expect(trimToCodePoints('あいうえおかきくけこさし', 10)).toBe('あいうえおかきくけこ');
+  });
+});
+
+describe('glyphsOf', () => {
+  it('collects the characters of every entry name', () => {
+    const glyphs = glyphsOf([e('とり', 5), e('すずめ', 3)]);
+    for (const ch of 'とりすずめ') expect(glyphs).toContain(ch);
+  });
+
+  it('includes the digits of the scores, so numerals load too', () => {
+    expect(glyphsOf([e('a', 407)])).toContain('4');
+    expect(glyphsOf([e('a', 407)])).toContain('7');
+  });
+
+  it('returns an empty string for an empty board', () => {
+    expect(glyphsOf([])).toBe('');
   });
 });
 

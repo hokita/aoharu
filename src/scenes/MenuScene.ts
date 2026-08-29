@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 
 import { loadBest } from '../core/highScore';
-import { type Entry } from '../core/leaderboard';
+import { glyphsOf, type Entry } from '../core/leaderboard';
 import { GAMES } from '../games';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { ensureGlyphs } from '../ui/fontReady';
 import { fetchTop } from '../firebase';
 
 const CARD_WIDTH = WIDTH - 60;
@@ -144,8 +145,12 @@ export class MenuScene extends Phaser.Scene {
 
     const gen = this.buildGen;
     fetchTop(GAMES[0].gameKey)
-      .then((entries) => {
+      .then(async (entries) => {
         if (!this.sys.isActive() || gen !== this.buildGen) return; // scene may have been left mid-fetch
+        // Canvas text never reflows, so the names' font subsets must be in
+        // before they are drawn — see ensureGlyphs.
+        await ensureGlyphs(glyphsOf(entries));
+        if (!this.sys.isActive() || gen !== this.buildGen) return;
         rows.forEach((row, i) => {
           const entry: Entry | undefined = entries[i];
           if (!entry) {

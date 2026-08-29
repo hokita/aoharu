@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, sanitizeName } from '../core/leaderboard';
+import { MAX_NAME_LENGTH, sanitizeName, trimToCodePoints } from '../core/leaderboard';
 
 const FONT = '"DotGothic16", sans-serif';
 
@@ -25,9 +25,9 @@ export function promptName(): Promise<string | null> {
 
     const input = document.createElement('input');
     input.type = 'text';
-    // maxLength counts UTF-16 units, not code points — close enough for the
-    // field; sanitizeName is the real gate.
-    input.maxLength = MAX_NAME_LENGTH;
+    // No maxLength: it counts UTF-16 units, so it would stop at five emoji
+    // even though ten code points are allowed. The input handler below
+    // enforces the real limit instead.
     input.style.cssText =
       'font-size:20px;padding:8px;border-radius:4px;border:1px solid #9fb4d8;' +
       `background:#131d36;color:#e8f4ff;text-align:center;font-family:${FONT}`;
@@ -54,10 +54,22 @@ export function promptName(): Promise<string | null> {
       resolve(value);
     };
 
-    input.addEventListener('input', () => {
+    // Trimming mid-composition would fight the IME (it rewrites the field as
+    // you convert), so the limit is applied once the composition commits.
+    let composing = false;
+    const syncField = (): void => {
+      if (!composing) input.value = trimToCodePoints(input.value, MAX_NAME_LENGTH);
       ok.disabled = sanitizeName(input.value) === null;
       ok.style.opacity = ok.disabled ? '0.4' : '1';
+    };
+    input.addEventListener('compositionstart', () => {
+      composing = true;
     });
+    input.addEventListener('compositionend', () => {
+      composing = false;
+      syncField();
+    });
+    input.addEventListener('input', syncField);
     ok.style.opacity = '0.4';
     ok.addEventListener('click', () => {
       const name = sanitizeName(input.value);
