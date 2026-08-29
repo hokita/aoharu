@@ -29,7 +29,8 @@ function boot(): void {
 // boot regardless.
 Promise.race([
   document.fonts
-    .load('16px "DotGothic16"', 'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ')
+    .load('16px "DotGothic16"', 'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
+      'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました')
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the
     // exact failure the race exists to prevent.
