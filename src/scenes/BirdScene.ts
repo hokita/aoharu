@@ -19,6 +19,7 @@ import {
   step as pipesStep,
   type PipesState,
 } from '../core/pipes';
+import { earnsReward } from '../core/reward';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -38,6 +39,16 @@ type Phase = 'ready' | 'playing' | 'gameOver';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 
+const REWARD_KEY = 'reward';
+const REWARD_URL = 'reward.webp';
+export const REWARD_MESSAGE = 'Thank you for playing\u2661';
+/** Just below centre: off the middle of the artwork, clear of the button. */
+export const REWARD_MESSAGE_Y = HEIGHT / 2 + 70;
+export const REWARD_DISMISS_LABEL = 'とじる';
+export const REWARD_PROMPT_LABEL = 'スペシャル画像を表示';
+/** How far the message's scrim reaches above and below it. */
+const REWARD_SCRIM_FADE = 110;
+
 export class BirdScene extends Phaser.Scene {
   private phase: Phase = 'ready';
   private flight: FlightState = createFlight(BIRD_START_Y);
@@ -54,6 +65,11 @@ export class BirdScene extends Phaser.Scene {
   private finalScoreText!: Phaser.GameObjects.Text;
   private rankingRows: Phaser.GameObjects.Text[] = [];
   private rankingStatus!: Phaser.GameObjects.Text;
+  private rewardUi!: Phaser.GameObjects.Container;
+  private rewardBackdrop!: Phaser.GameObjects.Rectangle;
+  private rewardButton!: Phaser.GameObjects.Rectangle;
+  private rewardPromptUi!: Phaser.GameObjects.Container;
+  private rewardPromptButton!: Phaser.GameObjects.Rectangle;
   private topPromise!: Promise<Entry[]>;
   // Each game-over is one episode. Async continuations captured mid-flight
   // must not touch the panel (or open a prompt) after a retry started a new
@@ -62,6 +78,10 @@ export class BirdScene extends Phaser.Scene {
 
   constructor() {
     super('Bird');
+  }
+
+  preload(): void {
+    this.load.image(REWARD_KEY, REWARD_URL);
   }
 
   create(): void {
@@ -83,6 +103,8 @@ export class BirdScene extends Phaser.Scene {
       .setDepth(10);
 
     this.buildGameOverUi();
+    this.buildRewardUi();
+    this.buildRewardPromptUi();
 
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) => {
       if (currentlyOver.length > 0) return;
@@ -166,8 +188,15 @@ export class BirdScene extends Phaser.Scene {
     playSfx(GAME_OVER);
     const best = saveBest(this.scene.key, this.scoreState.value); // persist immediately, not on button press
     this.finalScoreText.setText(`スコア: ${this.scoreState.value}　ベスト: ${best}`);
-    this.setGameOverUiActive(true);
-    void this.runRankingFlow(this.scoreState.value);
+    const score = this.scoreState.value;
+    const showPanel = () => {
+      this.setGameOverUiActive(true);
+      void this.runRankingFlow(score);
+    };
+    // The ranking flow can open a DOM name prompt; starting it under either
+    // of these would pop that dialog over what the player just earned.
+    if (earnsReward(score)) this.showRewardPrompt(() => this.showReward(showPanel));
+    else showPanel();
   }
 
   // True while `myRun` is still the current episode: the scene is active,
@@ -295,6 +324,131 @@ export class BirdScene extends Phaser.Scene {
       this.retryButton.disableInteractive();
       this.toMenuButton.disableInteractive();
     }
+  }
+
+  /**
+   * The reward picture, shown once a run clears REWARD_SCORE pipes.
+   *
+   * Built up front like the game-over panel rather than on demand: the run
+   * that earns it ends inside update(), and composing a full-screen image
+   * there would hitch the frame the crash lands on.
+   */
+  private buildRewardUi(): void {
+    // Backing colour only — never interactive. This game is played by
+    // tapping the screen, so a full-screen dismiss target would close the
+    // picture on the same tap-spam that ended the run.
+    this.rewardBackdrop = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x06121f);
+
+    const layers: Phaser.GameObjects.GameObject[] = [this.rewardBackdrop];
+
+    // Guarded like the menu artwork: a failed load leaves the message on the
+    // backdrop rather than Phaser's missing-texture checkerboard.
+    if (this.textures.exists(REWARD_KEY)) {
+      const art = this.add.image(WIDTH / 2, HEIGHT / 2, REWARD_KEY);
+      // The asset keeps its own aspect ratio, so cover-fit instead of
+      // stretching to the canvas; the canvas clips what hangs over the sides.
+      art.setScale(Math.max(WIDTH / art.width, HEIGHT / art.height));
+      layers.push(art);
+    }
+
+    // The message sits on the centre line, over the brightest part of the
+    // artwork, so it carries its own band of shade: opaque where the text is
+    // and fading to nothing at both edges, which keeps the picture readable.
+    const scrim = this.add.graphics();
+    scrim.fillGradientStyle(0x06121f, 0x06121f, 0x06121f, 0x06121f, 0, 0, 0.7, 0.7);
+    scrim.fillRect(0, REWARD_MESSAGE_Y - REWARD_SCRIM_FADE, WIDTH, REWARD_SCRIM_FADE);
+    scrim.fillGradientStyle(0x06121f, 0x06121f, 0x06121f, 0x06121f, 0.7, 0.7, 0, 0);
+    scrim.fillRect(0, REWARD_MESSAGE_Y, WIDTH, REWARD_SCRIM_FADE);
+    layers.push(scrim);
+
+    const message = this.add
+      .text(WIDTH / 2, REWARD_MESSAGE_Y, REWARD_MESSAGE, {
+        ...TEXT_STYLE,
+        fontSize: '32px',
+        color: '#ffffff',
+        align: 'center',
+        wordWrap: { width: WIDTH - 60 },
+      })
+      .setOrigin(0.5)
+      .setShadow(0, 3, '#06121f', 10);
+    layers.push(message);
+
+    // Deliberately the same size and shape as the game-over buttons: the
+    // only way off this screen should look like the buttons that follow it.
+    this.rewardButton = this.add.rectangle(WIDTH / 2, HEIGHT - 80, 220, 56, 0x4da6ff);
+    const dismissLabel = this.add
+      .text(WIDTH / 2, HEIGHT - 80, REWARD_DISMISS_LABEL, {
+        ...TEXT_STYLE,
+        fontSize: '24px',
+        color: '#06121f',
+      })
+      .setOrigin(0.5);
+    layers.push(this.rewardButton, dismissLabel);
+
+    this.rewardUi = this.add.container(0, 0, layers).setDepth(30).setVisible(false);
+  }
+
+  /**
+   * The dialog that offers the reward picture.
+   *
+   * The picture never appears on its own: the run that earns it ends in a
+   * crash the player did not choose, and cutting straight to full-screen
+   * artwork from that would feel like the game moved without them.
+   */
+  private buildRewardPromptUi(): void {
+    const cy = HEIGHT / 2;
+
+    // Dims the wreck behind the dialog. Not interactive, for the same reason
+    // the picture's backdrop is not: stray taps must not answer for the player.
+    const dim = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x06121f, 0.55);
+
+    const panel = this.add.rectangle(WIDTH / 2, cy, WIDTH - 80, 140, 0x0b1226, 0.92);
+    panel.setStrokeStyle(2, 0x4da6ff);
+
+    this.rewardPromptButton = this.add.rectangle(WIDTH / 2, cy, 300, 56, 0x4da6ff);
+    const label = this.add
+      .text(WIDTH / 2, cy, REWARD_PROMPT_LABEL, {
+        ...TEXT_STYLE,
+        fontSize: '20px',
+        color: '#06121f',
+      })
+      .setOrigin(0.5);
+
+    this.rewardPromptUi = this.add
+      .container(0, 0, [dim, panel, this.rewardPromptButton, label])
+      .setDepth(30)
+      .setVisible(false);
+  }
+
+  /** Offers the reward picture; `onAccept` runs when the player asks for it. */
+  private showRewardPrompt(onAccept: () => void): void {
+    this.rewardPromptUi.setVisible(true);
+    this.rewardPromptButton.setInteractive({ useHandCursor: true });
+    this.rewardPromptButton.once('pointerdown', () => {
+      // Closed before handing over, or the dialog would show through the
+      // artwork it just opened — both containers sit at the same depth.
+      this.rewardPromptUi.setVisible(false);
+      this.rewardPromptButton.disableInteractive();
+      onAccept();
+    });
+  }
+
+  /**
+   * Shows the reward picture; `onDismiss` runs when its button is pressed.
+   *
+   * The button is the only way out, so the picture stays up until the player
+   * is actually done looking at it.
+   */
+  private showReward(onDismiss: () => void): void {
+    this.rewardUi.setVisible(true);
+    this.rewardButton.setInteractive({ useHandCursor: true });
+    this.rewardButton.once('pointerdown', () => {
+      this.rewardUi.setVisible(false);
+      // Visibility alone would leave a dead tap zone over the game-over
+      // panel's もう一度 button: hidden children still land in the hit-test.
+      this.rewardButton.disableInteractive();
+      onDismiss();
+    });
   }
 
   private buildGameOverUi(): void {
