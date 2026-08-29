@@ -287,11 +287,18 @@ export class MenuScene extends Phaser.Scene {
       HEIGHT,
     );
     this.cards.forEach((card, i) => {
+      // Killing the container's tweens can interrupt the entrance fade or the
+      // press-feedback scale, and Phaser leaves an interrupted property
+      // wherever it stood — a card toggled mid-entrance would stay part
+      // transparent for the life of the scene. Driving both to their resting
+      // values here finishes whatever was cut short.
       this.tweens.killTweensOf(card.container);
       if (animate) {
         this.tweens.add({
           targets: card.container,
           y: tops[i],
+          alpha: 1,
+          scale: 1,
           duration: OPEN_DURATION,
           ease: 'Sine.easeOut',
         });
