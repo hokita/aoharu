@@ -178,14 +178,18 @@ export class BirdScene extends Phaser.Scene {
 
   private async runRankingFlow(score: number): Promise<void> {
     const myRun = this.runId;
+    const pending = this.topPromise;
     let entries: Entry[];
     try {
-      entries = await this.topPromise;
+      entries = await pending;
     } catch {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
       }
-      this.armBoardFetch(); // so もう一度 gets a fresh attempt, not this rejection
+      // Re-arm so もう一度 gets a fresh attempt rather than this rejection —
+      // but only if nothing newer has taken its place. A late failure from an
+      // earlier visit must not discard the fetch the current one is using.
+      if (this.topPromise === pending) this.armBoardFetch();
       return;
     }
     // The player may have already tapped もう一度 or left the scene while the

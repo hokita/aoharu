@@ -88,3 +88,27 @@ describe('runRankingFlow fetch recovery', () => {
     await expect(scene.topPromise).resolves.toEqual(recovered);
   });
 });
+
+describe('runRankingFlow stale fetch re-arm', () => {
+  it('does not replace a newer fetch when an old run’s request fails late', async () => {
+    const scene = fakeScene([]);
+    const failing = new Promise<Entry[]>((_, reject) => {
+      setTimeout(() => reject(new Error('offline')), 5);
+    });
+    failing.catch(() => {});
+    scene.topPromise = failing;
+
+    const flow = scene.runRankingFlow(3); // starts awaiting the doomed request
+
+    // Meanwhile the player leaves and re-enters: a new create() installs its
+    // own fetch, which succeeds.
+    const fresh = Promise.resolve([entry('とり', 5)]);
+    scene.runId = 2;
+    scene.topPromise = fresh;
+
+    await flow;
+
+    expect(scene.topPromise).toBe(fresh);
+    expect(fetchTop).not.toHaveBeenCalled();
+  });
+});
