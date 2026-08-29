@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
 
 import { HEIGHT, WIDTH } from './gameConfig';
-import { BirdScene } from './scenes/BirdScene';
+import {
+  BirdScene,
+  REWARD_DISMISS_LABEL,
+  REWARD_MESSAGE,
+  REWARD_PROMPT_LABEL,
+} from './scenes/BirdScene';
 import { MenuScene } from './scenes/MenuScene';
 
 function boot(): void {
@@ -38,7 +43,8 @@ function boot(): void {
 Promise.race([
   document.fonts
     .load('16px "DotGothic16"', 'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
-      'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました')
+      'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
+      `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}`)
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the
     // exact failure the race exists to prevent.
