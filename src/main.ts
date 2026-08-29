@@ -13,7 +13,15 @@ function boot(): void {
     backgroundColor: '#8ed0ff',
     scale: {
       mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
+      // #app already flex-centers the canvas. Phaser's autoCenter centers by
+      // writing margin-left/margin-top equal to the full gap to the parent —
+      // and flexbox then centers that *margin box*, so the offsets compound
+      // and the canvas lands half a gutter right of and below center. On a
+      // phone, where FIT leaves only a thin gutter, that pushes the play area
+      // against one edge. CSS is the better half of the pair to keep: it
+      // re-centers on the same frame the viewport changes, whereas Phaser
+      // only re-checks its parent's size every 500ms.
+      autoCenter: Phaser.Scale.NO_CENTER,
     },
     scene: [MenuScene, BirdScene],
   });
