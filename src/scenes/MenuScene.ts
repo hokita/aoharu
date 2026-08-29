@@ -1,15 +1,23 @@
 import Phaser from 'phaser';
 
 import { loadBest } from '../core/highScore';
+import { glyphsOf, type Entry } from '../core/leaderboard';
 import { GAMES } from '../games';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { ensureGlyphs } from '../ui/fontReady';
+import { fetchTop } from '../firebase';
 
 const CARD_WIDTH = WIDTH - 60;
 const CARD_HEIGHT = 120;
 const CARD_SPACING = 24;
 /** Gap between the last card and the bottom of the canvas. */
 const CARD_BOTTOM_MARGIN = 112;
+
+const RANKING_ROW_HEIGHT = 34;
+const RANKING_HEIGHT = 236;
+/** Breathing room between the ranking panel and the card stack below it. */
+const RANKING_GAP = 24;
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
@@ -21,6 +29,10 @@ export class MenuScene extends Phaser.Scene {
     super('Menu');
   }
 
+  // create() re-runs on every scene.start('Menu'); a fetch started by an
+  // earlier create() must not touch that call's (destroyed) row objects.
+  private buildGen = 0;
+
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
   }
@@ -28,8 +40,10 @@ export class MenuScene extends Phaser.Scene {
   // No state is kept on the instance: create() runs on every scene.start,
   // so best scores re-read fresh each time the menu is entered.
   create(): void {
+    this.buildGen += 1;
     this.drawSky();
     GAMES.forEach((entry, i) => this.buildCard(entry, i));
+    this.buildRankingPanel();
   }
 
   private drawSky(): void {
@@ -112,6 +126,57 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({ targets: card, scale: 1, duration: 60 });
       this.scene.start(entry.sceneKey);
     });
+  }
+
+  private buildRankingPanel(): void {
+    const cx = WIDTH / 2;
+    // Sits directly above the card stack, which hangs from the bottom of the
+    // canvas — so the panel rides up with it as the registry grows instead of
+    // being overrun by a fixed y.
+    const bottom = cardTop() - RANKING_GAP;
+    const top = bottom - RANKING_HEIGHT;
+
+    // Same fill and alpha as the game cards: the panel reads as one more
+    // element of the menu's stack rather than a slab dropped on the artwork.
+    this.add
+      .rectangle(cx, (top + bottom) / 2, CARD_WIDTH, RANKING_HEIGHT, 0x101c38, 0.88)
+      .setStrokeStyle(2, 0x4da6ff);
+    this.add
+      .text(cx, top + 26, 'ランキング', { fontFamily: FONT, fontSize: '22px', color: '#e8f4ff' })
+      .setOrigin(0.5);
+
+    const rows = [0, 1, 2, 3, 4].map((i) =>
+      this.add
+        .text(cx - 140, top + 62 + i * RANKING_ROW_HEIGHT, `${i + 1}  ...`, {
+          fontFamily: FONT,
+          fontSize: '19px',
+          color: '#9fb4d8',
+        })
+        .setOrigin(0, 0.5),
+    );
+
+    const gen = this.buildGen;
+    fetchTop(GAMES[0].gameKey)
+      .then(async (entries) => {
+        if (!this.sys.isActive() || gen !== this.buildGen) return; // scene may have been left mid-fetch
+        // Canvas text never reflows, so the names' font subsets must be in
+        // before they are drawn — see ensureGlyphs.
+        await ensureGlyphs(glyphsOf(entries));
+        if (!this.sys.isActive() || gen !== this.buildGen) return;
+        rows.forEach((row, i) => {
+          const entry: Entry | undefined = entries[i];
+          if (!entry) {
+            row.setText(`${i + 1}  ---`);
+            return;
+          }
+          row.setText(`${i + 1}  ${entry.name}  ${entry.score}`).setColor('#e8f4ff');
+        });
+      })
+      .catch(() => {
+        if (!this.sys.isActive() || gen !== this.buildGen) return;
+        rows.forEach((row) => row.setText(''));
+        rows[0].setText('ランキングを取得できませんでした').setFontSize(15);
+      });
   }
 }
 

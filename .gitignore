@@ -3,3 +3,5 @@ dist
 .firebase/
 .superpowers/
 .worktrees/
+firestore-debug.log
+ui-debug.log

@@ -6,6 +6,13 @@ import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { createFlight, flap, step as flightStep, tiltOf, type FlightState } from '../core/flight';
 import { saveBest } from '../core/highScore';
 import {
+  BIRD_GAME_KEY,
+  glyphsOf,
+  highlightIndexOf,
+  qualifies,
+  type Entry,
+} from '../core/leaderboard';
+import {
   createPipes,
   passedPipe,
   rectsOf,
@@ -21,8 +28,11 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
+import { fetchTop, submitScoreOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { ensureGlyphs } from '../ui/fontReady';
+import { promptName } from '../ui/nameInput';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
 
@@ -42,6 +52,13 @@ export class BirdScene extends Phaser.Scene {
   private retryButton!: Phaser.GameObjects.Rectangle;
   private toMenuButton!: Phaser.GameObjects.Rectangle;
   private finalScoreText!: Phaser.GameObjects.Text;
+  private rankingRows: Phaser.GameObjects.Text[] = [];
+  private rankingStatus!: Phaser.GameObjects.Text;
+  private topPromise!: Promise<Entry[]>;
+  // Each game-over is one episode. Async continuations captured mid-flight
+  // must not touch the panel (or open a prompt) after a retry started a new
+  // one — phase alone cannot tell two consecutive game-overs apart.
+  private runId = 0;
 
   constructor() {
     super('Bird');
@@ -85,6 +102,22 @@ export class BirdScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopBgm);
 
     this.resetRun();
+
+    this.armBoardFetch();
+  }
+
+  /**
+   * Starts the fetch whose result the next game over will show.
+   *
+   * Re-armed after a failure: the promise is cached for the scene's lifetime,
+   * so without this one flaky request would leave every later game over
+   * reading the same rejection until the player went out to the menu.
+   */
+  private armBoardFetch(): void {
+    this.topPromise = fetchTop(BIRD_GAME_KEY);
+    // Swallow here; runRankingFlow awaits and handles the real failure. Without
+    // this, a fetch that fails before game over is an unhandled rejection.
+    this.topPromise.catch(() => {});
   }
 
   update(time: number, delta: number): void {
@@ -132,12 +165,75 @@ export class BirdScene extends Phaser.Scene {
     stopBgm();
     playSfx(GAME_OVER);
     const best = saveBest(this.scene.key, this.scoreState.value); // persist immediately, not on button press
-    this.finalScoreText.setText(`スコア: ${this.scoreState.value}\nベスト: ${best}`);
+    this.finalScoreText.setText(`スコア: ${this.scoreState.value}　ベスト: ${best}`);
     this.setGameOverUiActive(true);
+    void this.runRankingFlow(this.scoreState.value);
+  }
+
+  // True while `myRun` is still the current episode: the scene is active,
+  // still in game over, and no retry has started a newer episode since.
+  private stillCurrent(myRun: number): boolean {
+    return this.sys.isActive() && this.phase === 'gameOver' && this.runId === myRun;
+  }
+
+  private async runRankingFlow(score: number): Promise<void> {
+    const myRun = this.runId;
+    let entries: Entry[];
+    try {
+      entries = await this.topPromise;
+    } catch {
+      if (this.stillCurrent(myRun)) {
+        this.rankingStatus.setText('ランキングを取得できませんでした');
+      }
+      this.armBoardFetch(); // so もう一度 gets a fresh attempt, not this rejection
+      return;
+    }
+    // The player may have already tapped もう一度 or left the scene while the
+    // fetch was in flight — never touch the panel (or prompt) if so.
+    if (!this.stillCurrent(myRun)) return;
+
+    await ensureGlyphs(glyphsOf(entries));
+    if (!this.stillCurrent(myRun)) return;
+
+    this.renderRanking(entries);
+    if (!qualifies(entries, score)) return;
+
+    const name = await promptName();
+    if (name === null || !this.stillCurrent(myRun)) return;
+
+    try {
+      const result = await submitScoreOnline(BIRD_GAME_KEY, score, name);
+      // Guard before caching: a newer episode may already have replaced
+      // topPromise with its own fetch, which is fresher than this response.
+      if (!this.stillCurrent(myRun)) return;
+      this.topPromise = Promise.resolve(result.entries);
+      await ensureGlyphs(glyphsOf(result.entries));
+      if (!this.stillCurrent(myRun)) return;
+      this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
+    } catch {
+      if (this.stillCurrent(myRun)) {
+        this.rankingStatus.setText('とうろくに失敗しました');
+      }
+    }
+  }
+
+  private renderRanking(entries: Entry[], highlight?: { name: string; score: number }): void {
+    const mine = highlightIndexOf(entries, highlight);
+    this.rankingRows.forEach((row, i) => {
+      const entry = entries[i];
+      if (!entry) {
+        row.setText(`${i + 1}  ---`).setColor('#9fb4d8');
+        return;
+      }
+      row.setText(`${i + 1}  ${entry.name}  ${entry.score}`);
+      row.setColor(i === mine ? '#ffd76a' : '#e8f4ff');
+    });
+    this.rankingStatus.setText('');
   }
 
   private resetRun(): void {
     this.phase = 'ready';
+    this.runId += 1;
     this.flight = createFlight(BIRD_START_Y);
     this.pipesState = createPipes();
     this.scoreState = createScore();
@@ -146,6 +242,8 @@ export class BirdScene extends Phaser.Scene {
     this.setGameOverUiActive(false);
     this.bird.setPosition(BIRD_X, BIRD_START_Y).setRotation(0);
     this.drawPipes();
+    this.rankingRows.forEach((row, i) => row.setText(`${i + 1}  ---`).setColor('#9fb4d8'));
+    this.rankingStatus.setText('');
   }
 
   private drawPipes(): void {
@@ -197,34 +295,52 @@ export class BirdScene extends Phaser.Scene {
 
   private buildGameOverUi(): void {
     const cx = WIDTH / 2;
-    const cy = HEIGHT / 2 - 60;
+    const cy = HEIGHT / 2 - 30;
 
-    const panel = this.add.rectangle(cx, cy, WIDTH - 80, 350, 0x0b1226, 0.92);
+    const panel = this.add.rectangle(cx, cy, WIDTH - 80, 560, 0x0b1226, 0.92);
     panel.setStrokeStyle(2, 0x4da6ff);
 
     const title = this.add
-      .text(cx, cy - 110, 'ゲームオーバー', { ...TEXT_STYLE, fontSize: '34px' })
+      .text(cx, cy - 230, 'ゲームオーバー', { ...TEXT_STYLE, fontSize: '34px' })
       .setOrigin(0.5);
 
     this.finalScoreText = this.add
-      .text(cx, cy - 30, '', { ...TEXT_STYLE, fontSize: '26px', align: 'center' })
+      .text(cx, cy - 175, '', { ...TEXT_STYLE, fontSize: '24px', align: 'center' })
+      .setOrigin(0.5);
+
+    const rankingLabel = this.add
+      .text(cx, cy - 120, 'ランキング', { ...TEXT_STYLE, fontSize: '22px', color: '#9fb4d8' })
+      .setOrigin(0.5);
+
+    this.rankingRows = [0, 1, 2, 3, 4].map((i) =>
+      this.add
+        .text(cx - 140, cy - 80 + i * 36, `${i + 1}  ---`, {
+          ...TEXT_STYLE,
+          fontSize: '20px',
+          color: '#9fb4d8',
+        })
+        .setOrigin(0, 0.5),
+    );
+
+    this.rankingStatus = this.add
+      .text(cx, cy + 115, '', { ...TEXT_STYLE, fontSize: '16px', color: '#9fb4d8' })
       .setOrigin(0.5);
 
     this.retryButton = this.add
-      .rectangle(cx, cy + 70, 220, 56, 0x4da6ff)
+      .rectangle(cx, cy + 170, 220, 56, 0x4da6ff)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.resetRun());
     const retryLabel = this.add
-      .text(cx, cy + 70, 'もう一度', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
+      .text(cx, cy + 170, 'もう一度', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
       .setOrigin(0.5);
 
     this.toMenuButton = this.add
-      .rectangle(cx, cy + 140, 220, 56, 0x0b1226)
+      .rectangle(cx, cy + 240, 220, 56, 0x0b1226)
       .setStrokeStyle(2, 0x9fb4d8)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.scene.start('Menu'));
     const toMenuLabel = this.add
-      .text(cx, cy + 140, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
+      .text(cx, cy + 240, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
       .setOrigin(0.5);
 
     this.gameOverUi = this.add
@@ -232,6 +348,9 @@ export class BirdScene extends Phaser.Scene {
         panel,
         title,
         this.finalScoreText,
+        rankingLabel,
+        ...this.rankingRows,
+        this.rankingStatus,
         this.retryButton,
         retryLabel,
         this.toMenuButton,
