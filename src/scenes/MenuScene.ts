@@ -14,6 +14,11 @@ const CARD_SPACING = 24;
 /** Gap between the last card and the bottom of the canvas. */
 const CARD_BOTTOM_MARGIN = 112;
 
+const RANKING_ROW_HEIGHT = 34;
+const RANKING_HEIGHT = 236;
+/** Breathing room between the ranking panel and the card stack below it. */
+const RANKING_GAP = 24;
+
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
 
@@ -125,19 +130,26 @@ export class MenuScene extends Phaser.Scene {
 
   private buildRankingPanel(): void {
     const cx = WIDTH / 2;
+    // Sits directly above the card stack, which hangs from the bottom of the
+    // canvas — so the panel rides up with it as the registry grows instead of
+    // being overrun by a fixed y.
+    const bottom = cardTop() - RANKING_GAP;
+    const top = bottom - RANKING_HEIGHT;
 
+    // Same fill and alpha as the game cards: the panel reads as one more
+    // element of the menu's stack rather than a slab dropped on the artwork.
     this.add
-      .rectangle(cx, 620, CARD_WIDTH, 330, 0x0b1226, 0.85)
+      .rectangle(cx, (top + bottom) / 2, CARD_WIDTH, RANKING_HEIGHT, 0x101c38, 0.88)
       .setStrokeStyle(2, 0x4da6ff);
     this.add
-      .text(cx, 495, 'ランキング', { fontFamily: FONT, fontSize: '24px', color: '#e8f4ff' })
+      .text(cx, top + 26, 'ランキング', { fontFamily: FONT, fontSize: '22px', color: '#e8f4ff' })
       .setOrigin(0.5);
 
     const rows = [0, 1, 2, 3, 4].map((i) =>
       this.add
-        .text(cx - 140, 545 + i * 42, `${i + 1}  ...`, {
+        .text(cx - 140, top + 62 + i * RANKING_ROW_HEIGHT, `${i + 1}  ...`, {
           fontFamily: FONT,
-          fontSize: '20px',
+          fontSize: '19px',
           color: '#9fb4d8',
         })
         .setOrigin(0, 0.5),
