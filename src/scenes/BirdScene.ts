@@ -181,8 +181,10 @@ export class BirdScene extends Phaser.Scene {
 
     try {
       const result = await submitScoreOnline(BIRD_GAME_KEY, score, name);
-      this.topPromise = Promise.resolve(result.entries);
+      // Guard before caching: a newer episode may already have replaced
+      // topPromise with its own fetch, which is fresher than this response.
       if (!this.stillCurrent(myRun)) return;
+      this.topPromise = Promise.resolve(result.entries);
       this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
     } catch {
       if (this.stillCurrent(myRun)) {
