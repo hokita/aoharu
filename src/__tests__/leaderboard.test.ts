@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   glyphsOf,
+  MAX_SCORE,
   highlightIndexOf,
   qualifies,
   sanitizeName,
@@ -33,6 +34,16 @@ describe('qualifies', () => {
 
   it('zero never qualifies', () => {
     expect(qualifies([], 0)).toBe(false);
+  });
+
+  it('accepts a score at the server maximum', () => {
+    expect(qualifies([], MAX_SCORE)).toBe(true);
+  });
+
+  it('refuses a score the server would reject, rather than prompting in vain', () => {
+    // The prompt is a promise to record the run; offering it for a score
+    // submitScore always rejects would end a great run in a failure message.
+    expect(qualifies([], MAX_SCORE + 1)).toBe(false);
   });
 });
 

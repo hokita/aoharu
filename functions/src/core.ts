@@ -1,6 +1,8 @@
 // Pure leaderboard logic — no Firebase imports, unit-tested without emulators.
 
 export const TOP_N = 5;
+/** Must match MAX_SCORE in src/core/leaderboard.ts — the client mirrors it
+ * so a run it cannot submit is never offered a name prompt. */
 export const MAX_SCORE = 999;
 export const MAX_NAME_LENGTH = 10;
 

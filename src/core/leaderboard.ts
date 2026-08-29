@@ -5,6 +5,8 @@
 export const BIRD_GAME_KEY = 'bird';
 export const TOP_N = 5;
 export const MAX_NAME_LENGTH = 10;
+/** Must match MAX_SCORE in functions/src/core.ts — the server rejects above it. */
+export const MAX_SCORE = 999;
 
 export interface Entry {
   name: string;
@@ -13,9 +15,16 @@ export interface Entry {
   at: number;
 }
 
-/** `entries` is the fetched board, sorted descending (the server invariant). */
+/**
+ * Whether `score` earns a place, and so a name prompt. `entries` is the
+ * fetched board, sorted descending (the server invariant).
+ *
+ * The server bound is mirrored here on purpose: submitScore rejects anything
+ * above MAX_SCORE, so prompting for one would ask the player to name a run
+ * that can only end in a failure message.
+ */
 export function qualifies(entries: Entry[], score: number): boolean {
-  if (score < 1) return false;
+  if (score < 1 || score > MAX_SCORE) return false;
   if (entries.length < TOP_N) return true;
   return score > entries[entries.length - 1].score;
 }
