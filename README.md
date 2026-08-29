@@ -45,48 +45,27 @@ Before the first functions deploy:
    500 MB; add a cleanup policy or occasionally delete old images in the
    console to stay at ¥0.
 
-## Billing kill switch (one-time)
+## Cost controls
 
-`stopBilling` detaches the billing account when spend passes the budget — a
-budget on its own only sends mail. Until the steps below are done the function
-deploys but never fires: nothing publishes to its topic, and it lacks
-permission to act.
+`submitScore` runs with `maxInstances: 1`. Without it the gen2 default of 100
+lets an abusive caller autoscale the function to 100 containers, each billing
+compute and a Firestore transaction — the widest cost exposure in the project,
+for a game shared with a handful of friends.
 
-1. Enable the Cloud Billing API:
+For a hard cap, use a **spend cap budget** (Google Cloud console → Billing →
+Budgets & alerts → Create budget → *Spend cap enforcement*). It is scoped to a
+single project and a single service, so use `aoharu-34d5b0` + Cloud Run
+functions. Spend caps pause the service rather than deleting anything, and
+trigger on gross estimated cost, so they act faster than budget alerts.
 
-   ```bash
-   gcloud services enable cloudbilling.googleapis.com --project aoharu-34d5b0
-   ```
-2. Create the topic the budget publishes to. The name must match
-   `BUDGET_TOPIC` in `functions/src/index.ts`:
+Firestore and Firebase Hosting have no native spend cap. Their exposure is
+bounded by usage instead: the leaderboard is one document read per session, and
+App Check would block scripted abuse if the URL ever spreads beyond friends.
 
-   ```bash
-   gcloud pubsub topics create billing-alerts --project aoharu-34d5b0
-   ```
-3. Google Cloud console → Billing → Budgets & alerts → create a budget scoped
-   to project `aoharu-34d5b0`, amount ¥100. Under "Manage notifications",
-   tick **Connect a Pub/Sub topic** and select `billing-alerts` — without this
-   the budget only emails and the kill switch never runs.
-4. Let the function's runtime service account detach billing. Detaching needs
-   `resourcemanager.projects.deleteBillingAssignment`, which lives in
-   `roles/billing.projectManager` — a Resource Manager permission on the
-   *project*, so the binding goes on the project, not the billing account:
-
-   ```bash
-   gcloud projects add-iam-policy-binding aoharu-34d5b0 \
-     --member "serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
-     --role roles/billing.projectManager
-   ```
-
-   Granting the same role on the billing account instead would leave the
-   function without that permission, and `updateProjectBillingInfo` would fail
-   with `PERMISSION_DENIED` at the one moment it is needed.
-
-Budget data lags a few hours, so the switch caps a runaway at roughly the
-budget rather than exactly ¥0 — `maxInstances: 1` on both functions is what
-keeps that lag window cheap.
-
-**After it fires** the project loses every paid service: the leaderboard stops
-and this function cannot re-enable itself. Hosting keeps serving on the free
-tier, so the game stays playable without ranking. Recover by reattaching the
-billing account in the console.
+A `stopBilling` function that detached the billing account once lived here as a
+backstop for those two services. It was removed in favour of the native spend
+cap: deploying a Pub/Sub-triggered function needs Eventarc and Pub/Sub roles the
+CI service account does not have, so it broke every deploy while being inert
+anyway. Recover it from `git show 43f2576` if it is ever wanted — it also needs
+a project-scoped budget publishing to a topic, and `roles/billing.projectManager`
+granted on the *project* (not the billing account).
