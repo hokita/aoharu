@@ -103,6 +103,17 @@ export class BirdScene extends Phaser.Scene {
 
     this.resetRun();
 
+    this.armBoardFetch();
+  }
+
+  /**
+   * Starts the fetch whose result the next game over will show.
+   *
+   * Re-armed after a failure: the promise is cached for the scene's lifetime,
+   * so without this one flaky request would leave every later game over
+   * reading the same rejection until the player went out to the menu.
+   */
+  private armBoardFetch(): void {
     this.topPromise = fetchTop(BIRD_GAME_KEY);
     // Swallow here; runRankingFlow awaits and handles the real failure. Without
     // this, a fetch that fails before game over is an unhandled rejection.
@@ -174,6 +185,7 @@ export class BirdScene extends Phaser.Scene {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
       }
+      this.armBoardFetch(); // so もう一度 gets a fresh attempt, not this rejection
       return;
     }
     // The player may have already tapped もう一度 or left the scene while the

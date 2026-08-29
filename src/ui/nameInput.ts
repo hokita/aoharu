@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, sanitizeName, trimToCodePoints } from '../core/leaderboard';
+import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
 const FONT = '"DotGothic16", sans-serif';
 
@@ -58,7 +58,7 @@ export function promptName(): Promise<string | null> {
     // you convert), so the limit is applied once the composition commits.
     let composing = false;
     const syncField = (): void => {
-      if (!composing) input.value = trimToCodePoints(input.value, MAX_NAME_LENGTH);
+      if (!composing) input.value = clampFieldValue(input.value);
       ok.disabled = sanitizeName(input.value) === null;
       ok.style.opacity = ok.disabled ? '0.4' : '1';
     };

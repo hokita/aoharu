@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  clampFieldValue,
   glyphsOf,
   MAX_SCORE,
   highlightIndexOf,
@@ -67,6 +68,33 @@ describe('trimToCodePoints', () => {
 
   it('trims plain Japanese text at the code-point limit', () => {
     expect(trimToCodePoints('あいうえおかきくけこさし', 10)).toBe('あいうえおかきくけこ');
+  });
+});
+
+describe('clampFieldValue', () => {
+  it('leaves an ordinary name alone', () => {
+    expect(clampFieldValue('とり')).toBe('とり');
+  });
+
+  it('trims to ten code points', () => {
+    expect(clampFieldValue('あいうえおかきくけこさし')).toBe('あいうえおかきくけこ');
+  });
+
+  it('counts what survives sanitizing, not the raw characters', () => {
+    // Ten zero-width spaces then 鳥: trimming the raw string first would keep
+    // only the invisible ones and leave a field the server would reject,
+    // even though sanitizeName accepts 鳥.
+    const raw = '\u200b'.repeat(10) + '鳥';
+    expect(clampFieldValue(raw)).toBe('鳥');
+    expect(sanitizeName(clampFieldValue(raw))).toBe('鳥');
+  });
+
+  it('drops leading whitespace the server would strip anyway', () => {
+    expect(clampFieldValue('   とり')).toBe('とり');
+  });
+
+  it('keeps ten emoji, which are twenty UTF-16 units', () => {
+    expect(clampFieldValue('🐦'.repeat(10))).toBe('🐦'.repeat(10));
   });
 });
 

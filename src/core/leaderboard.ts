@@ -38,6 +38,22 @@ export function trimToCodePoints(value: string, max: number): string {
   return chars.length <= max ? value : chars.slice(0, max).join('');
 }
 
+/** Characters the server drops before it measures a name. */
+const FORMATTING = /[\p{Cc}\p{Cf}]/gu;
+
+/**
+ * What the name field should hold for the text typed so far.
+ *
+ * The limit has to be measured on what survives sanitizing, not on the raw
+ * keystrokes: ten zero-width spaces followed by 鳥 is one character to the
+ * server, and trimming the raw string first would keep only the invisible
+ * ten and leave a field that cannot be submitted at all. Leading whitespace
+ * goes for the same reason — the server would strip it.
+ */
+export function clampFieldValue(raw: string): string {
+  return trimToCodePoints(raw.replace(FORMATTING, '').trimStart(), MAX_NAME_LENGTH);
+}
+
 /**
  * Which row is the player's own submission, or -1 if none is.
  *
@@ -68,7 +84,7 @@ export function glyphsOf(entries: Entry[]): string {
 
 /** Returns the cleaned name, or null if nothing valid remains. */
 export function sanitizeName(raw: string): string | null {
-  const cleaned = raw.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+  const cleaned = raw.replace(FORMATTING, '').trim();
   const length = [...cleaned].length;
   return length >= 1 && length <= MAX_NAME_LENGTH ? cleaned : null;
 }

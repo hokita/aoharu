@@ -6,8 +6,9 @@ import type { Entry } from '../core/leaderboard';
 // exercise directly: call the prototype method against a stand-in scene.
 const submitScoreOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());
+const fetchTop = vi.hoisted(() => vi.fn());
 
-vi.mock('../firebase', () => ({ fetchTop: vi.fn(), submitScoreOnline }));
+vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 // Touches document.fonts, which the node environment has no business owning.
 vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
@@ -28,6 +29,7 @@ function fakeScene(board: Entry[]) {
     renderRanking: vi.fn(),
     stillCurrent: BirdScene.prototype['stillCurrent'],
     runRankingFlow: BirdScene.prototype['runRankingFlow'],
+    armBoardFetch: BirdScene.prototype['armBoardFetch'],
   };
 }
 
@@ -66,5 +68,23 @@ describe('runRankingFlow submit caching', () => {
       [entry('とり', 5)],
       expect.anything(),
     );
+  });
+});
+
+describe('runRankingFlow fetch recovery', () => {
+  it('arms a fresh fetch after a failure, so もう一度 can recover', async () => {
+    const scene = fakeScene([]);
+    const rejected = Promise.reject(new Error('offline'));
+    rejected.catch(() => {}); // the scene swallows separately; keep node quiet
+    scene.topPromise = rejected;
+    const recovered = [entry('とり', 5)];
+    fetchTop.mockReturnValue(Promise.resolve(recovered));
+
+    await scene.runRankingFlow(3);
+
+    expect(scene.rankingStatus.setText).toHaveBeenCalledWith('ランキングを取得できませんでした');
+    expect(fetchTop).toHaveBeenCalled();
+    // The next game over reads the new attempt, not the old rejection.
+    await expect(scene.topPromise).resolves.toEqual(recovered);
   });
 });
