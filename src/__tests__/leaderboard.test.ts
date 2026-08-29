@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   glyphsOf,
+  highlightIndexOf,
   qualifies,
   sanitizeName,
   trimToCodePoints,
@@ -55,6 +56,29 @@ describe('trimToCodePoints', () => {
 
   it('trims plain Japanese text at the code-point limit', () => {
     expect(trimToCodePoints('あいうえおかきくけこさし', 10)).toBe('あいうえおかきくけこ');
+  });
+});
+
+describe('highlightIndexOf', () => {
+  it('returns -1 when nothing was submitted', () => {
+    expect(highlightIndexOf([e('a', 5)], undefined)).toBe(-1);
+  });
+
+  it('finds the row that was just submitted', () => {
+    const board = [e('a', 9), e('とり', 5), e('c', 1)];
+    expect(highlightIndexOf(board, { name: 'とり', score: 5 })).toBe(1);
+  });
+
+  it('picks the newcomer, not the older entry it tied with', () => {
+    // applyScore appends the candidate and sorts stably, so among equal
+    // scores the submission the player just made sorts last.
+    const board = [e('a', 9), e('とり', 5), e('とり', 5), e('c', 1)];
+    expect(highlightIndexOf(board, { name: 'とり', score: 5 })).toBe(2);
+  });
+
+  it('returns -1 when the submission is not on the board', () => {
+    const board = [e('a', 9)];
+    expect(highlightIndexOf(board, { name: 'とり', score: 5 })).toBe(-1);
   });
 });
 

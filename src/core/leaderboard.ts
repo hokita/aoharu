@@ -30,6 +30,25 @@ export function trimToCodePoints(value: string, max: number): string {
 }
 
 /**
+ * Which row is the player's own submission, or -1 if none is.
+ *
+ * Scans from the bottom: applyScore appends the candidate before a stable
+ * sort, so when a submission ties an existing entry on both name and score,
+ * the player's is the later of the two. Matching forward would gild the
+ * stranger's row instead.
+ */
+export function highlightIndexOf(
+  entries: Entry[],
+  highlight: { name: string; score: number } | undefined,
+): number {
+  if (highlight === undefined) return -1;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].name === highlight.name && entries[i].score === highlight.score) return i;
+  }
+  return -1;
+}
+
+/**
  * Every character a rendered board draws. Player names are arbitrary text,
  * so their DotGothic16 unicode-range subsets cannot be preloaded from a
  * fixed sample the way the UI labels are — they have to be loaded per board.

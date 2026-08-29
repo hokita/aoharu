@@ -5,7 +5,13 @@ import { playSfx, startBgm, stopBgm } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { createFlight, flap, step as flightStep, tiltOf, type FlightState } from '../core/flight';
 import { saveBest } from '../core/highScore';
-import { BIRD_GAME_KEY, glyphsOf, qualifies, type Entry } from '../core/leaderboard';
+import {
+  BIRD_GAME_KEY,
+  glyphsOf,
+  highlightIndexOf,
+  qualifies,
+  type Entry,
+} from '../core/leaderboard';
 import {
   createPipes,
   passedPipe,
@@ -200,21 +206,15 @@ export class BirdScene extends Phaser.Scene {
   }
 
   private renderRanking(entries: Entry[], highlight?: { name: string; score: number }): void {
-    let highlightUsed = false;
+    const mine = highlightIndexOf(entries, highlight);
     this.rankingRows.forEach((row, i) => {
       const entry = entries[i];
       if (!entry) {
         row.setText(`${i + 1}  ---`).setColor('#9fb4d8');
         return;
       }
-      const isNew =
-        !highlightUsed &&
-        highlight !== undefined &&
-        entry.name === highlight.name &&
-        entry.score === highlight.score;
-      if (isNew) highlightUsed = true;
       row.setText(`${i + 1}  ${entry.name}  ${entry.score}`);
-      row.setColor(isNew ? '#ffd76a' : '#e8f4ff');
+      row.setColor(i === mine ? '#ffd76a' : '#e8f4ff');
     });
     this.rankingStatus.setText('');
   }
