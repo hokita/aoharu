@@ -2,13 +2,7 @@ import Phaser from 'phaser';
 
 import { saveBest } from '../core/highScore';
 import { BOARD, GOAL_INDEX } from '../core/life/board';
-import {
-  ROULETTE_MAX,
-  createLife,
-  reduce,
-  rollRoulette,
-  type LifeState,
-} from '../core/life/state';
+import { createLife, reduce, rollRoulette, type LifeState } from '../core/life/state';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { TILE_SIZE, tileCenter } from '../ui/lifeLayout';
 
@@ -30,7 +24,7 @@ const SPIN_BUTTON_Y = HEIGHT - 82;
 const EVENT_TEXT_Y = HEIGHT - 134;
 
 export class LifeScene extends Phaser.Scene {
-  private state: LifeState = createLife(['あなた']);
+  private state!: LifeState;
 
   private token!: Phaser.GameObjects.Arc;
   private moneyText!: Phaser.GameObjects.Text;
@@ -168,9 +162,7 @@ export class LifeScene extends Phaser.Scene {
         // The flicker is decoration, not the roll: the real one was minted
         // before this started, so the player cannot land on a different
         // number than the state already moved to.
-        this.rouletteText.setText(
-          String(last ? roll : 1 + Math.floor(Math.random() * ROULETTE_MAX)),
-        );
+        this.rouletteText.setText(String(last ? roll : rollRoulette(Math.random)));
         if (last) done();
       },
     });
