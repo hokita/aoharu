@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { applyScore, isValidScore, sanitizeName, type Entry } from './core';
+import { applyScore, type Entry, isValidScore, sanitizeName } from './core';
 
 const GAME_KEYS = new Set(['bird']);
 const REGION = 'asia-northeast1';

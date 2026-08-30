@@ -1,21 +1,21 @@
 import Phaser from 'phaser';
 
-import { glyphsOf, type Entry } from '../core/leaderboard';
-import { GAMES, type GameEntry } from '../games';
+import { type Entry, glyphsOf } from '../core/leaderboard';
+import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { GAMES, type GameEntry } from '../games';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
-import { fetchTop } from '../firebase';
 import {
   CARD_WIDTH,
   COLLAPSED_CARD_HEIGHT,
+  cardHeight,
+  cardTops,
   HEADER_HEIGHT,
   RANKING_BODY_HEIGHT,
   RANKING_ROWS,
-  TOGGLE_HEIGHT,
-  cardHeight,
-  cardTops,
   rankingRowY,
+  TOGGLE_HEIGHT,
 } from '../ui/menuLayout';
 
 const BACKGROUND_KEY = 'menu-bg';
@@ -75,7 +75,9 @@ export class MenuScene extends Phaser.Scene {
     this.drawSky();
     this.cards = GAMES.map((entry, i) => this.buildCard(entry, i));
     this.layout(false);
-    this.cards.forEach((card, i) => this.playEntrance(card, i));
+    this.cards.forEach((card, i) => {
+      this.playEntrance(card, i);
+    });
   }
 
   private drawSky(): void {
@@ -182,7 +184,9 @@ export class MenuScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
 
     const body = [...names, ...scores, status];
-    body.forEach((object) => object.setVisible(false));
+    body.forEach((object) => {
+      object.setVisible(false);
+    });
 
     const container = this.add.container(WIDTH / 2, 0, [
       panel,
@@ -249,10 +253,14 @@ export class MenuScene extends Phaser.Scene {
       card.arrow.setText(open ? '▴' : '▾');
       // A fade from a previous toggle would otherwise fight this one.
       this.tweens.killTweensOf(card.body);
-      card.body.forEach((object) => object.setVisible(open));
+      card.body.forEach((object) => {
+        object.setVisible(open);
+      });
       if (open) {
         // Fades up as the panel grows, so the rows are never drawn outside it.
-        card.body.forEach((object) => object.setAlpha(0));
+        card.body.forEach((object) => {
+          object.setAlpha(0);
+        });
         this.tweens.add({
           targets: card.body,
           alpha: 1,
@@ -339,8 +347,12 @@ export class MenuScene extends Phaser.Scene {
       this.renderBoard(card, entries);
     } catch {
       if (!this.stillCurrent(gen)) return;
-      card.names.forEach((row) => row.setVisible(false));
-      card.scores.forEach((row) => row.setVisible(false));
+      card.names.forEach((row) => {
+        row.setVisible(false);
+      });
+      card.scores.forEach((row) => {
+        row.setVisible(false);
+      });
       card.status.setText('ランキングを取得できませんでした');
     }
   }
@@ -351,8 +363,15 @@ export class MenuScene extends Phaser.Scene {
 
   private resetBoard(card: Card): void {
     card.status.setText('');
-    card.names.forEach((row, i) => row.setVisible(true).setText(`${i + 1}  ...`).setColor(DIM));
-    card.scores.forEach((row) => row.setVisible(true).setText(''));
+    card.names.forEach((row, i) => {
+      row
+        .setVisible(true)
+        .setText(`${i + 1}  ...`)
+        .setColor(DIM);
+    });
+    card.scores.forEach((row) => {
+      row.setVisible(true).setText('');
+    });
   }
 
   private renderBoard(card: Card, entries: Entry[]): void {

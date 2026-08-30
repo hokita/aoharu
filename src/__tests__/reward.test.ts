@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { REWARD_SCORE, earnsReward } from '../core/reward';
+import { earnsReward, REWARD_SCORE } from '../core/reward';
 
 describe('earnsReward', () => {
   it('rewards fifty pipes', () => {
