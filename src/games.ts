@@ -7,6 +7,14 @@ export interface GameEntry {
   gameKey: string;
   /** Card highlight colour. */
   accent: number;
+  /**
+   * The card's icon. 'bird' is the drawn sprite 青鳥 uses; 'disc' is a plain
+   * circle in the entry's accent — the bird belongs to one game, not to the
+   * menu, and every later game needs something to show that is not it.
+   */
+  icon: 'bird' | 'disc';
+  /** Kept out of the menu unless ?debug=true. */
+  unreleased?: boolean;
 }
 
 export const GAMES: GameEntry[] = [
@@ -16,5 +24,26 @@ export const GAMES: GameEntry[] = [
     sceneKey: 'Bird',
     gameKey: 'bird',
     accent: 0x4da6ff,
+    icon: 'bird',
+  },
+  {
+    title: '人生ゲーム',
+    tagline: 'ルーレットをまわして、ゴールへ',
+    sceneKey: 'Life',
+    gameKey: 'life',
+    accent: 0xffb347,
+    icon: 'disc',
+    unreleased: true,
   },
 ];
+
+/**
+ * The entries the menu should draw.
+ *
+ * An unreleased game stays in the registry rather than living on a branch, so
+ * building one needs no conditional anywhere else — it is simply invisible
+ * until `debug` says otherwise.
+ */
+export function visibleGames(games: GameEntry[], debug: boolean): GameEntry[] {
+  return debug ? games : games.filter((game) => game.unreleased !== true);
+}

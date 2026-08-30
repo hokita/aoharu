@@ -4,8 +4,10 @@ import {
   CARD_BOTTOM_MARGIN,
   CARD_SPACING,
   COLLAPSED_CARD_HEIGHT,
+  cardHeight,
   cardTops,
   EXPANDED_CARD_HEIGHT,
+  HEADER_HEIGHT,
   MIN_STACK_TOP,
 } from '../ui/menuLayout';
 
@@ -54,5 +56,19 @@ describe('cardTops', () => {
 
   it('returns nothing for an empty registry', () => {
     expect(cardTops([], CANVAS)).toEqual([]);
+  });
+});
+
+describe('cardHeight', () => {
+  // An unreleased game never submits a score, so it has no board to show and
+  // no ランキング row to open — its card is the header alone.
+  it('is the header alone for a card with no ranking, open or not', () => {
+    expect(cardHeight(false, false)).toBe(HEADER_HEIGHT);
+    expect(cardHeight(true, false)).toBe(HEADER_HEIGHT);
+  });
+
+  it('is unchanged for a rankable card', () => {
+    expect(cardHeight(false, true)).toBe(COLLAPSED_CARD_HEIGHT);
+    expect(cardHeight(true, true)).toBe(EXPANDED_CARD_HEIGHT);
   });
 });
