@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOARD, GOAL_INDEX, START_MONEY } from '../core/life/board';
+import { BOARD, drawEvent, GOAL_INDEX } from '../core/life/board';
 import { createLife, type LifeState, ROULETTE_MAX, reduce, rollRoulette } from '../core/life/state';
+import { applyEffects, START_STATS } from '../core/life/stats';
 
-function spin(state: LifeState, roll: number): LifeState {
-  return reduce(state, { type: 'spin', roll });
+/** A spin with a fixed draw, so a test that is about movement stays about movement. */
+function spin(state: LifeState, roll: number, draw = 0): LifeState {
+  return reduce(state, { type: 'spin', roll, draw });
 }
 
 /** Spins `roll` `times` times in a row — enough to walk someone to the goal. */
@@ -15,11 +17,11 @@ function spinTimes(state: LifeState, roll: number, times: number): LifeState {
 }
 
 describe('createLife', () => {
-  it('starts everyone on the first square with the starting money', () => {
+  it('starts everyone on the first square with the starting stats', () => {
     const state = createLife(['あなた']);
 
     expect(state.players).toEqual([
-      { id: 'p0', name: 'あなた', position: 0, money: START_MONEY, goal: false },
+      { id: 'p0', name: 'あなた', position: 0, stats: START_STATS, goal: false },
     ]);
     expect(state.turn).toBe(0);
     expect(state.last).toBeNull();
@@ -32,24 +34,58 @@ describe('createLife', () => {
 });
 
 describe('reduce', () => {
-  it('moves the acting player by the roll and applies the square', () => {
-    const state = spin(createLife(['あなた']), 3);
+  it('moves the acting player by the roll and applies the drawn event', () => {
+    const state = spin(createLife(['あなた']), 3, 0.5);
+    const tier = BOARD[3].tier;
+    if (!tier) throw new Error('square 3 is expected to have a tier');
 
     expect(state.players[0].position).toBe(3);
-    expect(state.players[0].money).toBe(START_MONEY + BOARD[3].money);
+    expect(state.players[0].stats).toEqual(applyEffects(START_STATS, drawEvent(tier, 0.5).effects));
+  });
+
+  // The reducer must fold the same action to the same state on every client —
+  // which is only true while the randomness arrives *in* the action.
+  it('draws from the tier of the square landed on, not the square left', () => {
+    const tier = BOARD[2].tier;
+    if (!tier) throw new Error('square 2 is expected to have a tier');
+
+    expect(spin(createLife(['あなた']), 2, 0.9).last?.event).toBe(drawEvent(tier, 0.9));
+  });
+
+  it('is deterministic: the same action folds to the same state', () => {
+    const start = createLife(['あなた']);
+
+    expect(spin(start, 4, 0.37)).toEqual(spin(start, 4, 0.37));
+  });
+
+  it('a different draw on the same square can land a different event', () => {
+    const start = createLife(['あなた']);
+    const events = [0, 0.25, 0.5, 0.75, 0.99].map((draw) => spin(start, 1, draw).last?.event);
+
+    expect(new Set(events).size).toBeGreaterThan(1);
   });
 
   it('records what happened, for the scene to animate', () => {
-    const state = spin(createLife(['あなた']), 2);
+    const state = spin(createLife(['あなた']), 2, 0.1);
+    const tier = BOARD[2].tier;
+    if (!tier) throw new Error('square 2 is expected to have a tier');
 
     expect(state.last).toEqual({
       player: 0,
       roll: 2,
       from: 0,
       to: 2,
-      label: BOARD[2].label,
-      money: BOARD[2].money,
+      event: drawEvent(tier, 0.1),
     });
+  });
+
+  // The endpoints have no pool. The scene reads a null event as "skip the
+  // popup", so it has to actually be null rather than an empty event.
+  it('logs no event for a square without a tier', () => {
+    const state = spinTimes(createLife(['あなた']), 6, 4);
+
+    expect(state.players[0].position).toBe(GOAL_INDEX);
+    expect(state.last?.event).toBeNull();
   });
 
   it('leaves the state it was given untouched', () => {
@@ -58,6 +94,7 @@ describe('reduce', () => {
     spin(before, 3);
 
     expect(before.players[0].position).toBe(0);
+    expect(before.players[0].stats).toEqual(START_STATS);
     expect(before.last).toBeNull();
   });
 
@@ -75,6 +112,7 @@ describe('reduce', () => {
 
     expect(state.players[0].position).toBe(3);
     expect(state.players[1].position).toBe(0);
+    expect(state.players[1].stats).toEqual(START_STATS);
   });
 
   // The sample ships with one player; this is the test that keeps the

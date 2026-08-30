@@ -5,15 +5,15 @@
 // game needs. The sample runs with one player; `players` is a list because
 // that is the only difference between this and the multiplayer version.
 
-import { BOARD, GOAL_INDEX, START_MONEY } from './board';
+import { BOARD, drawEvent, GOAL_INDEX, type LifeEvent } from './board';
+import { applyEffects, START_STATS, type Stats } from './stats';
 
 export interface Player {
   id: string;
   name: string;
   /** Index into BOARD. */
   position: number;
-  /** 万円. May go negative — the board can bankrupt you. */
-  money: number;
+  stats: Stats;
   goal: boolean;
 }
 
@@ -24,9 +24,8 @@ export interface TurnLog {
   roll: number;
   from: number;
   to: number;
-  label: string;
-  /** The delta applied, not the resulting total. */
-  money: number;
+  /** The event drawn on landing, or null on a square with no tier. */
+  event: LifeEvent | null;
 }
 
 export interface LifeState {
@@ -37,7 +36,12 @@ export interface LifeState {
   finished: boolean;
 }
 
-export type LifeAction = { type: 'spin'; roll: number };
+/**
+ * `roll` moves the token; `draw` — a number in [0, 1) — picks the event off
+ * the landing square's pool. Both are minted by the caller for the same
+ * reason: see `rollRoulette`.
+ */
+export type LifeAction = { type: 'spin'; roll: number; draw: number };
 
 export const ROULETTE_MAX = 6;
 
@@ -47,7 +51,7 @@ export function createLife(names: string[]): LifeState {
       id: `p${i}`,
       name,
       position: 0,
-      money: START_MONEY,
+      stats: START_STATS,
       goal: false,
     })),
     turn: 0,
@@ -84,11 +88,15 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   const index = state.turn;
   const player = state.players[index];
   const to = Math.min(player.position + action.roll, GOAL_INDEX);
+  // The event comes off the square landed *on*, so it cannot be drawn before
+  // the move is resolved — which is why the action carries a raw draw rather
+  // than an event the caller picked.
   const square = BOARD[to];
+  const event = square.tier ? drawEvent(square.tier, action.draw) : null;
   const moved: Player = {
     ...player,
     position: to,
-    money: player.money + square.money,
+    stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
   };
   const players = state.players.map((p, i) => (i === index ? moved : p));
@@ -101,8 +109,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       roll: action.roll,
       from: player.position,
       to,
-      label: square.label,
-      money: square.money,
+      event,
     },
     finished: players.every((p) => p.goal),
   };
