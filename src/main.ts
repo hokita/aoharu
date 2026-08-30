@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 
+import { LIFE_GLYPHS } from './core/life/board';
 import { HEIGHT, WIDTH } from './gameConfig';
 import {
   BirdScene,
@@ -7,6 +8,7 @@ import {
   REWARD_MESSAGE,
   REWARD_PROMPT_LABEL,
 } from './scenes/BirdScene';
+import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
 
 function boot(): void {
@@ -28,7 +30,7 @@ function boot(): void {
       // only re-checks its parent's size every 500ms.
       autoCenter: Phaser.Scale.NO_CENTER,
     },
-    scene: [MenuScene, BirdScene],
+    scene: [MenuScene, BirdScene, LifeScene],
   });
 }
 
@@ -44,7 +46,7 @@ Promise.race([
   document.fonts
     .load('16px "DotGothic16"', 'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
       'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
-      `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}`)
+      `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}${LIFE_GLYPHS}`)
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the
     // exact failure the race exists to prevent.
