@@ -257,8 +257,10 @@ none of it survives a serialization boundary.
 
 Scene array becomes `[MenuScene, BirdScene, LifeScene]`. `LifeScene` is
 registered unconditionally: without a visible card there is no way to reach it,
-so there is nothing to gate. The font-preload sample gains `LIFE_GLYPHS` plus
-the menu strings for the new entry (title, tagline, 開発中).
+so there is nothing to gate. The font-preload sample gains the menu strings for
+the new entry (title, tagline, 開発中) unconditionally, and `LIFE_GLYPHS` only
+when `?debug=true`, to avoid spending production visitors' font budget on a
+game they cannot reach.
 
 ## Error Handling
 
