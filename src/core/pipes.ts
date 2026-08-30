@@ -1,3 +1,4 @@
+import { WIDTH } from '../gameConfig';
 import type { Rect } from './collision';
 import {
   GAP_MAX_CENTER,
@@ -9,7 +10,6 @@ import {
   PIPE_WIDTH,
   PLAY_BOTTOM,
 } from './tuning';
-import { WIDTH } from '../gameConfig';
 
 export interface Pipe {
   x: number;
@@ -39,9 +39,7 @@ function drawSpacing(random: () => number): number {
 /** Scroll left, spawn every PIPE_SPACING px, cull off-screen. `random` is injected for determinism. */
 export function step(state: PipesState, dtMs: number, random: () => number): PipesState {
   const dx = PIPE_SPEED * (dtMs / 1000);
-  const pipes = state.pipes
-    .map((p) => ({ ...p, x: p.x - dx }))
-    .filter((p) => p.x + PIPE_WIDTH > 0);
+  const pipes = state.pipes.map((p) => ({ ...p, x: p.x - dx })).filter((p) => p.x + PIPE_WIDTH > 0);
 
   let distance = state.distanceSinceSpawn + dx;
   let nextSpacing = state.nextSpacing;

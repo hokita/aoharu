@@ -4,9 +4,9 @@ import {
   CARD_BOTTOM_MARGIN,
   CARD_SPACING,
   COLLAPSED_CARD_HEIGHT,
+  cardTops,
   EXPANDED_CARD_HEIGHT,
   MIN_STACK_TOP,
-  cardTops,
 } from '../ui/menuLayout';
 
 const CANVAS = 932;

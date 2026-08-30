@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bgmLoop, melodyToEvents, noteFreq, type MelodyNote } from '../audio/music';
+import { bgmLoop, type MelodyNote, melodyToEvents, noteFreq } from '../audio/music';
 import { rebasePassStart } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 

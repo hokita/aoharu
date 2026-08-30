@@ -28,7 +28,9 @@ export const EXPANDED_CARD_HEIGHT = COLLAPSED_CARD_HEIGHT + RANKING_BODY_HEIGHT;
 
 /** Centre of the nth board row, measured from the top of its card. */
 export function rankingRowY(index: number): number {
-  return COLLAPSED_CARD_HEIGHT + RANKING_PAD_TOP + RANKING_ROW_HEIGHT / 2 + index * RANKING_ROW_HEIGHT;
+  return (
+    COLLAPSED_CARD_HEIGHT + RANKING_PAD_TOP + RANKING_ROW_HEIGHT / 2 + index * RANKING_ROW_HEIGHT
+  );
 }
 
 export function cardHeight(open: boolean): number {
@@ -46,8 +48,7 @@ export function cardHeight(open: boolean): number {
 export function cardTops(heights: number[], canvasHeight: number): number[] {
   if (heights.length === 0) return [];
 
-  const stack =
-    heights.reduce((sum, h) => sum + h, 0) + (heights.length - 1) * CARD_SPACING;
+  const stack = heights.reduce((sum, h) => sum + h, 0) + (heights.length - 1) * CARD_SPACING;
   let y = Math.max(MIN_STACK_TOP, canvasHeight - CARD_BOTTOM_MARGIN - stack);
 
   return heights.map((height) => {

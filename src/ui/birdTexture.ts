@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 
 import { BIRD_HEIGHT, BIRD_WIDTH } from '../core/tuning';
 
