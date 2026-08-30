@@ -23,6 +23,20 @@ const HOP_DURATION = 120;
 const SPIN_BUTTON_Y = HEIGHT - 82;
 const EVENT_TEXT_Y = HEIGHT - 134;
 
+/**
+ * Where the token sits on a tile.
+ *
+ * A radius-15 circle at the tile centre overlaps both the label (centred at
+ * y-12) and the delta (centred at y+24) on every tile it occupies — not just
+ * スタート, where it happened to be first noticed. Parking it in a corner
+ * instead clears both, and funnels every placement through one spot so the
+ * three call sites (create, resetRun, walk) cannot drift apart.
+ */
+function tokenCenter(index: number): { x: number; y: number } {
+  const { x, y } = tileCenter(index);
+  return { x: x - TILE_SIZE / 2 + 16, y: y + TILE_SIZE / 2 - 16 };
+}
+
 export class LifeScene extends Phaser.Scene {
   private state!: LifeState;
 
@@ -55,7 +69,7 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, EVENT_TEXT_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
       .setOrigin(0.5);
 
-    const start = tileCenter(0);
+    const start = tokenCenter(0);
     this.token = this.add
       .circle(start.x, start.y, 15, ACCENT)
       .setStrokeStyle(2, 0x06121f)
@@ -118,7 +132,7 @@ export class LifeScene extends Phaser.Scene {
 
   private resetRun(): void {
     this.state = createLife(['あなた']);
-    const start = tileCenter(0);
+    const start = tokenCenter(0);
     this.token.setPosition(start.x, start.y);
     this.rouletteText.setText('-');
     this.eventText.setText('');
@@ -144,9 +158,11 @@ export class LifeScene extends Phaser.Scene {
 
     const roll = rollRoulette(Math.random);
     this.spinRoulette(roll, () => {
-      const from = this.state.players[0].position;
       this.state = reduce(this.state, { type: 'spin', roll });
-      this.walk(from, this.state.players[0].position, () => this.resolve());
+      // `last` already carries the from/to this turn moved between — no need
+      // to snapshot position before the reduce and re-read it after.
+      const log = this.state.last;
+      if (log) this.walk(log.from, log.to, () => this.resolve());
     });
   }
 
@@ -177,7 +193,7 @@ export class LifeScene extends Phaser.Scene {
     let at = from;
     const hop = (): void => {
       at += 1;
-      const { x, y } = tileCenter(at);
+      const { x, y } = tokenCenter(at);
       this.tweens.add({
         targets: this.token,
         x,

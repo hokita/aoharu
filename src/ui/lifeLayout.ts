@@ -6,9 +6,9 @@ import { WIDTH } from '../gameConfig';
 
 export const COLUMNS = 4;
 export const TILE_SIZE = 88;
-export const TILE_GAP = 10;
+const TILE_GAP = 10;
 /** Top of the first row, leaving the 所持金 readout its own band above. */
-export const BOARD_TOP = 170;
+const BOARD_TOP = 170;
 
 const BOARD_WIDTH = COLUMNS * TILE_SIZE + (COLUMNS - 1) * TILE_GAP;
 const BOARD_LEFT = (WIDTH - BOARD_WIDTH) / 2;

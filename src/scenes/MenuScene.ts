@@ -81,7 +81,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.drawSky();
     const entries = visibleGames(GAMES, isDebug(window.location.search));
-    this.cards = entries.map((entry) => this.buildCard(entry));
+    this.cards = entries.map((entry, i) => this.buildCard(entry, i));
     this.layout(false);
     this.cards.forEach((card, i) => this.playEntrance(card, i));
   }
@@ -115,7 +115,7 @@ export class MenuScene extends Phaser.Scene {
    * An unreleased game gets the header alone: no ranking row, no toggle, and
    * no fetch. A game that cannot submit a score has no board worth a request.
    */
-  private buildCard(entry: GameEntry): Card {
+  private buildCard(entry: GameEntry, index: number): Card {
     const rankable = entry.unreleased !== true;
     const height = cardHeight(false, rankable);
 
@@ -145,7 +145,7 @@ export class MenuScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
 
     const children: Phaser.GameObjects.GameObject[] = [panel, stripe, icon, title, tagline];
-    const ranking = rankable ? this.buildRanking(entry, children) : undefined;
+    const ranking = rankable ? this.buildRanking(entry, index, children) : undefined;
     if (!rankable) this.buildBadge(entry, children);
     children.push(playHit);
 
@@ -202,6 +202,7 @@ export class MenuScene extends Phaser.Scene {
   /** The toggle row and the board it reveals. Pushes its objects onto `children`. */
   private buildRanking(
     entry: GameEntry,
+    index: number,
     children: Phaser.GameObjects.GameObject[],
   ): Ranking {
     const divider = this.add.rectangle(0, HEADER_HEIGHT, CARD_WIDTH - 24, 1, entry.accent, 0.35);
@@ -251,7 +252,7 @@ export class MenuScene extends Phaser.Scene {
     const toggleHit = this.add
       .rectangle(0, toggleY, CARD_WIDTH, TOGGLE_HEIGHT, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
-    toggleHit.on('pointerup', () => this.toggleRanking(this.cards.findIndex((c) => c.entry === entry)));
+    toggleHit.on('pointerup', () => this.toggleRanking(index));
 
     const body = [...names, ...scores, status];
     body.forEach((object) => object.setVisible(false));
@@ -276,7 +277,6 @@ export class MenuScene extends Phaser.Scene {
 
   /** Opens the tapped card's ranking, closing whichever was open. */
   private toggleRanking(index: number): void {
-    if (index < 0) return;
     this.openIndex = this.openIndex === index ? -1 : index;
 
     this.cards.forEach((card, i) => {

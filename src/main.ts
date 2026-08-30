@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 
+import { isDebug } from './core/debug';
 import { LIFE_GLYPHS } from './core/life/board';
 import { HEIGHT, WIDTH } from './gameConfig';
 import {
@@ -46,7 +47,13 @@ Promise.race([
   document.fonts
     .load('16px "DotGothic16"', 'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
       'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
-      `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}${LIFE_GLYPHS}`)
+      `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +
+        // 人生ゲーム is unreleased: its glyphs cost every production visitor
+        // font budget they can never spend on a game they cannot reach, and
+        // that risk is exactly what this preload-before-boot race exists to
+        // avoid. Only a debug load — the one path that can actually see the
+        // board — pays for them.
+        (isDebug(window.location.search) ? LIFE_GLYPHS : ''))
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the
     // exact failure the race exists to prevent.

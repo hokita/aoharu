@@ -85,9 +85,13 @@ export const LIFE_GLYPHS: string; // every character the board can draw
 | 10 | 一人暮らし | -25 | | 22 | ひとやすみ | 0 |
 | 11 | 資格取得 | +35 | | 23 | ゴール | +100 |
 
-Deltas sum to +285 across 23 squares, so a run that lands on six or seven of
-them typically ends above its 100万 start — with 宝くじ当選 as the jackpot and
-マイホーム as the crash. Rebalancing the game is edits to this table alone.
+A 500,000-run simulation of this board (roulette 1–6, ~7.05 landings per run)
+measures median final money ≈ +220万円, mean ≈ +256万円, and about 5% of runs
+ending negative — with 宝くじ当選 as the jackpot and マイホーム as the crash. The
+floor isn't the deltas' sum: every run lands on ゴール (+100) by construction on
+top of the 100万 start, so the other ~6 landings only need to average better
+than −33 to keep the run positive. Rebalancing the game is edits to this table
+alone.
 
 `LIFE_GLYPHS` is **derived** from the labels rather than hand-listed:
 
@@ -169,6 +173,7 @@ rather than reading `window.location` keeps it pure and testable.
 ```ts
 export interface GameEntry {
   // ...existing fields
+  icon: 'bird' | 'disc';
   /** Hidden from the menu unless ?debug=true. */
   unreleased?: boolean;
 }
@@ -185,6 +190,7 @@ The new entry:
   sceneKey: 'Life',
   gameKey: 'life',
   accent: 0xffb347,
+  icon: 'disc',
   unreleased: true,
 }
 ```

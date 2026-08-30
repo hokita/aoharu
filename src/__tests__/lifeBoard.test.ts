@@ -17,9 +17,8 @@ describe('BOARD', () => {
     expect(BOARD.filter((square) => square.label.length === 0)).toEqual([]);
   });
 
-  // Not a taste check — a board whose deltas sum negative would send most runs
-  // below zero, where loadBest floors the best score at 0 and the result
-  // screen stops meaning anything.
+  // Not a taste check — a board whose deltas sum negative can never pay for
+  // itself over enough landings, no matter how the roulette falls.
   it('pays out more than it charges', () => {
     const total = BOARD.reduce((sum, square) => sum + square.money, 0);
 
