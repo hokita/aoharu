@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 
+import { isDebug } from '../core/debug';
 import { glyphsOf, type Entry } from '../core/leaderboard';
-import { GAMES, type GameEntry } from '../games';
+import { GAMES, visibleGames, type GameEntry } from '../games';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
@@ -30,18 +31,24 @@ const BRIGHT = '#e8f4ff';
 
 const OPEN_DURATION = 180;
 
-/** One game's row in the menu: a header that plays, and a ranking that opens. */
-interface Card {
-  entry: GameEntry;
-  container: Phaser.GameObjects.Container;
-  panel: Phaser.GameObjects.Rectangle;
-  stripe: Phaser.GameObjects.Rectangle;
+/** The board half of a card — absent for a game with no board to show. */
+interface Ranking {
   arrow: Phaser.GameObjects.Text;
   names: Phaser.GameObjects.Text[];
   scores: Phaser.GameObjects.Text[];
   status: Phaser.GameObjects.Text;
   /** Everything below the toggle row, hidden while the card is closed. */
   body: Phaser.GameObjects.Text[];
+}
+
+/** One game's row in the menu: a header that plays, and a ranking that opens. */
+interface Card {
+  entry: GameEntry;
+  container: Phaser.GameObjects.Container;
+  panel: Phaser.GameObjects.Rectangle;
+  stripe: Phaser.GameObjects.Rectangle;
+  /** Absent for an unreleased game: it never submits, so it has no board. */
+  ranking?: Ranking;
   /** Tween target for the panel's height; Phaser needs a real object. */
   size: { h: number };
 }
@@ -73,7 +80,8 @@ export class MenuScene extends Phaser.Scene {
     this.boards.clear();
 
     this.drawSky();
-    this.cards = GAMES.map((entry, i) => this.buildCard(entry, i));
+    const entries = visibleGames(GAMES, isDebug(window.location.search));
+    this.cards = entries.map((entry) => this.buildCard(entry));
     this.layout(false);
     this.cards.forEach((card, i) => this.playEntrance(card, i));
   }
@@ -103,21 +111,23 @@ export class MenuScene extends Phaser.Scene {
    * Builds one card. Children are laid out downward from the container's
    * origin, which sits at the card's top edge — so revealing the ranking grows
    * the card downward without shifting the header inside it.
+   *
+   * An unreleased game gets the header alone: no ranking row, no toggle, and
+   * no fetch. A game that cannot submit a score has no board worth a request.
    */
-  private buildCard(entry: GameEntry, index: number): Card {
-    ensureBirdTexture(this);
+  private buildCard(entry: GameEntry): Card {
+    const rankable = entry.unreleased !== true;
+    const height = cardHeight(false, rankable);
 
     const panel = this.add
-      .rectangle(0, 0, CARD_WIDTH, COLLAPSED_CARD_HEIGHT, PANEL_FILL, PANEL_ALPHA)
+      .rectangle(0, 0, CARD_WIDTH, height, PANEL_FILL, PANEL_ALPHA)
       .setOrigin(0.5, 0)
       .setStrokeStyle(2, entry.accent);
     const stripe = this.add
-      .rectangle(-CARD_WIDTH / 2 + 4, 0, STRIPE_WIDTH, COLLAPSED_CARD_HEIGHT, entry.accent)
+      .rectangle(-CARD_WIDTH / 2 + 4, 0, STRIPE_WIDTH, height, entry.accent)
       .setOrigin(0.5, 0);
 
-    // Centered in the band between the accent stripe (ends at +8) and the
-    // text column (starts at +96).
-    const icon = this.add.sprite(-CARD_WIDTH / 2 + 52, HEADER_HEIGHT / 2, BIRD_TEXTURE);
+    const icon = this.buildIcon(entry);
 
     const left = -CARD_WIDTH / 2 + 96;
     const title = this.add
@@ -127,6 +137,73 @@ export class MenuScene extends Phaser.Scene {
       .text(left, 68, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: DIM })
       .setOrigin(0, 0.5);
 
+    // Two fixed-size hit areas rather than one interactive panel: the panel's
+    // height changes as the ranking opens, and a resized rectangle keeps the
+    // hit area it was given at setInteractive time.
+    const playHit = this.add
+      .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
+
+    const children: Phaser.GameObjects.GameObject[] = [panel, stripe, icon, title, tagline];
+    const ranking = rankable ? this.buildRanking(entry, children) : undefined;
+    if (!rankable) this.buildBadge(entry, children);
+    children.push(playHit);
+
+    const container = this.add.container(WIDTH / 2, 0, children);
+
+    const card: Card = { entry, container, panel, stripe, ranking, size: { h: height } };
+
+    // Press feedback: sink on touch, launch on release.
+    playHit.on('pointerdown', () => {
+      this.tweens.add({ targets: container, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
+    });
+    playHit.on('pointerout', () => {
+      this.tweens.add({ targets: container, scale: 1, duration: 90 });
+    });
+    playHit.on('pointerup', () => {
+      this.tweens.add({ targets: container, scale: 1, duration: 60 });
+      this.scene.start(entry.sceneKey);
+    });
+
+    return card;
+  }
+
+  /**
+   * The card's icon, centered in the band between the accent stripe (ends at
+   * +8) and the text column (starts at +96).
+   */
+  private buildIcon(entry: GameEntry): Phaser.GameObjects.GameObject {
+    const x = -CARD_WIDTH / 2 + 52;
+    if (entry.icon === 'bird') {
+      ensureBirdTexture(this);
+      return this.add.sprite(x, HEADER_HEIGHT / 2, BIRD_TEXTURE);
+    }
+    // 人生ゲーム's token, at the size it sits on the board.
+    return this.add
+      .circle(x, HEADER_HEIGHT / 2, 15, entry.accent)
+      .setStrokeStyle(2, 0x06121f);
+  }
+
+  /** The 開発中 pill on an unreleased card's header. */
+  private buildBadge(entry: GameEntry, children: Phaser.GameObjects.GameObject[]): void {
+    const accentCss = `#${entry.accent.toString(16).padStart(6, '0')}`;
+    const x = CARD_WIDTH / 2 - 44;
+
+    children.push(
+      this.add
+        .rectangle(x, 26, 60, 22, entry.accent, 0.18)
+        .setStrokeStyle(1, entry.accent),
+      this.add
+        .text(x, 26, '開発中', { fontFamily: FONT, fontSize: '12px', color: accentCss })
+        .setOrigin(0.5),
+    );
+  }
+
+  /** The toggle row and the board it reveals. Pushes its objects onto `children`. */
+  private buildRanking(
+    entry: GameEntry,
+    children: Phaser.GameObjects.GameObject[],
+  ): Ranking {
     const divider = this.add.rectangle(0, HEADER_HEIGHT, CARD_WIDTH - 24, 1, entry.accent, 0.35);
     const toggleY = HEADER_HEIGHT + TOGGLE_HEIGHT / 2;
     const toggleLabel = this.add
@@ -171,60 +248,17 @@ export class MenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    // Two fixed-size hit areas rather than one interactive panel: the panel's
-    // height changes as the ranking opens, and a resized rectangle keeps the
-    // hit area it was given at setInteractive time.
-    const playHit = this.add
-      .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
-      .setInteractive({ useHandCursor: true });
     const toggleHit = this.add
       .rectangle(0, toggleY, CARD_WIDTH, TOGGLE_HEIGHT, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
+    toggleHit.on('pointerup', () => this.toggleRanking(this.cards.findIndex((c) => c.entry === entry)));
 
     const body = [...names, ...scores, status];
     body.forEach((object) => object.setVisible(false));
 
-    const container = this.add.container(WIDTH / 2, 0, [
-      panel,
-      stripe,
-      icon,
-      title,
-      tagline,
-      divider,
-      toggleLabel,
-      arrow,
-      ...body,
-      playHit,
-      toggleHit,
-    ]);
+    children.push(divider, toggleLabel, arrow, ...body, toggleHit);
 
-    const card: Card = {
-      entry,
-      container,
-      panel,
-      stripe,
-      arrow,
-      names,
-      scores,
-      status,
-      body,
-      size: { h: COLLAPSED_CARD_HEIGHT },
-    };
-
-    // Press feedback: sink on touch, launch on release.
-    playHit.on('pointerdown', () => {
-      this.tweens.add({ targets: container, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
-    });
-    playHit.on('pointerout', () => {
-      this.tweens.add({ targets: container, scale: 1, duration: 90 });
-    });
-    playHit.on('pointerup', () => {
-      this.tweens.add({ targets: container, scale: 1, duration: 60 });
-      this.scene.start(entry.sceneKey);
-    });
-    toggleHit.on('pointerup', () => this.toggleRanking(index));
-
-    return card;
+    return { arrow, names, scores, status, body };
   }
 
   private playEntrance(card: Card, index: number): void {
@@ -242,25 +276,29 @@ export class MenuScene extends Phaser.Scene {
 
   /** Opens the tapped card's ranking, closing whichever was open. */
   private toggleRanking(index: number): void {
+    if (index < 0) return;
     this.openIndex = this.openIndex === index ? -1 : index;
 
     this.cards.forEach((card, i) => {
       const open = i === this.openIndex;
-      card.arrow.setText(open ? '▴' : '▾');
-      // A fade from a previous toggle would otherwise fight this one.
-      this.tweens.killTweensOf(card.body);
-      card.body.forEach((object) => object.setVisible(open));
-      if (open) {
-        // Fades up as the panel grows, so the rows are never drawn outside it.
-        card.body.forEach((object) => object.setAlpha(0));
-        this.tweens.add({
-          targets: card.body,
-          alpha: 1,
-          duration: OPEN_DURATION,
-          ease: 'Sine.easeOut',
-        });
+      const ranking = card.ranking;
+      if (ranking) {
+        ranking.arrow.setText(open ? '▴' : '▾');
+        // A fade from a previous toggle would otherwise fight this one.
+        this.tweens.killTweensOf(ranking.body);
+        ranking.body.forEach((object) => object.setVisible(open));
+        if (open) {
+          // Fades up as the panel grows, so the rows are never drawn outside it.
+          ranking.body.forEach((object) => object.setAlpha(0));
+          this.tweens.add({
+            targets: ranking.body,
+            alpha: 1,
+            duration: OPEN_DURATION,
+            ease: 'Sine.easeOut',
+          });
+        }
       }
-      this.growPanel(card, cardHeight(open, true));
+      this.growPanel(card, cardHeight(open, ranking !== undefined));
     });
 
     this.layout(true);
@@ -283,7 +321,7 @@ export class MenuScene extends Phaser.Scene {
 
   private layout(animate: boolean): void {
     const tops = cardTops(
-      this.cards.map((_, i) => cardHeight(i === this.openIndex, true)),
+      this.cards.map((card, i) => cardHeight(i === this.openIndex, card.ranking !== undefined)),
       HEIGHT,
     );
     this.cards.forEach((card, i) => {
@@ -327,8 +365,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private async showBoard(card: Card): Promise<void> {
+    const ranking = card.ranking;
+    if (!ranking) return;
+
     const gen = this.buildGen;
-    this.resetBoard(card);
+    this.resetBoard(ranking);
     try {
       const entries = await this.loadBoard(card.entry.gameKey);
       if (!this.stillCurrent(gen)) return;
@@ -336,12 +377,12 @@ export class MenuScene extends Phaser.Scene {
       // before they are drawn — see ensureGlyphs.
       await ensureGlyphs(glyphsOf(entries));
       if (!this.stillCurrent(gen)) return;
-      this.renderBoard(card, entries);
+      this.renderBoard(ranking, entries);
     } catch {
       if (!this.stillCurrent(gen)) return;
-      card.names.forEach((row) => row.setVisible(false));
-      card.scores.forEach((row) => row.setVisible(false));
-      card.status.setText('ランキングを取得できませんでした');
+      ranking.names.forEach((row) => row.setVisible(false));
+      ranking.scores.forEach((row) => row.setVisible(false));
+      ranking.status.setText('ランキングを取得できませんでした');
     }
   }
 
@@ -349,22 +390,22 @@ export class MenuScene extends Phaser.Scene {
     return this.sys.isActive() && gen === this.buildGen;
   }
 
-  private resetBoard(card: Card): void {
-    card.status.setText('');
-    card.names.forEach((row, i) => row.setVisible(true).setText(`${i + 1}  ...`).setColor(DIM));
-    card.scores.forEach((row) => row.setVisible(true).setText(''));
+  private resetBoard(ranking: Ranking): void {
+    ranking.status.setText('');
+    ranking.names.forEach((row, i) => row.setVisible(true).setText(`${i + 1}  ...`).setColor(DIM));
+    ranking.scores.forEach((row) => row.setVisible(true).setText(''));
   }
 
-  private renderBoard(card: Card, entries: Entry[]): void {
-    card.names.forEach((row, i) => {
+  private renderBoard(ranking: Ranking, entries: Entry[]): void {
+    ranking.names.forEach((row, i) => {
       const entry: Entry | undefined = entries[i];
       if (!entry) {
         row.setText(`${i + 1}  ---`).setColor(DIM);
-        card.scores[i].setText('');
+        ranking.scores[i].setText('');
         return;
       }
       row.setText(`${i + 1}  ${entry.name}`).setColor(BRIGHT);
-      card.scores[i].setText(String(entry.score)).setColor(BRIGHT);
+      ranking.scores[i].setText(String(entry.score)).setColor(BRIGHT);
     });
   }
 }

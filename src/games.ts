@@ -26,6 +26,15 @@ export const GAMES: GameEntry[] = [
     accent: 0x4da6ff,
     icon: 'bird',
   },
+  {
+    title: '人生ゲーム',
+    tagline: 'ルーレットをまわして、ゴールへ',
+    sceneKey: 'Life',
+    gameKey: 'life',
+    accent: 0xffb347,
+    icon: 'disc',
+    unreleased: true,
+  },
 ];
 
 /**
