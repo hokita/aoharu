@@ -31,7 +31,15 @@ export function rankingRowY(index: number): number {
   return COLLAPSED_CARD_HEIGHT + RANKING_PAD_TOP + RANKING_ROW_HEIGHT / 2 + index * RANKING_ROW_HEIGHT;
 }
 
-export function cardHeight(open: boolean): number {
+/**
+ * A card's height.
+ *
+ * `rankable` is false for a game with no board to show. An unreleased game
+ * never submits a score, so there is nothing to reveal below its header and
+ * the ranking row is not drawn at all.
+ */
+export function cardHeight(open: boolean, rankable: boolean): number {
+  if (!rankable) return HEADER_HEIGHT;
   return open ? EXPANDED_CARD_HEIGHT : COLLAPSED_CARD_HEIGHT;
 }
 

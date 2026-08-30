@@ -260,7 +260,7 @@ export class MenuScene extends Phaser.Scene {
           ease: 'Sine.easeOut',
         });
       }
-      this.growPanel(card, cardHeight(open));
+      this.growPanel(card, cardHeight(open, true));
     });
 
     this.layout(true);
@@ -283,7 +283,7 @@ export class MenuScene extends Phaser.Scene {
 
   private layout(animate: boolean): void {
     const tops = cardTops(
-      this.cards.map((_, i) => cardHeight(i === this.openIndex)),
+      this.cards.map((_, i) => cardHeight(i === this.openIndex, true)),
       HEIGHT,
     );
     this.cards.forEach((card, i) => {
