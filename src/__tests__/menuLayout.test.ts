@@ -4,11 +4,11 @@ import {
   CARD_BOTTOM_MARGIN,
   CARD_SPACING,
   COLLAPSED_CARD_HEIGHT,
+  cardHeight,
+  cardTops,
   EXPANDED_CARD_HEIGHT,
   HEADER_HEIGHT,
   MIN_STACK_TOP,
-  cardHeight,
-  cardTops,
 } from '../ui/menuLayout';
 
 const CANVAS = 932;

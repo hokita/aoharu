@@ -1,23 +1,22 @@
 import Phaser from 'phaser';
-
-import { intersects, type Rect } from '../core/collision';
 import { playSfx, startBgm, stopBgm } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-import { createFlight, flap, step as flightStep, tiltOf, type FlightState } from '../core/flight';
+import { intersects, type Rect } from '../core/collision';
+import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
 import { saveBest } from '../core/highScore';
 import {
   BIRD_GAME_KEY,
+  type Entry,
   glyphsOf,
   highlightIndexOf,
   qualifies,
-  type Entry,
 } from '../core/leaderboard';
 import {
   createPipes,
-  passedPipe,
-  rectsOf,
-  step as pipesStep,
   type PipesState,
+  passedPipe,
+  step as pipesStep,
+  rectsOf,
 } from '../core/pipes';
 import { earnsReward } from '../core/reward';
 import { createScore, increment, type ScoreState } from '../core/score';
@@ -275,7 +274,9 @@ export class BirdScene extends Phaser.Scene {
     this.setGameOverUiActive(false);
     this.bird.setPosition(BIRD_X, BIRD_START_Y).setRotation(0);
     this.drawPipes();
-    this.rankingRows.forEach((row, i) => row.setText(`${i + 1}  ---`).setColor('#9fb4d8'));
+    this.rankingRows.forEach((row, i) => {
+      row.setText(`${i + 1}  ---`).setColor('#9fb4d8');
+    });
     this.rankingStatus.setText('');
   }
 
@@ -307,7 +308,6 @@ export class BirdScene extends Phaser.Scene {
     g.fillStyle(0x7bb661);
     g.fillRect(0, PLAY_BOTTOM, WIDTH, 10);
   }
-
 
   // Hiding the container is not enough on its own: in practice its
   // interactive children still land in the pointer's hit-test while hidden,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { visibleGames, type GameEntry } from '../games';
+import { type GameEntry, visibleGames } from '../games';
 
 function entry(title: string, unreleased = false): GameEntry {
   return {

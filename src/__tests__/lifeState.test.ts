@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOARD, GOAL_INDEX, START_MONEY } from '../core/life/board';
-import {
-  ROULETTE_MAX,
-  createLife,
-  reduce,
-  rollRoulette,
-  type LifeState,
-} from '../core/life/state';
+import { createLife, type LifeState, ROULETTE_MAX, reduce, rollRoulette } from '../core/life/state';
 
 function spin(state: LifeState, roll: number): LifeState {
   return reduce(state, { type: 'spin', roll });

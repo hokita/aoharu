@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 import { saveBest } from '../core/highScore';
 import { BOARD, GOAL_INDEX } from '../core/life/board';
-import { createLife, reduce, rollRoulette, type LifeState } from '../core/life/state';
+import { createLife, type LifeState, reduce, rollRoulette } from '../core/life/state';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { TILE_SIZE, tileCenter } from '../ui/lifeLayout';
 

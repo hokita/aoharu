@@ -1,22 +1,22 @@
 import Phaser from 'phaser';
 
 import { isDebug } from '../core/debug';
-import { glyphsOf, type Entry } from '../core/leaderboard';
-import { GAMES, visibleGames, type GameEntry } from '../games';
+import { type Entry, glyphsOf } from '../core/leaderboard';
+import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { GAMES, type GameEntry, visibleGames } from '../games';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
-import { fetchTop } from '../firebase';
 import {
   CARD_WIDTH,
   COLLAPSED_CARD_HEIGHT,
+  cardHeight,
+  cardTops,
   HEADER_HEIGHT,
   RANKING_BODY_HEIGHT,
   RANKING_ROWS,
-  TOGGLE_HEIGHT,
-  cardHeight,
-  cardTops,
   rankingRowY,
+  TOGGLE_HEIGHT,
 } from '../ui/menuLayout';
 
 const BACKGROUND_KEY = 'menu-bg';
@@ -83,7 +83,9 @@ export class MenuScene extends Phaser.Scene {
     const entries = visibleGames(GAMES, isDebug(window.location.search));
     this.cards = entries.map((entry, i) => this.buildCard(entry, i));
     this.layout(false);
-    this.cards.forEach((card, i) => this.playEntrance(card, i));
+    this.cards.forEach((card, i) => {
+      this.playEntrance(card, i);
+    });
   }
 
   private drawSky(): void {
@@ -179,9 +181,7 @@ export class MenuScene extends Phaser.Scene {
       return this.add.sprite(x, HEADER_HEIGHT / 2, BIRD_TEXTURE);
     }
     // 人生ゲーム's token, at the size it sits on the board.
-    return this.add
-      .circle(x, HEADER_HEIGHT / 2, 15, entry.accent)
-      .setStrokeStyle(2, 0x06121f);
+    return this.add.circle(x, HEADER_HEIGHT / 2, 15, entry.accent).setStrokeStyle(2, 0x06121f);
   }
 
   /** The 開発中 pill on an unreleased card's header. */
@@ -190,9 +190,7 @@ export class MenuScene extends Phaser.Scene {
     const x = CARD_WIDTH / 2 - 44;
 
     children.push(
-      this.add
-        .rectangle(x, 26, 60, 22, entry.accent, 0.18)
-        .setStrokeStyle(1, entry.accent),
+      this.add.rectangle(x, 26, 60, 22, entry.accent, 0.18).setStrokeStyle(1, entry.accent),
       this.add
         .text(x, 26, '開発中', { fontFamily: FONT, fontSize: '12px', color: accentCss })
         .setOrigin(0.5),
@@ -255,7 +253,9 @@ export class MenuScene extends Phaser.Scene {
     toggleHit.on('pointerup', () => this.toggleRanking(index));
 
     const body = [...names, ...scores, status];
-    body.forEach((object) => object.setVisible(false));
+    body.forEach((object) => {
+      object.setVisible(false);
+    });
 
     children.push(divider, toggleLabel, arrow, ...body, toggleHit);
 
@@ -286,10 +286,14 @@ export class MenuScene extends Phaser.Scene {
         ranking.arrow.setText(open ? '▴' : '▾');
         // A fade from a previous toggle would otherwise fight this one.
         this.tweens.killTweensOf(ranking.body);
-        ranking.body.forEach((object) => object.setVisible(open));
+        ranking.body.forEach((object) => {
+          object.setVisible(open);
+        });
         if (open) {
           // Fades up as the panel grows, so the rows are never drawn outside it.
-          ranking.body.forEach((object) => object.setAlpha(0));
+          ranking.body.forEach((object) => {
+            object.setAlpha(0);
+          });
           this.tweens.add({
             targets: ranking.body,
             alpha: 1,
@@ -380,8 +384,12 @@ export class MenuScene extends Phaser.Scene {
       this.renderBoard(ranking, entries);
     } catch {
       if (!this.stillCurrent(gen)) return;
-      ranking.names.forEach((row) => row.setVisible(false));
-      ranking.scores.forEach((row) => row.setVisible(false));
+      ranking.names.forEach((row) => {
+        row.setVisible(false);
+      });
+      ranking.scores.forEach((row) => {
+        row.setVisible(false);
+      });
       ranking.status.setText('ランキングを取得できませんでした');
     }
   }
@@ -392,8 +400,15 @@ export class MenuScene extends Phaser.Scene {
 
   private resetBoard(ranking: Ranking): void {
     ranking.status.setText('');
-    ranking.names.forEach((row, i) => row.setVisible(true).setText(`${i + 1}  ...`).setColor(DIM));
-    ranking.scores.forEach((row) => row.setVisible(true).setText(''));
+    ranking.names.forEach((row, i) => {
+      row
+        .setVisible(true)
+        .setText(`${i + 1}  ...`)
+        .setColor(DIM);
+    });
+    ranking.scores.forEach((row) => {
+      row.setVisible(true).setText('');
+    });
   }
 
   private renderBoard(ranking: Ranking, entries: Entry[]): void {

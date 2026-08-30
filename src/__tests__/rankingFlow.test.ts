@@ -46,7 +46,10 @@ describe('runRankingFlow submit caching', () => {
     await scene.runRankingFlow(5);
 
     expect(await scene.topPromise).toEqual([entry('とり', 5)]);
-    expect(scene.renderRanking).toHaveBeenCalledWith([entry('とり', 5)], { name: 'とり', score: 5 });
+    expect(scene.renderRanking).toHaveBeenCalledWith([entry('とり', 5)], {
+      name: 'とり',
+      score: 5,
+    });
   });
 
   it('leaves a newer run’s board alone when the submitting run went stale', async () => {
@@ -64,10 +67,7 @@ describe('runRankingFlow submit caching', () => {
     await scene.runRankingFlow(5);
 
     expect(await scene.topPromise).toEqual(fresh);
-    expect(scene.renderRanking).not.toHaveBeenCalledWith(
-      [entry('とり', 5)],
-      expect.anything(),
-    );
+    expect(scene.renderRanking).not.toHaveBeenCalledWith([entry('とり', 5)], expect.anything());
   });
 });
 

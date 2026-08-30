@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   clampFieldValue,
+  type Entry,
   glyphsOf,
-  MAX_SCORE,
   highlightIndexOf,
+  MAX_SCORE,
   qualifies,
   sanitizeName,
   trimToCodePoints,
-  type Entry,
 } from '../core/leaderboard';
 
 const e = (name: string, score: number): Entry => ({ name, score, at: 0 });
@@ -84,7 +84,7 @@ describe('clampFieldValue', () => {
     // Ten zero-width spaces then 鳥: trimming the raw string first would keep
     // only the invisible ones and leave a field the server would reject,
     // even though sanitizeName accepts 鳥.
-    const raw = '\u200b'.repeat(10) + '鳥';
+    const raw = `${'\u200b'.repeat(10)}鳥`;
     expect(clampFieldValue(raw)).toBe('鳥');
     expect(sanitizeName(clampFieldValue(raw))).toBe('鳥');
   });

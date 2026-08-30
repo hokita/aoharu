@@ -47,7 +47,16 @@ export function playSfx(tones: ToneSpec[]): void {
   if (!ac) return;
   const now = ac.currentTime;
   for (const t of tones) {
-    scheduleTone(ac, ac.destination, t.wave, t.freqStart, t.freqEnd, t.gain, now + t.time, now + t.time + t.duration);
+    scheduleTone(
+      ac,
+      ac.destination,
+      t.wave,
+      t.freqStart,
+      t.freqEnd,
+      t.gain,
+      now + t.time,
+      now + t.time + t.duration,
+    );
   }
 }
 

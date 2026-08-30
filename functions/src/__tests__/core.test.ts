@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyScore, isValidScore, sanitizeName, type Entry } from '../core';
+import { applyScore, type Entry, isValidScore, sanitizeName } from '../core';
 
 const e = (name: string, score: number, at = 0): Entry => ({ name, score, at });
 
@@ -50,12 +50,9 @@ describe('isValidScore', () => {
   it.each([1, 500, 999])('accepts %d', (n) => {
     expect(isValidScore(n)).toBe(true);
   });
-  it.each([0, -1, 1000, 1.5, NaN, Infinity, '5', null, undefined, {}])(
-    'rejects %p',
-    (v) => {
-      expect(isValidScore(v)).toBe(false);
-    },
-  );
+  it.each([0, -1, 1000, 1.5, NaN, Infinity, '5', null, undefined, {}])('rejects %p', (v) => {
+    expect(isValidScore(v)).toBe(false);
+  });
 });
 
 describe('sanitizeName', () => {
