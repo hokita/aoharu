@@ -13,12 +13,15 @@ import {
   rankPlayers,
   resetRoom,
   SEAT_COUNT,
+  seatOfPlayer,
 } from '../core/life/room';
 import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
 import { isGain, STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { repaintText } from '../ui/fontReady';
 import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { PLAYER_COLORS, PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
@@ -61,9 +64,6 @@ const ROULETTE_Y = 118;
 
 /** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
 const SPIN_BUTTON_Y = HEIGHT - 82;
-
-/** One per player index, from the board's own palette. */
-const TOKEN_COLORS = [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a];
 
 /** Where the turn banner sits, between the stat HUD and the board. */
 const TURN_Y = 150;
@@ -192,7 +192,7 @@ export class LifeScene extends Phaser.Scene {
     const start = tokenCenter(0, 0);
     this.tokens = Array.from({ length: SEAT_COUNT }, (_, player) =>
       this.add
-        .circle(start.x, start.y, TOKEN_RADIUS, TOKEN_COLORS[player])
+        .circle(start.x, start.y, TOKEN_RADIUS, PLAYER_COLORS[player])
         .setStrokeStyle(2, 0x06121f)
         .setDepth(10)
         .setVisible(false),
@@ -457,7 +457,12 @@ export class LifeScene extends Phaser.Scene {
   private syncTokens(state: LifeState): void {
     state.players.forEach((player, index) => {
       const { x, y } = tokenCenter(player.position, index);
-      this.tokens[index].setPosition(x, y).setVisible(true);
+      // Coloured here rather than at construction: a token's colour belongs to
+      // the seat its player claimed, which is not known until a room arrives.
+      this.tokens[index]
+        .setFillStyle(PLAYER_COLORS[seatOfPlayer(this.room, index) ?? index])
+        .setPosition(x, y)
+        .setVisible(true);
     });
     for (let index = state.players.length; index < SEAT_COUNT; index++) {
       this.tokens[index].setVisible(false);
@@ -701,9 +706,14 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
       if (entry.index === mine) myTotal = entry.total;
+      // repaintText, not setText: the name is typed at runtime, so its font
+      // subset may have landed only after an earlier draw — see fontReady.ts.
+      repaintText(
+        text,
+        `${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+      );
       text
-        .setText(`${row + 1}位  ${entry.name}  ${entry.total}`)
-        .setColor(entry.index === mine ? ACCENT_CSS : '#e8f4ff')
+        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
     });
 
