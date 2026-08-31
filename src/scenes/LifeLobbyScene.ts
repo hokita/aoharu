@@ -57,6 +57,8 @@ export class LifeLobbyScene extends Phaser.Scene {
    * thing that can tell the two apart. Same reasoning as LifeScene's own field.
    */
   private generation = 0;
+  /** The open name prompt, so leaving the lobby can take it back. */
+  private promptAbort: AbortController | null = null;
 
   private seatButtons!: Phaser.GameObjects.Rectangle[];
   private seatNames!: Phaser.GameObjects.Text[];
@@ -76,6 +78,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.room = createRoom();
     this.offline = false;
     this.leaving = false;
+    this.promptAbort = null;
     // Incremented, not reset — see the field's own comment for why.
     this.generation += 1;
 
@@ -145,6 +148,12 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribe = null;
+      // The prompt is a DOM overlay, not a game object, so nothing about
+      // leaving this scene takes it down on its own — and it covers the whole
+      // viewport, so it would swallow every tap on whatever replaces the
+      // lobby. Most often that is the board: another client pressing スタート
+      // starts it under an open prompt.
+      this.dismissPrompt();
     });
   }
 
@@ -258,7 +267,15 @@ export class LifeLobbyScene extends Phaser.Scene {
     }
 
     const generation = this.generation;
-    const name = await promptName({ label: 'なまえを入力', value: loadPlayerName() });
+    // Held so `dismissPrompt` can close a prompt this scene will not outlive.
+    const controller = new AbortController();
+    this.promptAbort = controller;
+    const name = await promptName({
+      label: 'なまえを入力',
+      value: loadPlayerName(),
+      signal: controller.signal,
+    });
+    if (this.promptAbort === controller) this.promptAbort = null;
     if (name === null) return;
     // The prompt is modal but the room is not: a snapshot can have started the
     // match, or another scene visit can have begun, while it was open.
@@ -271,6 +288,12 @@ export class LifeLobbyScene extends Phaser.Scene {
     // took the seat meanwhile, claimSeat returns the room unchanged and the
     // next snapshot shows the player why.
     this.commit(claimSeat(this.room, seat, this.clientId, name));
+  }
+
+  /** Closes any open name prompt, resolving it as a cancel. */
+  private dismissPrompt(): void {
+    this.promptAbort?.abort();
+    this.promptAbort = null;
   }
 
   /**

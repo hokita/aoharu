@@ -7,6 +7,15 @@ export interface NamePromptOptions {
   label?: string;
   /** What the field starts with — e.g. the name this player used last time. */
   value?: string;
+  /**
+   * Closes the modal and resolves null when aborted.
+   *
+   * The overlay is `position:fixed` over the whole viewport, so a prompt left
+   * mounted after the scene that opened it goes away would swallow every tap
+   * on the scene that replaced it. Whoever opens a prompt that can be
+   * outlived has to be able to take it back.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -15,6 +24,11 @@ export interface NamePromptOptions {
  */
 export function promptName(options: NamePromptOptions = {}): Promise<string | null> {
   return new Promise((resolve) => {
+    if (options.signal?.aborted) {
+      resolve(null);
+      return;
+    }
+
     const overlay = document.createElement('div');
     overlay.style.cssText =
       'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
@@ -58,9 +72,12 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     ok.disabled = true;
 
     const finish = (value: string | null): void => {
+      options.signal?.removeEventListener('abort', abort);
       overlay.remove();
       resolve(value);
     };
+    const abort = (): void => finish(null);
+    options.signal?.addEventListener('abort', abort);
 
     // Trimming mid-composition would fight the IME (it rewrites the field as
     // you convert), so the limit is applied once the composition commits.
