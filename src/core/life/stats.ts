@@ -67,3 +67,31 @@ export function isGain(key: StatKey, delta: number): boolean {
 export function score(stats: Stats): number {
   return stats.money + stats.smart + stats.beauty + stats.art + stats.sport - stats.stress;
 }
+
+/** One row of the event popup's grid: where a stat stands, and what just moved it. */
+export interface StatLine {
+  key: StatKey;
+  value: number;
+  /** null when the event left this stat alone — the popup then draws no delta. */
+  delta: number | null;
+}
+
+/**
+ * All six stats as the event popup draws them.
+ *
+ * `stats` is the player's state *after* the event, so the caller passes the
+ * post-`applyEffects` value and the same effects that produced it. Six rows
+ * always, in STAT_KEYS order: the popup's cells are built once and reused, so
+ * a variable-length list would leave stale text behind.
+ *
+ * `delta` distinguishes null from 0 on purpose. An event that names a stat
+ * said something about it even when the number did not move, and "+0" is a
+ * different thing to read than a blank.
+ */
+export function statLines(stats: Stats, effects: Effects): StatLine[] {
+  return STAT_KEYS.map((key) => ({
+    key,
+    value: stats[key],
+    delta: effects[key] ?? null,
+  }));
+}

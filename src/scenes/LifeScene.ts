@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
-import { BOARD, GOAL_INDEX, type LifeEvent, type Tier } from '../core/life/board';
+import { BOARD, GOAL_INDEX, type Tier } from '../core/life/board';
 import {
   applySpin,
   createRoom,
@@ -16,7 +16,15 @@ import {
   seatOfPlayer,
 } from '../core/life/room';
 import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
-import { isGain, STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
+import {
+  type Effects,
+  isGain,
+  STAT_KEYS,
+  STAT_LABELS,
+  type StatKey,
+  type Stats,
+  statLines,
+} from '../core/life/stats';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
@@ -92,12 +100,18 @@ const STATUS_BUTTON_HEIGHT = 40;
 const STATUS_ROW_HEIGHT = 76;
 
 /**
- * How many effect lines the event popup can draw.
+ * The event popup's stat grid: two columns of three, one cell per stat.
  *
- * The lines are built once and reused, so this is a real ceiling rather than a
- * guess; `lifeBoard.test.ts` holds the pools to it.
+ * Two columns rather than the HUD's three because a cell here carries a delta
+ * as well as a value — `ストレス 100 +60` does not fit in a third of the
+ * panel. Each cell left-aligns its label at LABEL_X and right-aligns its
+ * delta at DELTA_X, so the labels line up down the left of a column and the
+ * deltas down its right, and neither ragged number pushes the other around.
  */
-const MAX_EFFECT_LINES = 3;
+const GRID_COLUMNS = 2;
+const GRID_LABEL_X = [-150, 10];
+const GRID_DELTA_X = [-10, 150];
+const GRID_ROW_Y = [-16, 14, 44];
 
 /** A delta as the popup writes it: signed, so +0 never appears unsigned. */
 function signed(delta: number): string {
@@ -164,7 +178,7 @@ export class LifeScene extends Phaser.Scene {
   private eventOwner!: Phaser.GameObjects.Text;
   private eventIcon!: Phaser.GameObjects.Text;
   private eventLabel!: Phaser.GameObjects.Text;
-  private effectTexts!: Phaser.GameObjects.Text[];
+  private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
   private nextButton!: Phaser.GameObjects.Rectangle;
 
   private statusUi!: Phaser.GameObjects.Container;
@@ -745,7 +759,7 @@ export class LifeScene extends Phaser.Scene {
     this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
     this.eventIcon.setText(square.tier ? TIER_STYLE[square.tier].icon : '');
     this.eventLabel.setText(log.event.label);
-    this.renderEffects(log.event);
+    this.renderEventStats(state.players[log.player].stats, log.event.effects);
     this.resume = done;
     this.setEventActive(true);
   }
@@ -762,19 +776,32 @@ export class LifeScene extends Phaser.Scene {
     return `${state.players[player].name} のイベント`;
   }
 
-  private renderEffects(event: LifeEvent): void {
-    const changed = STAT_KEYS.filter((key) => event.effects[key] !== undefined);
+  /**
+   * Where the player now stands, and what this event just did to it.
+   *
+   * All six stats, not only the ones the event named: the popup covers the
+   * HUD, so a player reading `お金 +300` used to have no way to see what that
+   * made their money without dismissing it first. `stats` are the mover's
+   * *post*-event numbers, so the value and the delta agree — `reveal` has
+   * already advanced `this.state` to the state that produced them.
+   *
+   * An untouched stat is drawn dim with no delta, which is what makes the
+   * changed ones read at a glance.
+   */
+  private renderEventStats(stats: Stats, effects: Effects): void {
+    statLines(stats, effects).forEach((line, index) => {
+      const cell = this.statCells[index];
+      cell.value
+        .setText(`${STAT_LABELS[line.key]} ${line.value}`)
+        .setColor(line.delta === null ? DIM : '#e8f4ff');
 
-    this.effectTexts.forEach((text, line) => {
-      const key = changed[line];
-      if (key === undefined) {
-        text.setText('').setVisible(false);
+      if (line.delta === null) {
+        cell.delta.setText('').setVisible(false);
         return;
       }
-      const delta = event.effects[key] ?? 0;
-      text
-        .setText(`${STAT_LABELS[key]} ${signed(delta)}`)
-        .setColor(isGain(key, delta) ? GAIN : LOSS)
+      cell.delta
+        .setText(signed(line.delta))
+        .setColor(isGain(line.key, line.delta) ? GAIN : LOSS)
         .setVisible(true);
     });
   }
@@ -879,11 +906,22 @@ export class LifeScene extends Phaser.Scene {
     this.eventLabel = this.add
       .text(cx, cy - 62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
       .setOrigin(0.5);
-    this.effectTexts = Array.from({ length: MAX_EFFECT_LINES }, (_, line) =>
-      this.add
-        .text(cx, cy - 12 + line * 32, '', { ...TEXT_STYLE, fontSize: '19px' })
-        .setOrigin(0.5),
-    );
+    // One cell per stat, in STAT_KEYS order, filling the grid row-major. Built
+    // once and reused like every other panel here, which is why `statLines`
+    // always returns six rows rather than only the ones an event touched.
+    this.statCells = STAT_KEYS.map((_, index) => {
+      const column = index % GRID_COLUMNS;
+      const y = cy + GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)];
+
+      return {
+        value: this.add
+          .text(cx + GRID_LABEL_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
+          .setOrigin(0, 0.5),
+        delta: this.add
+          .text(cx + GRID_DELTA_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
+          .setOrigin(1, 0.5),
+      };
+    });
 
     this.nextButton = this.add
       .rectangle(cx, cy + 118, 220, 52, ACCENT)
@@ -899,7 +937,7 @@ export class LifeScene extends Phaser.Scene {
         this.eventOwner,
         this.eventIcon,
         this.eventLabel,
-        ...this.effectTexts,
+        ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
         this.nextButton,
         nextLabel,
       ])

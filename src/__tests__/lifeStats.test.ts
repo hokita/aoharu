@@ -7,6 +7,7 @@ import {
   STAT_LABELS,
   type Stats,
   score,
+  statLines,
 } from '../core/life/stats';
 
 describe('STAT_KEYS', () => {
@@ -77,5 +78,40 @@ describe('score', () => {
     const frazzled: Stats = { ...START_STATS, stress: 70 };
 
     expect(score(frazzled)).toBe(score(calm) - 70);
+  });
+});
+
+describe('statLines', () => {
+  // The popup used to draw only the stats an event touched. It draws all six
+  // now, so the shape is fixed and the *deltas* are what varies.
+  it('returns every stat, in draw order, whatever the event touched', () => {
+    const lines = statLines(START_STATS, { money: 30 });
+
+    expect(lines.map((line) => line.key)).toEqual(STAT_KEYS);
+  });
+
+  it('carries the value the stat holds after the event', () => {
+    const stats = applyEffects(START_STATS, { money: 300, stress: -10 });
+
+    const lines = statLines(stats, { money: 300, stress: -10 });
+
+    expect(lines.find((line) => line.key === 'money')?.value).toBe(START_STATS.money + 300);
+    expect(lines.find((line) => line.key === 'stress')?.value).toBe(START_STATS.stress - 10);
+  });
+
+  it('gives a touched stat its delta and an untouched one null', () => {
+    const lines = statLines(START_STATS, { smart: 25 });
+
+    expect(lines.find((line) => line.key === 'smart')?.delta).toBe(25);
+    expect(lines.find((line) => line.key === 'money')?.delta).toBeNull();
+  });
+
+  // null and 0 are different answers: the popup hides the delta text on the
+  // first and writes "+0" on the second. An event that names a stat said
+  // something about it, even when it said nothing changed.
+  it('distinguishes an explicit zero from an absent key', () => {
+    const lines = statLines(START_STATS, { art: 0 });
+
+    expect(lines.find((line) => line.key === 'art')?.delta).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Room } from '../core/life/room';
 import type { LifeState, Player } from '../core/life/state';
-import { START_STATS } from '../core/life/stats';
+import { applyEffects, START_STATS } from '../core/life/stats';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -340,5 +340,86 @@ describe('panels that cover each other', () => {
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.statusButton.interactive).toBe(true);
+  });
+});
+
+/** A stand-in for the parts of LifeScene that renderEventStats touches. */
+function fakeEventScene() {
+  return {
+    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    renderEventStats: LifeScene.prototype['renderEventStats'],
+  };
+}
+
+describe('renderEventStats', () => {
+  // The popup covers the HUD, so before this it told you an event was worth
+  // +300 without ever saying what that made your money.
+  it('draws all six stats, not only the ones the event touched', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
+
+    expect(scene.statCells.map((cell) => cell.value.text)).toEqual([
+      'お金 400',
+      '賢さ 0',
+      '美容 0',
+      '芸術 0',
+      '運動 0',
+      'ストレス 0',
+    ]);
+  });
+
+  it('hangs a signed delta off the stats the event moved, and nothing off the rest', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300, stress: -10 }), {
+      money: 300,
+      stress: -10,
+    });
+
+    expect(scene.statCells[0].delta.text).toBe('+300');
+    expect(scene.statCells[0].delta.visible).toBe(true);
+    expect(scene.statCells[5].delta.text).toBe('-10');
+    expect(scene.statCells[1].delta.text).toBe('');
+    expect(scene.statCells[1].delta.visible).toBe(false);
+  });
+
+  // Stress is the one stat where down is up. Colour is the only thing in the
+  // popup that says so.
+  it('colours a delta by whether it is good news, not by its sign', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: -40, stress: -10 }), {
+      money: -40,
+      stress: -10,
+    });
+
+    expect(scene.statCells[0].delta.color).toBe('#ff8a8a');
+    expect(scene.statCells[5].delta.color).toBe('#7ddf8f');
+  });
+
+  // Six equally-bright numbers would bury the two that just moved.
+  it('dims the stats the event left alone', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
+
+    expect(scene.statCells[0].value.color).toBe('#e8f4ff');
+    expect(scene.statCells[1].value.color).toBe('#9fb4d8');
+  });
+
+  // A stale row from the previous event would otherwise read as this one's.
+  it('rewrites every cell on a second event', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
+    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), { smart: 25 });
+
+    expect(scene.statCells[0].delta.visible).toBe(false);
+    // Cleared, not merely hidden — the same belt-and-braces every other hide
+    // path in the scene uses, so nothing can resurface a previous event's
+    // number by turning a cell back on.
+    expect(scene.statCells[0].delta.text).toBe('');
+    expect(scene.statCells[1].delta.text).toBe('+25');
   });
 });
