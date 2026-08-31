@@ -8,6 +8,7 @@ import {
   createRoom,
   isMyTurn,
   isRenderable,
+  nameAt,
   playerIndexOf,
   type Room,
   rankPlayers,
@@ -31,13 +32,20 @@ function stateWith(...players: Player[]): LifeState {
   return { players, turn: 0, last: null, finished: false };
 }
 
-/** A lobby with the given seats already claimed. */
-function lobbyWith(...claims: [number, string][]): Room {
-  return claims.reduce((room, [seat, clientId]) => claimSeat(room, seat, clientId), createRoom());
+/**
+ * A lobby with the given seats already claimed. The name defaults to the seat
+ * label, so the tests written before names existed still describe the same
+ * rooms.
+ */
+function lobbyWith(...claims: [number, string, string?][]): Room {
+  return claims.reduce(
+    (room, [seat, clientId, name]) => claimSeat(room, seat, clientId, name ?? SEAT_LABELS[seat]),
+    createRoom(),
+  );
 }
 
 /** A match already under way, started from the given seat claims. */
-function playing(...claims: [number, string][]): Room {
+function playing(...claims: [number, string, string?][]): Room {
   return startMatch(lobbyWith(...claims));
 }
 
@@ -61,6 +69,7 @@ describe('createRoom', () => {
     expect(createRoom()).toEqual({
       phase: 'lobby',
       seats: [null, null, null, null],
+      names: [null, null, null, null],
       owners: [],
       state: null,
       version: 0,
@@ -74,18 +83,18 @@ describe('createRoom', () => {
 
 describe('claimSeat', () => {
   it('puts the client in an empty seat', () => {
-    expect(claimSeat(createRoom(), 1, 'cid-a').seats).toEqual([null, 'cid-a', null, null]);
+    expect(claimSeat(createRoom(), 1, 'cid-a', 'ひろ').seats).toEqual([null, 'cid-a', null, null]);
   });
 
   it('leaves a seat held by someone else alone', () => {
     const room = lobbyWith([1, 'cid-a']);
 
-    expect(claimSeat(room, 1, 'cid-b')).toBe(room);
+    expect(claimSeat(room, 1, 'cid-b', 'ひろ')).toBe(room);
   });
 
   // A mis-tap must not strand a seat that only リセット could free.
   it('releases the client’s previous seat when they claim another', () => {
-    const room = claimSeat(lobbyWith([0, 'cid-a']), 2, 'cid-a');
+    const room = claimSeat(lobbyWith([0, 'cid-a']), 2, 'cid-a', 'ひろ');
 
     expect(room.seats).toEqual([null, null, 'cid-a', null]);
   });
@@ -93,14 +102,14 @@ describe('claimSeat', () => {
   it('is a no-op on an out-of-range seat', () => {
     const room = createRoom();
 
-    expect(claimSeat(room, -1, 'cid-a')).toBe(room);
-    expect(claimSeat(room, SEAT_COUNT, 'cid-a')).toBe(room);
+    expect(claimSeat(room, -1, 'cid-a', 'ひろ')).toBe(room);
+    expect(claimSeat(room, SEAT_COUNT, 'cid-a', 'ひろ')).toBe(room);
   });
 
   it('leaves the room it was given untouched', () => {
     const before = createRoom();
 
-    claimSeat(before, 0, 'cid-a');
+    claimSeat(before, 0, 'cid-a', 'ひろ');
 
     expect(before.seats).toEqual([null, null, null, null]);
   });
@@ -108,13 +117,23 @@ describe('claimSeat', () => {
   it('preserves version', () => {
     const room = { ...createRoom(), version: 7 };
 
-    expect(claimSeat(room, 0, 'cid-a').version).toBe(7);
+    expect(claimSeat(room, 0, 'cid-a', 'ひろ').version).toBe(7);
   });
 
   it('is a no-op once phase is playing', () => {
     const room = playing([0, 'cid-a']);
 
-    expect(claimSeat(room, 1, 'cid-b')).toBe(room);
+    expect(claimSeat(room, 1, 'cid-b', 'ひろ')).toBe(room);
+  });
+
+  it('stores the name at the claimed seat', () => {
+    expect(claimSeat(createRoom(), 1, 'cid-a', 'ひろ').names).toEqual([null, 'ひろ', null, null]);
+  });
+
+  it('moves the name with the client when they claim a second seat', () => {
+    const room = claimSeat(lobbyWith([0, 'cid-a', 'ひろ']), 2, 'cid-a', 'ひろ');
+
+    expect(room.names).toEqual([null, null, 'ひろ', null]);
   });
 });
 
@@ -127,6 +146,15 @@ describe('releaseSeat', () => {
     const room = lobbyWith([2, 'cid-a']);
 
     expect(releaseSeat(room, 'cid-b')).toBe(room);
+  });
+
+  it('clears the name along with the seat', () => {
+    expect(releaseSeat(lobbyWith([2, 'cid-a', 'ひろ']), 'cid-a').names).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it('preserves version', () => {
@@ -206,6 +234,18 @@ describe('startMatch', () => {
     expect(startMatch(room)).toBe(room);
   });
 
+  it('names the players from the lobby names, in seat order', () => {
+    const room = playing([2, 'cid-c', 'さくら'], [0, 'cid-a', 'ひろ']);
+
+    expect(room.state?.players.map((player) => player.name)).toEqual(['ひろ', 'さくら']);
+  });
+
+  it('falls back to the seat label when a name is missing', () => {
+    const room = { ...lobbyWith([1, 'cid-b']), names: [null, null, null, null] };
+
+    expect(startMatch(room).state?.players.map((player) => player.name)).toEqual([SEAT_LABELS[1]]);
+  });
+
   it('preserves version', () => {
     expect(startMatch({ ...lobbyWith([0, 'cid-a']), version: 5 }).version).toBe(5);
   });
@@ -245,6 +285,10 @@ describe('resetRoom', () => {
     expect(reset.seats).toEqual([null, null, null, null]);
     expect(reset.owners).toEqual([]);
     expect(reset.state).toBeNull();
+  });
+
+  it('clears the names', () => {
+    expect(resetRoom(playing([0, 'cid-a', 'ひろ'])).names).toEqual([null, null, null, null]);
   });
 
   // The trap in this module: createRoom() alone would reset version to 0 and
@@ -702,5 +746,42 @@ describe('rankPlayers', () => {
     const state = stateWith(player('P1'), player('P2'), player('P3'));
 
     expect(rankPlayers(state).map((entry) => entry.index)).toEqual([0, 1, 2]);
+  });
+});
+
+describe('nameAt', () => {
+  it('returns the name held at a seat', () => {
+    expect(nameAt(lobbyWith([1, 'cid-a', 'ひろ']), 1)).toBe('ひろ');
+  });
+
+  it('is null for an empty seat', () => {
+    expect(nameAt(createRoom(), 0)).toBeNull();
+  });
+
+  // A document written before names existed still has to read.
+  it('is null when the document has no names array at all', () => {
+    const room = { ...createRoom(), names: undefined } as unknown as Room;
+
+    expect(nameAt(room, 0)).toBeNull();
+  });
+
+  it('is null for a non-string, however rule-legal', () => {
+    const room = { ...createRoom(), names: [42, null, null, null] } as unknown as Room;
+
+    expect(nameAt(room, 0)).toBeNull();
+  });
+
+  it('is null for an empty string, which would draw as a nameless row', () => {
+    expect(nameAt({ ...createRoom(), names: ['', null, null, null] }, 0)).toBeNull();
+  });
+
+  // The seat row draws this straight onto the canvas; isRenderable never sees
+  // it, because there is no state.players in a lobby.
+  it('clamps an over-long name without splitting a surrogate pair', () => {
+    const room = { ...createRoom(), names: ['\u{1F3A9}'.repeat(40), null, null, null] };
+    const clamped = nameAt(room, 0) ?? '';
+
+    expect([...clamped]).toHaveLength(24);
+    expect(clamped.endsWith('\u{1F3A9}')).toBe(true);
   });
 });

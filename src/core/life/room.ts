@@ -6,6 +6,7 @@
 // throwing when an action does not apply. A rejected action is normal here,
 // because two devices can tap the same button at the same moment.
 
+import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX } from './board';
 import { createLife, type LifeAction, type LifeState, reduce } from './state';
 import { STAT_KEYS, score } from './stats';
@@ -19,6 +20,14 @@ export interface Room {
   phase: 'lobby' | 'playing';
   /** Length SEAT_COUNT: the clientId holding each seat, or null. */
   seats: (string | null)[];
+  /**
+   * Length SEAT_COUNT: the name typed by whoever holds each seat, or null.
+   *
+   * Parallel to `seats` rather than folded into it, because the rules can
+   * bound a list's length either way but can never inspect its elements — the
+   * object form would buy no validation and cost every seat helper.
+   */
+  names: (string | null)[];
   /** Parallel to state.players: the clientId owning each player. */
   owners: string[];
   /** Null while in the lobby. */
@@ -34,6 +43,7 @@ export function createRoom(): Room {
   return {
     phase: 'lobby',
     seats: Array.from({ length: SEAT_COUNT }, () => null),
+    names: Array.from({ length: SEAT_COUNT }, () => null),
     owners: [],
     state: null,
     version: 0,
@@ -47,12 +57,48 @@ export function seatOf(room: Room, clientId: string): number | null {
 }
 
 /**
+ * The longest free-text string `nameAt` and `isRenderable` accept: a player's
+ * name (ten code points out of the modal) or an event's label (the longest of
+ * the board's own is 8 characters). Bounded so neither can be used to blow up
+ * the centred banner or the event popup, which has no wordWrap on its
+ * label.
+ */
+const MAX_TEXT_LENGTH = 24;
+
+/**
+ * The name held at `seat`, or null.
+ *
+ * Total and defensive for the same reason `isRenderable` is: `names` is lobby
+ * data, and `isRenderable` validates `state.players` — which does not exist
+ * yet in a lobby. So the seat row would otherwise draw whatever a rule-legal
+ * write put there, and a document written before `names` existed has no array
+ * at all. Clamped to MAX_TEXT_LENGTH, the same bound `isRenderable` puts on
+ * `player.name`; the modal's own `sanitizeName` stops at ten code points, so
+ * this only ever binds on a name that did not come from the modal.
+ */
+export function nameAt(room: Room, seat: number): string | null {
+  const names = (room as { names?: unknown }).names;
+  if (!Array.isArray(names)) return null;
+
+  const name = names[seat];
+  if (typeof name !== 'string') return null;
+
+  const clamped = trimToCodePoints(name, MAX_TEXT_LENGTH);
+  return clamped.length === 0 ? null : clamped;
+}
+
+/** `room.names` as a clean length-SEAT_COUNT array, whatever the document held. */
+function nameSlots(room: Room): (string | null)[] {
+  return Array.from({ length: SEAT_COUNT }, (_, seat) => nameAt(room, seat));
+}
+
+/**
  * Claims `seat` for `clientId`.
  *
  * A client holds at most one seat, so claiming a second releases the first —
  * otherwise a mis-tap would strand a seat only リセット could free.
  */
-export function claimSeat(room: Room, seat: number, clientId: string): Room {
+export function claimSeat(room: Room, seat: number, clientId: string, name: string): Room {
   if (room.phase !== 'lobby') return room;
   if (seat < 0 || seat >= SEAT_COUNT) return room;
 
@@ -65,6 +111,13 @@ export function claimSeat(room: Room, seat: number, clientId: string): Room {
       if (index === seat) return clientId;
       return current === clientId ? null : current;
     }),
+    // Reads the *old* seats to decide which name is being vacated, so a client
+    // moving seats takes their name with them rather than leaving a copy
+    // behind on the seat they left.
+    names: nameSlots(room).map((current, index) => {
+      if (index === seat) return name;
+      return room.seats[index] === clientId ? null : current;
+    }),
   };
 }
 
@@ -75,6 +128,9 @@ export function releaseSeat(room: Room, clientId: string): Room {
   return {
     ...room,
     seats: room.seats.map((current) => (current === clientId ? null : current)),
+    names: nameSlots(room).map((current, index) =>
+      room.seats[index] === clientId ? null : current,
+    ),
   };
 }
 
@@ -87,8 +143,11 @@ export function canStart(room: Room): boolean {
  * Opens the match.
  *
  * Claimed seats produce both arrays in seat order, so a P1 + P3 room yields
- * two players named P1 and P3. `owners` is the whole bridge between seats and
- * players: it lives here so the reducer never learns that seats exist.
+ * two players holding those seats' names. The `SEAT_LABELS` fallback is not
+ * dead code: a document written before names existed, or a hand-edited one,
+ * has to degrade to `P3` rather than produce a player the board cannot draw.
+ * `owners` is the whole bridge between seats and players: it lives here so the
+ * reducer never learns that seats exist.
  */
 export function startMatch(room: Room): Room {
   if (!canStart(room)) return room;
@@ -101,7 +160,7 @@ export function startMatch(room: Room): Room {
     ...room,
     phase: 'playing',
     owners: claimed.map((entry) => entry.clientId),
-    state: createLife(claimed.map((entry) => SEAT_LABELS[entry.seat])),
+    state: createLife(claimed.map((entry) => nameAt(room, entry.seat) ?? SEAT_LABELS[entry.seat])),
   };
 }
 
@@ -135,15 +194,6 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
   const index = room.owners.indexOf(clientId);
   return index === -1 ? null : index;
 }
-
-/**
- * The longest free-text string isRenderable accepts: a player's name (the
- * game's own names are P1..P4) or an event's label (the longest of the
- * board's own is 8 characters). Bounded so neither can be used to blow up
- * the centred banner or the event popup, which has no wordWrap on its
- * label.
- */
-const MAX_TEXT_LENGTH = 24;
 
 /**
  * The largest magnitude isRenderable accepts for a single stat.
