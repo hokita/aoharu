@@ -29,7 +29,7 @@ export const GAMES: GameEntry[] = [
   {
     title: '人生ゲーム',
     tagline: 'ルーレットをまわして、ゴールへ',
-    sceneKey: 'Life',
+    sceneKey: 'LifeLobby',
     gameKey: 'life',
     accent: 0xffb347,
     icon: 'disc',
