@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type GameEntry, visibleGames } from '../games';
+import { GAMES, type GameEntry, visibleGames } from '../games';
 
 function entry(title: string, unreleased = false): GameEntry {
   return {
@@ -41,5 +41,13 @@ describe('visibleGames', () => {
     ];
 
     expect(visibleGames(games, false)).toHaveLength(1);
+  });
+});
+
+describe('GAMES', () => {
+  // The card icon is the game's face on the menu: 人生ゲーム shows the die it
+  // is played with, not a placeholder disc.
+  it('gives 人生ゲーム the die icon', () => {
+    expect(GAMES.find((game) => game.gameKey === 'life')?.icon).toBe('die');
   });
 });

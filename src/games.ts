@@ -8,11 +8,11 @@ export interface GameEntry {
   /** Card highlight colour. */
   accent: number;
   /**
-   * The card's icon. 'bird' is the drawn sprite 青鳥 uses; 'disc' is a plain
-   * circle in the entry's accent — the bird belongs to one game, not to the
-   * menu, and every later game needs something to show that is not it.
+   * The card's icon. 'bird' is the drawn sprite 青鳥 uses; 'die' is 人生ゲーム's
+   * roulette die; 'disc' is a plain circle in the entry's accent for any later
+   * game that has nothing of its own to show yet.
    */
-  icon: 'bird' | 'disc';
+  icon: 'bird' | 'die' | 'disc';
   /** Kept out of the menu unless ?debug=true. */
   unreleased?: boolean;
 }
@@ -32,7 +32,7 @@ export const GAMES: GameEntry[] = [
     sceneKey: 'LifeLobby',
     gameKey: 'life',
     accent: 0xffb347,
-    icon: 'disc',
+    icon: 'die',
     unreleased: true,
   },
 ];

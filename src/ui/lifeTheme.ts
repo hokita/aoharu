@@ -3,6 +3,10 @@
 // Pulled out of LifeScene so the board scene, the lobby and the tests share
 // one source of truth. Like playerColors, this is presentation — it may name
 // the model's keys (Tier, StatKey) but carries no rules of its own.
+//
+// Icons are SVG files under public/life-icons, drawn as white glyphs so one
+// texture serves every colour via tint. Sources: game-icons.net (CC BY 3.0 —
+// Lorc, Delapouite, sbed) and Kenney's board-game icons (CC0).
 
 import type { Tier } from '../core/life/board';
 import type { StatKey } from '../core/life/stats';
@@ -13,33 +17,94 @@ import type { StatKey } from '../core/life/stats';
  * The icon is the *only* thing a tile says: which event fires is drawn when
  * the token lands. Colour repeats what the icon already tells you rather than
  * carrying meaning of its own, so the board still reads without it. `fill`
- * tints the chip, `stroke` rims it, `badge` is the disc behind the icon.
+ * tints the chip, `stroke` rims it, `badge` is the disc behind the icon,
+ * `iconTint` colours the white glyph itself.
  */
 export const TIER_THEME: Record<
   Tier,
-  { icon: string; fill: number; stroke: number; badge: number }
+  { icon: string; iconTint: number; fill: number; stroke: number; badge: number }
 > = {
-  great: { icon: '🌟', fill: 0x0e3b2e, stroke: 0x54d98c, badge: 0x1c5a44 },
-  good: { icon: '😊', fill: 0x16331e, stroke: 0x3f7f5c, badge: 0x24503a },
-  bad: { icon: '😥', fill: 0x33202c, stroke: 0x7f4550, badge: 0x4a2f3d },
-  terrible: { icon: '💀', fill: 0x38151d, stroke: 0xff8a8a, badge: 0x552430 },
+  great: {
+    icon: 'life-icon-great',
+    iconTint: 0x54d98c,
+    fill: 0x0e3b2e,
+    stroke: 0x54d98c,
+    badge: 0x1c5a44,
+  },
+  good: {
+    icon: 'life-icon-good',
+    iconTint: 0x7fd9a6,
+    fill: 0x16331e,
+    stroke: 0x3f7f5c,
+    badge: 0x24503a,
+  },
+  bad: {
+    icon: 'life-icon-bad',
+    iconTint: 0xe98a97,
+    fill: 0x33202c,
+    stroke: 0x7f4550,
+    badge: 0x4a2f3d,
+  },
+  terrible: {
+    icon: 'life-icon-terrible',
+    iconTint: 0xff8a8a,
+    fill: 0x38151d,
+    stroke: 0xff8a8a,
+    badge: 0x552430,
+  },
 };
 
-/**
- * One emoji per stat, for the HUD pills and the popup grid. OS emoji font,
- * so none of these belong in LIFE_GLYPHS' DotGothic16 subset.
- */
+/** One icon texture per stat, for the HUD pills. */
 export const STAT_ICONS: Record<StatKey, string> = {
-  money: '💰',
-  smart: '🧠',
-  beauty: '✨',
-  art: '🎨',
-  sport: '⚽',
-  stress: '😰',
+  money: 'life-icon-money',
+  smart: 'life-icon-smart',
+  beauty: 'life-icon-beauty',
+  art: 'life-icon-art',
+  sport: 'life-icon-sport',
+  stress: 'life-icon-stress',
 };
 
+/** The one medal texture the result panel tints per rank. */
+export const MEDAL_ICON = 'life-icon-medal';
+
 /**
- * One badge per rank on the result panel. Fourth place is deliberately
- * blank: the row number already says 4位, and a booby prize is not the tone.
+ * One tint per rank on the result panel: gold, silver, bronze. Fourth place
+ * is deliberately null — the row number already says 4位, and a booby prize
+ * is not the tone.
  */
-export const RANK_BADGES = ['🥇', '🥈', '🥉', ''];
+export const RANK_MEDAL_TINTS: readonly [number, number, number, null] = [
+  0xffb347,
+  0xc9d4e8,
+  0xd9905e,
+  null,
+];
+
+/** The die face for a roll of 1..6, replacing any printed digit. */
+export function dieIcon(roll: number): string {
+  return `life-icon-die-${roll}`;
+}
+
+/**
+ * Every icon texture and the file that backs it, for the scene's preload
+ * loop. Paths are relative to Vite's public directory, like menu-bg.webp.
+ */
+export const LIFE_ICON_FILES: Record<string, string> = {
+  'life-icon-great': 'life-icons/round-star.svg',
+  'life-icon-good': 'life-icons/thumb-up.svg',
+  'life-icon-bad': 'life-icons/thumb-down.svg',
+  'life-icon-terrible': 'life-icons/death-skull.svg',
+  'life-icon-money': 'life-icons/two-coins.svg',
+  'life-icon-smart': 'life-icons/graduate-cap.svg',
+  'life-icon-beauty': 'life-icons/sparkles.svg',
+  'life-icon-art': 'life-icons/palette.svg',
+  'life-icon-sport': 'life-icons/soccer-ball.svg',
+  'life-icon-stress': 'life-icons/lightning-storm.svg',
+  'life-icon-medal': 'life-icons/award.svg',
+  'life-icon-die-blank': 'life-icons/die-blank.svg',
+  'life-icon-die-1': 'life-icons/die-1.svg',
+  'life-icon-die-2': 'life-icons/die-2.svg',
+  'life-icon-die-3': 'life-icons/die-3.svg',
+  'life-icon-die-4': 'life-icons/die-4.svg',
+  'life-icon-die-5': 'life-icons/die-5.svg',
+  'life-icon-die-6': 'life-icons/die-6.svg',
+};

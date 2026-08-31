@@ -49,7 +49,14 @@ import {
   STAR_TEXTURE,
   tileTexture,
 } from '../ui/lifeTextures';
-import { RANK_BADGES, STAT_ICONS, TIER_THEME } from '../ui/lifeTheme';
+import {
+  dieIcon,
+  LIFE_ICON_FILES,
+  MEDAL_ICON,
+  RANK_MEDAL_TINTS,
+  STAT_ICONS,
+  TIER_THEME,
+} from '../ui/lifeTheme';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
@@ -60,6 +67,15 @@ const LOSS = '#ff8a8a';
 const DIM = '#9fb4d8';
 /** The dark plum every panel and pill sits on. */
 const PANEL_FILL = 0x0d1730;
+
+/**
+ * Every life icon is rasterised at this square size and scaled down where it
+ * is drawn, so one texture serves the tile, the popup, and the HUD crisply.
+ */
+const ICON_TEXTURE_SIZE = 96;
+/** The die face inside the roulette ring, in display pixels. */
+const DIE_SIZE = 32;
+const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 
 /** How long the roulette flickers before settling on the roll. */
 const SPIN_DURATION = 700;
@@ -178,7 +194,7 @@ export class LifeScene extends Phaser.Scene {
   private tokens!: Phaser.GameObjects.Image[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
   private turnText!: Phaser.GameObjects.Text;
-  private rouletteText!: Phaser.GameObjects.Text;
+  private rouletteDie!: Phaser.GameObjects.Image;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
   private boardResetButton!: Phaser.GameObjects.Image;
@@ -189,7 +205,7 @@ export class LifeScene extends Phaser.Scene {
   private eventDim!: Phaser.GameObjects.Rectangle;
   private eventBand!: Phaser.GameObjects.Image;
   private eventOwner!: Phaser.GameObjects.Text;
-  private eventIcon!: Phaser.GameObjects.Text;
+  private eventIcon!: Phaser.GameObjects.Image;
   private eventLabel!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
   private nextButton!: Phaser.GameObjects.Image;
@@ -211,6 +227,7 @@ export class LifeScene extends Phaser.Scene {
   private resultInner!: Phaser.GameObjects.Container;
   private resultDim!: Phaser.GameObjects.Rectangle;
   private resultRows!: Phaser.GameObjects.Text[];
+  private resultMedals!: Phaser.GameObjects.Image[];
   private bestText!: Phaser.GameObjects.Text;
   private resetButton!: Phaser.GameObjects.Image;
   private toMenuButton!: Phaser.GameObjects.Image;
@@ -218,6 +235,16 @@ export class LifeScene extends Phaser.Scene {
 
   constructor() {
     super('Life');
+  }
+
+  preload(): void {
+    for (const [key, file] of Object.entries(LIFE_ICON_FILES)) {
+      // Guarded: create() re-runs on every visit, and MenuScene registers
+      // the card die under the same key.
+      if (!this.textures.exists(key)) {
+        this.load.svg(key, file, { width: ICON_TEXTURE_SIZE, height: ICON_TEXTURE_SIZE });
+      }
+    }
   }
 
   create(): void {
@@ -242,9 +269,10 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px' })
       .setOrigin(0.5);
     this.add.circle(WIDTH / 2, ROULETTE_Y, 22, PANEL_FILL, 1).setStrokeStyle(3, ACCENT);
-    this.rouletteText = this.add
-      .text(WIDTH / 2, ROULETTE_Y, '-', { ...TEXT_STYLE, fontSize: '24px', color: ACCENT_CSS })
-      .setOrigin(0.5);
+    this.rouletteDie = this.add
+      .image(WIDTH / 2, ROULETTE_Y, 'life-icon-die-blank')
+      .setScale(DIE_SCALE)
+      .setTint(ACCENT);
 
     const start = tokenCenter(0, 0);
     this.tokens = Array.from({ length: SEAT_COUNT }, () =>
@@ -355,9 +383,10 @@ export class LifeScene extends Phaser.Scene {
       this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal')));
       if (square.tier) {
         this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1);
-        // No fontFamily: the emoji comes from the OS font, and naming
-        // DotGothic16 here would only add a fallback hop to reach it.
-        this.add.text(x, y, TIER_THEME[square.tier].icon, { fontSize: '30px' }).setOrigin(0.5);
+        this.add
+          .image(x, y, TIER_THEME[square.tier].icon)
+          .setDisplaySize(28, 28)
+          .setTint(TIER_THEME[square.tier].iconTint);
       } else {
         this.add
           .text(x, y, square.label, {
@@ -386,8 +415,11 @@ export class LifeScene extends Phaser.Scene {
       const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
 
       this.add.image(x, y, pill);
-      // The emoji is OS-font; only the label text goes through DotGothic16.
-      this.add.text(x - 52, y, STAT_ICONS[key], { fontSize: '13px' }).setOrigin(0, 0.5);
+      this.add
+        .image(x - 52, y, STAT_ICONS[key])
+        .setOrigin(0, 0.5)
+        .setDisplaySize(15, 15)
+        .setTint(0xe8f4ff);
       texts[key] = this.add
         .text(x - 31, y, '', { ...TEXT_STYLE, fontSize: '14px' })
         .setOrigin(0, 0.5);
@@ -595,7 +627,7 @@ export class LifeScene extends Phaser.Scene {
     // a later つぎへ would resolve a `done` the queue has already moved past.
     this.resume = null;
 
-    this.rouletteText.setText(state.last ? String(state.last.roll) : '-');
+    this.rouletteDie.setTexture(state.last ? dieIcon(state.last.roll) : 'life-icon-die-blank');
     this.renderStats();
     this.renderTurn();
     this.setEventActive(false);
@@ -757,15 +789,15 @@ export class LifeScene extends Phaser.Scene {
         const last = tick === SPIN_TICKS;
         // The flicker is decoration: the real roll was minted on the acting
         // device and already folded into the state being replayed.
-        this.rouletteText.setText(String(last ? roll : rollRoulette(Math.random)));
+        this.rouletteDie.setTexture(dieIcon(last ? roll : rollRoulette(Math.random)));
         if (last) {
           // A settle pop, from a known rest state — killTweensOf strands
           // whatever it interrupts, so the scale is pinned before tweening.
-          this.tweens.killTweensOf(this.rouletteText);
-          this.rouletteText.setScale(1.35);
+          this.tweens.killTweensOf(this.rouletteDie);
+          this.rouletteDie.setScale(DIE_SCALE * 1.35);
           this.tweens.add({
-            targets: this.rouletteText,
-            scale: 1,
+            targets: this.rouletteDie,
+            scale: DIE_SCALE,
             duration: 160,
             ease: 'Back.easeOut',
           });
@@ -846,9 +878,16 @@ export class LifeScene extends Phaser.Scene {
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
     this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
-    this.eventIcon.setText(square.tier ? TIER_THEME[square.tier].icon : '');
-    if (square.tier) this.eventBand.setTexture(this.bandTexture(square.tier)).setVisible(true);
-    else this.eventBand.setVisible(false);
+    if (square.tier) {
+      this.eventIcon
+        .setTexture(TIER_THEME[square.tier].icon)
+        .setTint(TIER_THEME[square.tier].iconTint)
+        .setVisible(true);
+      this.eventBand.setTexture(this.bandTexture(square.tier)).setVisible(true);
+    } else {
+      this.eventIcon.setVisible(false);
+      this.eventBand.setVisible(false);
+    }
     this.eventLabel.setText(log.event.label);
     this.renderEventStats(state.players[log.player].stats, log.event.effects);
     this.resume = done;
@@ -863,7 +902,7 @@ export class LifeScene extends Phaser.Scene {
    * The popup's header: whose event this is.
    *
    * The popup covers the turn banner, so without this line a player watching
-   * four tokens has nothing telling them whether the 💀 they are reading
+   * four tokens has nothing telling them whether the skull they are reading
    * happened to them.
    */
   private eventOwnerText(state: LifeState, player: number): string {
@@ -939,18 +978,21 @@ export class LifeScene extends Phaser.Scene {
 
     this.resultRows.forEach((text, row) => {
       const entry = ranked[row];
+      const medal = this.resultMedals[row];
       if (entry === undefined) {
         text.setText('').setVisible(false);
+        medal.setVisible(false);
         return;
       }
       if (entry.index === mine) myTotal = entry.total;
+      const tint = RANK_MEDAL_TINTS[row];
+      if (tint === null || tint === undefined) medal.setVisible(false);
+      else medal.setTint(tint).setVisible(true);
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
-      // The medal comes from the OS emoji font, same as the tier icons.
-      const medal = RANK_BADGES[row] === '' ? '' : `${RANK_BADGES[row]} `;
       repaintText(
         text,
-        `${medal}${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+        `${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
@@ -1034,7 +1076,7 @@ export class LifeScene extends Phaser.Scene {
     this.eventOwner = this.add
       .text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' })
       .setOrigin(0.5);
-    this.eventIcon = this.add.text(0, -116, '', { fontSize: '46px' }).setOrigin(0.5);
+    this.eventIcon = this.add.image(0, -116, TIER_THEME.good.icon).setDisplaySize(44, 44);
     this.eventLabel = this.add
       .text(0, -62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
       .setOrigin(0.5);
@@ -1180,6 +1222,14 @@ export class LifeScene extends Phaser.Scene {
     this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
       this.add.text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' }).setOrigin(0.5),
     );
+    // The medal sits in its own column left of the centred row text: one
+    // texture, tinted gold, silver or bronze per rank when the panel shows.
+    this.resultMedals = Array.from({ length: SEAT_COUNT }, (_, row) =>
+      this.add
+        .image(-150, -100 + row * 34, MEDAL_ICON)
+        .setDisplaySize(24, 24)
+        .setVisible(false),
+    );
 
     this.bestText = this.add
       .text(0, 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
@@ -1216,6 +1266,7 @@ export class LifeScene extends Phaser.Scene {
       panel,
       title,
       ...this.resultRows,
+      ...this.resultMedals,
       this.bestText,
       reset.image,
       reset.label,
