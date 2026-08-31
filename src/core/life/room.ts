@@ -6,7 +6,7 @@
 // throwing when an action does not apply. A rejected action is normal here,
 // because two devices can tap the same button at the same moment.
 
-import type { LifeState } from './state';
+import { createLife, type LifeAction, type LifeState, reduce } from './state';
 
 export const SEAT_COUNT = 4;
 
@@ -79,4 +79,51 @@ export function releaseSeat(room: Room, clientId: string): Room {
 /** Whether スタート should be live: a lobby with at least one player. */
 export function canStart(room: Room): boolean {
   return room.phase === 'lobby' && room.seats.some((holder) => holder !== null);
+}
+
+/**
+ * Opens the match.
+ *
+ * Claimed seats produce both arrays in seat order, so a P1 + P3 room yields
+ * two players named P1 and P3. `owners` is the whole bridge between seats and
+ * players: it lives here so the reducer never learns that seats exist.
+ */
+export function startMatch(room: Room): Room {
+  if (!canStart(room)) return room;
+
+  const claimed = room.seats
+    .map((clientId, seat) => ({ clientId, seat }))
+    .filter((entry): entry is { clientId: string; seat: number } => entry.clientId !== null);
+
+  return {
+    ...room,
+    phase: 'playing',
+    owners: claimed.map((entry) => entry.clientId),
+    state: createLife(claimed.map((entry) => SEAT_LABELS[entry.seat])),
+  };
+}
+
+export function applySpin(room: Room, action: LifeAction): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, state: reduce(room.state, action) };
+}
+
+/**
+ * A fresh lobby that carries `version` forward.
+ *
+ * Returning `createRoom()` alone would reset the version to 0, and every
+ * later commit would fail its guard against the stored document. This is the
+ * one trap in this module.
+ */
+export function resetRoom(room: Room): Room {
+  return { ...createRoom(), version: room.version };
+}
+
+/** Whether `clientId` may spin right now. */
+export function isMyTurn(room: Room, clientId: string): boolean {
+  if (room.phase !== 'playing' || room.state === null) return false;
+  if (room.state.finished) return false;
+
+  return room.owners[room.state.turn] === clientId;
 }

@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
+import { GOAL_INDEX } from '../core/life/board';
 import {
+  applySpin,
   canStart,
   claimSeat,
   createRoom,
+  isMyTurn,
   type Room,
   releaseSeat,
+  resetRoom,
   SEAT_COUNT,
+  SEAT_LABELS,
   seatOf,
+  startMatch,
 } from '../core/life/room';
 
 /** A lobby with the given seats already claimed. */
 function lobbyWith(...claims: [number, string][]): Room {
   return claims.reduce((room, [seat, clientId]) => claimSeat(room, seat, clientId), createRoom());
+}
+
+/** A match already under way, started from the given seat claims. */
+function playing(...claims: [number, string][]): Room {
+  return startMatch(lobbyWith(...claims));
 }
 
 describe('createRoom', () => {
@@ -110,5 +121,124 @@ describe('canStart', () => {
 
   it('is true with every seat taken', () => {
     expect(canStart(lobbyWith([0, 'a'], [1, 'b'], [2, 'c'], [3, 'd']))).toBe(true);
+  });
+});
+
+describe('startMatch', () => {
+  it('opens the match', () => {
+    expect(playing([0, 'cid-a']).phase).toBe('playing');
+  });
+
+  // The reducer counts players and knows nothing about seats: a P1 + P3 room
+  // is a two-player game, not a four-player game with two idle tokens.
+  it('makes one player per claimed seat, named for the seat, in seat order', () => {
+    const room = playing([2, 'cid-c'], [0, 'cid-a']);
+
+    expect(room.state?.players.map((player) => player.name)).toEqual([
+      SEAT_LABELS[0],
+      SEAT_LABELS[2],
+    ]);
+  });
+
+  it('lines owners up with players', () => {
+    expect(playing([2, 'cid-c'], [0, 'cid-a']).owners).toEqual(['cid-a', 'cid-c']);
+  });
+
+  it('starts a solo match with one player', () => {
+    expect(playing([1, 'cid-b']).state?.players).toHaveLength(1);
+  });
+
+  it('is a no-op with nobody seated', () => {
+    const room = createRoom();
+
+    expect(startMatch(room)).toBe(room);
+  });
+
+  it('is a no-op on a match already running', () => {
+    const room = playing([0, 'cid-a']);
+
+    expect(startMatch(room)).toBe(room);
+  });
+
+  it('preserves version', () => {
+    expect(startMatch({ ...lobbyWith([0, 'cid-a']), version: 5 }).version).toBe(5);
+  });
+});
+
+describe('applySpin', () => {
+  it('moves the acting player through the reducer', () => {
+    const room = applySpin(playing([0, 'cid-a']), { type: 'spin', roll: 3, draw: 0.5 });
+
+    expect(room.state?.players[0].position).toBe(3);
+  });
+
+  it('is a no-op in the lobby', () => {
+    const room = lobbyWith([0, 'cid-a']);
+
+    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5 })).toBe(room);
+  });
+
+  it('preserves version', () => {
+    const room = { ...playing([0, 'cid-a']), version: 9 };
+
+    expect(applySpin(room, { type: 'spin', roll: 1, draw: 0 }).version).toBe(9);
+  });
+});
+
+describe('resetRoom', () => {
+  it('returns an empty lobby', () => {
+    const reset = resetRoom(playing([0, 'cid-a'], [1, 'cid-b']));
+
+    expect(reset.phase).toBe('lobby');
+    expect(reset.seats).toEqual([null, null, null, null]);
+    expect(reset.owners).toEqual([]);
+    expect(reset.state).toBeNull();
+  });
+
+  // The trap in this module: createRoom() alone would reset version to 0 and
+  // every later commit would fail its guard against the stored document.
+  it('carries the version forward rather than resetting it', () => {
+    expect(resetRoom({ ...createRoom(), version: 12 }).version).toBe(12);
+  });
+});
+
+describe('isMyTurn', () => {
+  it('is true for the owner of the acting player', () => {
+    expect(isMyTurn(playing([0, 'cid-a'], [1, 'cid-b']), 'cid-a')).toBe(true);
+  });
+
+  it('is false for a player waiting their turn', () => {
+    expect(isMyTurn(playing([0, 'cid-a'], [1, 'cid-b']), 'cid-b')).toBe(false);
+  });
+
+  it('is false for a spectator', () => {
+    expect(isMyTurn(playing([0, 'cid-a']), 'cid-z')).toBe(false);
+  });
+
+  it('is false in the lobby', () => {
+    expect(isMyTurn(lobbyWith([0, 'cid-a']), 'cid-a')).toBe(false);
+  });
+
+  it('follows the turn to the next player', () => {
+    const room = applySpin(playing([0, 'cid-a'], [1, 'cid-b']), {
+      type: 'spin',
+      roll: 2,
+      draw: 0,
+    });
+
+    expect(isMyTurn(room, 'cid-a')).toBe(false);
+    expect(isMyTurn(room, 'cid-b')).toBe(true);
+  });
+
+  // A finished match must not leave a live ルーレット on the last player's
+  // device, under the result panel.
+  it('is false once the match is finished', () => {
+    let room = playing([0, 'cid-a']);
+    while (room.state?.finished === false) {
+      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+    }
+
+    expect(room.state?.players[0].position).toBe(GOAL_INDEX);
+    expect(isMyTurn(room, 'cid-a')).toBe(false);
   });
 });
