@@ -261,7 +261,9 @@ export class LifeScene extends Phaser.Scene {
   private onError(): void {
     this.turnText.setText('せつぞくできません');
     this.setSpinActive(false);
-    this.boardResetButton.disableInteractive();
+    // boardResetButton stays whatever it already was: Firestore drops the
+    // listener on error, so no later snapshot can re-arm anything, and
+    // リセット is the only escape left once that happens.
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
@@ -298,10 +300,15 @@ export class LifeScene extends Phaser.Scene {
     return index === -1 ? null : index;
   }
 
-  /** Draws a state whole, with no animation. */
-  private renderAll(state: LifeState): void {
-    this.state = state;
-
+  /**
+   * Places every player's token from `state`, hiding any seat it doesn't
+   * fill. Called on every render, animated or not: `onSnapshot` does not
+   * promise every intermediate document, and a coalesced snapshot after the
+   * listen stream resyncs (tab backgrounded, network drop, device sleep)
+   * would otherwise leave everyone but the acting player's token stale for
+   * the rest of the match.
+   */
+  private syncTokens(state: LifeState): void {
     state.players.forEach((player, index) => {
       const { x, y } = tokenCenter(player.position, index);
       this.tokens[index].setPosition(x, y).setVisible(true);
@@ -309,6 +316,17 @@ export class LifeScene extends Phaser.Scene {
     for (let index = state.players.length; index < SEAT_COUNT; index++) {
       this.tokens[index].setVisible(false);
     }
+  }
+
+  /** Draws a state whole, with no animation. */
+  private renderAll(state: LifeState): void {
+    this.state = state;
+    this.syncTokens(state);
+
+    // Any resume this render supersedes belongs to an animation that is
+    // being abandoned rather than finished — drop it without calling it, or
+    // a later つぎへ would resolve a `done` the queue has already moved past.
+    this.resume = null;
 
     this.rouletteText.setText(state.last ? String(state.last.roll) : '-');
     this.renderStats();
@@ -328,7 +346,7 @@ export class LifeScene extends Phaser.Scene {
     const state = this.state;
     if (state === null) return;
 
-    const { stats } = state.players[this.myPlayerIndex() ?? state.turn];
+    const { stats } = state.players[this.myPlayerIndex() ?? state.last?.player ?? state.turn];
     for (const key of STAT_KEYS) {
       this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
     }
@@ -342,8 +360,12 @@ export class LifeScene extends Phaser.Scene {
       this.turnText.setText('かんせん中');
       return;
     }
+    // `isMyTurn` reads `this.room`, the newest snapshot — but the name below
+    // comes from `state`, the trailing one this render is catching up to.
+    // Deriving both from `state.turn` keeps them from contradicting each
+    // other while a popup holds the queue open.
     this.turnText.setText(
-      isMyTurn(this.room, this.clientId)
+      this.room.owners[state.turn] === this.clientId
         ? 'あなたのばん'
         : `${state.players[state.turn].name} のばん`,
     );
@@ -363,6 +385,12 @@ export class LifeScene extends Phaser.Scene {
     void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
       (error) => {
         console.warn('spin rejected', error);
+        // The write never landed, so no snapshot is coming to re-arm this
+        // button — do it here, or the match wedges for everyone. A version
+        // guard rejecting the write (commitRoom resolving false) is the
+        // opposite case: someone else wrote, and their snapshot is on its
+        // way, so that path is deliberately left alone.
+        this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
       },
     );
   }
@@ -414,6 +442,7 @@ export class LifeScene extends Phaser.Scene {
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
+    this.syncTokens(state);
 
     if (log.event === null) {
       this.finishTurn();
@@ -605,6 +634,21 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * boardResetButton sits outside both popups, and neither popup's dim
+   * rectangle is interactive — so without this, a stray tap in that corner
+   * reaches straight through the overlay covering it and resets the match
+   * for all four players. It stays live everywhere else, including offline:
+   * see `onError`, リセット is the only escape once a snapshot stops
+   * arriving, and closing a popup (つぎへ works regardless of connectivity)
+   * re-enables it here.
+   */
+  private refreshBoardReset(): void {
+    const covered = this.eventUi.visible || this.resultUi.visible;
+    if (covered) this.boardResetButton.disableInteractive();
+    else this.boardResetButton.setInteractive({ useHandCursor: true });
+  }
+
   // Visibility alone is not enough: a hidden container's interactive children
   // still land in the pointer hit-test, which would leave dead zones over the
   // board and swallow taps on ルーレット. Same reason as
@@ -613,6 +657,7 @@ export class LifeScene extends Phaser.Scene {
     this.eventUi.setVisible(active);
     if (active) this.nextButton.setInteractive({ useHandCursor: true });
     else this.nextButton.disableInteractive();
+    this.refreshBoardReset();
   }
 
   private setResultActive(active: boolean): void {
@@ -624,5 +669,6 @@ export class LifeScene extends Phaser.Scene {
       this.resetButton.disableInteractive();
       this.toMenuButton.disableInteractive();
     }
+    this.refreshBoardReset();
   }
 }
