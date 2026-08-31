@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { BOARD } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { COLUMNS, TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import {
+  COLUMNS,
+  connectorAngle,
+  connectorCenter,
+  TILE_SIZE,
+  TOKEN_RADIUS,
+  tileCenter,
+  tokenCenter,
+} from '../ui/lifeLayout';
 
 describe('tileCenter', () => {
   it('puts the first square in the top-left of the board', () => {
@@ -90,5 +98,41 @@ describe('tokenCenter', () => {
 
   it('moves with its tile', () => {
     expect(tokenCenter(1, 0).x).not.toBe(tokenCenter(0, 0).x);
+  });
+});
+
+describe('connectorCenter', () => {
+  it('sits midway between the two tiles it joins', () => {
+    const a = tileCenter(0);
+    const b = tileCenter(1);
+    const joint = connectorCenter(0);
+
+    expect(joint.x).toBeCloseTo((a.x + b.x) / 2);
+    expect(joint.y).toBeCloseTo((a.y + b.y) / 2);
+  });
+
+  it('has one joint per gap, all on the canvas', () => {
+    for (let index = 0; index < BOARD.length - 1; index++) {
+      const { x, y } = connectorCenter(index);
+
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(WIDTH);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+});
+
+describe('connectorAngle', () => {
+  it('points right along the first row', () => {
+    expect(connectorAngle(0)).toBeCloseTo(0);
+  });
+
+  it('points down where the path turns a row', () => {
+    expect(connectorAngle(COLUMNS - 1)).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('points left along the second row', () => {
+    expect(Math.abs(connectorAngle(COLUMNS))).toBeCloseTo(Math.PI);
   });
 });

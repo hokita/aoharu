@@ -52,3 +52,23 @@ export function tokenCenter(index: number, player: number): { x: number; y: numb
     y: top ? y - TILE_SIZE / 2 + TOKEN_INSET : y + TILE_SIZE / 2 - TOKEN_INSET,
   };
 }
+
+/**
+ * Midpoint of the gap between square `index` and `index + 1`, where the
+ * path ribbon's direction arrow sits. The snake guarantees the two tiles
+ * are adjacent, so the midpoint always lands inside the gap between them.
+ */
+export function connectorCenter(index: number): { x: number; y: number } {
+  const a = tileCenter(index);
+  const b = tileCenter(index + 1);
+
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+/** Which way the path runs through that gap, as a rotation for the arrow. */
+export function connectorAngle(index: number): number {
+  const a = tileCenter(index);
+  const b = tileCenter(index + 1);
+
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}

@@ -28,8 +28,29 @@ import {
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
-import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
-import { PLAYER_COLORS, PLAYER_COLORS_CSS } from '../ui/playerColors';
+import {
+  addPressEffect,
+  BUTTON_LABEL_CSS,
+  buttonTexture,
+  DIM_ALPHA,
+  drawBackdrop,
+  makeButton,
+  popIn,
+  restOverlay,
+} from '../ui/lifeChrome';
+import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import {
+  ARROW_TEXTURE,
+  CONFETTI_TEXTURE,
+  ensureLifeTextures,
+  ensureRoundedRect,
+  PAWN_TEXTURES,
+  SPARK_TEXTURE,
+  STAR_TEXTURE,
+  tileTexture,
+} from '../ui/lifeTextures';
+import { RANK_BADGES, STAT_ICONS, TIER_THEME } from '../ui/lifeTheme';
+import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
@@ -37,20 +58,8 @@ const ACCENT_CSS = '#ffb347';
 const GAIN = '#7ddf8f';
 const LOSS = '#ff8a8a';
 const DIM = '#9fb4d8';
-
-/**
- * How each tier reads on the board.
- *
- * The icon is the *only* thing a tile says: which event fires is drawn when
- * the token lands. Colour repeats what the icon already tells you rather than
- * carrying meaning of its own, so the board still reads without it.
- */
-const TIER_STYLE: Record<Tier, { icon: string; stroke: number }> = {
-  great: { icon: '🌟', stroke: 0x7ddf8f },
-  good: { icon: '😊', stroke: 0x3f7f5c },
-  bad: { icon: '😥', stroke: 0x7f4550 },
-  terrible: { icon: '💀', stroke: 0xff8a8a },
-};
+/** The dark plum every panel and pill sits on. */
+const PANEL_FILL = 0x0d1730;
 
 /** How long the roulette flickers before settling on the roll. */
 const SPIN_DURATION = 700;
@@ -166,31 +175,46 @@ export class LifeScene extends Phaser.Scene {
    */
   private generation = 0;
 
-  private tokens!: Phaser.GameObjects.Arc[];
+  private tokens!: Phaser.GameObjects.Image[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
   private turnText!: Phaser.GameObjects.Text;
   private rouletteText!: Phaser.GameObjects.Text;
-  private spinButton!: Phaser.GameObjects.Rectangle;
+  private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
-  private boardResetButton!: Phaser.GameObjects.Rectangle;
+  private boardResetButton!: Phaser.GameObjects.Image;
 
   private eventUi!: Phaser.GameObjects.Container;
+  /** The panel half of the overlay, scaled by popIn; the dim stays put. */
+  private eventInner!: Phaser.GameObjects.Container;
+  private eventDim!: Phaser.GameObjects.Rectangle;
+  private eventBand!: Phaser.GameObjects.Image;
   private eventOwner!: Phaser.GameObjects.Text;
   private eventIcon!: Phaser.GameObjects.Text;
   private eventLabel!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
-  private nextButton!: Phaser.GameObjects.Rectangle;
+  private nextButton!: Phaser.GameObjects.Image;
+  private starBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private puffBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   private statusUi!: Phaser.GameObjects.Container;
-  private statusRows!: { name: Phaser.GameObjects.Text; lines: Phaser.GameObjects.Text[] }[];
-  private statusButton!: Phaser.GameObjects.Rectangle;
-  private closeStatusButton!: Phaser.GameObjects.Rectangle;
+  private statusInner!: Phaser.GameObjects.Container;
+  private statusDim!: Phaser.GameObjects.Rectangle;
+  private statusRows!: {
+    pawn: Phaser.GameObjects.Image;
+    name: Phaser.GameObjects.Text;
+    lines: Phaser.GameObjects.Text[];
+  }[];
+  private statusButton!: Phaser.GameObjects.Image;
+  private closeStatusButton!: Phaser.GameObjects.Image;
 
   private resultUi!: Phaser.GameObjects.Container;
+  private resultInner!: Phaser.GameObjects.Container;
+  private resultDim!: Phaser.GameObjects.Rectangle;
   private resultRows!: Phaser.GameObjects.Text[];
   private bestText!: Phaser.GameObjects.Text;
-  private resetButton!: Phaser.GameObjects.Rectangle;
-  private toMenuButton!: Phaser.GameObjects.Rectangle;
+  private resetButton!: Phaser.GameObjects.Image;
+  private toMenuButton!: Phaser.GameObjects.Image;
+  private confetti!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   constructor() {
     super('Life');
@@ -209,77 +233,72 @@ export class LifeScene extends Phaser.Scene {
     // Incremented, not reset — see the field's own comment for why.
     this.generation += 1;
 
-    this.drawBackground();
+    ensureLifeTextures(this);
+    drawBackdrop(this);
     this.drawBoard();
     this.buildStatHud();
 
     this.turnText = this.add
       .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px' })
       .setOrigin(0.5);
+    this.add.circle(WIDTH / 2, ROULETTE_Y, 22, PANEL_FILL, 1).setStrokeStyle(3, ACCENT);
     this.rouletteText = this.add
-      .text(WIDTH / 2, ROULETTE_Y, '-', { ...TEXT_STYLE, fontSize: '30px', color: ACCENT_CSS })
+      .text(WIDTH / 2, ROULETTE_Y, '-', { ...TEXT_STYLE, fontSize: '24px', color: ACCENT_CSS })
       .setOrigin(0.5);
 
     const start = tokenCenter(0, 0);
-    this.tokens = Array.from({ length: SEAT_COUNT }, (_, player) =>
+    this.tokens = Array.from({ length: SEAT_COUNT }, () =>
       this.add
-        .circle(start.x, start.y, TOKEN_RADIUS, PLAYER_COLORS[player])
-        .setStrokeStyle(2, 0x06121f)
+        .image(start.x, start.y, PAWN_TEXTURES[0])
+        // The pawn stands on its spot rather than being centred over it, so
+        // the base — not the head — marks the corner it holds.
+        .setOrigin(0.5, 0.78)
         .setDepth(10)
         .setVisible(false),
     );
 
-    this.spinButton = this.add
-      .rectangle(WIDTH / 2, SPIN_BUTTON_Y, 220, 56, ACCENT)
-      .on('pointerdown', () => this.takeTurn());
-    this.spinLabel = this.add
-      .text(WIDTH / 2, SPIN_BUTTON_Y, 'ルーレット', {
-        ...TEXT_STYLE,
-        fontSize: '24px',
-        color: '#06121f',
-      })
-      .setOrigin(0.5);
+    const spin = makeButton(this, WIDTH / 2, SPIN_BUTTON_Y, 220, 56, 'ルーレット', 'primary', 24);
+    this.spinButton = spin.image.on('pointerdown', () => this.takeTurn());
+    this.spinLabel = spin.label;
 
     // Always live, and deliberately not part of the result panel: a spectator
     // never sees that panel, and リセット is their only way back to the lobby.
-    this.boardResetButton = this.add
-      .rectangle(BOARD_RESET_X, TURN_Y, 88, 32, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
+    const boardReset = makeButton(this, BOARD_RESET_X, TURN_Y, 88, 32, 'リセット', 'ghost', 15);
+    this.boardResetButton = boardReset.image
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.commitReset());
-    this.add
-      .text(BOARD_RESET_X, TURN_Y, 'リセット', { ...TEXT_STYLE, fontSize: '15px' })
-      .setOrigin(0.5);
+    addPressEffect(this, boardReset);
 
     // Interactive at all times — including after onError, and under a popup
     // or the result panel — because it needs no network. Unlike
     // boardResetButton, it is never disableInteractive'd: refreshBoardButtons
     // exists only because a dead-tap must not reach through to リセット and
     // reset the match for everyone, and メニューへ has no such hazard.
-    this.add
-      .rectangle(BOARD_MENU_X, TURN_Y, 88, 32, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => {
-        // Same deferred-start race as onRoom: a snapshot landing before this
-        // queued start flushes must not also queue a second scene.start.
-        this.leaving = true;
-        this.scene.start('Menu');
-      });
-    this.add
-      .text(BOARD_MENU_X, TURN_Y, 'メニューへ', { ...TEXT_STYLE, fontSize: '15px' })
-      .setOrigin(0.5);
+    const boardMenu = makeButton(this, BOARD_MENU_X, TURN_Y, 88, 32, 'メニューへ', 'ghost', 15);
+    boardMenu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+      // Same deferred-start race as onRoom: a snapshot landing before this
+      // queued start flushes must not also queue a second scene.start.
+      this.leaving = true;
+      this.scene.start('Menu');
+    });
+    addPressEffect(this, boardMenu);
 
     // Needs no network, so it stays live offline and under `halted`: a player
     // frozen on an error banner can still read the stats they had.
-    this.statusButton = this.add
-      .rectangle(WIDTH / 2, STATUS_BUTTON_Y, 180, STATUS_BUTTON_HEIGHT, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
+    const status = makeButton(
+      this,
+      WIDTH / 2,
+      STATUS_BUTTON_Y,
+      180,
+      STATUS_BUTTON_HEIGHT,
+      'ステータス',
+      'ghost',
+      19,
+    );
+    this.statusButton = status.image
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.setStatusActive(true));
-    this.add
-      .text(WIDTH / 2, STATUS_BUTTON_Y, 'ステータス', { ...TEXT_STYLE, fontSize: '19px' })
-      .setOrigin(0.5);
+    addPressEffect(this, status);
 
     this.buildEventUi();
     this.buildResultUi();
@@ -297,52 +316,81 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  private drawBackground(): void {
-    const g = this.add.graphics();
-    g.fillGradientStyle(0x0a1430, 0x0a1430, 0x1b2b52, 0x1b2b52, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
-  }
-
   private drawBoard(): void {
+    // The path ribbon first, under everything: the snake is the board's
+    // shape, and drawing it makes the walking order legible at a glance.
+    const ribbon = this.add.graphics();
+    ribbon.lineStyle(16, 0x1b2848, 1);
+    for (let index = 0; index < BOARD.length - 1; index++) {
+      const a = tileCenter(index);
+      const b = tileCenter(index + 1);
+      ribbon.lineBetween(a.x, a.y, b.x, b.y);
+    }
+    // Round the corners the line caps leave square.
+    ribbon.fillStyle(0x1b2848, 1);
+    for (let index = 0; index < BOARD.length; index++) {
+      const { x, y } = tileCenter(index);
+      ribbon.fillCircle(x, y, 8);
+    }
+    for (let index = 0; index < BOARD.length - 1; index++) {
+      const { x, y } = connectorCenter(index);
+      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.85);
+    }
+
+    // ゴール breathes: the one square worth walking toward.
+    const goal = tileCenter(GOAL_INDEX);
+    const glow = this.add.circle(goal.x, goal.y, 52, ACCENT, 0.1);
+    this.tweens.add({
+      targets: glow,
+      alpha: { from: 0.05, to: 0.16 },
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
     BOARD.forEach((square, index) => {
       const { x, y } = tileCenter(index);
-      const style = square.tier ? TIER_STYLE[square.tier] : null;
-      const endpoint = index === 0 || index === GOAL_INDEX;
 
-      this.add
-        .rectangle(x, y, TILE_SIZE, TILE_SIZE, endpoint ? 0x1d2b4d : 0x121c33, 0.92)
-        .setStrokeStyle(2, style?.stroke ?? (index === GOAL_INDEX ? ACCENT : 0x2c3c63));
-
-      if (style) {
+      this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal')));
+      if (square.tier) {
+        this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1);
         // No fontFamily: the emoji comes from the OS font, and naming
         // DotGothic16 here would only add a fallback hop to reach it.
-        this.add.text(x, y, style.icon, { fontSize: '34px' }).setOrigin(0.5);
+        this.add.text(x, y, TIER_THEME[square.tier].icon, { fontSize: '30px' }).setOrigin(0.5);
       } else {
         this.add
           .text(x, y, square.label, {
             ...TEXT_STYLE,
             fontSize: '13px',
             align: 'center',
-            wordWrap: { width: TILE_SIZE - 12 },
+            wordWrap: { width: 64 },
           })
           .setOrigin(0.5);
       }
     });
   }
 
-  /** The six stat readouts, three to a row, in STAT_KEYS order. */
+  /** The six stat readouts as pills, three to a row, in STAT_KEYS order. */
   private buildStatHud(): void {
     const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
+    const pill = ensureRoundedRect(this, 'life-pill', 126, 32, 12, {
+      fill: PANEL_FILL,
+      stroke: 0x31436b,
+      shadow: false,
+    });
 
     STAT_KEYS.forEach((key, index) => {
       const column = index % STAT_COLUMNS;
       const x = WIDTH / 2 + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
+      const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
+
+      this.add.image(x, y, pill);
+      // The emoji is OS-font; only the label text goes through DotGothic16.
+      this.add.text(x - 52, y, STAT_ICONS[key], { fontSize: '13px' }).setOrigin(0, 0.5);
       texts[key] = this.add
-        .text(x, STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)], '', {
-          ...TEXT_STYLE,
-          fontSize: '15px',
-        })
-        .setOrigin(0.5);
+        .text(x - 31, y, '', { ...TEXT_STYLE, fontSize: '14px' })
+        .setOrigin(0, 0.5);
     });
 
     this.statTexts = texts;
@@ -525,10 +573,10 @@ export class LifeScene extends Phaser.Scene {
   private syncTokens(state: LifeState): void {
     state.players.forEach((player, index) => {
       const { x, y } = tokenCenter(player.position, index);
-      // Coloured here rather than at construction: a token's colour belongs to
+      // Dressed here rather than at construction: a pawn's colour belongs to
       // the seat its player claimed, which is not known until a room arrives.
       this.tokens[index]
-        .setFillStyle(PLAYER_COLORS[seatOfPlayer(this.room, index) ?? index])
+        .setTexture(PAWN_TEXTURES[seatOfPlayer(this.room, index) ?? index])
         .setPosition(x, y)
         .setVisible(true);
     });
@@ -603,20 +651,21 @@ export class LifeScene extends Phaser.Scene {
     this.statusRows.forEach((row, index) => {
       const player = state.players[index];
       if (player === undefined) {
+        row.pawn.setVisible(false);
         row.name.setText('').setVisible(false);
         for (const line of row.lines) line.setText('').setVisible(false);
         return;
       }
 
+      const seat = seatOfPlayer(this.room, index) ?? index;
       const turn = index === state.turn ? '▶ ' : '';
       const you = index === mine ? '（あなた）' : '';
       // repaintText: this render is also how an open panel picks up a name's
       // font subset once it lands, and setText alone would paint nothing when
       // the string has not changed.
       repaintText(row.name, `${turn}${player.name}${you}`);
-      row.name
-        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, index) ?? index])
-        .setVisible(true);
+      row.name.setColor(PLAYER_COLORS_CSS[seat]).setVisible(true);
+      row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
 
       row.lines.forEach((line, half) => {
         const keys = STAT_KEYS.slice(half * STAT_COLUMNS, half * STAT_COLUMNS + STAT_COLUMNS);
@@ -709,28 +758,68 @@ export class LifeScene extends Phaser.Scene {
         // The flicker is decoration: the real roll was minted on the acting
         // device and already folded into the state being replayed.
         this.rouletteText.setText(String(last ? roll : rollRoulette(Math.random)));
-        if (last) done();
+        if (last) {
+          // A settle pop, from a known rest state — killTweensOf strands
+          // whatever it interrupts, so the scale is pinned before tweening.
+          this.tweens.killTweensOf(this.rouletteText);
+          this.rouletteText.setScale(1.35);
+          this.tweens.add({
+            targets: this.rouletteText,
+            scale: 1,
+            duration: 160,
+            ease: 'Back.easeOut',
+          });
+          done();
+        }
       },
     });
   }
 
-  /** Hops one player's token a square at a time from `from` to `to`. */
+  /**
+   * Hops one player's token a square at a time from `from` to `to`, each hop
+   * a small arc, with a squash on the final landing. The arc is driven off a
+   * counter rather than tweening y directly, so the vertical lift composes
+   * with the straight-line move instead of fighting it.
+   */
   private walk(player: number, from: number, to: number, done: () => void): void {
     if (to === from) {
       done();
       return;
     }
+    const token = this.tokens[player];
     let at = from;
     const hop = (): void => {
       at += 1;
-      const { x, y } = tokenCenter(at, player);
-      this.tweens.add({
-        targets: this.tokens[player],
-        x,
-        y,
+      const start = { x: token.x, y: token.y };
+      const end = tokenCenter(at, player);
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
         duration: HOP_DURATION,
         ease: 'Sine.easeInOut',
-        onComplete: () => (at < to ? hop() : done()),
+        onUpdate: (tween) => {
+          const t = tween.getValue() ?? 1;
+          token.x = start.x + (end.x - start.x) * t;
+          token.y = start.y + (end.y - start.y) * t - Math.sin(Math.PI * t) * 14;
+        },
+        onComplete: () => (at < to ? hop() : land()),
+      });
+    };
+    const land = (): void => {
+      // The counter can stop a hair short of t = 1; pin the landing spot.
+      const end = tokenCenter(at, player);
+      token.setPosition(end.x, end.y);
+      this.tweens.add({
+        targets: token,
+        scaleX: 1.15,
+        scaleY: 0.82,
+        duration: 60,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+        onComplete: () => {
+          token.setScale(1);
+          done();
+        },
       });
     };
     hop();
@@ -757,11 +846,17 @@ export class LifeScene extends Phaser.Scene {
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
     this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
-    this.eventIcon.setText(square.tier ? TIER_STYLE[square.tier].icon : '');
+    this.eventIcon.setText(square.tier ? TIER_THEME[square.tier].icon : '');
+    if (square.tier) this.eventBand.setTexture(this.bandTexture(square.tier)).setVisible(true);
+    else this.eventBand.setVisible(false);
     this.eventLabel.setText(log.event.label);
     this.renderEventStats(state.players[log.player].stats, log.event.effects);
     this.resume = done;
     this.setEventActive(true);
+    // The extremes get a burst; the middle tiers stay quiet so the loud ones
+    // keep meaning something.
+    if (square.tier === 'great') this.starBurst.explode(26);
+    else if (square.tier === 'terrible') this.puffBurst.explode(18);
   }
 
   /**
@@ -851,9 +946,11 @@ export class LifeScene extends Phaser.Scene {
       if (entry.index === mine) myTotal = entry.total;
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
+      // The medal comes from the OS emoji font, same as the tier icons.
+      const medal = RANK_BADGES[row] === '' ? '' : `${RANK_BADGES[row]} `;
       repaintText(
         text,
-        `${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+        `${medal}${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
@@ -885,62 +982,117 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private setSpinActive(active: boolean): void {
-    this.spinButton.setFillStyle(active ? ACCENT : 0x3a4560);
-    this.spinLabel.setColor(active ? '#06121f' : DIM);
-    if (active) this.spinButton.setInteractive({ useHandCursor: true });
-    else this.spinButton.disableInteractive();
+    this.spinButton.setTexture(buttonTexture(this, active ? 'primary' : 'disabled', 220, 56));
+    this.spinLabel.setColor(active ? BUTTON_LABEL_CSS.primary : BUTTON_LABEL_CSS.disabled);
+    // The pulse below animates scale; kill it from a known rest state either
+    // way — killTweensOf strands whatever it interrupts.
+    this.tweens.killTweensOf([this.spinButton, this.spinLabel]);
+    this.spinButton.setScale(1);
+    this.spinLabel.setScale(1);
+    if (active) {
+      this.spinButton.setInteractive({ useHandCursor: true });
+      // A soft breathe while it is this player's turn: the one button that
+      // wants pressing should be the one thing on the board that moves.
+      this.tweens.add({
+        targets: [this.spinButton, this.spinLabel],
+        scale: 1.04,
+        duration: 460,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    } else {
+      this.spinButton.disableInteractive();
+    }
+  }
+
+  /** The band texture behind an event's icon, tinted to its tier. */
+  private bandTexture(tier: Tier): string {
+    const theme = TIER_THEME[tier];
+    return ensureRoundedRect(this, `life-band-${tier}`, 320, 84, 16, {
+      fill: theme.fill,
+      stroke: theme.stroke,
+      shadow: false,
+    });
   }
 
   private buildEventUi(): void {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    const dim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, 0.55);
-    const panel = this.add
-      .rectangle(cx, cy, WIDTH - 80, 340, 0x0b1226, 0.94)
-      .setStrokeStyle(2, ACCENT);
+    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
+    this.eventBand = this.add.image(0, -124, this.bandTexture('good'));
     this.eventOwner = this.add
-      .text(cx, cy - 150, '', { ...TEXT_STYLE, fontSize: '18px' })
+      .text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' })
       .setOrigin(0.5);
-    this.eventIcon = this.add.text(cx, cy - 118, '', { fontSize: '46px' }).setOrigin(0.5);
+    this.eventIcon = this.add.text(0, -116, '', { fontSize: '46px' }).setOrigin(0.5);
     this.eventLabel = this.add
-      .text(cx, cy - 62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
+      .text(0, -62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
       .setOrigin(0.5);
     // One cell per stat, in STAT_KEYS order, filling the grid row-major. Built
     // once and reused like every other panel here, which is why `statLines`
     // always returns six rows rather than only the ones an event touched.
     this.statCells = STAT_KEYS.map((_, index) => {
       const column = index % GRID_COLUMNS;
-      const y = cy + GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)];
+      const y = GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)];
 
       return {
         value: this.add
-          .text(cx + GRID_LABEL_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
+          .text(GRID_LABEL_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
           .setOrigin(0, 0.5),
         delta: this.add
-          .text(cx + GRID_DELTA_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
+          .text(GRID_DELTA_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
           .setOrigin(1, 0.5),
       };
     });
 
-    this.nextButton = this.add
-      .rectangle(cx, cy + 118, 220, 52, ACCENT)
-      .on('pointerdown', () => this.dismissEvent());
-    const nextLabel = this.add
-      .text(cx, cy + 118, 'つぎへ', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
-      .setOrigin(0.5);
+    const next = makeButton(this, 0, 118, 220, 52, 'つぎへ', 'primary', 24);
+    this.nextButton = next.image.on('pointerdown', () => this.dismissEvent());
+    addPressEffect(this, next);
 
+    // Both bursts fire from the icon; they live in the inner container so
+    // closing the popup takes any straggling grains with it.
+    this.starBurst = this.add.particles(0, -116, STAR_TEXTURE, {
+      speed: { min: 70, max: 240 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 1, end: 0 },
+      lifespan: 700,
+      gravityY: 140,
+      emitting: false,
+    });
+    this.puffBurst = this.add.particles(0, -116, SPARK_TEXTURE, {
+      speed: { min: 30, max: 120 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 1.8, end: 0 },
+      alpha: { start: 0.8, end: 0 },
+      tint: 0x5a4a5e,
+      lifespan: 650,
+      emitting: false,
+    });
+
+    this.eventInner = this.add.container(cx, cy, [
+      panel,
+      this.eventBand,
+      this.eventOwner,
+      this.eventIcon,
+      this.eventLabel,
+      ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
+      next.image,
+      next.label,
+      this.starBurst,
+      this.puffBurst,
+    ]);
     this.eventUi = this.add
-      .container(0, 0, [
-        dim,
-        panel,
-        this.eventOwner,
-        this.eventIcon,
-        this.eventLabel,
-        ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
-        this.nextButton,
-        nextLabel,
-      ])
+      .container(0, 0, [this.eventDim, this.eventInner])
       .setDepth(20)
       .setVisible(false);
   }
@@ -957,42 +1109,50 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    const dim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, 0.55);
-    const panel = this.add
-      .rectangle(cx, cy, WIDTH - 60, 470, 0x0b1226, 0.94)
-      .setStrokeStyle(2, ACCENT);
+    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
     const title = this.add
-      .text(cx, cy - 205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
+      .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
       .setOrigin(0.5);
 
     this.statusRows = Array.from({ length: SEAT_COUNT }, (_, row) => {
-      const top = cy - 155 + row * STATUS_ROW_HEIGHT;
+      const top = -155 + row * STATUS_ROW_HEIGHT;
       return {
-        name: this.add.text(cx, top, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
+        // Dressed per render: the pawn wears its player's seat colour.
+        pawn: this.add
+          .image(-150, top + 22, PAWN_TEXTURES[0])
+          .setScale(0.8)
+          .setVisible(false),
+        name: this.add.text(0, top, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
         lines: [0, 1].map((line) =>
           this.add
-            .text(cx, top + 26 + line * 22, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
+            .text(0, top + 26 + line * 22, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
             .setOrigin(0.5),
         ),
       };
     });
 
-    this.closeStatusButton = this.add
-      .rectangle(cx, cy + 190, 220, 52, ACCENT)
-      .on('pointerdown', () => this.setStatusActive(false));
-    const closeLabel = this.add
-      .text(cx, cy + 190, 'とじる', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
-      .setOrigin(0.5);
+    const close = makeButton(this, 0, 190, 220, 52, 'とじる', 'primary', 24);
+    this.closeStatusButton = close.image.on('pointerdown', () => this.setStatusActive(false));
+    addPressEffect(this, close);
 
+    this.statusInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      ...this.statusRows.flatMap((row) => [row.pawn, row.name, ...row.lines]),
+      close.image,
+      close.label,
+    ]);
     this.statusUi = this.add
-      .container(0, 0, [
-        dim,
-        panel,
-        title,
-        ...this.statusRows.flatMap((row) => [row.name, ...row.lines]),
-        this.closeStatusButton,
-        closeLabel,
-      ])
+      .container(0, 0, [this.statusDim, this.statusInner])
       .setDepth(20)
       .setVisible(false);
   }
@@ -1001,58 +1161,70 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    const dim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, 0.55);
-    const panel = this.add
-      .rectangle(cx, cy, WIDTH - 80, 420, 0x0b1226, 0.94)
-      .setStrokeStyle(2, ACCENT);
+    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
     const title = this.add
-      .text(cx, cy - 170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px' })
+      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_CSS })
       .setOrigin(0.5);
 
     // One row per seat: a four-player ranking is the result now, not one
     // player's six stats.
     this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
-      this.add
-        .text(cx, cy - 100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' })
-        .setOrigin(0.5),
+      this.add.text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' }).setOrigin(0.5),
     );
 
     this.bestText = this.add
-      .text(cx, cy + 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
+      .text(0, 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
       .setOrigin(0.5);
 
-    this.resetButton = this.add
-      .rectangle(cx, cy + 116, 220, 56, ACCENT)
-      .on('pointerdown', () => this.commitReset());
-    const resetLabel = this.add
-      .text(cx, cy + 116, 'リセット', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
-      .setOrigin(0.5);
+    const reset = makeButton(this, 0, 116, 220, 56, 'リセット', 'primary', 24);
+    this.resetButton = reset.image.on('pointerdown', () => this.commitReset());
+    addPressEffect(this, reset);
 
-    this.toMenuButton = this.add
-      .rectangle(cx, cy + 182, 220, 56, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
-      .on('pointerdown', () => {
-        // Same deferred-start race as onRoom: a snapshot landing before this
-        // queued start flushes must not also queue a second scene.start.
-        this.leaving = true;
-        this.scene.start('Menu');
-      });
-    const toMenuLabel = this.add
-      .text(cx, cy + 182, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
-      .setOrigin(0.5);
+    const toMenu = makeButton(this, 0, 182, 220, 56, 'メニューへ', 'ghost', 24);
+    this.toMenuButton = toMenu.image.on('pointerdown', () => {
+      // Same deferred-start race as onRoom: a snapshot landing before this
+      // queued start flushes must not also queue a second scene.start.
+      this.leaving = true;
+      this.scene.start('Menu');
+    });
+    addPressEffect(this, toMenu);
 
+    // Confetti rains from just above the panel, inside the inner container,
+    // so closing the result takes any straggling pieces with it.
+    this.confetti = this.add.particles(0, -240, CONFETTI_TEXTURE, {
+      x: { min: -160, max: 160 },
+      speedY: { min: 120, max: 240 },
+      speedX: { min: -40, max: 40 },
+      rotate: { min: 0, max: 360 },
+      tint: [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a],
+      scale: { min: 0.7, max: 1.2 },
+      lifespan: 2200,
+      quantity: 2,
+      emitting: false,
+    });
+
+    this.resultInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      ...this.resultRows,
+      this.bestText,
+      reset.image,
+      reset.label,
+      toMenu.image,
+      toMenu.label,
+      this.confetti,
+    ]);
     this.resultUi = this.add
-      .container(0, 0, [
-        dim,
-        panel,
-        title,
-        ...this.resultRows,
-        this.bestText,
-        this.resetButton,
-        resetLabel,
-        this.toMenuButton,
-        toMenuLabel,
-      ])
+      .container(0, 0, [this.resultDim, this.resultInner])
       .setDepth(20)
       .setVisible(false);
   }
@@ -1067,6 +1239,8 @@ export class LifeScene extends Phaser.Scene {
     // Filled before it is shown, never while hidden: the panel is the only
     // consumer of this render.
     if (active) this.renderStatus();
+    if (active && !this.statusUi.visible) popIn(this, this.statusDim, this.statusInner);
+    if (!active) restOverlay(this, this.statusDim, this.statusInner);
     this.statusUi.setVisible(active);
     if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
     else this.closeStatusButton.disableInteractive();
@@ -1100,6 +1274,8 @@ export class LifeScene extends Phaser.Scene {
   // board and swallow taps on ルーレット. Same reason as
   // BirdScene.setGameOverUiActive.
   private setEventActive(active: boolean): void {
+    if (active && !this.eventUi.visible) popIn(this, this.eventDim, this.eventInner);
+    if (!active) restOverlay(this, this.eventDim, this.eventInner);
     this.eventUi.setVisible(active);
     if (active) this.nextButton.setInteractive({ useHandCursor: true });
     else this.nextButton.disableInteractive();
@@ -1108,6 +1284,14 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private setResultActive(active: boolean): void {
+    if (active && !this.resultUi.visible) {
+      popIn(this, this.resultDim, this.resultInner);
+      // A short rain, only on the transition: showResult re-runs on every
+      // font repaint, and the celebration must not restart with it.
+      this.confetti.start();
+      this.time.delayedCall(1600, () => this.confetti.stop());
+    }
+    if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);
     if (active) {
       this.resetButton.setInteractive({ useHandCursor: true });
