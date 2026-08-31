@@ -912,6 +912,24 @@ describe('isMatchLive', () => {
     expect(isMatchLive(legacy as unknown as Room)).toBe(true);
   });
 
+  // Firestore rules cannot iterate state.players, so a rule-legal write can
+  // still be unreadable — and `finished: true` on top of it must not let the
+  // lobby quietly keep a room the board would have reported.
+  it('is true for a finished match the board could not draw', () => {
+    const room = playing([0, 'cid-a']);
+    const broken = {
+      ...room,
+      state: {
+        ...(room.state as LifeState),
+        finished: true,
+        players: [{ ...(room.state as LifeState).players[0], stats: {} }],
+      },
+    } as unknown as Room;
+
+    expect(isRenderable(broken)).toBe(false);
+    expect(isMatchLive(broken)).toBe(true);
+  });
+
   // Straight off the network, so it is handed values no reducer would make.
   it('never throws on a state that is not an object', () => {
     for (const state of ['finished', 7, true, []]) {

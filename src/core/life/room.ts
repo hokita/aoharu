@@ -228,21 +228,21 @@ export function resetRoom(room: Room): Room {
  * would land on the last match's result panel, with the seat rows visible to
  * nobody.
  *
- * Only a state that actually says it has finished keeps the lobby. Everything
- * else about a `playing` room — a state that is null, missing, a primitive, or
- * written before the flag existed — stays the board's business: `isRenderable`
- * and the notice behind it are where a corrupt room surfaces, and answering
- * `false` here would swallow it in a lobby that says nothing. Like
- * `isRenderable`, this runs on data straight off the network, so it is total:
- * it must never throw, whatever `room` is.
+ * Only a match the board could actually draw can be judged finished, so the
+ * flag is read through `isRenderable`. Everything else about a `playing` room
+ * — a state that is null, missing, a primitive, malformed, or written before
+ * the flag existed — stays the board's business, `finished: true` or not:
+ * `isRenderable` and the notice behind it are the one place a corrupt room
+ * surfaces, and keeping it here would swallow it in a lobby that says nothing
+ * about it. Delegating also inherits that predicate's contract: total, never
+ * throwing, whatever comes off the network.
  */
 export function isMatchLive(room: Room): boolean {
   if (room.phase !== 'playing') return false;
+  if (!isRenderable(room)) return true;
 
-  const state: unknown = room.state;
-  if (state === null || typeof state !== 'object') return true;
-
-  return (state as { finished?: unknown }).finished !== true;
+  // isRenderable being true guarantees a well-shaped, non-null state.
+  return (room.state as LifeState).finished !== true;
 }
 
 /** Whether `clientId` may spin right now. */
