@@ -76,3 +76,92 @@ describe('eventOwnerText', () => {
     );
   });
 });
+
+/** The three methods renderStatus calls on a Phaser text object. */
+function fakeText() {
+  return {
+    value: '',
+    color: '',
+    visible: false,
+    setText(value: string) {
+      this.value = value;
+      return this;
+    },
+    setColor(color: string) {
+      this.color = color;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+/** A stand-in for the parts of LifeScene that renderStatus touches. */
+function fakeStatusScene(state: LifeState, clientId: string) {
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    state,
+    clientId,
+    statusRows: Array.from({ length: 4 }, () => ({
+      name: fakeText(),
+      lines: [fakeText(), fakeText()],
+    })),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    renderStatus: LifeScene.prototype['renderStatus'],
+  };
+}
+
+describe('renderStatus', () => {
+  it('fills one row per player and hides the rest', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows.map((row) => row.name.visible)).toEqual([true, true, false, false]);
+    expect(scene.statusRows[3].name.value).toBe('');
+    expect(scene.statusRows[3].lines[0].visible).toBe(false);
+  });
+
+  it('draws all six stats, three to a line, in STAT_KEYS order', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows[0].lines[0].value).toBe('お金 100  賢さ 0  美容 0');
+    expect(scene.statusRows[0].lines[1].value).toBe('芸術 0  運動 0  ストレス 0');
+  });
+
+  it('marks whose turn it is and which row is yours', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-c');
+
+    scene.renderStatus();
+
+    // cid-c owns player 1; player 0 holds the turn.
+    expect(scene.statusRows[0].name.value).toBe('▶ ひろ');
+    expect(scene.statusRows[1].name.value).toBe('さくら（あなた）');
+  });
+
+  // The whole reason colour is keyed by seat: player 1 sits in seat 2, so
+  // their row is P3's blue, not the second colour in the list.
+  it('colours each row by the seat its player claimed', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows[0].name.color).toBe('#ffb347');
+    expect(scene.statusRows[1].name.color).toBe('#8fc7ff');
+  });
+
+  it('marks nobody as あなた for a spectator', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-watcher');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows.map((row) => row.name.value)).toEqual(['▶ ひろ', 'さくら', '', '']);
+  });
+});

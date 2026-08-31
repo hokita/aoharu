@@ -115,6 +115,8 @@ const UI_TEXT =
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
   // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
+  // The status panel.
+  'ステータスとじる▶' +
   // The event popup's whose-event header.
   'のイベント' +
   // The board's own error state: a malformed room the rules could not catch.
