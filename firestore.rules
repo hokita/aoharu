@@ -31,6 +31,8 @@ service cloud.firestore {
           && request.resource.data.seats.size() == 4
           && request.resource.data.owners is list
           && request.resource.data.owners.size() <= 4
+          && (request.resource.data.state == null || request.resource.data.state is map)
+          && (request.resource.data.phase == 'playing' ? request.resource.data.state is map : true)
           && request.resource.data.version is int;
     }
 

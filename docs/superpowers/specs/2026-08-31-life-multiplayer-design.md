@@ -289,8 +289,10 @@ path, which is why App Check is in scope here rather than deferred.
 - **Commit rejected by rules or App Check** → same path, plus a
   `console.warn`. Never retried in a loop.
 - **Firestore unreachable** → the lobby shows せつぞくできません and disables
-  every button; the board keeps the last state it rendered with ルーレット
-  dimmed.
+  the seats and スタート; the board keeps the last state it rendered with
+  ルーレット dimmed. リセット stays live in both places — a seat or a match held
+  by a closed tab is freed no other way — and so does メニューへ in the lobby,
+  since leaving needs no network.
 - **Document missing** → `subscribeRoom` yields `null` and the lobby renders
   `createRoom()`. The first commit expects version 0 and creates the document.
 - **localStorage unavailable** → an in-memory client id; the player keeps their

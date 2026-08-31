@@ -29,14 +29,21 @@ const SEAT_GAP = 16;
 const SEAT_WIDTH = 300;
 
 /** Insets from the bottom of the canvas — safe-area clearance lives in-scene. */
-const START_Y = HEIGHT - 168;
-const RESET_Y = HEIGHT - 92;
+const START_Y = HEIGHT - 244;
+const RESET_Y = HEIGHT - 168;
+const MENU_Y = HEIGHT - 92;
 
 export class LifeLobbyScene extends Phaser.Scene {
   private room: Room = createRoom();
   private clientId = '';
   private unsubscribe: (() => void) | null = null;
   private offline = false;
+  /**
+   * Set just before `scene.start`, which Phaser defers to the next frame.
+   * The Firestore listener stays live until shutdown, so without this a
+   * second snapshot in the same frame would queue a second `scene.start`.
+   */
+  private leaving = false;
 
   private seatButtons!: Phaser.GameObjects.Rectangle[];
   private seatStates!: Phaser.GameObjects.Text[];
@@ -54,6 +61,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.clientId = getClientId();
     this.room = createRoom();
     this.offline = false;
+    this.leaving = false;
 
     const g = this.add.graphics();
     g.fillGradientStyle(0x0a1430, 0x0a1430, 0x1b2b52, 0x1b2b52, 1);
@@ -89,6 +97,21 @@ export class LifeLobbyScene extends Phaser.Scene {
       .on('pointerdown', () => this.commit(resetRoom(this.room)));
     this.add
       .text(WIDTH / 2, RESET_Y, 'リセット', { ...TEXT_STYLE, fontSize: '22px' })
+      .setOrigin(0.5);
+
+    // Always live, like リセット: メニューへ needs no network either.
+    this.add
+      .rectangle(WIDTH / 2, MENU_Y, 260, 52, 0x0b1226)
+      .setStrokeStyle(2, 0x9fb4d8)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        // Same deferred-start race as onRoom: a snapshot landing before this
+        // queued start flushes must not also queue 'Life'.
+        this.leaving = true;
+        this.scene.start('Menu');
+      });
+    this.add
+      .text(WIDTH / 2, MENU_Y, 'メニューへ', { ...TEXT_STYLE, fontSize: '22px' })
       .setOrigin(0.5);
 
     this.statusText = this.add
@@ -141,12 +164,15 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   private onRoom(room: Room | null): void {
+    if (this.leaving) return;
+
     this.offline = false;
     this.room = room ?? createRoom();
 
     // Someone already pressed スタート. The board is the only place to be,
     // whether this player holds a seat or is about to spectate.
     if (this.room.phase === 'playing') {
+      this.leaving = true;
       this.scene.start('Life');
       return;
     }

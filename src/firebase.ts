@@ -37,10 +37,19 @@ if (import.meta.env.DEV) {
   (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
     true;
 }
-initializeAppCheck(app, {
-  provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
-  isTokenAutoRefreshEnabled: true,
-});
+// This runs on every visitor's boot path — MenuScene imports fetchTop, which
+// imports this module — so a synchronous throw here (a double init under HMR,
+// a malformed key after an edit) must not take the whole app to a blank
+// screen. Firestore reads/writes remain unattested, degrading like
+// MenuScene's own leaderboard-fetch failure, rather than crashing outright.
+try {
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
+    isTokenAutoRefreshEnabled: true,
+  });
+} catch (error) {
+  console.warn('App Check init failed', error);
+}
 
 const db = getFirestore(app);
 const fns = getFunctions(app, 'asia-northeast1');

@@ -7,12 +7,14 @@ import {
   applySpin,
   createRoom,
   isMyTurn,
+  playerIndexOf,
   type Room,
+  rankPlayers,
   resetRoom,
   SEAT_COUNT,
 } from '../core/life/room';
 import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
-import { isGain, STAT_KEYS, STAT_LABELS, type StatKey, score } from '../core/life/stats';
+import { isGain, STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
@@ -59,7 +61,7 @@ const ROULETTE_Y = 118;
 /** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
 const SPIN_BUTTON_Y = HEIGHT - 82;
 
-/** One per seat, from the board's own palette. */
+/** One per player index, from the board's own palette. */
 const TOKEN_COLORS = [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a];
 
 /** Where the turn banner sits, between the stat HUD and the board. */
@@ -94,6 +96,13 @@ export class LifeScene extends Phaser.Scene {
   private rendered = false;
   /** Resumes the queue when the event popup is dismissed. */
   private resume: (() => void) | null = null;
+  /**
+   * Set just before `scene.start`, which Phaser defers to the next frame.
+   * The Firestore listener stays live until shutdown, so without this a
+   * second snapshot in the same frame would queue a second `scene.start`
+   * and keep animating a match this scene is about to abandon.
+   */
+  private leaving = false;
 
   private tokens!: Phaser.GameObjects.Arc[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
@@ -127,6 +136,7 @@ export class LifeScene extends Phaser.Scene {
     this.animating = false;
     this.rendered = false;
     this.resume = null;
+    this.leaving = false;
 
     this.drawBackground();
     this.drawBoard();
@@ -236,8 +246,11 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private onRoom(room: Room | null): void {
+    if (this.leaving) return;
+
     // Someone pressed リセット. Everyone goes back to the lobby together.
     if (room === null || room.phase === 'lobby') {
+      this.leaving = true;
       this.scene.start('LifeLobby');
       return;
     }
@@ -296,8 +309,7 @@ export class LifeScene extends Phaser.Scene {
 
   /** The player index this device controls, or null when spectating. */
   private myPlayerIndex(): number | null {
-    const index = this.room.owners.indexOf(this.clientId);
-    return index === -1 ? null : index;
+    return playerIndexOf(this.room, this.clientId);
   }
 
   /**
@@ -337,7 +349,7 @@ export class LifeScene extends Phaser.Scene {
       this.showResult();
     } else {
       this.setResultActive(false);
-      this.setSpinActive(isMyTurn(this.room, this.clientId));
+      this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
     }
   }
 
@@ -360,12 +372,11 @@ export class LifeScene extends Phaser.Scene {
       this.turnText.setText('かんせん中');
       return;
     }
-    // `isMyTurn` reads `this.room`, the newest snapshot — but the name below
-    // comes from `state`, the trailing one this render is catching up to.
-    // Deriving both from `state.turn` keeps them from contradicting each
-    // other while a popup holds the queue open.
+    // `isMyTurn` reads `this.room`, the newest snapshot, so it can flip a
+    // beat ahead of the name below, which still comes from `state`, the
+    // trailing one this render is catching up to.
     this.turnText.setText(
-      this.room.owners[state.turn] === this.clientId
+      isMyTurn(this.room, this.clientId)
         ? 'あなたのばん'
         : `${state.players[state.turn].name} のばん`,
     );
@@ -502,9 +513,8 @@ export class LifeScene extends Phaser.Scene {
     if (state === null) return;
 
     const mine = this.myPlayerIndex();
-    const ranked = state.players
-      .map((player, index) => ({ name: player.name, index, total: score(player.stats) }))
-      .sort((a, b) => b.total - a.total || a.index - b.index);
+    const ranked = rankPlayers(state);
+    let myTotal = 0;
 
     this.resultRows.forEach((text, row) => {
       const entry = ranked[row];
@@ -512,6 +522,7 @@ export class LifeScene extends Phaser.Scene {
         text.setText('').setVisible(false);
         return;
       }
+      if (entry.index === mine) myTotal = entry.total;
       text
         .setText(`${row + 1}位  ${entry.name}  ${entry.total}`)
         .setColor(entry.index === mine ? ACCENT_CSS : '#e8f4ff')
@@ -519,11 +530,7 @@ export class LifeScene extends Phaser.Scene {
     });
 
     // A spectator has no total, so there is nothing to record.
-    this.bestText.setText(
-      mine === null
-        ? ''
-        : `ベスト ${saveBest(this.scene.key, ranked.find((e) => e.index === mine)?.total ?? 0)}`,
-    );
+    this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
     this.setResultActive(true);
   }
 

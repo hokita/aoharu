@@ -7,6 +7,7 @@
 // because two devices can tap the same button at the same moment.
 
 import { createLife, type LifeAction, type LifeState, reduce } from './state';
+import { score } from './stats';
 
 export const SEAT_COUNT = 4;
 
@@ -126,4 +127,17 @@ export function isMyTurn(room: Room, clientId: string): boolean {
   if (room.state.finished) return false;
 
   return room.owners[room.state.turn] === clientId;
+}
+
+/** The player index `clientId` owns, or null. Player 0 is a real answer, not falsy. */
+export function playerIndexOf(room: Room, clientId: string): number | null {
+  const index = room.owners.indexOf(clientId);
+  return index === -1 ? null : index;
+}
+
+/** Final standings: descending by score, ties broken by ascending player index. */
+export function rankPlayers(state: LifeState): { name: string; index: number; total: number }[] {
+  return state.players
+    .map((player, index) => ({ name: player.name, index, total: score(player.stats) }))
+    .sort((a, b) => b.total - a.total || a.index - b.index);
 }

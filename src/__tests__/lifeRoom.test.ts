@@ -7,7 +7,9 @@ import {
   claimSeat,
   createRoom,
   isMyTurn,
+  playerIndexOf,
   type Room,
+  rankPlayers,
   releaseSeat,
   resetRoom,
   SEAT_COUNT,
@@ -15,6 +17,18 @@ import {
   seatOf,
   startMatch,
 } from '../core/life/room';
+import type { LifeState, Player } from '../core/life/state';
+import { START_STATS } from '../core/life/stats';
+
+/** A player fixture with `START_STATS`, overridden by `stats` when given. */
+function player(name: string, stats = START_STATS): Player {
+  return { id: name, name, position: 0, stats, goal: false };
+}
+
+/** A finished-shaped state: only `players` matters to `rankPlayers`. */
+function stateWith(...players: Player[]): LifeState {
+  return { players, turn: 0, last: null, finished: false };
+}
 
 /** A lobby with the given seats already claimed. */
 function lobbyWith(...claims: [number, string][]): Room {
@@ -80,6 +94,12 @@ describe('claimSeat', () => {
 
     expect(claimSeat(room, 0, 'cid-a').version).toBe(7);
   });
+
+  it('is a no-op once phase is playing', () => {
+    const room = playing([0, 'cid-a']);
+
+    expect(claimSeat(room, 1, 'cid-b')).toBe(room);
+  });
 });
 
 describe('releaseSeat', () => {
@@ -91,6 +111,12 @@ describe('releaseSeat', () => {
     const room = lobbyWith([2, 'cid-a']);
 
     expect(releaseSeat(room, 'cid-b')).toBe(room);
+  });
+
+  it('preserves version', () => {
+    const room = { ...lobbyWith([2, 'cid-a']), version: 4 };
+
+    expect(releaseSeat(room, 'cid-a').version).toBe(4);
   });
 });
 
@@ -121,6 +147,10 @@ describe('canStart', () => {
 
   it('is true with every seat taken', () => {
     expect(canStart(lobbyWith([0, 'a'], [1, 'b'], [2, 'c'], [3, 'd']))).toBe(true);
+  });
+
+  it('is false once phase is playing', () => {
+    expect(canStart(playing([0, 'cid-a']))).toBe(false);
   });
 });
 
@@ -183,6 +213,12 @@ describe('applySpin', () => {
 
     expect(applySpin(room, { type: 'spin', roll: 1, draw: 0 }).version).toBe(9);
   });
+
+  it('is a no-op on a null state', () => {
+    const room = { ...playing([0, 'cid-a']), state: null };
+
+    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5 })).toBe(room);
+  });
 });
 
 describe('resetRoom', () => {
@@ -240,5 +276,41 @@ describe('isMyTurn', () => {
 
     expect(room.state?.players[0].position).toBe(GOAL_INDEX);
     expect(isMyTurn(room, 'cid-a')).toBe(false);
+  });
+});
+
+describe('playerIndexOf', () => {
+  it('finds the player index a client owns', () => {
+    expect(playerIndexOf(playing([2, 'cid-c'], [0, 'cid-a']), 'cid-c')).toBe(1);
+  });
+
+  it('is null for a spectator', () => {
+    expect(playerIndexOf(playing([0, 'cid-a']), 'cid-z')).toBeNull();
+  });
+
+  // Index 0 is falsy: a caller testing truthiness would read it as "no player".
+  it('returns 0 for the first player, not null', () => {
+    expect(playerIndexOf(playing([0, 'cid-a']), 'cid-a')).toBe(0);
+  });
+});
+
+describe('rankPlayers', () => {
+  it('ranks descending by score', () => {
+    const state = stateWith(
+      player('P1', { ...START_STATS, money: 50 }),
+      player('P2', { ...START_STATS, money: 200 }),
+    );
+
+    expect(rankPlayers(state)).toEqual([
+      { name: 'P2', index: 1, total: 200 },
+      { name: 'P1', index: 0, total: 50 },
+    ]);
+  });
+
+  // A genuine tie pins the tie-break: ascending player index, not score order.
+  it('breaks a tie by ascending player index', () => {
+    const state = stateWith(player('P1'), player('P2'), player('P3'));
+
+    expect(rankPlayers(state).map((entry) => entry.index)).toEqual([0, 1, 2]);
   });
 });
