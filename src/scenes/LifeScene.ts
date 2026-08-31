@@ -19,7 +19,7 @@ import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
 import { isGain, STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { repaintText } from '../ui/fontReady';
+import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS } from '../ui/playerColors';
 
@@ -150,6 +150,7 @@ export class LifeScene extends Phaser.Scene {
   private boardResetButton!: Phaser.GameObjects.Rectangle;
 
   private eventUi!: Phaser.GameObjects.Container;
+  private eventOwner!: Phaser.GameObjects.Text;
   private eventIcon!: Phaser.GameObjects.Text;
   private eventLabel!: Phaser.GameObjects.Text;
   private effectTexts!: Phaser.GameObjects.Text[];
@@ -335,6 +336,19 @@ export class LifeScene extends Phaser.Scene {
     // isRenderable(room) being true guarantees state is a well-shaped,
     // non-null LifeState.
     const state = room.state as LifeState;
+
+    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // from main.ts's fixed sample — and canvas text never reflows when a font
+    // lands late. The lobby starts this load before it starts this scene, but
+    // in flight is not finished, and a spectator can land here mid-match
+    // without ever having seen those names in a lobby. Repaint the banner when
+    // it resolves; the popup header, the status panel and the result rows are
+    // all drawn later, by which time the subset is in.
+    const generation = this.generation;
+    void ensureGlyphs(state.players.map((p) => p.name).join('')).then(() => {
+      if (generation !== this.generation || this.leaving || this.halted) return;
+      this.renderTurn();
+    });
 
     // The first snapshot is where we came in: render it, never animate it. A
     // spectator arriving mid-match, or a player reloading, would otherwise
@@ -529,7 +543,8 @@ export class LifeScene extends Phaser.Scene {
     // other while a popup held the queue open; `playerIndexOf` keeps the
     // ownership lookup routed through the tested core helper without
     // reintroducing that mismatch.
-    this.turnText.setText(
+    repaintText(
+      this.turnText,
       playerIndexOf(this.room, this.clientId) === state.turn
         ? 'あなたのばん'
         : `${state.players[state.turn].name} のばん`,
@@ -639,11 +654,27 @@ export class LifeScene extends Phaser.Scene {
     }
 
     const square = BOARD[log.to];
+    // repaintText: the name is typed at runtime, so its font subset may have
+    // landed only after an earlier draw — see ui/fontReady.ts.
+    repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
+    this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
     this.eventIcon.setText(square.tier ? TIER_STYLE[square.tier].icon : '');
     this.eventLabel.setText(log.event.label);
     this.renderEffects(log.event);
     this.resume = done;
     this.setEventActive(true);
+  }
+
+  /**
+   * The popup's header: whose event this is.
+   *
+   * The popup covers the turn banner, so without this line a player watching
+   * four tokens has nothing telling them whether the 💀 they are reading
+   * happened to them.
+   */
+  private eventOwnerText(state: LifeState, player: number): string {
+    if (player === this.myPlayerIndex()) return 'あなたのイベント';
+    return `${state.players[player].name} のイベント`;
   }
 
   private renderEffects(event: LifeEvent): void {
@@ -737,6 +768,9 @@ export class LifeScene extends Phaser.Scene {
     const panel = this.add
       .rectangle(cx, cy, WIDTH - 80, 340, 0x0b1226, 0.94)
       .setStrokeStyle(2, ACCENT);
+    this.eventOwner = this.add
+      .text(cx, cy - 150, '', { ...TEXT_STYLE, fontSize: '18px' })
+      .setOrigin(0.5);
     this.eventIcon = this.add.text(cx, cy - 118, '', { fontSize: '46px' }).setOrigin(0.5);
     this.eventLabel = this.add
       .text(cx, cy - 62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
@@ -758,6 +792,7 @@ export class LifeScene extends Phaser.Scene {
       .container(0, 0, [
         dim,
         panel,
+        this.eventOwner,
         this.eventIcon,
         this.eventLabel,
         ...this.effectTexts,
