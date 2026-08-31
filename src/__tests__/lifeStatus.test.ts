@@ -98,6 +98,22 @@ function fakeText() {
   };
 }
 
+/** The two methods renderStatus calls on a row's pawn image. */
+function fakePawn() {
+  return {
+    texture: '',
+    visible: false,
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
 /** A stand-in for the parts of LifeScene that renderStatus touches. */
 function fakeStatusScene(state: LifeState, clientId: string) {
   return {
@@ -108,6 +124,7 @@ function fakeStatusScene(state: LifeState, clientId: string) {
     state,
     clientId,
     statusRows: Array.from({ length: 4 }, () => ({
+      pawn: fakePawn(),
       name: fakeText(),
       lines: [fakeText(), fakeText()],
     })),
@@ -155,6 +172,9 @@ describe('renderStatus', () => {
 
     expect(scene.statusRows[0].name.color).toBe('#ffb347');
     expect(scene.statusRows[1].name.color).toBe('#8fc7ff');
+    // The row's pawn wears the same seat's colour as the name.
+    expect(scene.statusRows[0].pawn.texture).toBe('life-pawn-0');
+    expect(scene.statusRows[1].pawn.texture).toBe('life-pawn-2');
   });
 
   it('marks nobody as あなた for a spectator', () => {
@@ -261,6 +281,16 @@ function fakePanelScene() {
     },
   });
 
+  // The half of an overlay popIn/restOverlay animates: alpha and scale only.
+  const overlayPiece = () => ({
+    setAlpha() {
+      return this;
+    },
+    setScale() {
+      return this;
+    },
+  });
+
   return {
     room: room([
       [0, 'cid-a'],
@@ -271,9 +301,18 @@ function fakePanelScene() {
     pending: [] as LifeState[],
     halted: false,
     spinActive: null as boolean | null,
+    tweens: { killTweensOf: vi.fn(), add: vi.fn() },
+    time: { delayedCall: vi.fn() },
+    confetti: { start: vi.fn(), stop: vi.fn() },
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
+    eventDim: overlayPiece(),
+    eventInner: overlayPiece(),
+    resultDim: overlayPiece(),
+    resultInner: overlayPiece(),
+    statusDim: overlayPiece(),
+    statusInner: overlayPiece(),
     nextButton: button(),
     resetButton: button(),
     toMenuButton: button(),

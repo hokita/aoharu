@@ -18,15 +18,20 @@ import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import {
+  addPressEffect,
+  BUTTON_LABEL_CSS,
+  buttonTexture,
+  drawBackdrop,
+  makeButton,
+} from '../ui/lifeChrome';
+import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
-const ACCENT = 0xffb347;
 const ACCENT_CSS = '#ffb347';
 const DIM = '#9fb4d8';
-const IDLE_FILL = 0x1d2b4d;
-const IDLE_STROKE = 0x2c3c63;
 
 const SEAT_TOP = 268;
 const SEAT_HEIGHT = 66;
@@ -60,10 +65,10 @@ export class LifeLobbyScene extends Phaser.Scene {
   /** The open name prompt, so leaving the lobby can take it back. */
   private promptAbort: AbortController | null = null;
 
-  private seatButtons!: Phaser.GameObjects.Rectangle[];
+  private seatButtons!: Phaser.GameObjects.Image[];
   private seatNames!: Phaser.GameObjects.Text[];
   private seatStates!: Phaser.GameObjects.Text[];
-  private startButton!: Phaser.GameObjects.Rectangle;
+  private startButton!: Phaser.GameObjects.Image;
   private startLabel!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
 
@@ -82,11 +87,13 @@ export class LifeLobbyScene extends Phaser.Scene {
     // Incremented, not reset — see the field's own comment for why.
     this.generation += 1;
 
-    const g = this.add.graphics();
-    g.fillGradientStyle(0x0a1430, 0x0a1430, 0x1b2b52, 0x1b2b52, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    ensureLifeTextures(this);
+    drawBackdrop(this);
 
-    this.add.text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '34px' }).setOrigin(0.5);
+    this.add
+      .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
+      .setShadow(0, 3, '#000000', 6)
+      .setOrigin(0.5);
     this.add
       .text(WIDTH / 2, 184, 'プレイヤーをえらぶ', {
         ...TEXT_STYLE,
@@ -97,41 +104,27 @@ export class LifeLobbyScene extends Phaser.Scene {
 
     this.buildSeats();
 
-    this.startButton = this.add
-      .rectangle(WIDTH / 2, START_Y, 260, 60, ACCENT)
-      .on('pointerdown', () => this.commit(startMatch(this.room)));
-    this.startLabel = this.add
-      .text(WIDTH / 2, START_Y, 'スタート', {
-        ...TEXT_STYLE,
-        fontSize: '26px',
-        color: '#06121f',
-      })
-      .setOrigin(0.5);
+    const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', 26);
+    this.startButton = start.image.on('pointerdown', () => this.commit(startMatch(this.room)));
+    this.startLabel = start.label;
+    addPressEffect(this, start);
 
     // Always live: a seat held by a closed tab is freed no other way.
-    this.add
-      .rectangle(WIDTH / 2, RESET_Y, 260, 52, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
+    const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', 22);
+    reset.image
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.commit(resetRoom(this.room)));
-    this.add
-      .text(WIDTH / 2, RESET_Y, 'リセット', { ...TEXT_STYLE, fontSize: '22px' })
-      .setOrigin(0.5);
+    addPressEffect(this, reset);
 
     // Always live, like リセット: メニューへ needs no network either.
-    this.add
-      .rectangle(WIDTH / 2, MENU_Y, 260, 52, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => {
-        // Same deferred-start race as onRoom: a snapshot landing before this
-        // queued start flushes must not also queue 'Life'.
-        this.leaving = true;
-        this.scene.start('Menu');
-      });
-    this.add
-      .text(WIDTH / 2, MENU_Y, 'メニューへ', { ...TEXT_STYLE, fontSize: '22px' })
-      .setOrigin(0.5);
+    const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'メニューへ', 'ghost', 22);
+    menu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+      // Same deferred-start race as onRoom: a snapshot landing before this
+      // queued start flushes must not also queue 'Life'.
+      this.leaving = true;
+      this.scene.start('Menu');
+    });
+    addPressEffect(this, menu);
 
     this.statusText = this.add
       .text(WIDTH / 2, RESET_Y - 46, '', { ...TEXT_STYLE, fontSize: '16px', color: DIM })
@@ -157,6 +150,20 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
   }
 
+  /** The texture a seat row wears: its own when yours, the shared idle one otherwise. */
+  private seatTexture(mine: boolean): string {
+    if (mine) {
+      return ensureRoundedRect(this, 'life-seat-mine', SEAT_WIDTH, SEAT_HEIGHT, 16, {
+        fill: 0x1d2b4d,
+        stroke: 0xffb347,
+      });
+    }
+    return ensureRoundedRect(this, 'life-seat-idle', SEAT_WIDTH, SEAT_HEIGHT, 16, {
+      fill: 0x14213d,
+      stroke: 0x2c3c63,
+    });
+  }
+
   private buildSeats(): void {
     this.seatButtons = [];
     this.seatNames = [];
@@ -167,14 +174,14 @@ export class LifeLobbyScene extends Phaser.Scene {
 
       this.seatButtons.push(
         this.add
-          .rectangle(WIDTH / 2, y, SEAT_WIDTH, SEAT_HEIGHT, IDLE_FILL)
-          .setStrokeStyle(2, IDLE_STROKE)
+          .image(WIDTH / 2, y, this.seatTexture(false))
           .on('pointerdown', () => void this.toggleSeat(seat)),
       );
-      // The seat's colour, which its player keeps for the whole match — see
-      // ui/playerColors.ts.
+      // The seat's pawn and colour, which its player keeps for the whole
+      // match — see ui/playerColors.ts.
+      this.add.image(WIDTH / 2 - SEAT_WIDTH / 2 + 30, y, PAWN_TEXTURES[seat]).setScale(0.9);
       this.add
-        .text(WIDTH / 2 - SEAT_WIDTH / 2 + 22, y, SEAT_LABELS[seat], {
+        .text(WIDTH / 2 - SEAT_WIDTH / 2 + 52, y, SEAT_LABELS[seat], {
           ...TEXT_STYLE,
           fontSize: '24px',
           color: PLAYER_COLORS_CSS[seat],
@@ -239,7 +246,7 @@ export class LifeLobbyScene extends Phaser.Scene {
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
       this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#e8f4ff');
       this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
-      this.seatButtons[seat].setStrokeStyle(2, mine ? ACCENT : IDLE_STROKE);
+      this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
       // Visibility alone is never enough in Phaser: an interactive object
       // still lands in the pointer hit-test.
@@ -251,8 +258,8 @@ export class LifeLobbyScene extends Phaser.Scene {
     }
 
     const live = !this.offline && canStart(this.room);
-    this.startButton.setFillStyle(live ? ACCENT : 0x3a4560);
-    this.startLabel.setColor(live ? '#06121f' : DIM);
+    this.startButton.setTexture(buttonTexture(this, live ? 'primary' : 'disabled', 260, 60));
+    this.startLabel.setColor(live ? BUTTON_LABEL_CSS.primary : BUTTON_LABEL_CSS.disabled);
     if (live) this.startButton.setInteractive({ useHandCursor: true });
     else this.startButton.disableInteractive();
 
