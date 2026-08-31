@@ -5,6 +5,7 @@ import {
   canStart,
   claimSeat,
   createRoom,
+  nameAt,
   type Room,
   releaseSeat,
   resetRoom,
@@ -13,8 +14,12 @@ import {
   seatOf,
   startMatch,
 } from '../core/life/room';
+import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { promptName } from '../ui/nameInput';
+import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
@@ -44,8 +49,17 @@ export class LifeLobbyScene extends Phaser.Scene {
    * second snapshot in the same frame would queue a second `scene.start`.
    */
   private leaving = false;
+  /**
+   * Bumped once per `create()`, never reset — Phaser reuses the scene instance
+   * across `scene.start`, so a name prompt still open when the player leaves
+   * and comes back would resolve into a *different* visit with `leaving`
+   * already reset to false. Comparing generations across the await is the only
+   * thing that can tell the two apart. Same reasoning as LifeScene's own field.
+   */
+  private generation = 0;
 
   private seatButtons!: Phaser.GameObjects.Rectangle[];
+  private seatNames!: Phaser.GameObjects.Text[];
   private seatStates!: Phaser.GameObjects.Text[];
   private startButton!: Phaser.GameObjects.Rectangle;
   private startLabel!: Phaser.GameObjects.Text;
@@ -62,6 +76,8 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.room = createRoom();
     this.offline = false;
     this.leaving = false;
+    // Incremented, not reset — see the field's own comment for why.
+    this.generation += 1;
 
     const g = this.add.graphics();
     g.fillGradientStyle(0x0a1430, 0x0a1430, 0x1b2b52, 0x1b2b52, 1);
@@ -134,6 +150,7 @@ export class LifeLobbyScene extends Phaser.Scene {
 
   private buildSeats(): void {
     this.seatButtons = [];
+    this.seatNames = [];
     this.seatStates = [];
 
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
@@ -143,14 +160,20 @@ export class LifeLobbyScene extends Phaser.Scene {
         this.add
           .rectangle(WIDTH / 2, y, SEAT_WIDTH, SEAT_HEIGHT, IDLE_FILL)
           .setStrokeStyle(2, IDLE_STROKE)
-          .on('pointerdown', () => this.toggleSeat(seat)),
+          .on('pointerdown', () => void this.toggleSeat(seat)),
       );
+      // The seat's colour, which its player keeps for the whole match — see
+      // ui/playerColors.ts.
       this.add
         .text(WIDTH / 2 - SEAT_WIDTH / 2 + 22, y, SEAT_LABELS[seat], {
           ...TEXT_STYLE,
           fontSize: '24px',
+          color: PLAYER_COLORS_CSS[seat],
         })
         .setOrigin(0, 0.5);
+      this.seatNames.push(
+        this.add.text(WIDTH / 2, y, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
+      );
       this.seatStates.push(
         this.add
           .text(WIDTH / 2 + SEAT_WIDTH / 2 - 22, y, '空', {
@@ -168,6 +191,15 @@ export class LifeLobbyScene extends Phaser.Scene {
 
     this.offline = false;
     this.room = room ?? createRoom();
+
+    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // from main.ts's fixed sample — and canvas text never reflows when a font
+    // lands late. Load, then repaint through render().
+    const generation = this.generation;
+    void ensureGlyphs(this.room.names?.join('') ?? '').then(() => {
+      if (generation !== this.generation || this.leaving) return;
+      this.render();
+    });
 
     // Someone already pressed スタート. The board is the only place to be,
     // whether this player holds a seat or is about to spectate.
@@ -193,6 +225,10 @@ export class LifeLobbyScene extends Phaser.Scene {
       if (mine) state = 'あなた';
       else if (holder !== null) state = '使用中';
 
+      // repaintText, not setText: a name arrives at runtime, so its
+      // DotGothic16 subset may still be loading — see onRoom's ensureGlyphs.
+      repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
+      this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#e8f4ff');
       this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
       this.seatButtons[seat].setStrokeStyle(2, mine ? ACCENT : IDLE_STROKE);
 
@@ -214,13 +250,27 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.statusText.setText(this.offline ? 'せつぞくできません' : '');
   }
 
-  private toggleSeat(seat: number): void {
-    const next =
-      seatOf(this.room, this.clientId) === seat
-        ? releaseSeat(this.room, this.clientId)
-        : claimSeat(this.room, seat, this.clientId);
+  private async toggleSeat(seat: number): Promise<void> {
+    // Releasing your own seat asks nothing.
+    if (seatOf(this.room, this.clientId) === seat) {
+      this.commit(releaseSeat(this.room, this.clientId));
+      return;
+    }
 
-    this.commit(next);
+    const generation = this.generation;
+    const name = await promptName({ label: 'なまえを入力', value: loadPlayerName() });
+    if (name === null) return;
+    // The prompt is modal but the room is not: a snapshot can have started the
+    // match, or another scene visit can have begun, while it was open.
+    if (generation !== this.generation || this.leaving) return;
+
+    savePlayerName(name);
+    // Built from `this.room` as it is *now*, not from a room captured before
+    // the prompt opened — a stale version would fail commitRoom's guard and
+    // the claim would vanish with nothing on screen to explain it. If someone
+    // took the seat meanwhile, claimSeat returns the room unchanged and the
+    // next snapshot shows the player why.
+    this.commit(claimSeat(this.room, seat, this.clientId, name));
   }
 
   /**
