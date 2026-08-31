@@ -3,8 +3,7 @@ import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 const FONT = '"DotGothic16", sans-serif';
 
 /**
- * The events Phaser listens for on `window`, which a modal has to keep to
- * itself.
+ * The presses Phaser listens for on `window`, which a modal keeps to itself.
  *
  * Phaser's window-level handlers process an event precisely when its target is
  * *not* the canvas (`onMouseDownWindow`, `onTouchStartWindow`, and their `up`
@@ -15,13 +14,21 @@ const FONT = '"DotGothic16", sans-serif';
  * is ever produced, and every button in the modal looks dead. Each further
  * press stacks another prompt.
  */
-export const GAME_INPUT_EVENTS = [
-  'mousedown',
-  'mouseup',
-  'touchstart',
-  'touchend',
-  'touchcancel',
-] as const;
+export const PRESS_EVENTS = ['mousedown', 'touchstart'] as const;
+
+/**
+ * The releases — swallowed only when this overlay saw the matching press.
+ *
+ * The press that *opens* a prompt lands on the canvas, because the scene
+ * mounts it from inside its own `pointerdown` handler: by the time the mouse
+ * comes up, the overlay exists and the release retargets to it. Swallowing
+ * that one would leave Phaser holding a pointer that never comes up — the seat
+ * row stuck mid-press, and a stale held pointer carried into whatever scene
+ * follows. (Touch never had that half of the problem: a touch sequence keeps
+ * targeting the element it began on, so the canvas still gets its own
+ * `touchend`.)
+ */
+export const RELEASE_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
 
 /** Minimal shape of what `swallowGameInput` needs — the overlay element. */
 interface EventTargetLike {
@@ -37,8 +44,22 @@ interface EventTargetLike {
  * listeners never see these events at all, because the overlay covers it.
  */
 export function swallowGameInput(overlay: EventTargetLike): void {
-  for (const type of GAME_INPUT_EVENTS) {
-    overlay.addEventListener(type, (event) => event.stopPropagation());
+  // Whether the press half of the gesture in flight was ours. A release is
+  // only ours to swallow if it was — see RELEASE_EVENTS.
+  let pressed = false;
+
+  for (const type of PRESS_EVENTS) {
+    overlay.addEventListener(type, (event) => {
+      pressed = true;
+      event.stopPropagation();
+    });
+  }
+
+  for (const type of RELEASE_EVENTS) {
+    overlay.addEventListener(type, (event) => {
+      if (pressed) event.stopPropagation();
+      pressed = false;
+    });
   }
 }
 

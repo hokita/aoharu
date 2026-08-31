@@ -1,50 +1,72 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { GAME_INPUT_EVENTS, swallowGameInput } from '../ui/nameInput';
+import { PRESS_EVENTS, RELEASE_EVENTS, swallowGameInput } from '../ui/nameInput';
+
+type Handler = (event: { stopPropagation: () => void }) => void;
 
 /** A stand-in for the overlay element: records what was wired to it. */
 function fakeTarget() {
-  const handlers: Record<string, (event: { stopPropagation: () => void }) => void> = {};
+  const handlers: Record<string, Handler> = {};
   return {
     handlers,
-    addEventListener(type: string, handler: (event: { stopPropagation: () => void }) => void) {
+    addEventListener(type: string, handler: Handler) {
       handlers[type] = handler;
+    },
+    fire(type: string) {
+      const event = { stopPropagation: vi.fn() };
+      handlers[type](event);
+      return event.stopPropagation.mock.calls.length > 0;
     },
   };
 }
 
 describe('swallowGameInput', () => {
-  // Phaser attaches mousedown/mouseup and touchstart/touchend/touchcancel to
-  // *window*, and its handlers process an event precisely when the target is
-  // not the canvas — so an untouched press on the modal is fed to the scene
-  // underneath as if it were a tap on the game.
-  it('stops every event Phaser listens for on the window', () => {
-    expect([...GAME_INPUT_EVENTS].sort()).toEqual(
+  // Phaser attaches these to *window*, and its handlers process an event
+  // precisely when the target is not the canvas — so an untouched press on the
+  // modal is fed to the scene underneath as a tap on the game.
+  it('covers every event Phaser listens for on the window', () => {
+    expect([...PRESS_EVENTS, ...RELEASE_EVENTS].sort()).toEqual(
       ['mousedown', 'mouseup', 'touchcancel', 'touchend', 'touchstart'].sort(),
     );
   });
 
-  it('wires one handler per event', () => {
+  it('stops every press', () => {
     const target = fakeTarget();
-
     swallowGameInput(target);
 
-    expect(Object.keys(target.handlers).sort()).toEqual([...GAME_INPUT_EVENTS].sort());
+    for (const type of PRESS_EVENTS) expect(target.fire(type)).toBe(true);
   });
 
-  // stopPropagation, not preventDefault: the press must still reach the button
-  // it landed on — it just must not carry on up to window.
-  it('stops the event from reaching the window without cancelling it', () => {
+  // The press that opened the modal landed on the canvas — the scene mounts
+  // the prompt from inside its own pointerdown — so its release arrives after
+  // the overlay exists and retargets to it. Swallowing that one would leave
+  // Phaser's pointer held down with no release ever coming: a seat row stuck
+  // mid-press, and a stale held pointer carried into the next scene.
+  it('lets through a release whose press it never saw', () => {
     const target = fakeTarget();
     swallowGameInput(target);
 
-    for (const type of GAME_INPUT_EVENTS) {
-      const event = { stopPropagation: vi.fn(), preventDefault: vi.fn() };
+    for (const type of RELEASE_EVENTS) expect(target.fire(type)).toBe(false);
+  });
 
-      target.handlers[type](event);
+  it('stops the release that follows its own press', () => {
+    for (const release of RELEASE_EVENTS) {
+      const target = fakeTarget();
+      swallowGameInput(target);
 
-      expect(event.stopPropagation).toHaveBeenCalledTimes(1);
-      expect(event.preventDefault).not.toHaveBeenCalled();
+      target.fire('mousedown');
+
+      expect(target.fire(release)).toBe(true);
     }
+  });
+
+  it('goes back to letting releases through once its own press is spent', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    target.fire('mousedown');
+    target.fire('mouseup');
+
+    expect(target.fire('mouseup')).toBe(false);
   });
 });
