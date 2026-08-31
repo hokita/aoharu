@@ -14,6 +14,9 @@ on:
       - 'vite.config.ts'
       - 'tsconfig.json'
       - 'firebase.json'
+      # Without this a rules-only change never deploys: the job below already
+      # ships firestore:rules, but this filter is what decides it runs at all.
+      - 'firestore.rules'
       - '.firebaserc'
       - '.github/workflows/deploy.yml'
       - 'functions/**'
