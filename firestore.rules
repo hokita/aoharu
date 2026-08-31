@@ -5,6 +5,35 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // The 人生ゲーム room every player shares.
+    //
+    // Client-authoritative by design: these rules bound the document's shape,
+    // but they cannot re-run the reducer, so they cannot tell a legal move
+    // from an invented one. Cheating is worth nothing in a game for four
+    // friends with no leaderboard attached. What matters is that App Check
+    // bounds who may write at all — see src/firebase.ts.
+    match /rooms/life {
+      allow read: if true;
+      allow create: if isValidRoom() && request.resource.data.version == 1;
+      allow update: if isValidRoom()
+                    && request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
+    function isValidRoom() {
+      return request.resource.data.keys().hasOnly(
+               ['phase', 'seats', 'owners', 'state', 'version'])
+          && request.resource.data.keys().hasAll(
+               ['phase', 'seats', 'owners', 'state', 'version'])
+          && request.resource.data.phase in ['lobby', 'playing']
+          && request.resource.data.seats is list
+          && request.resource.data.seats.size() == 4
+          && request.resource.data.owners is list
+          && request.resource.data.owners.size() <= 4
+          && request.resource.data.version is int;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
