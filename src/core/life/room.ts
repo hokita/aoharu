@@ -57,6 +57,25 @@ export function seatOf(room: Room, clientId: string): number | null {
 }
 
 /**
+ * The seat player `playerIndex` came from, or null.
+ *
+ * The inverse of `playerIndexOf`, and the whole basis of per-seat colour:
+ * `startMatch` spreads `...room`, so `seats` survives the match and player i's
+ * seat is derivable without storing it twice. Total like everything else that
+ * reads a snapshot — a room whose `owners` and `seats` disagree returns null,
+ * and callers fall back to the player index, so the worst case is a wrong
+ * colour rather than a crash inside a render.
+ */
+export function seatOfPlayer(room: Room, playerIndex: number): number | null {
+  const clientId = room.owners[playerIndex];
+  if (typeof clientId !== 'string') return null;
+  if (!Array.isArray(room.seats)) return null;
+
+  const seat = room.seats.indexOf(clientId);
+  return seat === -1 ? null : seat;
+}
+
+/**
  * The longest free-text string `nameAt` and `isRenderable` accept: a player's
  * name (ten code points out of the modal) or an event's label (the longest of
  * the board's own is 8 characters). Bounded so neither can be used to blow up

@@ -17,6 +17,7 @@ import {
   SEAT_COUNT,
   SEAT_LABELS,
   seatOf,
+  seatOfPlayer,
   startMatch,
 } from '../core/life/room';
 import type { LifeState, Player } from '../core/life/state';
@@ -783,5 +784,34 @@ describe('nameAt', () => {
 
     expect([...clamped]).toHaveLength(24);
     expect(clamped.endsWith('\u{1F3A9}')).toBe(true);
+  });
+});
+
+describe('seatOfPlayer', () => {
+  // The point of the whole helper: player 1 of a P1+P3 room is in seat 2, so
+  // their colour is P3's, not the second colour in the list.
+  it('maps a player index back to the seat it came from', () => {
+    const room = playing([2, 'cid-c'], [0, 'cid-a']);
+
+    expect(seatOfPlayer(room, 0)).toBe(0);
+    expect(seatOfPlayer(room, 1)).toBe(2);
+  });
+
+  it('is null for a player index nobody occupies', () => {
+    expect(seatOfPlayer(playing([0, 'cid-a']), 3)).toBeNull();
+  });
+
+  // Callers fall back to the player index, so a malformed room draws in the
+  // wrong colour rather than crashing the board for everyone.
+  it('is null when owners names a client no seat holds', () => {
+    const room = { ...playing([0, 'cid-a']), owners: ['cid-ghost'] };
+
+    expect(seatOfPlayer(room, 0)).toBeNull();
+  });
+
+  it('is null when seats is not an array at all', () => {
+    const room = { ...playing([0, 'cid-a']), seats: undefined } as unknown as Room;
+
+    expect(seatOfPlayer(room, 0)).toBeNull();
   });
 });
