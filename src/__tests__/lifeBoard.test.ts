@@ -152,4 +152,16 @@ describe('LIFE_GLYPHS', () => {
 
     expect(missing).toEqual([]);
   });
+
+  // The lobby and the multiplayer board draw these; a character missing here
+  // renders in the fallback font for the whole session.
+  it('covers the lobby and multiplayer copy', () => {
+    const copy =
+      'プレイヤーをえらぶスタートリセット空あなた使用中' +
+      'のばんかんせん中位せつぞくできませんP1P2P3P4' +
+      'エラー';
+    const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
 });

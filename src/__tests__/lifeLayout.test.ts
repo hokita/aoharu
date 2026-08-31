@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BOARD } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { COLUMNS, TILE_SIZE, tileCenter } from '../ui/lifeLayout';
+import { COLUMNS, TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
 
 describe('tileCenter', () => {
   it('puts the first square in the top-left of the board', () => {
@@ -43,5 +43,52 @@ describe('tileCenter', () => {
       expect(y - TILE_SIZE / 2).toBeGreaterThanOrEqual(0);
       expect(y + TILE_SIZE / 2).toBeLessThanOrEqual(HEIGHT);
     });
+  });
+});
+
+describe('tokenCenter', () => {
+  // A token at the tile centre covers the tier icon, which is the only thing
+  // a tile says.
+  it('parks the token off the tile centre', () => {
+    const centre = tileCenter(5);
+    const token = tokenCenter(5, 0);
+
+    expect(token.x).not.toBe(centre.x);
+    expect(token.y).not.toBe(centre.y);
+  });
+
+  it('gives all four players their own corner of a tile', () => {
+    const spots = [0, 1, 2, 3].map((player) => tokenCenter(7, player));
+    const distinct = new Set(spots.map(({ x, y }) => `${x},${y}`));
+
+    expect(distinct.size).toBe(4);
+  });
+
+  it('keeps every token inside its tile', () => {
+    const centre = tileCenter(7);
+
+    for (const player of [0, 1, 2, 3]) {
+      const { x, y } = tokenCenter(7, player);
+
+      expect(Math.abs(x - centre.x) + TOKEN_RADIUS).toBeLessThanOrEqual(TILE_SIZE / 2);
+      expect(Math.abs(y - centre.y) + TOKEN_RADIUS).toBeLessThanOrEqual(TILE_SIZE / 2);
+    }
+  });
+
+  // Four tokens sharing a tile must read as four, not as one blob.
+  it('keeps two tokens on one tile from overlapping', () => {
+    const spots = [0, 1, 2, 3].map((player) => tokenCenter(7, player));
+
+    for (let a = 0; a < spots.length; a++) {
+      for (let b = a + 1; b < spots.length; b++) {
+        const gap = Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y);
+
+        expect(gap).toBeGreaterThan(TOKEN_RADIUS * 2);
+      }
+    }
+  });
+
+  it('moves with its tile', () => {
+    expect(tokenCenter(1, 0).x).not.toBe(tokenCenter(0, 0).x);
   });
 });

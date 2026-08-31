@@ -5,6 +5,57 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // The 人生ゲーム room every player shares.
+    //
+    // Client-authoritative by design: these rules bound the document's shape,
+    // but they cannot re-run the reducer, so they cannot tell a legal move
+    // from an invented one. Cheating is worth nothing in a game for four
+    // friends with no leaderboard attached. What matters is that App Check
+    // bounds who may write at all — see src/firebase.ts.
+    match /rooms/life {
+      allow read: if true;
+      allow create: if isValidRoom() && request.resource.data.version == 1;
+      allow update: if isValidRoom()
+                    && request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
+    function isValidRoom() {
+      return request.resource.data.keys().hasOnly(
+               ['phase', 'seats', 'owners', 'state', 'version'])
+          && request.resource.data.keys().hasAll(
+               ['phase', 'seats', 'owners', 'state', 'version'])
+          && request.resource.data.phase in ['lobby', 'playing']
+          && request.resource.data.seats is list
+          && request.resource.data.seats.size() == 4
+          && request.resource.data.owners is list
+          && request.resource.data.owners.size() <= 4
+          && (request.resource.data.state == null || request.resource.data.state is map)
+          && (request.resource.data.phase == 'playing' ? request.resource.data.state is map : true)
+          // Rules cannot iterate state.players to check each element (no
+          // per-player position/stats shape, no bounds on an individual
+          // player) and cannot inspect state.last field by field either —
+          // that gap is exactly why src/core/life/room.ts's isRenderable
+          // exists as a second, client-side layer.
+          && (request.resource.data.phase == 'playing'
+              ? request.resource.data.state.keys().hasAll(['players', 'turn', 'last', 'finished'])
+                && request.resource.data.state.players is list
+                && request.resource.data.state.players.size() >= 1
+                && request.resource.data.state.players.size() <= 4
+                // owners is state.players's parallel array (see
+                // startMatch); letting them drift lets one client read past
+                // the end of the other.
+                && request.resource.data.owners.size()
+                     == request.resource.data.state.players.size()
+                && request.resource.data.state.turn is int
+                && request.resource.data.state.finished is bool
+                && (request.resource.data.state.last == null
+                    || request.resource.data.state.last is map)
+              : true)
+          && request.resource.data.version is int;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
