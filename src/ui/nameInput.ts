@@ -2,6 +2,46 @@ import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
 const FONT = '"DotGothic16", sans-serif';
 
+/**
+ * The events Phaser listens for on `window`, which a modal has to keep to
+ * itself.
+ *
+ * Phaser's window-level handlers process an event precisely when its target is
+ * *not* the canvas (`onMouseDownWindow`, `onTouchStartWindow`, and their `up`
+ * halves), so a press anywhere on this overlay is also fed to the scene
+ * underneath as a tap at those coordinates. In the lobby that lands on a seat
+ * row behind the panel: the press opens a *second* prompt over the first, the
+ * release therefore lands on a different element than the press did, no click
+ * is ever produced, and every button in the modal looks dead. Each further
+ * press stacks another prompt.
+ */
+export const GAME_INPUT_EVENTS = [
+  'mousedown',
+  'mouseup',
+  'touchstart',
+  'touchend',
+  'touchcancel',
+] as const;
+
+/** Minimal shape of what `swallowGameInput` needs — the overlay element. */
+interface EventTargetLike {
+  addEventListener(type: string, handler: (event: { stopPropagation: () => void }) => void): void;
+}
+
+/**
+ * Keeps presses inside a modal from reaching the game behind it.
+ *
+ * `stopPropagation`, not `preventDefault`: the press must still do its normal
+ * work on the button or field it landed on — focus, activation, the IME — it
+ * just must not carry on up to the window listeners. Phaser's canvas-level
+ * listeners never see these events at all, because the overlay covers it.
+ */
+export function swallowGameInput(overlay: EventTargetLike): void {
+  for (const type of GAME_INPUT_EVENTS) {
+    overlay.addEventListener(type, (event) => event.stopPropagation());
+  }
+}
+
 export interface NamePromptOptions {
   /** The line above the field. */
   label?: string;
@@ -30,6 +70,9 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     }
 
     const overlay = document.createElement('div');
+    // A modal covers the game, so the game must not also receive what the
+    // modal is handed — see swallowGameInput.
+    swallowGameInput(overlay);
     overlay.style.cssText =
       'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
       'justify-content:center;background:rgba(11,18,38,0.6)';
