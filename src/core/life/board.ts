@@ -57,8 +57,9 @@ export const GOAL_INDEX = BOARD.length - 1;
 /**
  * What each tier can deal.
  *
- * The invariant the tests hold this to: every 🌟 and 😊 event improves the
- * score and every 😥 and 💀 event worsens it. The icon is the only warning a
+ * The invariant the tests hold this to: every star and thumb-up event
+ * improves the score and every thumb-down and skull event worsens it. The
+ * icon is the only warning a
  * player gets, so a pool that can contradict it makes the board a liar.
  */
 export const EVENTS: Record<Tier, LifeEvent[]> = {

@@ -21,6 +21,9 @@ import {
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
+/** Same key LifeScene registers, so whichever scene loads first wins. */
+const DIE_KEY = 'life-icon-die-5';
+const DIE_URL = 'life-icons/die-5.svg';
 
 const FONT = '"DotGothic16", sans-serif';
 const STRIPE_WIDTH = 8;
@@ -70,6 +73,11 @@ export class MenuScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
+    // 人生ゲーム's card die. Guarded: LifeScene loads the same key, and a
+    // player coming back from the board would otherwise reload it.
+    if (!this.textures.exists(DIE_KEY)) {
+      this.load.svg(DIE_KEY, DIE_URL, { width: 96, height: 96 });
+    }
   }
 
   // No state survives a scene.start: create() runs again, so every menu entry
@@ -180,7 +188,12 @@ export class MenuScene extends Phaser.Scene {
       ensureBirdTexture(this);
       return this.add.sprite(x, HEADER_HEIGHT / 2, BIRD_TEXTURE);
     }
-    // 人生ゲーム's token, at the size it sits on the board.
+    if (entry.icon === 'die') {
+      return this.add
+        .image(x, HEADER_HEIGHT / 2, DIE_KEY)
+        .setDisplaySize(34, 34)
+        .setTint(entry.accent);
+    }
     return this.add.circle(x, HEADER_HEIGHT / 2, 15, entry.accent).setStrokeStyle(2, 0x06121f);
   }
 

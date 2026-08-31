@@ -69,3 +69,8 @@ CI service account does not have, so it broke every deploy while being inert
 anyway. Recover it from `git show 43f2576` if it is ever wanted — it also needs
 a project-scoped budget publishing to a topic, and `roles/billing.projectManager`
 granted on the *project* (not the billing account).
+
+## Credits
+
+- Icons by [game-icons.net](https://game-icons.net) (Lorc, Delapouite, sbed) — [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- Dice and medal icons from [Kenney's Board Game Icons](https://kenney.nl/assets/board-game-icons) — CC0

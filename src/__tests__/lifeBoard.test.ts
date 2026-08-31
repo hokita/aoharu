@@ -66,7 +66,7 @@ describe('EVENTS', () => {
     }
   });
 
-  // What the tier icon promises. A 🌟 that can cost you the run, or a 💀 that
+  // What the tier icon promises. A star that can cost you the run, or a skull that
   // can win it, makes the board's only signal a lie.
   it.each([['great'], ['good']] as const)('only helps on a %s square', (tier) => {
     for (const event of EVENTS[tier]) {
