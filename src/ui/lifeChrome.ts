@@ -138,7 +138,12 @@ export function addPressEffect(scene: Phaser.Scene, { image, label }: Button): v
   });
 }
 
-/** How dark the world behind an overlay goes. */
+/**
+ * How dark the world behind an overlay goes — the dim rectangle's *fill*
+ * alpha, set at construction. Phaser multiplies fill alpha by object alpha,
+ * so the entrance below animates the object alpha to 1, never to this value:
+ * both applied at once would square the dim down to ~0.30.
+ */
 export const DIM_ALPHA = 0.55;
 
 /**
@@ -154,7 +159,7 @@ export function popIn(
   // a killed tween strands whatever it was mid-flight on.
   scene.tweens.killTweensOf([dim, inner]);
   inner.setAlpha(0).setScale(0.92);
-  scene.tweens.add({ targets: dim, alpha: { from: 0, to: DIM_ALPHA }, duration: 140 });
+  scene.tweens.add({ targets: dim, alpha: { from: 0, to: 1 }, duration: 140 });
   scene.tweens.add({
     targets: inner,
     alpha: 1,
@@ -175,6 +180,6 @@ export function restOverlay(
   inner: Phaser.GameObjects.Container,
 ): void {
   scene.tweens.killTweensOf([dim, inner]);
-  dim.setAlpha(DIM_ALPHA);
+  dim.setAlpha(1);
   inner.setAlpha(1).setScale(1);
 }
