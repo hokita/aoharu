@@ -7,6 +7,7 @@ import {
   claimSeat,
   createRoom,
   isMyTurn,
+  isRenderable,
   playerIndexOf,
   type Room,
   rankPlayers,
@@ -291,6 +292,85 @@ describe('playerIndexOf', () => {
   // Index 0 is falsy: a caller testing truthiness would read it as "no player".
   it('returns 0 for the first player, not null', () => {
     expect(playerIndexOf(playing([0, 'cid-a']), 'cid-a')).toBe(0);
+  });
+});
+
+describe('isRenderable', () => {
+  // Untrusted data crosses this boundary off the network — every case here
+  // must return false rather than throw, whatever shape it is handed.
+  it('is true for a genuine room fresh from startMatch', () => {
+    expect(isRenderable(playing([0, 'cid-a'], [1, 'cid-b']))).toBe(true);
+  });
+
+  it('is false with an empty object as state', () => {
+    const room = { ...playing([0, 'cid-a']), state: {} as unknown as LifeState };
+
+    expect(isRenderable(room)).toBe(false);
+  });
+
+  it('is false when state.players is missing', () => {
+    const room = playing([0, 'cid-a']);
+    const { players: _players, ...rest } = room.state as LifeState;
+    const state = rest as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when players is empty', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), players: [] };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when players is longer than SEAT_COUNT', () => {
+    const room = playing([0, 'cid-a']);
+    const base = (room.state as LifeState).players[0];
+    const state = {
+      ...(room.state as LifeState),
+      players: Array.from({ length: SEAT_COUNT + 1 }, () => base),
+      turn: 0,
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when a player is missing position', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const { position: _position, ...rest } = state.players[0];
+    const players = [rest as unknown as Player, ...state.players.slice(1)];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  it('is false when a player’s stats is not an object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [
+      { ...state.players[0], stats: 'nope' as unknown as Player['stats'] },
+      ...state.players.slice(1),
+    ];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  it('is false when turn is out of bounds', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), turn: 5 };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when turn is not an integer', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), turn: 0.5 };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false in the lobby', () => {
+    expect(isRenderable(createRoom())).toBe(false);
   });
 });
 

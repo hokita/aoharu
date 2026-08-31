@@ -7,6 +7,7 @@ import {
   applySpin,
   createRoom,
   isMyTurn,
+  isRenderable,
   playerIndexOf,
   type Room,
   rankPlayers,
@@ -69,6 +70,15 @@ const TURN_Y = 150;
 
 /** リセット on the board itself: a spectator's only way back to the lobby. */
 const BOARD_RESET_X = WIDTH - 56;
+
+/**
+ * メニューへ on the board itself, mirroring リセット on the opposite side of
+ * the turn banner. Unlike リセット, this needs no network — it is the escape
+ * hatch for a listener that died on a persistent error (rules denial, an
+ * App Check token it cannot refresh), where リセット would only write
+ * through the same dead path and fail silently.
+ */
+const BOARD_MENU_X = 56;
 
 /**
  * How many effect lines the event popup can draw.
@@ -180,6 +190,25 @@ export class LifeScene extends Phaser.Scene {
       .text(BOARD_RESET_X, TURN_Y, 'リセット', { ...TEXT_STYLE, fontSize: '15px' })
       .setOrigin(0.5);
 
+    // Interactive at all times — including after onError, and under a popup
+    // or the result panel — because it needs no network. Unlike
+    // boardResetButton, it is never disableInteractive'd: refreshBoardReset
+    // exists only because a dead-tap must not reach through to リセット and
+    // reset the match for everyone, and メニューへ has no such hazard.
+    this.add
+      .rectangle(BOARD_MENU_X, TURN_Y, 88, 32, 0x0b1226)
+      .setStrokeStyle(2, 0x9fb4d8)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        // Same deferred-start race as onRoom: a snapshot landing before this
+        // queued start flushes must not also queue a second scene.start.
+        this.leaving = true;
+        this.scene.start('Menu');
+      });
+    this.add
+      .text(BOARD_MENU_X, TURN_Y, 'メニューへ', { ...TEXT_STYLE, fontSize: '15px' })
+      .setOrigin(0.5);
+
     this.buildEventUi();
     this.buildResultUi();
     this.setSpinActive(false);
@@ -256,19 +285,48 @@ export class LifeScene extends Phaser.Scene {
     }
 
     this.room = room;
-    if (room.state === null) return;
+
+    // The rules bound the document's shape but cannot iterate state.players
+    // to check each element, so a write that passes them can still be
+    // garbage — syncTokens calling state.players.forEach on undefined would
+    // crash the board for every connected client, not just the writer.
+    // Freeze in place instead: don't route to the lobby, because
+    // LifeLobbyScene starts Life whenever phase is 'playing', and a
+    // corrupt-but-playing room would bounce the two scenes off each other
+    // forever.
+    if (!isRenderable(room)) {
+      this.showRoomError();
+      return;
+    }
+    // isRenderable(room) being true guarantees state is a well-shaped,
+    // non-null LifeState.
+    const state = room.state as LifeState;
 
     // The first snapshot is where we came in: render it, never animate it. A
     // spectator arriving mid-match, or a player reloading, would otherwise
     // animate a turn they never saw.
     if (!this.rendered) {
       this.rendered = true;
-      this.renderAll(room.state);
+      this.renderAll(state);
       return;
     }
 
-    this.pending.push(room.state);
+    this.pending.push(state);
     this.drain();
+  }
+
+  /**
+   * phase is 'playing' but the state isn't something the board can draw. No
+   * rendering, no animation — just the error banner, ルーレット disabled,
+   * and リセット left live so the room can be cleared. Also clears any popup
+   * that might have been showing, since refreshBoardReset (called by
+   * setEventActive/setResultActive below) is what keeps リセット reachable.
+   */
+  private showRoomError(): void {
+    this.setEventActive(false);
+    this.setResultActive(false);
+    this.turnText.setText('エラー');
+    this.setSpinActive(false);
   }
 
   private onError(): void {
@@ -276,7 +334,8 @@ export class LifeScene extends Phaser.Scene {
     this.setSpinActive(false);
     // boardResetButton stays whatever it already was: Firestore drops the
     // listener on error, so no later snapshot can re-arm anything, and
-    // リセット is the only escape left once that happens.
+    // リセット is the only escape left once that happens. メニューへ needs
+    // no network, so it is unaffected — see its own comment in create().
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
@@ -618,7 +677,12 @@ export class LifeScene extends Phaser.Scene {
     this.toMenuButton = this.add
       .rectangle(cx, cy + 182, 220, 56, 0x0b1226)
       .setStrokeStyle(2, 0x9fb4d8)
-      .on('pointerdown', () => this.scene.start('Menu'));
+      .on('pointerdown', () => {
+        // Same deferred-start race as onRoom: a snapshot landing before this
+        // queued start flushes must not also queue a second scene.start.
+        this.leaving = true;
+        this.scene.start('Menu');
+      });
     const toMenuLabel = this.add
       .text(cx, cy + 182, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
       .setOrigin(0.5);

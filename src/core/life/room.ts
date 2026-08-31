@@ -135,6 +135,39 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
   return index === -1 ? null : index;
 }
 
+/**
+ * Whether `room` carries a state the board can actually draw.
+ *
+ * Firestore rules bound the document's shape but cannot iterate `state.players`
+ * to check each element, so a malformed-but-rule-legal write can still reach
+ * every connected client. This is the second layer: it receives untrusted
+ * data straight off the network, so it is total and defensive — it must never
+ * throw, whatever `room` is, rather than trust the type it's declared to take.
+ */
+export function isRenderable(room: Room): boolean {
+  if (room.phase !== 'playing') return false;
+
+  const state = room.state;
+  if (state === null || typeof state !== 'object') return false;
+
+  const players = (state as { players?: unknown }).players;
+  if (!Array.isArray(players)) return false;
+  if (players.length < 1 || players.length > SEAT_COUNT) return false;
+
+  for (const player of players) {
+    if (typeof player !== 'object' || player === null) return false;
+    const p = player as { position?: unknown; stats?: unknown };
+    if (typeof p.position !== 'number' || !Number.isFinite(p.position)) return false;
+    if (typeof p.stats !== 'object' || p.stats === null) return false;
+  }
+
+  const turn = (state as { turn?: unknown }).turn;
+  if (typeof turn !== 'number' || !Number.isInteger(turn)) return false;
+  if (turn < 0 || turn >= players.length) return false;
+
+  return true;
+}
+
 /** Final standings: descending by score, ties broken by ascending player index. */
 export function rankPlayers(state: LifeState): { name: string; index: number; total: number }[] {
   return state.players

@@ -158,7 +158,8 @@ describe('LIFE_GLYPHS', () => {
   it('covers the lobby and multiplayer copy', () => {
     const copy =
       'プレイヤーをえらぶスタートリセット空あなた使用中' +
-      'のばんかんせん中位せつぞくできませんP1P2P3P4';
+      'のばんかんせん中位せつぞくできませんP1P2P3P4' +
+      'エラー';
     const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);

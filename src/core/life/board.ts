@@ -115,6 +115,8 @@ const UI_TEXT =
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
   // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません' +
+  // The board's own error state: a malformed room the rules could not catch.
+  'エラー' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 
