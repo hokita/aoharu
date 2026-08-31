@@ -301,6 +301,13 @@ export class LifeLobbyScene extends Phaser.Scene {
    * snapshot carries the truth. Nothing to retry, nothing to tell the player.
    */
   private commit(next: Room): void {
+    // Every transition returns the room unchanged rather than throwing when
+    // it does not apply — a seat claimed by someone else while the name
+    // prompt was open, say. commitRoom bumps the version on whatever it is
+    // handed, so writing that no-op would win the race against a legitimate
+    // claim or スタート another client has in flight and reject it.
+    if (next === this.room) return;
+
     void commitRoom(next, this.room.version).catch((error) => {
       console.warn('room commit rejected', error);
     });

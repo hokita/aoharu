@@ -1065,6 +1065,7 @@ export class LifeScene extends Phaser.Scene {
     this.eventUi.setVisible(active);
     if (active) this.nextButton.setInteractive({ useHandCursor: true });
     else this.nextButton.disableInteractive();
+    this.closeCoveredStatus(active);
     this.refreshBoardButtons();
   }
 
@@ -1077,6 +1078,24 @@ export class LifeScene extends Phaser.Scene {
       this.resetButton.disableInteractive();
       this.toMenuButton.disableInteractive();
     }
+    this.closeCoveredStatus(active);
     this.refreshBoardButtons();
+  }
+
+  /**
+   * The three panels are mutually exclusive, and an event or a result wins.
+   *
+   * Another player's turn can reach an event — or finish the match — while
+   * this player has ステータス open. Stacking them is not just untidy: no dim
+   * layer is interactive, so つぎへ and the result's リセット would go on
+   * taking taps from underneath the status panel, and リセット clears the
+   * match for all four players before anyone has read the result.
+   *
+   * Called only after the covering panel's own visibility is already set,
+   * because `setStatusActive` re-arms ルーレット from what is visible — run
+   * the other way round it would bring the button back alive under the popup.
+   */
+  private closeCoveredStatus(active: boolean): void {
+    if (active && this.statusUi.visible) this.setStatusActive(false);
   }
 }

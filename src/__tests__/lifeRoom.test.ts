@@ -809,6 +809,27 @@ describe('nameAt', () => {
   });
 });
 
+describe('name length', () => {
+  // nameAt clamps by code point; isRenderable used to reject by UTF-16 unit.
+  // A name of non-BMP characters passed the first and failed the second, so
+  // the match started and then froze every client on the error screen.
+  it('lets a clamped name through isRenderable', () => {
+    const lobby = { ...createRoom(), names: ['\u{1F3A9}'.repeat(40), null, null, null] };
+    const room = startMatch(claimSeat(lobby, 0, 'cid-a', '\u{1F3A9}'.repeat(40)));
+
+    expect(nameAt(room, 0)).toBe('\u{1F3A9}'.repeat(24));
+    expect(isRenderable(room)).toBe(true);
+  });
+
+  it('still rejects a name longer than the clamp would ever produce', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [{ ...state.players[0], name: '\u{1F3A9}'.repeat(25) }];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+});
+
 describe('seatOfPlayer', () => {
   // The point of the whole helper: player 1 of a P1+P3 room is in seat 2, so
   // their colour is P3's, not the second colour in the list.

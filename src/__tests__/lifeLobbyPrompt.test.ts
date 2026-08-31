@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 // worth exercising directly: call the prototype methods against a stand-in.
 const promptName = vi.hoisted(() => vi.fn());
 const savePlayerName = vi.hoisted(() => vi.fn());
+const commitRoom = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ commitRoom, subscribeRoom: vi.fn() }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName }));
 
@@ -73,5 +74,37 @@ describe('the lobby name prompt', () => {
     await pending;
 
     expect(scene.commit).not.toHaveBeenCalled();
+  });
+});
+
+describe('commit', () => {
+  /** A stand-in for the parts of LifeLobbyScene that commit touches. */
+  function fakeCommitScene() {
+    return {
+      room: createRoom(),
+      commit: LifeLobbyScene.prototype['commit'],
+    };
+  }
+
+  it('writes a room that actually changed', () => {
+    commitRoom.mockClear();
+    const scene = fakeCommitScene();
+
+    scene.commit({ ...scene.room, phase: 'playing' });
+
+    expect(commitRoom).toHaveBeenCalledTimes(1);
+  });
+
+  // Every transition returns the room unchanged rather than throwing when it
+  // does not apply — and commitRoom bumps the version on whatever it is
+  // handed, so writing a no-op would reject a legitimate claim or スタート
+  // another client has in flight.
+  it('writes nothing when the transition changed nothing', () => {
+    commitRoom.mockClear();
+    const scene = fakeCommitScene();
+
+    scene.commit(scene.room);
+
+    expect(commitRoom).not.toHaveBeenCalled();
   });
 });

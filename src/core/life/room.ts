@@ -85,6 +85,19 @@ export function seatOfPlayer(room: Room, playerIndex: number): number | null {
 const MAX_TEXT_LENGTH = 24;
 
 /**
+ * Whether `value` exceeds that bound, measured in **code points**.
+ *
+ * The metric has to be the one `nameAt` clamps with, or the two disagree on
+ * anything outside the BMP: 24 emoji are 24 code points but 48 UTF-16 units,
+ * so a `.length` test here would reject a name `nameAt` had just declared
+ * fine — the match would start and then freeze every client on the error
+ * screen.
+ */
+function tooLong(value: string): boolean {
+  return [...value].length > MAX_TEXT_LENGTH;
+}
+
+/**
  * The name held at `seat`, or null.
  *
  * Total and defensive for the same reason `isRenderable` is: `names` is lobby
@@ -293,7 +306,7 @@ export function isRenderable(room: Room): boolean {
       return false;
     }
 
-    if (typeof p.name !== 'string' || p.name.length === 0 || p.name.length > MAX_TEXT_LENGTH) {
+    if (typeof p.name !== 'string' || p.name.length === 0 || tooLong(p.name)) {
       return false;
     }
   }
@@ -344,7 +357,7 @@ export function isRenderable(room: Room): boolean {
     if (l.event !== null) {
       if (typeof l.event !== 'object') return false;
       const e = l.event as { label?: unknown; effects?: unknown };
-      if (typeof e.label !== 'string' || e.label.length === 0 || e.label.length > MAX_TEXT_LENGTH) {
+      if (typeof e.label !== 'string' || e.label.length === 0 || tooLong(e.label)) {
         return false;
       }
       if (typeof e.effects !== 'object' || e.effects === null || Array.isArray(e.effects)) {

@@ -239,3 +239,106 @@ describe('refreshSpin', () => {
     expect(scene.active).toBe(false);
   });
 });
+
+/** A stand-in for the parts of LifeScene that the panel toggles touch. */
+function fakePanelScene() {
+  const button = () => ({
+    interactive: false,
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  });
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId: 'cid-a',
+    state: stateOf(player('ひろ'), player('さくら')),
+    pending: [] as LifeState[],
+    halted: false,
+    spinActive: null as boolean | null,
+    eventUi: panel(),
+    resultUi: panel(),
+    statusUi: panel(),
+    nextButton: button(),
+    resetButton: button(),
+    toMenuButton: button(),
+    closeStatusButton: button(),
+    boardResetButton: button(),
+    statusButton: button(),
+    renderStatus: vi.fn(),
+    setSpinActive(active: boolean) {
+      this.spinActive = active;
+    },
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    setStatusActive: LifeScene.prototype['setStatusActive'],
+    setEventActive: LifeScene.prototype['setEventActive'],
+    setResultActive: LifeScene.prototype['setResultActive'],
+  };
+}
+
+describe('panels that cover each other', () => {
+  // No dim layer is interactive, so つぎへ and the result's リセット keep
+  // taking taps from underneath the status panel — and リセット would clear
+  // the match for all four players before anyone read the result.
+  it('closes the status panel when an event popup opens', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.closeStatusButton.interactive).toBe(false);
+  });
+
+  it('closes the status panel when the result panel opens', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setResultActive(true);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.resetButton.interactive).toBe(true);
+  });
+
+  // Closing the status panel re-arms ルーレット, so the popup has to be up
+  // before that runs or the button comes back alive underneath it.
+  it('leaves ルーレット disabled through the handover', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.spinActive).toBe(false);
+  });
+
+  // Closing the popup does not bring the panel back: it was dismissed, not
+  // suspended. (ルーレット comes back through finishTurn's refreshSpin, not
+  // through this call.)
+  it('does not reopen the status panel when a popup closes', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+    scene.setEventActive(true);
+
+    scene.setEventActive(false);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.statusButton.interactive).toBe(true);
+  });
+});
