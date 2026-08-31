@@ -6,6 +6,7 @@ import {
   canStart,
   claimSeat,
   createRoom,
+  isMatchLive,
   isMyTurn,
   isRenderable,
   nameAt,
@@ -856,5 +857,85 @@ describe('seatOfPlayer', () => {
     const room = { ...playing([0, 'cid-a']), seats: undefined } as unknown as Room;
 
     expect(seatOfPlayer(room, 0)).toBeNull();
+  });
+});
+
+describe('isMatchLive', () => {
+  it('is true for a match still being played', () => {
+    expect(isMatchLive(playing([0, 'cid-a'], [1, 'cid-b']))).toBe(true);
+  });
+
+  it('is false in the lobby', () => {
+    expect(isMatchLive(lobbyWith([0, 'cid-a']))).toBe(false);
+  });
+
+  // The whole point: a finished match is left in the document until someone
+  // presses リセット, and the lobby must stay reachable the whole time.
+  it('is false once every player has reached the goal', () => {
+    const room = playing([0, 'cid-a']);
+    const finished = {
+      ...room,
+      state: { ...(room.state as LifeState), finished: true },
+    };
+
+    expect(isMatchLive(finished)).toBe(false);
+  });
+
+  // Same defensive reading as isRenderable's: this receives untrusted data
+  // straight off the network. A document with no `finished` field predates
+  // the flag, so it keeps the old behaviour rather than stranding its players
+  // in the lobby.
+  it('is true when the state carries no finished flag', () => {
+    const room = playing([0, 'cid-a']);
+    const legacy = {
+      ...room,
+      state: { ...(room.state as LifeState), finished: undefined },
+    } as unknown as Room;
+
+    expect(isMatchLive(legacy)).toBe(true);
+  });
+
+  // Only a state that says so keeps the lobby. A playing room whose state is
+  // missing or malformed is still the board's business: isRenderable and its
+  // notice are where a corrupt room surfaces, and routing it to the lobby
+  // instead would swallow it silently.
+  it('is true for a playing room with no state at all', () => {
+    expect(isMatchLive({ ...createRoom(), phase: 'playing' })).toBe(true);
+  });
+
+  // The crash this guards: a document with no `state` key at all reads as
+  // undefined, which the null check alone lets straight through to
+  // `.finished`.
+  it('is true for a playing room whose state field is missing', () => {
+    const { state: _dropped, ...legacy } = { ...createRoom(), phase: 'playing' as const };
+
+    expect(isMatchLive(legacy as unknown as Room)).toBe(true);
+  });
+
+  // Firestore rules cannot iterate state.players, so a rule-legal write can
+  // still be unreadable — and `finished: true` on top of it must not let the
+  // lobby quietly keep a room the board would have reported.
+  it('is true for a finished match the board could not draw', () => {
+    const room = playing([0, 'cid-a']);
+    const broken = {
+      ...room,
+      state: {
+        ...(room.state as LifeState),
+        finished: true,
+        players: [{ ...(room.state as LifeState).players[0], stats: {} }],
+      },
+    } as unknown as Room;
+
+    expect(isRenderable(broken)).toBe(false);
+    expect(isMatchLive(broken)).toBe(true);
+  });
+
+  // Straight off the network, so it is handed values no reducer would make.
+  it('never throws on a state that is not an object', () => {
+    for (const state of ['finished', 7, true, []]) {
+      const garbage = { ...createRoom(), phase: 'playing', state } as unknown as Room;
+
+      expect(() => isMatchLive(garbage)).not.toThrow();
+    }
   });
 });

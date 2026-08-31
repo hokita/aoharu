@@ -5,6 +5,7 @@ import {
   canStart,
   claimSeat,
   createRoom,
+  isMatchLive,
   nameAt,
   type Room,
   releaseSeat,
@@ -218,8 +219,12 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
 
     // Someone already pressed スタート. The board is the only place to be,
-    // whether this player holds a seat or is about to spectate.
-    if (this.room.phase === 'playing') {
+    // whether this player holds a seat or is about to spectate — but only
+    // while the match is still being played. A finished one sits in the
+    // document until リセット, and following it would bounce every later
+    // visitor onto a result panel they cannot leave except through the
+    // board's own リセット, with the seat rows never reachable.
+    if (isMatchLive(this.room)) {
       this.leaving = true;
       this.scene.start('Life');
       return;
@@ -233,6 +238,13 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   private render(): void {
+    // claimSeat and releaseSeat both require a lobby, so while a finished
+    // match sits in the document every seat tap would open the name prompt,
+    // take a name, and commit nothing. Rows that cannot do anything must not
+    // look like they can — リセット is the button that clears it, and it is
+    // already on screen.
+    const stale = this.room.phase !== 'lobby';
+
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       const holder = this.room.seats[seat];
       const mine = holder === this.clientId;
@@ -250,7 +262,7 @@ export class LifeLobbyScene extends Phaser.Scene {
 
       // Visibility alone is never enough in Phaser: an interactive object
       // still lands in the pointer hit-test.
-      if (!this.offline && (holder === null || mine)) {
+      if (!this.offline && !stale && (holder === null || mine)) {
         this.seatButtons[seat].setInteractive({ useHandCursor: true });
       } else {
         this.seatButtons[seat].disableInteractive();
@@ -263,7 +275,10 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (live) this.startButton.setInteractive({ useHandCursor: true });
     else this.startButton.disableInteractive();
 
-    this.statusText.setText(this.offline ? 'せつぞくできません' : '');
+    let status = '';
+    if (this.offline) status = 'せつぞくできません';
+    else if (stale) status = 'まえのゲームをリセットしてください';
+    this.statusText.setText(status);
   }
 
   private async toggleSeat(seat: number): Promise<void> {

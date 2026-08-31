@@ -220,6 +220,31 @@ export function resetRoom(room: Room): Room {
   return { ...createRoom(), version: room.version };
 }
 
+/**
+ * Whether a snapshot should pull the lobby onto the board.
+ *
+ * A finished match stays in the document until someone presses リセット, and
+ * following one would make the lobby unreachable: every visit to 人生ゲーム
+ * would land on the last match's result panel, with the seat rows visible to
+ * nobody.
+ *
+ * Only a match the board could actually draw can be judged finished, so the
+ * flag is read through `isRenderable`. Everything else about a `playing` room
+ * — a state that is null, missing, a primitive, malformed, or written before
+ * the flag existed — stays the board's business, `finished: true` or not:
+ * `isRenderable` and the notice behind it are the one place a corrupt room
+ * surfaces, and keeping it here would swallow it in a lobby that says nothing
+ * about it. Delegating also inherits that predicate's contract: total, never
+ * throwing, whatever comes off the network.
+ */
+export function isMatchLive(room: Room): boolean {
+  if (room.phase !== 'playing') return false;
+  if (!isRenderable(room)) return true;
+
+  // isRenderable being true guarantees a well-shaped, non-null state.
+  return (room.state as LifeState).finished !== true;
+}
+
 /** Whether `clientId` may spin right now. */
 export function isMyTurn(room: Room, clientId: string): boolean {
   if (room.phase !== 'playing' || room.state === null) return false;
