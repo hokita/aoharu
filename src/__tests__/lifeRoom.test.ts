@@ -895,7 +895,29 @@ describe('isMatchLive', () => {
     expect(isMatchLive(legacy)).toBe(true);
   });
 
-  it('is false for a playing room with no state at all', () => {
-    expect(isMatchLive({ ...createRoom(), phase: 'playing' })).toBe(false);
+  // Only a state that says so keeps the lobby. A playing room whose state is
+  // missing or malformed is still the board's business: isRenderable and its
+  // notice are where a corrupt room surfaces, and routing it to the lobby
+  // instead would swallow it silently.
+  it('is true for a playing room with no state at all', () => {
+    expect(isMatchLive({ ...createRoom(), phase: 'playing' })).toBe(true);
+  });
+
+  // The crash this guards: a document with no `state` key at all reads as
+  // undefined, which the null check alone lets straight through to
+  // `.finished`.
+  it('is true for a playing room whose state field is missing', () => {
+    const { state: _dropped, ...legacy } = { ...createRoom(), phase: 'playing' as const };
+
+    expect(isMatchLive(legacy as unknown as Room)).toBe(true);
+  });
+
+  // Straight off the network, so it is handed values no reducer would make.
+  it('never throws on a state that is not an object', () => {
+    for (const state of ['finished', 7, true, []]) {
+      const garbage = { ...createRoom(), phase: 'playing', state } as unknown as Room;
+
+      expect(() => isMatchLive(garbage)).not.toThrow();
+    }
   });
 });

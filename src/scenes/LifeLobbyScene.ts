@@ -238,6 +238,13 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   private render(): void {
+    // claimSeat and releaseSeat both require a lobby, so while a finished
+    // match sits in the document every seat tap would open the name prompt,
+    // take a name, and commit nothing. Rows that cannot do anything must not
+    // look like they can — リセット is the button that clears it, and it is
+    // already on screen.
+    const stale = this.room.phase !== 'lobby';
+
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       const holder = this.room.seats[seat];
       const mine = holder === this.clientId;
@@ -255,7 +262,7 @@ export class LifeLobbyScene extends Phaser.Scene {
 
       // Visibility alone is never enough in Phaser: an interactive object
       // still lands in the pointer hit-test.
-      if (!this.offline && (holder === null || mine)) {
+      if (!this.offline && !stale && (holder === null || mine)) {
         this.seatButtons[seat].setInteractive({ useHandCursor: true });
       } else {
         this.seatButtons[seat].disableInteractive();
@@ -268,7 +275,10 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (live) this.startButton.setInteractive({ useHandCursor: true });
     else this.startButton.disableInteractive();
 
-    this.statusText.setText(this.offline ? 'せつぞくできません' : '');
+    let status = '';
+    if (this.offline) status = 'せつぞくできません';
+    else if (stale) status = 'まえのゲームをリセットしてください';
+    this.statusText.setText(status);
   }
 
   private async toggleSeat(seat: number): Promise<void> {

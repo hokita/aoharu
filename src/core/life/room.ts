@@ -226,14 +226,23 @@ export function resetRoom(room: Room): Room {
  * A finished match stays in the document until someone presses リセット, and
  * following one would make the lobby unreachable: every visit to 人生ゲーム
  * would land on the last match's result panel, with the seat rows visible to
- * nobody. Read defensively, like `isRenderable`: a state with no `finished`
- * field predates the flag, and counts as live rather than stranding the
- * players who are mid-match in the lobby.
+ * nobody.
+ *
+ * Only a state that actually says it has finished keeps the lobby. Everything
+ * else about a `playing` room — a state that is null, missing, a primitive, or
+ * written before the flag existed — stays the board's business: `isRenderable`
+ * and the notice behind it are where a corrupt room surfaces, and answering
+ * `false` here would swallow it in a lobby that says nothing. Like
+ * `isRenderable`, this runs on data straight off the network, so it is total:
+ * it must never throw, whatever `room` is.
  */
 export function isMatchLive(room: Room): boolean {
-  if (room.phase !== 'playing' || room.state === null) return false;
+  if (room.phase !== 'playing') return false;
 
-  return !room.state.finished;
+  const state: unknown = room.state;
+  if (state === null || typeof state !== 'object') return true;
+
+  return (state as { finished?: unknown }).finished !== true;
 }
 
 /** Whether `clientId` may spin right now. */

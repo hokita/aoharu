@@ -10,7 +10,16 @@ vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
 vi.mock('../ui/fontReady', () => ({
   ensureGlyphs: () => Promise.resolve(),
-  repaintText: vi.fn(),
+  repaintText: (target: { setText: (value: string) => void }, value: string) =>
+    target.setText(value),
+}));
+vi.mock('../ui/lifeChrome', () => ({
+  BUTTON_LABEL_CSS: { primary: '#000', disabled: '#666' },
+  buttonTexture: () => 'button-texture',
+}));
+vi.mock('../ui/lifeTextures', () => ({
+  ensureRoundedRect: (_scene: unknown, key: string) => key,
+  PAWN_TEXTURES: ['p0', 'p1', 'p2', 'p3'],
 }));
 
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
@@ -35,6 +44,12 @@ function playing(): Room {
   return startMatch(claimSeat(createRoom(), 0, 'cid-b', 'ボブ'));
 }
 
+/** That match once everyone has reached the goal, still in the document. */
+function finished(): Room {
+  const room = playing();
+  return { ...room, state: { ...(room.state as LifeState), finished: true } };
+}
+
 describe('the lobby following the room', () => {
   it('opens the board while a match is being played', () => {
     const scene = fakeScene();
@@ -50,10 +65,9 @@ describe('the lobby following the room', () => {
   // visit to 人生ゲーム lands on somebody else's result panel instead of the
   // lobby, with no way to pick a player.
   it('stays put when the match in the document has finished', () => {
-    const room = playing();
     const scene = fakeScene();
 
-    scene.onRoom({ ...room, state: { ...(room.state as LifeState), finished: true } });
+    scene.onRoom(finished());
 
     expect(scene.scene.start).not.toHaveBeenCalled();
     expect(scene.leaving).toBe(false);
@@ -80,5 +94,104 @@ describe('the lobby following the room', () => {
 
     expect(scene.scene.start).not.toHaveBeenCalled();
     expect(scene.render).not.toHaveBeenCalled();
+  });
+});
+
+/** A Phaser text stand-in: only the string and the colour are asserted on. */
+function fakeText() {
+  return {
+    text: '',
+    setText(value: string) {
+      this.text = value;
+      return this;
+    },
+    setColor() {
+      return this;
+    },
+  };
+}
+
+/** A Phaser image stand-in that records whether input is live. */
+function fakeImage() {
+  return {
+    interactive: false,
+    setTexture() {
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  };
+}
+
+/** A stand-in for the parts of LifeLobbyScene that render touches. */
+function fakeRenderScene(room: Room) {
+  return {
+    room,
+    clientId: 'cid-a',
+    offline: false,
+    seatButtons: [fakeImage(), fakeImage(), fakeImage(), fakeImage()],
+    seatNames: [fakeText(), fakeText(), fakeText(), fakeText()],
+    seatStates: [fakeText(), fakeText(), fakeText(), fakeText()],
+    startButton: fakeImage(),
+    startLabel: fakeText(),
+    statusText: fakeText(),
+    seatTexture: LifeLobbyScene.prototype['seatTexture'],
+    render: LifeLobbyScene.prototype['render'],
+  };
+}
+
+describe('the lobby with a finished match still in the document', () => {
+  // claimSeat and releaseSeat both require a lobby, so a live-looking seat row
+  // would open the name prompt, take a name, and commit nothing. Staying on
+  // the lobby is only an improvement if the rows tell the truth about it.
+  it('leaves every seat row inert', () => {
+    const scene = fakeRenderScene(finished());
+
+    scene.render();
+
+    expect(scene.seatButtons.map((button) => button.interactive)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('says what has to happen instead', () => {
+    const scene = fakeRenderScene(finished());
+
+    scene.render();
+
+    expect(scene.statusText.text).toContain('リセット');
+  });
+
+  it('leaves the free rows tappable in a plain lobby', () => {
+    const scene = fakeRenderScene(claimSeat(createRoom(), 3, 'cid-b', 'ボブ'));
+
+    scene.render();
+
+    expect(scene.seatButtons.map((button) => button.interactive)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(scene.statusText.text).toBe('');
+  });
+
+  it('still says when it is offline', () => {
+    const scene = fakeRenderScene(createRoom());
+    scene.offline = true;
+
+    scene.render();
+
+    expect(scene.statusText.text).toBe('せつぞくできません');
+    expect(scene.seatButtons.every((button) => !button.interactive)).toBe(true);
   });
 });

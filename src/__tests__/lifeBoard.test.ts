@@ -161,6 +161,7 @@ describe('LIFE_GLYPHS', () => {
     const copy =
       'プレイヤーをえらぶスタートリセット空あなた使用中' +
       'のばんかんせん中位せつぞくできませんP1P2P3P4' +
+      'まえのゲームをリセットしてください' +
       'エラー';
     const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
 
