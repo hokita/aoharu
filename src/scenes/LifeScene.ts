@@ -502,6 +502,14 @@ export class LifeScene extends Phaser.Scene {
     void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
       (error) => {
         console.warn('spin rejected', error);
+        // A corrupt snapshot (or a scene.start already queued by リセット /
+        // メニューへ) can land while this write is in flight. Re-arming
+        // ルーレット under corrupt would let a tap run reduce() on the
+        // corrupt state and write it back — the exact thing the `corrupt`
+        // latch exists to prevent; racing scene.start would dereference
+        // this.scene after destroy() clears it. Neither snapshot is coming
+        // to re-arm this button in either case, so there is nothing to do.
+        if (this.corrupt || this.leaving) return;
         // The write never landed, so no snapshot is coming to re-arm this
         // button — do it here, or the match wedges for everyone. A version
         // guard rejecting the write (commitRoom resolving false) is the

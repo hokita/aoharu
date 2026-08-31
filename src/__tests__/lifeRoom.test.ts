@@ -631,6 +631,46 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state })).toBe(true);
   });
 
+  // renderEffects draws every present value straight into the popup via
+  // String(delta) — total, so a huge value cannot reopen the crash vector,
+  // but it would still be drawn on every client, the same reasoning that
+  // bounds player.name and event.label.
+  it('is false when an effects value is not a finite number', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: { money: '1'.repeat(200000) } } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when an effects value exceeds the stat magnitude bound', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: { money: 1.7e308 } } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  // The other `true` fixtures above build a synthetic `last.event` by hand.
+  // This one carries a real EVENTS entry, drawn the same way LifeScene's own
+  // reduce() draws one — the assertion a future tightening of label,
+  // effects, or the to >= from rule could otherwise silently break against
+  // genuine board data.
+  it('is true for a real applySpin state carrying a genuine event', () => {
+    const room = applySpin(playing([0, 'cid-a'], [1, 'cid-b']), {
+      type: 'spin',
+      roll: 1,
+      draw: 0,
+    });
+
+    expect(room.state?.last?.event).not.toBeNull();
+    expect(isRenderable(room)).toBe(true);
+  });
+
   it('is false in the lobby', () => {
     expect(isRenderable(createRoom())).toBe(false);
   });

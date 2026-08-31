@@ -274,6 +274,22 @@ export function isRenderable(room: Room): boolean {
       if (typeof e.effects !== 'object' || e.effects === null || Array.isArray(e.effects)) {
         return false;
       }
+      // renderEffects draws every present value straight into the popup via
+      // String(delta) — total, so this cannot reopen the crash vector, but
+      // an unbounded value (Firestore allows a value up to ~1MiB) would
+      // still be drawn on every client, the same reasoning that bounds
+      // player.name and event.label above.
+      const effects = e.effects as Record<string, unknown>;
+      if (
+        !Object.values(effects).every(
+          (value) =>
+            typeof value === 'number' &&
+            Number.isFinite(value) &&
+            Math.abs(value) <= MAX_STAT_MAGNITUDE,
+        )
+      ) {
+        return false;
+      }
     }
   }
 
