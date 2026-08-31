@@ -104,6 +104,15 @@ export class LifeScene extends Phaser.Scene {
   private animating = false;
   /** The first snapshot is rendered, never animated. */
   private rendered = false;
+  /**
+   * Latched by `showRoomError` when a snapshot fails `isRenderable`, and
+   * cleared the next time one passes. While set, `drain` and `finishTurn`
+   * refuse to re-arm ルーレット or overwrite the エラー banner — without
+   * this, a turn already mid-animation when the corrupt snapshot lands
+   * would finish, call `finishTurn`, and re-enable spinning against
+   * `this.room`, which is already the corrupt document.
+   */
+  private corrupt = false;
   /** Resumes the queue when the event popup is dismissed. */
   private resume: (() => void) | null = null;
   /**
@@ -145,6 +154,7 @@ export class LifeScene extends Phaser.Scene {
     this.pending = [];
     this.animating = false;
     this.rendered = false;
+    this.corrupt = false;
     this.resume = null;
     this.leaving = false;
 
@@ -298,6 +308,8 @@ export class LifeScene extends Phaser.Scene {
       this.showRoomError();
       return;
     }
+    // A renderable snapshot clears any earlier error latch — see `corrupt`.
+    this.corrupt = false;
     // isRenderable(room) being true guarantees state is a well-shaped,
     // non-null LifeState.
     const state = room.state as LifeState;
@@ -323,6 +335,10 @@ export class LifeScene extends Phaser.Scene {
    * setEventActive/setResultActive below) is what keeps リセット reachable.
    */
   private showRoomError(): void {
+    this.corrupt = true;
+    // Nothing queued should replay against a room that just proved corrupt,
+    // and drain() checks `corrupt` before shifting the next one anyway.
+    this.pending = [];
     this.setEventActive(false);
     this.setResultActive(false);
     this.turnText.setText('エラー');
@@ -340,7 +356,10 @@ export class LifeScene extends Phaser.Scene {
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
   private drain(): void {
-    if (this.animating) return;
+    // A corrupt snapshot cleared `pending` in showRoomError, but a turn
+    // already mid-animation when it landed could still call back in here —
+    // refuse to start another rather than resume against a corrupt room.
+    if (this.animating || this.corrupt) return;
 
     const next = this.pending.shift();
     if (next === undefined) return;
@@ -560,6 +579,11 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private finishTurn(): void {
+    // A corrupt snapshot can land mid-animation of a turn that started
+    // before it arrived; showRoomError already set the エラー banner and
+    // disabled ルーレット, and this must not paint over either.
+    if (this.corrupt) return;
+
     this.renderStats();
     this.renderTurn();
 

@@ -6,6 +6,7 @@
 // throwing when an action does not apply. A rejected action is normal here,
 // because two devices can tap the same button at the same moment.
 
+import { GOAL_INDEX } from './board';
 import { createLife, type LifeAction, type LifeState, reduce } from './state';
 import { score } from './stats';
 
@@ -135,16 +136,25 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
   return index === -1 ? null : index;
 }
 
+/** The longest name isRenderable accepts. The game's own names are P1..P4. */
+const MAX_NAME_LENGTH = 24;
+
 /**
  * Whether `room` carries a state the board can actually draw.
  *
  * Firestore rules bound the document's shape but cannot iterate `state.players`
- * to check each element, so a malformed-but-rule-legal write can still reach
- * every connected client. This is the second layer: it receives untrusted
- * data straight off the network, so it is total and defensive — it must never
- * throw, whatever `room` is, rather than trust the type it's declared to take.
+ * or inspect `state.last` field by field, so a malformed-but-rule-legal write
+ * can still reach every connected client — crashing `syncTokens`,
+ * `renderStats`'s player lookup, or the animation path that replays `last`
+ * (`playTurn` / `walk` / `reveal` / `renderEffects`), the last of which runs
+ * inside a Phaser tween/timer callback and would stop the whole game loop,
+ * not just the board. This is the second layer: it receives untrusted data
+ * straight off the network, so it is total and defensive — it must never
+ * throw, whatever `room` is, rather than trust the type it's declared to
+ * take.
  */
 export function isRenderable(room: Room): boolean {
+  if (room === null || typeof room !== 'object') return false;
   if (room.phase !== 'playing') return false;
 
   const state = room.state;
@@ -154,16 +164,83 @@ export function isRenderable(room: Room): boolean {
   if (!Array.isArray(players)) return false;
   if (players.length < 1 || players.length > SEAT_COUNT) return false;
 
+  // owners is state.players's parallel array (see startMatch); a mismatch
+  // lets one client read another's slot, including out of bounds.
+  const owners = room.owners;
+  if (!Array.isArray(owners) || owners.length !== players.length) return false;
+
   for (const player of players) {
     if (typeof player !== 'object' || player === null) return false;
-    const p = player as { position?: unknown; stats?: unknown };
-    if (typeof p.position !== 'number' || !Number.isFinite(p.position)) return false;
-    if (typeof p.stats !== 'object' || p.stats === null) return false;
+    const p = player as { position?: unknown; stats?: unknown; name?: unknown };
+
+    if (
+      typeof p.position !== 'number' ||
+      !Number.isInteger(p.position) ||
+      p.position < 0 ||
+      p.position > GOAL_INDEX
+    ) {
+      return false;
+    }
+
+    if (typeof p.stats !== 'object' || p.stats === null || Array.isArray(p.stats)) return false;
+    // A non-numeric stat value survives as a shape check but turns score()
+    // into NaN, which saveBest would then persist over a real local best.
+    if (
+      !Object.values(p.stats).every((value) => typeof value === 'number' && Number.isFinite(value))
+    ) {
+      return false;
+    }
+
+    if (typeof p.name !== 'string' || p.name.length === 0 || p.name.length > MAX_NAME_LENGTH) {
+      return false;
+    }
   }
 
   const turn = (state as { turn?: unknown }).turn;
   if (typeof turn !== 'number' || !Number.isInteger(turn)) return false;
   if (turn < 0 || turn >= players.length) return false;
+
+  // `last` drives the whole animation path — LifeScene reads it for whom to
+  // move, where from/to, and what popped up — so it needs the same scrutiny
+  // as `players`, not just "is a map".
+  const last = (state as { last?: unknown }).last;
+  if (last !== null) {
+    if (typeof last !== 'object') return false;
+    const l = last as {
+      player?: unknown;
+      roll?: unknown;
+      from?: unknown;
+      to?: unknown;
+      event?: unknown;
+    };
+
+    if (
+      typeof l.player !== 'number' ||
+      !Number.isInteger(l.player) ||
+      l.player < 0 ||
+      l.player >= players.length
+    ) {
+      return false;
+    }
+    if (typeof l.roll !== 'number' || !Number.isFinite(l.roll)) return false;
+    if (
+      typeof l.from !== 'number' ||
+      !Number.isInteger(l.from) ||
+      l.from < 0 ||
+      l.from > GOAL_INDEX
+    ) {
+      return false;
+    }
+    if (typeof l.to !== 'number' || !Number.isInteger(l.to) || l.to < 0 || l.to > GOAL_INDEX) {
+      return false;
+    }
+
+    if (l.event !== null) {
+      if (typeof l.event !== 'object') return false;
+      const effects = (l.event as { effects?: unknown }).effects;
+      if (typeof effects !== 'object' || effects === null || Array.isArray(effects)) return false;
+    }
+  }
 
   return true;
 }

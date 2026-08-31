@@ -41,6 +41,21 @@ function playing(...claims: [number, string][]): Room {
   return startMatch(lobbyWith(...claims));
 }
 
+/**
+ * A `last` fixture for isRenderable tests, loosely typed on purpose: these
+ * tests hand isRenderable garbage that would never come out of `reduce`.
+ */
+function lastLike(overrides: Record<string, unknown>): LifeState['last'] {
+  return {
+    player: 0,
+    roll: 1,
+    from: 0,
+    to: 0,
+    event: null,
+    ...overrides,
+  } as unknown as LifeState['last'];
+}
+
 describe('createRoom', () => {
   it('is an empty lobby at version 0', () => {
     expect(createRoom()).toEqual({
@@ -302,6 +317,23 @@ describe('isRenderable', () => {
     expect(isRenderable(playing([0, 'cid-a'], [1, 'cid-b']))).toBe(true);
   });
 
+  // The only prior "true" fixture had two players, so an off-by-one at the
+  // SEAT_COUNT boundary — the exact bound a length check gets wrong — would
+  // have passed every test here while showing エラー on every real 4-player
+  // match.
+  it('is true for a full four-player room', () => {
+    expect(isRenderable(playing([0, 'a'], [1, 'b'], [2, 'c'], [3, 'd']))).toBe(true);
+  });
+
+  it('is true once the match has finished', () => {
+    let room = playing([0, 'cid-a']);
+    while (room.state?.finished === false) {
+      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+    }
+
+    expect(isRenderable(room)).toBe(true);
+  });
+
   it('is false with an empty object as state', () => {
     const room = { ...playing([0, 'cid-a']), state: {} as unknown as LifeState };
 
@@ -331,8 +363,18 @@ describe('isRenderable', () => {
       players: Array.from({ length: SEAT_COUNT + 1 }, () => base),
       turn: 0,
     };
+    // Matched in length to the fabricated players so this isolates the
+    // SEAT_COUNT bound rather than tripping the owners/players mismatch a
+    // separate test below covers on its own.
+    const owners = Array.from({ length: SEAT_COUNT + 1 }, () => 'cid-a');
 
-    expect(isRenderable({ ...room, state })).toBe(false);
+    expect(isRenderable({ ...room, state, owners })).toBe(false);
+  });
+
+  it('is false when owners.length does not match players.length', () => {
+    const room = playing([0, 'cid-a'], [1, 'cid-b']);
+
+    expect(isRenderable({ ...room, owners: [...room.owners, 'cid-c'] })).toBe(false);
   });
 
   it('is false when a player is missing position', () => {
@@ -340,6 +382,22 @@ describe('isRenderable', () => {
     const state = room.state as LifeState;
     const { position: _position, ...rest } = state.players[0];
     const players = [rest as unknown as Player, ...state.players.slice(1)];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  it('is false when a player’s position is off the board', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [{ ...state.players[0], position: GOAL_INDEX + 1 }, ...state.players.slice(1)];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  it('is false when a player’s position is not an integer', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [{ ...state.players[0], position: 1.5 }, ...state.players.slice(1)];
 
     expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
   });
@@ -355,9 +413,55 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
   });
 
+  // A non-numeric stat is a shape-check pass but turns score() into NaN,
+  // which saveBest would then persist over a real local best — data loss,
+  // not just a bad render.
+  it('is false when a player’s stats holds a non-numeric value', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [
+      {
+        ...state.players[0],
+        stats: { ...state.players[0].stats, money: '100' } as unknown as Player['stats'],
+      },
+      ...state.players.slice(1),
+    ];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  it('is false when a player’s name is missing', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const { name: _name, ...rest } = state.players[0];
+    const players = [rest as unknown as Player, ...state.players.slice(1)];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  // player.name is attacker-controlled and drawn straight into the centred
+  // banner — unbounded, it could be used to overrun the layout.
+  it('is false when a player’s name is unreasonably long', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [{ ...state.players[0], name: 'x'.repeat(25) }, ...state.players.slice(1)];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
   it('is false when turn is out of bounds', () => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), turn: 5 };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  // turn: 3 fits neither this room's players.length (2) nor SEAT_COUNT (4)
+  // — an implementation bounding against SEAT_COUNT instead of
+  // players.length would wrongly pass this one.
+  it('is false when turn fits SEAT_COUNT but not this room’s player count', () => {
+    const room = playing([0, 'cid-a'], [1, 'cid-b']);
+    const state = { ...(room.state as LifeState), turn: 3 };
 
     expect(isRenderable({ ...room, state })).toBe(false);
   });
@@ -369,8 +473,101 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state })).toBe(false);
   });
 
+  // `last` drives the entire animation path; a bad field here throws from
+  // inside a Phaser tween/timer callback, not a snapshot handler, which
+  // stops the whole game loop rather than just the board.
+  it('is false when last is present but not an object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: 'nope' as unknown as LifeState['last'] };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.player is out of range', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ player: 9 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.player is not an integer', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ player: 0.5 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.roll is not a finite number', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ roll: Number.POSITIVE_INFINITY }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.from is off the board', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ from: -1 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.to is off the board', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ to: GOAL_INDEX + 1 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.event is present but not an object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ event: 'nope' }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.event.effects is not an object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: 'nope' } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.event.effects is an array', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: [] } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is true when last.event has a well-shaped effects object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: { money: 10 } } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
   it('is false in the lobby', () => {
     expect(isRenderable(createRoom())).toBe(false);
+  });
+
+  // isRenderable's own doc comment promises totality: it must never throw,
+  // whatever it is handed, since it exists specifically to catch untrusted
+  // data that has already slipped past every other check.
+  it('is total: does not throw when handed null', () => {
+    expect(() => isRenderable(null as unknown as Room)).not.toThrow();
+    expect(isRenderable(null as unknown as Room)).toBe(false);
   });
 });
 

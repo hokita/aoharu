@@ -35,15 +35,23 @@ service cloud.firestore {
           && (request.resource.data.phase == 'playing' ? request.resource.data.state is map : true)
           // Rules cannot iterate state.players to check each element (no
           // per-player position/stats shape, no bounds on an individual
-          // player) — that gap is exactly why src/core/life/room.ts's
-          // isRenderable exists as a second, client-side layer.
+          // player) and cannot inspect state.last field by field either —
+          // that gap is exactly why src/core/life/room.ts's isRenderable
+          // exists as a second, client-side layer.
           && (request.resource.data.phase == 'playing'
               ? request.resource.data.state.keys().hasAll(['players', 'turn', 'last', 'finished'])
                 && request.resource.data.state.players is list
                 && request.resource.data.state.players.size() >= 1
                 && request.resource.data.state.players.size() <= 4
+                // owners is state.players's parallel array (see
+                // startMatch); letting them drift lets one client read past
+                // the end of the other.
+                && request.resource.data.owners.size()
+                     == request.resource.data.state.players.size()
                 && request.resource.data.state.turn is int
                 && request.resource.data.state.finished is bool
+                && (request.resource.data.state.last == null
+                    || request.resource.data.state.last is map)
               : true)
           && request.resource.data.version is int;
     }
