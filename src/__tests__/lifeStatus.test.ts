@@ -80,11 +80,11 @@ describe('eventOwnerText', () => {
 /** The three methods renderStatus calls on a Phaser text object. */
 function fakeText() {
   return {
-    value: '',
+    text: '',
     color: '',
     visible: false,
     setText(value: string) {
-      this.value = value;
+      this.text = value;
       return this;
     },
     setColor(color: string) {
@@ -123,7 +123,7 @@ describe('renderStatus', () => {
     scene.renderStatus();
 
     expect(scene.statusRows.map((row) => row.name.visible)).toEqual([true, true, false, false]);
-    expect(scene.statusRows[3].name.value).toBe('');
+    expect(scene.statusRows[3].name.text).toBe('');
     expect(scene.statusRows[3].lines[0].visible).toBe(false);
   });
 
@@ -132,8 +132,8 @@ describe('renderStatus', () => {
 
     scene.renderStatus();
 
-    expect(scene.statusRows[0].lines[0].value).toBe('お金 100  賢さ 0  美容 0');
-    expect(scene.statusRows[0].lines[1].value).toBe('芸術 0  運動 0  ストレス 0');
+    expect(scene.statusRows[0].lines[0].text).toBe('お金 100  賢さ 0  美容 0');
+    expect(scene.statusRows[0].lines[1].text).toBe('芸術 0  運動 0  ストレス 0');
   });
 
   it('marks whose turn it is and which row is yours', () => {
@@ -142,8 +142,8 @@ describe('renderStatus', () => {
     scene.renderStatus();
 
     // cid-c owns player 1; player 0 holds the turn.
-    expect(scene.statusRows[0].name.value).toBe('▶ ひろ');
-    expect(scene.statusRows[1].name.value).toBe('さくら（あなた）');
+    expect(scene.statusRows[0].name.text).toBe('▶ ひろ');
+    expect(scene.statusRows[1].name.text).toBe('さくら（あなた）');
   });
 
   // The whole reason colour is keyed by seat: player 1 sits in seat 2, so
@@ -162,6 +162,80 @@ describe('renderStatus', () => {
 
     scene.renderStatus();
 
-    expect(scene.statusRows.map((row) => row.name.value)).toEqual(['▶ ひろ', 'さくら', '', '']);
+    expect(scene.statusRows.map((row) => row.name.text)).toEqual(['▶ ひろ', 'さくら', '', '']);
+  });
+});
+
+/** A stand-in for the parts of LifeScene that refreshSpin reads. */
+function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: boolean }) {
+  const playing = room([
+    [0, 'cid-a'],
+    [2, 'cid-c'],
+  ]);
+
+  return {
+    // isMyTurn reads the room's own state, so this one needs a real match in
+    // it rather than the null the other fakes get away with.
+    room: { ...playing, state: stateOf(player('ひろ'), player('さくら')) },
+    clientId: 'cid-a',
+    pending: [] as LifeState[],
+    halted: false,
+    eventUi: { visible: overlays.event ?? false },
+    resultUi: { visible: overlays.result ?? false },
+    statusUi: { visible: overlays.status ?? false },
+    active: null as boolean | null,
+    setSpinActive(active: boolean) {
+      this.active = active;
+    },
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+  };
+}
+
+describe('refreshSpin', () => {
+  it('arms ルーレット on your own turn with nothing in the way', () => {
+    const scene = fakeSpinScene({});
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(true);
+  });
+
+  // No popup's dim layer is interactive, so a tap in the roulette area lands
+  // on the button underneath and commits a turn behind the panel.
+  it('leaves it disabled while the status panel is open', () => {
+    const scene = fakeSpinScene({ status: true });
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
+  });
+
+  it('leaves it disabled under the event popup and the result panel', () => {
+    const underEvent = fakeSpinScene({ event: true });
+    const underResult = fakeSpinScene({ result: true });
+
+    underEvent.refreshSpin();
+    underResult.refreshSpin();
+
+    expect(underEvent.active).toBe(false);
+    expect(underResult.active).toBe(false);
+  });
+
+  it('leaves it disabled on a room this device can no longer trust', () => {
+    const scene = fakeSpinScene({});
+    scene.halted = true;
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
+  });
+
+  it('leaves it disabled when it is not your turn', () => {
+    const scene = fakeSpinScene({});
+    scene.clientId = 'cid-c';
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
   });
 });

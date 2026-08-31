@@ -250,6 +250,15 @@ describe('startMatch', () => {
   it('preserves version', () => {
     expect(startMatch({ ...lobbyWith([0, 'cid-a']), version: 5 }).version).toBe(5);
   });
+
+  // A room spread from a document written before names existed would carry no
+  // names field at all, and the rules require one — スタート would be rejected
+  // with nothing on screen to say why.
+  it('carries a names array even when the lobby it came from had none', () => {
+    const legacy = { ...lobbyWith([1, 'cid-b']), names: undefined } as unknown as Room;
+
+    expect(startMatch(legacy).names).toEqual([null, null, null, null]);
+  });
 });
 
 describe('applySpin', () => {
@@ -275,6 +284,19 @@ describe('applySpin', () => {
     const room = { ...playing([0, 'cid-a']), state: null };
 
     expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5 })).toBe(room);
+  });
+
+  // Same trap as startMatch: a match opened by a client from before names
+  // existed leaves every later spin unwritable.
+  it('carries a names array even when the room it came from had none', () => {
+    const legacy = { ...playing([0, 'cid-a']), names: undefined } as unknown as Room;
+
+    expect(applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5 }).names).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });
 

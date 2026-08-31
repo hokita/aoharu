@@ -376,7 +376,18 @@ export class LifeScene extends Phaser.Scene {
     const generation = this.generation;
     void ensureGlyphs(state.players.map((p) => p.name).join('')).then(() => {
       if (generation !== this.generation || this.leaving || this.halted) return;
+      // Every place a typed name is already on screen, not just the banner: a
+      // slow first load can render the panel, the popup or the result before
+      // the subset arrives, and those would otherwise keep the fallback font
+      // for the rest of the session — the exact failure ensureGlyphs exists
+      // to prevent.
       this.renderTurn();
+      if (this.statusUi.visible) this.renderStatus();
+      if (this.resultUi.visible) this.showResult();
+      const log = this.state?.last;
+      if (this.eventUi.visible && this.state !== null && log != null) {
+        repaintText(this.eventOwner, this.eventOwnerText(this.state, log.player));
+      }
     });
 
     // The first snapshot is where we came in: render it, never animate it. A
@@ -531,7 +542,7 @@ export class LifeScene extends Phaser.Scene {
       this.showResult();
     } else {
       this.setResultActive(false);
-      this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+      this.refreshSpin();
     }
   }
 
@@ -585,8 +596,11 @@ export class LifeScene extends Phaser.Scene {
 
       const turn = index === state.turn ? '▶ ' : '';
       const you = index === mine ? '（あなた）' : '';
+      // repaintText: this render is also how an open panel picks up a name's
+      // font subset once it lands, and setText alone would paint nothing when
+      // the string has not changed.
+      repaintText(row.name, `${turn}${player.name}${you}`);
       row.name
-        .setText(`${turn}${player.name}${you}`)
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, index) ?? index])
         .setVisible(true);
 
@@ -664,7 +678,7 @@ export class LifeScene extends Phaser.Scene {
         // guard rejecting the write (commitRoom resolving false) is the
         // opposite case: someone else wrote, and their snapshot is on its
         // way, so that path is deliberately left alone.
-        this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+        this.refreshSpin();
       },
     );
   }
@@ -790,7 +804,7 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
     // Still queued turns to replay: the button comes back when they are done.
-    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+    this.refreshSpin();
   }
 
   private showResult(): void {
@@ -822,6 +836,25 @@ export class LifeScene extends Phaser.Scene {
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
     this.setResultActive(true);
+  }
+
+  /**
+   * Arms ルーレット from the current turn and queue — unless something is in
+   * the way.
+   *
+   * No overlay's dim rectangle is interactive, and ルーレット sits outside
+   * all three panels, so a tap in that area reaches straight through and
+   * commits a turn behind whatever is open. That is the same hazard
+   * `refreshBoardButtons` exists for; this is its half for the one button
+   * whose enabled state is also turn-dependent, which is why the two cannot
+   * be folded together.
+   */
+  private refreshSpin(): void {
+    if (this.halted || this.eventUi.visible || this.resultUi.visible || this.statusUi.visible) {
+      this.setSpinActive(false);
+      return;
+    }
+    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
   }
 
   private setSpinActive(active: boolean): void {
@@ -999,6 +1032,8 @@ export class LifeScene extends Phaser.Scene {
     this.statusUi.setVisible(active);
     if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
     else this.closeStatusButton.disableInteractive();
+    // Set after the visibility flip, which is what refreshSpin reads.
+    this.refreshSpin();
     this.refreshBoardButtons();
   }
 

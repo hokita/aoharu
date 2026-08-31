@@ -178,6 +178,10 @@ export function startMatch(room: Room): Room {
   return {
     ...room,
     phase: 'playing',
+    // Normalized rather than spread through: a document written before names
+    // existed has no such field, and the rules require one — so a legacy
+    // lobby's スタート would be rejected with nothing on screen to say why.
+    names: nameSlots(room),
     owners: claimed.map((entry) => entry.clientId),
     state: createLife(claimed.map((entry) => nameAt(room, entry.seat) ?? SEAT_LABELS[entry.seat])),
   };
@@ -186,7 +190,10 @@ export function startMatch(room: Room): Room {
 export function applySpin(room: Room, action: LifeAction): Room {
   if (room.phase !== 'playing' || room.state === null) return room;
 
-  return { ...room, state: reduce(room.state, action) };
+  // names is normalized here for the same reason as in startMatch: a match
+  // opened by a client from before names existed would leave every later
+  // spin unwritable.
+  return { ...room, names: nameSlots(room), state: reduce(room.state, action) };
 }
 
 /**
