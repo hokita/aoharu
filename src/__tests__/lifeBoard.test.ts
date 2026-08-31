@@ -80,8 +80,10 @@ describe('EVENTS', () => {
     }
   });
 
-  // LifeScene builds its popup's effect lines once and reuses them, so a
-  // fourth effect would not be drawn at all rather than overflow the panel.
+  // No longer a rendering ceiling — the popup draws all six stats now, so a
+  // fourth effect would be shown. It stays as a balance guard: an event that
+  // moves more than half the stats at once is one the player cannot read the
+  // shape of, whatever the panel can fit.
   it.each(pools)('keeps every %s event to three effects', (_tier, pool) => {
     for (const event of pool) {
       expect(Object.keys(event.effects).length).toBeLessThanOrEqual(3);
