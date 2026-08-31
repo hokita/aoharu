@@ -372,11 +372,15 @@ export class LifeScene extends Phaser.Scene {
       this.turnText.setText('かんせん中');
       return;
     }
-    // `isMyTurn` reads `this.room`, the newest snapshot, so it can flip a
-    // beat ahead of the name below, which still comes from `state`, the
-    // trailing one this render is catching up to.
+    // The turn index comes from `state`, the trailing snapshot this render
+    // is catching up to, not from `this.room`, the newest one — because the
+    // name below is drawn from that same trailing `state`. Reading the flag
+    // and the name off different snapshots is what let them contradict each
+    // other while a popup held the queue open; `playerIndexOf` keeps the
+    // ownership lookup routed through the tested core helper without
+    // reintroducing that mismatch.
     this.turnText.setText(
-      isMyTurn(this.room, this.clientId)
+      playerIndexOf(this.room, this.clientId) === state.turn
         ? 'あなたのばん'
         : `${state.players[state.turn].name} のばん`,
     );
