@@ -9,6 +9,7 @@ import {
   REWARD_MESSAGE,
   REWARD_PROMPT_LABEL,
 } from './scenes/BirdScene';
+import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
 
@@ -31,7 +32,7 @@ function boot(): void {
       // only re-checks its parent's size every 500ms.
       autoCenter: Phaser.Scale.NO_CENTER,
     },
-    scene: [MenuScene, BirdScene, LifeScene],
+    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene],
   });
 }
 
