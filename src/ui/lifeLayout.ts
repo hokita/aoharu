@@ -30,3 +30,25 @@ export function tileCenter(index: number): { x: number; y: number } {
     y: BOARD_TOP + row * (TILE_SIZE + TILE_GAP) + TILE_SIZE / 2,
   };
 }
+
+export const TOKEN_RADIUS = 15;
+/** Distance from the tile edge to a token's centre. */
+const TOKEN_INSET = 16;
+
+/**
+ * Where player `player`'s token sits on tile `index`.
+ *
+ * One corner each rather than the tile centre, for two reasons: a token in
+ * the middle covers the tier icon, which is the only thing a tile says; and
+ * four players sharing a square have to read as four tokens, not one blob.
+ */
+export function tokenCenter(index: number, player: number): { x: number; y: number } {
+  const { x, y } = tileCenter(index);
+  const left = player % 2 === 0;
+  const top = player < 2;
+
+  return {
+    x: left ? x - TILE_SIZE / 2 + TOKEN_INSET : x + TILE_SIZE / 2 - TOKEN_INSET,
+    y: top ? y - TILE_SIZE / 2 + TOKEN_INSET : y + TILE_SIZE / 2 - TOKEN_INSET,
+  };
+}
