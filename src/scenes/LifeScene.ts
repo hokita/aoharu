@@ -13,12 +13,15 @@ import {
   rankPlayers,
   resetRoom,
   SEAT_COUNT,
+  seatOfPlayer,
 } from '../core/life/room';
 import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
 import { isGain, STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { PLAYER_COLORS, PLAYER_COLORS_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
@@ -62,9 +65,6 @@ const ROULETTE_Y = 118;
 /** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
 const SPIN_BUTTON_Y = HEIGHT - 82;
 
-/** One per player index, from the board's own palette. */
-const TOKEN_COLORS = [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a];
-
 /** Where the turn banner sits, between the stat HUD and the board. */
 const TURN_Y = 150;
 
@@ -79,6 +79,17 @@ const BOARD_RESET_X = WIDTH - 56;
  * through the same dead path and fail silently.
  */
 const BOARD_MENU_X = 56;
+
+/**
+ * ステータス, centred in the band between the board's bottom edge (748: the
+ * last row's centre at 704 plus half a tile) and the ルーレット button's top
+ * (802). Safe-area clearance lives in-scene, so this is an absolute y like
+ * the rest, and the band is only 54px — hence the shorter button.
+ */
+const STATUS_BUTTON_Y = 775;
+const STATUS_BUTTON_HEIGHT = 40;
+/** Vertical pitch of one player's block in the status panel. */
+const STATUS_ROW_HEIGHT = 76;
 
 /**
  * How many effect lines the event popup can draw.
@@ -150,10 +161,16 @@ export class LifeScene extends Phaser.Scene {
   private boardResetButton!: Phaser.GameObjects.Rectangle;
 
   private eventUi!: Phaser.GameObjects.Container;
+  private eventOwner!: Phaser.GameObjects.Text;
   private eventIcon!: Phaser.GameObjects.Text;
   private eventLabel!: Phaser.GameObjects.Text;
   private effectTexts!: Phaser.GameObjects.Text[];
   private nextButton!: Phaser.GameObjects.Rectangle;
+
+  private statusUi!: Phaser.GameObjects.Container;
+  private statusRows!: { name: Phaser.GameObjects.Text; lines: Phaser.GameObjects.Text[] }[];
+  private statusButton!: Phaser.GameObjects.Rectangle;
+  private closeStatusButton!: Phaser.GameObjects.Rectangle;
 
   private resultUi!: Phaser.GameObjects.Container;
   private resultRows!: Phaser.GameObjects.Text[];
@@ -192,7 +209,7 @@ export class LifeScene extends Phaser.Scene {
     const start = tokenCenter(0, 0);
     this.tokens = Array.from({ length: SEAT_COUNT }, (_, player) =>
       this.add
-        .circle(start.x, start.y, TOKEN_RADIUS, TOKEN_COLORS[player])
+        .circle(start.x, start.y, TOKEN_RADIUS, PLAYER_COLORS[player])
         .setStrokeStyle(2, 0x06121f)
         .setDepth(10)
         .setVisible(false),
@@ -222,7 +239,7 @@ export class LifeScene extends Phaser.Scene {
 
     // Interactive at all times — including after onError, and under a popup
     // or the result panel — because it needs no network. Unlike
-    // boardResetButton, it is never disableInteractive'd: refreshBoardReset
+    // boardResetButton, it is never disableInteractive'd: refreshBoardButtons
     // exists only because a dead-tap must not reach through to リセット and
     // reset the match for everyone, and メニューへ has no such hazard.
     this.add
@@ -239,8 +256,21 @@ export class LifeScene extends Phaser.Scene {
       .text(BOARD_MENU_X, TURN_Y, 'メニューへ', { ...TEXT_STYLE, fontSize: '15px' })
       .setOrigin(0.5);
 
+    // Needs no network, so it stays live offline and under `halted`: a player
+    // frozen on an error banner can still read the stats they had.
+    this.statusButton = this.add
+      .rectangle(WIDTH / 2, STATUS_BUTTON_Y, 180, STATUS_BUTTON_HEIGHT, 0x0b1226)
+      .setStrokeStyle(2, 0x9fb4d8)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.setStatusActive(true));
+    this.add
+      .text(WIDTH / 2, STATUS_BUTTON_Y, 'ステータス', { ...TEXT_STYLE, fontSize: '19px' })
+      .setOrigin(0.5);
+
     this.buildEventUi();
     this.buildResultUi();
+    // Before anything can call refreshBoardButtons, which reads statusUi.
+    this.buildStatusUi();
     this.setSpinActive(false);
 
     this.unsubscribe = subscribeRoom(
@@ -336,6 +366,30 @@ export class LifeScene extends Phaser.Scene {
     // non-null LifeState.
     const state = room.state as LifeState;
 
+    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // from main.ts's fixed sample — and canvas text never reflows when a font
+    // lands late. The lobby starts this load before it starts this scene, but
+    // in flight is not finished, and a spectator can land here mid-match
+    // without ever having seen those names in a lobby. Repaint the banner when
+    // it resolves; the popup header, the status panel and the result rows are
+    // all drawn later, by which time the subset is in.
+    const generation = this.generation;
+    void ensureGlyphs(state.players.map((p) => p.name).join('')).then(() => {
+      if (generation !== this.generation || this.leaving || this.halted) return;
+      // Every place a typed name is already on screen, not just the banner: a
+      // slow first load can render the panel, the popup or the result before
+      // the subset arrives, and those would otherwise keep the fallback font
+      // for the rest of the session — the exact failure ensureGlyphs exists
+      // to prevent.
+      this.renderTurn();
+      if (this.statusUi.visible) this.renderStatus();
+      if (this.resultUi.visible) this.showResult();
+      const log = this.state?.last;
+      if (this.eventUi.visible && this.state !== null && log != null) {
+        repaintText(this.eventOwner, this.eventOwnerText(this.state, log.player));
+      }
+    });
+
     // The first snapshot is where we came in: render it, never animate it. A
     // spectator arriving mid-match, or a player reloading, would otherwise
     // animate a turn they never saw.
@@ -373,7 +427,7 @@ export class LifeScene extends Phaser.Scene {
    * phase is 'playing' but the state isn't something the board can draw. No
    * rendering, no animation — just the error banner, ルーレット disabled,
    * and リセット left live so the room can be cleared. Also clears any popup
-   * that might have been showing, since refreshBoardReset (called by
+   * that might have been showing, since refreshBoardButtons (called by
    * setEventActive/setResultActive below) is what keeps リセット reachable.
    */
   private showRoomError(): void {
@@ -457,7 +511,12 @@ export class LifeScene extends Phaser.Scene {
   private syncTokens(state: LifeState): void {
     state.players.forEach((player, index) => {
       const { x, y } = tokenCenter(player.position, index);
-      this.tokens[index].setPosition(x, y).setVisible(true);
+      // Coloured here rather than at construction: a token's colour belongs to
+      // the seat its player claimed, which is not known until a room arrives.
+      this.tokens[index]
+        .setFillStyle(PLAYER_COLORS[seatOfPlayer(this.room, index) ?? index])
+        .setPosition(x, y)
+        .setVisible(true);
     });
     for (let index = state.players.length; index < SEAT_COUNT; index++) {
       this.tokens[index].setVisible(false);
@@ -483,7 +542,7 @@ export class LifeScene extends Phaser.Scene {
       this.showResult();
     } else {
       this.setResultActive(false);
-      this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+      this.refreshSpin();
     }
   }
 
@@ -507,6 +566,51 @@ export class LifeScene extends Phaser.Scene {
     for (const key of STAT_KEYS) {
       this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
     }
+
+    // A turn can animate underneath an open panel; without this it would show
+    // the stats from before the event that just resolved.
+    if (this.statusUi.visible) this.renderStatus();
+  }
+
+  /**
+   * Everyone's six stats, from the state currently on screen.
+   *
+   * Reads `this.state`, the trailing snapshot being drawn, not `this.room`,
+   * the newest one — the same reasoning as `renderStats`: during a queued
+   * replay the two are different documents, and mixing them is what let the
+   * banner and the name contradict each other.
+   */
+  private renderStatus(): void {
+    const state = this.state;
+    if (state === null) return;
+
+    const mine = this.myPlayerIndex();
+
+    this.statusRows.forEach((row, index) => {
+      const player = state.players[index];
+      if (player === undefined) {
+        row.name.setText('').setVisible(false);
+        for (const line of row.lines) line.setText('').setVisible(false);
+        return;
+      }
+
+      const turn = index === state.turn ? '▶ ' : '';
+      const you = index === mine ? '（あなた）' : '';
+      // repaintText: this render is also how an open panel picks up a name's
+      // font subset once it lands, and setText alone would paint nothing when
+      // the string has not changed.
+      repaintText(row.name, `${turn}${player.name}${you}`);
+      row.name
+        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, index) ?? index])
+        .setVisible(true);
+
+      row.lines.forEach((line, half) => {
+        const keys = STAT_KEYS.slice(half * STAT_COLUMNS, half * STAT_COLUMNS + STAT_COLUMNS);
+        line
+          .setText(keys.map((key) => `${STAT_LABELS[key]} ${player.stats[key]}`).join('  '))
+          .setVisible(true);
+      });
+    });
   }
 
   private renderTurn(): void {
@@ -524,7 +628,8 @@ export class LifeScene extends Phaser.Scene {
     // other while a popup held the queue open; `playerIndexOf` keeps the
     // ownership lookup routed through the tested core helper without
     // reintroducing that mismatch.
-    this.turnText.setText(
+    repaintText(
+      this.turnText,
       playerIndexOf(this.room, this.clientId) === state.turn
         ? 'あなたのばん'
         : `${state.players[state.turn].name} のばん`,
@@ -573,7 +678,7 @@ export class LifeScene extends Phaser.Scene {
         // guard rejecting the write (commitRoom resolving false) is the
         // opposite case: someone else wrote, and their snapshot is on its
         // way, so that path is deliberately left alone.
-        this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+        this.refreshSpin();
       },
     );
   }
@@ -634,11 +739,27 @@ export class LifeScene extends Phaser.Scene {
     }
 
     const square = BOARD[log.to];
+    // repaintText: the name is typed at runtime, so its font subset may have
+    // landed only after an earlier draw — see ui/fontReady.ts.
+    repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
+    this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
     this.eventIcon.setText(square.tier ? TIER_STYLE[square.tier].icon : '');
     this.eventLabel.setText(log.event.label);
     this.renderEffects(log.event);
     this.resume = done;
     this.setEventActive(true);
+  }
+
+  /**
+   * The popup's header: whose event this is.
+   *
+   * The popup covers the turn banner, so without this line a player watching
+   * four tokens has nothing telling them whether the 💀 they are reading
+   * happened to them.
+   */
+  private eventOwnerText(state: LifeState, player: number): string {
+    if (player === this.myPlayerIndex()) return 'あなたのイベント';
+    return `${state.players[player].name} のイベント`;
   }
 
   private renderEffects(event: LifeEvent): void {
@@ -683,7 +804,7 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
     // Still queued turns to replay: the button comes back when they are done.
-    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+    this.refreshSpin();
   }
 
   private showResult(): void {
@@ -701,15 +822,39 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
       if (entry.index === mine) myTotal = entry.total;
+      // repaintText, not setText: the name is typed at runtime, so its font
+      // subset may have landed only after an earlier draw — see fontReady.ts.
+      repaintText(
+        text,
+        `${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+      );
       text
-        .setText(`${row + 1}位  ${entry.name}  ${entry.total}`)
-        .setColor(entry.index === mine ? ACCENT_CSS : '#e8f4ff')
+        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
     });
 
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
     this.setResultActive(true);
+  }
+
+  /**
+   * Arms ルーレット from the current turn and queue — unless something is in
+   * the way.
+   *
+   * No overlay's dim rectangle is interactive, and ルーレット sits outside
+   * all three panels, so a tap in that area reaches straight through and
+   * commits a turn behind whatever is open. That is the same hazard
+   * `refreshBoardButtons` exists for; this is its half for the one button
+   * whose enabled state is also turn-dependent, which is why the two cannot
+   * be folded together.
+   */
+  private refreshSpin(): void {
+    if (this.halted || this.eventUi.visible || this.resultUi.visible || this.statusUi.visible) {
+      this.setSpinActive(false);
+      return;
+    }
+    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
   }
 
   private setSpinActive(active: boolean): void {
@@ -727,6 +872,9 @@ export class LifeScene extends Phaser.Scene {
     const panel = this.add
       .rectangle(cx, cy, WIDTH - 80, 340, 0x0b1226, 0.94)
       .setStrokeStyle(2, ACCENT);
+    this.eventOwner = this.add
+      .text(cx, cy - 150, '', { ...TEXT_STYLE, fontSize: '18px' })
+      .setOrigin(0.5);
     this.eventIcon = this.add.text(cx, cy - 118, '', { fontSize: '46px' }).setOrigin(0.5);
     this.eventLabel = this.add
       .text(cx, cy - 62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
@@ -748,11 +896,64 @@ export class LifeScene extends Phaser.Scene {
       .container(0, 0, [
         dim,
         panel,
+        this.eventOwner,
         this.eventIcon,
         this.eventLabel,
         ...this.effectTexts,
         this.nextButton,
         nextLabel,
+      ])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /**
+   * Everyone's stats, on demand.
+   *
+   * One block per seat, built once and hidden when unused — the same shape as
+   * the result panel, for the same reason: the row count is fixed, so the
+   * objects can be. Nothing here writes to the room, so the panel works
+   * offline.
+   */
+  private buildStatusUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    const dim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, 0.55);
+    const panel = this.add
+      .rectangle(cx, cy, WIDTH - 60, 470, 0x0b1226, 0.94)
+      .setStrokeStyle(2, ACCENT);
+    const title = this.add
+      .text(cx, cy - 205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
+      .setOrigin(0.5);
+
+    this.statusRows = Array.from({ length: SEAT_COUNT }, (_, row) => {
+      const top = cy - 155 + row * STATUS_ROW_HEIGHT;
+      return {
+        name: this.add.text(cx, top, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
+        lines: [0, 1].map((line) =>
+          this.add
+            .text(cx, top + 26 + line * 22, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
+            .setOrigin(0.5),
+        ),
+      };
+    });
+
+    this.closeStatusButton = this.add
+      .rectangle(cx, cy + 190, 220, 52, ACCENT)
+      .on('pointerdown', () => this.setStatusActive(false));
+    const closeLabel = this.add
+      .text(cx, cy + 190, 'とじる', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
+      .setOrigin(0.5);
+
+    this.statusUi = this.add
+      .container(0, 0, [
+        dim,
+        panel,
+        title,
+        ...this.statusRows.flatMap((row) => [row.name, ...row.lines]),
+        this.closeStatusButton,
+        closeLabel,
       ])
       .setDepth(20)
       .setVisible(false);
@@ -824,19 +1025,36 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
+  private setStatusActive(active: boolean): void {
+    // Filled before it is shown, never while hidden: the panel is the only
+    // consumer of this render.
+    if (active) this.renderStatus();
+    this.statusUi.setVisible(active);
+    if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
+    else this.closeStatusButton.disableInteractive();
+    // Set after the visibility flip, which is what refreshSpin reads.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+  }
+
   /**
-   * boardResetButton sits outside both popups, and neither popup's dim
-   * rectangle is interactive — so without this, a stray tap in that corner
-   * reaches straight through the overlay covering it and resets the match
-   * for all four players. It stays live everywhere else, including offline:
-   * see `onError`, リセット is the only escape once a snapshot stops
-   * arriving, and closing a popup (つぎへ works regardless of connectivity)
-   * re-enables it here.
+   * boardResetButton and ステータス both sit outside every popup, and no
+   * popup's dim rectangle is interactive — so without this, a stray tap in
+   * either place reaches straight through the overlay covering it and, in
+   * リセット's case, resets the match for all four players. Both stay live
+   * everywhere else, including offline: see `onError`, リセット is the only
+   * escape once a snapshot stops arriving, and closing a popup (つぎへ works
+   * regardless of connectivity) re-enables them here.
    */
-  private refreshBoardReset(): void {
-    const covered = this.eventUi.visible || this.resultUi.visible;
-    if (covered) this.boardResetButton.disableInteractive();
-    else this.boardResetButton.setInteractive({ useHandCursor: true });
+  private refreshBoardButtons(): void {
+    const covered = this.eventUi.visible || this.resultUi.visible || this.statusUi.visible;
+    if (covered) {
+      this.boardResetButton.disableInteractive();
+      this.statusButton.disableInteractive();
+    } else {
+      this.boardResetButton.setInteractive({ useHandCursor: true });
+      this.statusButton.setInteractive({ useHandCursor: true });
+    }
   }
 
   // Visibility alone is not enough: a hidden container's interactive children
@@ -847,7 +1065,8 @@ export class LifeScene extends Phaser.Scene {
     this.eventUi.setVisible(active);
     if (active) this.nextButton.setInteractive({ useHandCursor: true });
     else this.nextButton.disableInteractive();
-    this.refreshBoardReset();
+    this.closeCoveredStatus(active);
+    this.refreshBoardButtons();
   }
 
   private setResultActive(active: boolean): void {
@@ -859,6 +1078,24 @@ export class LifeScene extends Phaser.Scene {
       this.resetButton.disableInteractive();
       this.toMenuButton.disableInteractive();
     }
-    this.refreshBoardReset();
+    this.closeCoveredStatus(active);
+    this.refreshBoardButtons();
+  }
+
+  /**
+   * The three panels are mutually exclusive, and an event or a result wins.
+   *
+   * Another player's turn can reach an event — or finish the match — while
+   * this player has ステータス open. Stacking them is not just untidy: no dim
+   * layer is interactive, so つぎへ and the result's リセット would go on
+   * taking taps from underneath the status panel, and リセット clears the
+   * match for all four players before anyone has read the result.
+   *
+   * Called only after the covering panel's own visibility is already set,
+   * because `setStatusActive` re-arms ルーレット from what is visible — run
+   * the other way round it would bring the button back alive under the popup.
+   */
+  private closeCoveredStatus(active: boolean): void {
+    if (active && this.statusUi.visible) this.setStatusActive(false);
   }
 }

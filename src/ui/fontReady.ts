@@ -1,3 +1,5 @@
+import type Phaser from 'phaser';
+
 const FACE = '16px "DotGothic16"';
 /** Long enough for a subset on a slow link, short enough not to stall a panel. */
 const TIMEOUT_MS = 1500;
@@ -20,4 +22,20 @@ export function ensureGlyphs(text: string): Promise<void> {
       setTimeout(resolve, TIMEOUT_MS);
     }),
   ]).catch(() => undefined);
+}
+
+/**
+ * Sets `value` on `target`, forcing a repaint even when the string has not
+ * changed.
+ *
+ * Phaser's `setText` returns early on an unchanged string, so re-rendering a
+ * name after `ensureGlyphs` resolves would paint nothing — and the name would
+ * keep the fallback font for the whole session, which is the exact failure
+ * `ensureGlyphs` exists to fix. Every text that draws a *typed* name goes
+ * through here; fixed labels are covered by main.ts's preload and do not need
+ * it.
+ */
+export function repaintText(target: Phaser.GameObjects.Text, value: string): void {
+  if (target.text === value) target.setText('');
+  target.setText(value);
 }

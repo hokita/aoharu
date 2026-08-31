@@ -23,12 +23,17 @@ service cloud.firestore {
 
     function isValidRoom() {
       return request.resource.data.keys().hasOnly(
-               ['phase', 'seats', 'owners', 'state', 'version'])
+               ['phase', 'seats', 'names', 'owners', 'state', 'version'])
           && request.resource.data.keys().hasAll(
-               ['phase', 'seats', 'owners', 'state', 'version'])
+               ['phase', 'seats', 'names', 'owners', 'state', 'version'])
           && request.resource.data.phase in ['lobby', 'playing']
           && request.resource.data.seats is list
           && request.resource.data.seats.size() == 4
+          // Bounded exactly as `seats` is, and with the same limit: rules
+          // cannot look inside a list, which is why room.ts's `nameAt` exists
+          // as a second, client-side layer.
+          && request.resource.data.names is list
+          && request.resource.data.names.size() == 4
           && request.resource.data.owners is list
           && request.resource.data.owners.size() <= 4
           && (request.resource.data.state == null || request.resource.data.state is map)

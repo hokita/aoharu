@@ -1,0 +1,344 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { Room } from '../core/life/room';
+import type { LifeState, Player } from '../core/life/state';
+import { START_STATS } from '../core/life/stats';
+
+// LifeScene is scene glue, but which name the popup header carries — and what
+// the status panel writes into its rows — is pure enough to exercise directly:
+// call the prototype method against a stand-in scene.
+vi.mock('phaser', () => ({ default: { Scene: class {} } }));
+vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
+
+const { LifeScene } = await import('../scenes/LifeScene');
+
+function player(name: string): Player {
+  return { id: name, name, position: 0, stats: START_STATS, goal: false };
+}
+
+/** A room mid-match, with `owners` seated in the given seats. */
+function room(seated: [number, string][]): Room {
+  const seats: (string | null)[] = [null, null, null, null];
+  for (const [seat, clientId] of seated) seats[seat] = clientId;
+
+  return {
+    phase: 'playing',
+    seats,
+    names: [null, null, null, null],
+    owners: seated.map(([, clientId]) => clientId),
+    state: null,
+    version: 1,
+  };
+}
+
+function stateOf(...players: Player[]): LifeState {
+  return { players, turn: 0, last: null, finished: false };
+}
+
+/** A stand-in for the parts of LifeScene that eventOwnerText touches. */
+function fakeScene(clientId: string) {
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId,
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    eventOwnerText: LifeScene.prototype['eventOwnerText'],
+  };
+}
+
+describe('eventOwnerText', () => {
+  it('names the acting player for everyone else', () => {
+    const scene = fakeScene('cid-a');
+
+    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 1)).toBe(
+      'さくら のイベント',
+    );
+  });
+
+  // The popup covers the turn banner, so this line is the only thing telling a
+  // player the event is theirs.
+  it('says あなた for your own event', () => {
+    const scene = fakeScene('cid-a');
+
+    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0)).toBe(
+      'あなたのイベント',
+    );
+  });
+
+  it('names every player for a spectator', () => {
+    const scene = fakeScene('cid-watcher');
+
+    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0)).toBe(
+      'ひろ のイベント',
+    );
+  });
+});
+
+/** The three methods renderStatus calls on a Phaser text object. */
+function fakeText() {
+  return {
+    text: '',
+    color: '',
+    visible: false,
+    setText(value: string) {
+      this.text = value;
+      return this;
+    },
+    setColor(color: string) {
+      this.color = color;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+/** A stand-in for the parts of LifeScene that renderStatus touches. */
+function fakeStatusScene(state: LifeState, clientId: string) {
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    state,
+    clientId,
+    statusRows: Array.from({ length: 4 }, () => ({
+      name: fakeText(),
+      lines: [fakeText(), fakeText()],
+    })),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    renderStatus: LifeScene.prototype['renderStatus'],
+  };
+}
+
+describe('renderStatus', () => {
+  it('fills one row per player and hides the rest', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows.map((row) => row.name.visible)).toEqual([true, true, false, false]);
+    expect(scene.statusRows[3].name.text).toBe('');
+    expect(scene.statusRows[3].lines[0].visible).toBe(false);
+  });
+
+  it('draws all six stats, three to a line, in STAT_KEYS order', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows[0].lines[0].text).toBe('お金 100  賢さ 0  美容 0');
+    expect(scene.statusRows[0].lines[1].text).toBe('芸術 0  運動 0  ストレス 0');
+  });
+
+  it('marks whose turn it is and which row is yours', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-c');
+
+    scene.renderStatus();
+
+    // cid-c owns player 1; player 0 holds the turn.
+    expect(scene.statusRows[0].name.text).toBe('▶ ひろ');
+    expect(scene.statusRows[1].name.text).toBe('さくら（あなた）');
+  });
+
+  // The whole reason colour is keyed by seat: player 1 sits in seat 2, so
+  // their row is P3's blue, not the second colour in the list.
+  it('colours each row by the seat its player claimed', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows[0].name.color).toBe('#ffb347');
+    expect(scene.statusRows[1].name.color).toBe('#8fc7ff');
+  });
+
+  it('marks nobody as あなた for a spectator', () => {
+    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-watcher');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows.map((row) => row.name.text)).toEqual(['▶ ひろ', 'さくら', '', '']);
+  });
+});
+
+/** A stand-in for the parts of LifeScene that refreshSpin reads. */
+function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: boolean }) {
+  const playing = room([
+    [0, 'cid-a'],
+    [2, 'cid-c'],
+  ]);
+
+  return {
+    // isMyTurn reads the room's own state, so this one needs a real match in
+    // it rather than the null the other fakes get away with.
+    room: { ...playing, state: stateOf(player('ひろ'), player('さくら')) },
+    clientId: 'cid-a',
+    pending: [] as LifeState[],
+    halted: false,
+    eventUi: { visible: overlays.event ?? false },
+    resultUi: { visible: overlays.result ?? false },
+    statusUi: { visible: overlays.status ?? false },
+    active: null as boolean | null,
+    setSpinActive(active: boolean) {
+      this.active = active;
+    },
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+  };
+}
+
+describe('refreshSpin', () => {
+  it('arms ルーレット on your own turn with nothing in the way', () => {
+    const scene = fakeSpinScene({});
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(true);
+  });
+
+  // No popup's dim layer is interactive, so a tap in the roulette area lands
+  // on the button underneath and commits a turn behind the panel.
+  it('leaves it disabled while the status panel is open', () => {
+    const scene = fakeSpinScene({ status: true });
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
+  });
+
+  it('leaves it disabled under the event popup and the result panel', () => {
+    const underEvent = fakeSpinScene({ event: true });
+    const underResult = fakeSpinScene({ result: true });
+
+    underEvent.refreshSpin();
+    underResult.refreshSpin();
+
+    expect(underEvent.active).toBe(false);
+    expect(underResult.active).toBe(false);
+  });
+
+  it('leaves it disabled on a room this device can no longer trust', () => {
+    const scene = fakeSpinScene({});
+    scene.halted = true;
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
+  });
+
+  it('leaves it disabled when it is not your turn', () => {
+    const scene = fakeSpinScene({});
+    scene.clientId = 'cid-c';
+
+    scene.refreshSpin();
+
+    expect(scene.active).toBe(false);
+  });
+});
+
+/** A stand-in for the parts of LifeScene that the panel toggles touch. */
+function fakePanelScene() {
+  const button = () => ({
+    interactive: false,
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  });
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId: 'cid-a',
+    state: stateOf(player('ひろ'), player('さくら')),
+    pending: [] as LifeState[],
+    halted: false,
+    spinActive: null as boolean | null,
+    eventUi: panel(),
+    resultUi: panel(),
+    statusUi: panel(),
+    nextButton: button(),
+    resetButton: button(),
+    toMenuButton: button(),
+    closeStatusButton: button(),
+    boardResetButton: button(),
+    statusButton: button(),
+    renderStatus: vi.fn(),
+    setSpinActive(active: boolean) {
+      this.spinActive = active;
+    },
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    setStatusActive: LifeScene.prototype['setStatusActive'],
+    setEventActive: LifeScene.prototype['setEventActive'],
+    setResultActive: LifeScene.prototype['setResultActive'],
+  };
+}
+
+describe('panels that cover each other', () => {
+  // No dim layer is interactive, so つぎへ and the result's リセット keep
+  // taking taps from underneath the status panel — and リセット would clear
+  // the match for all four players before anyone read the result.
+  it('closes the status panel when an event popup opens', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.closeStatusButton.interactive).toBe(false);
+  });
+
+  it('closes the status panel when the result panel opens', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setResultActive(true);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.resetButton.interactive).toBe(true);
+  });
+
+  // Closing the status panel re-arms ルーレット, so the popup has to be up
+  // before that runs or the button comes back alive underneath it.
+  it('leaves ルーレット disabled through the handover', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.spinActive).toBe(false);
+  });
+
+  // Closing the popup does not bring the panel back: it was dismissed, not
+  // suspended. (ルーレット comes back through finishTurn's refreshSpin, not
+  // through this call.)
+  it('does not reopen the status panel when a popup closes', () => {
+    const scene = fakePanelScene();
+    scene.setStatusActive(true);
+    scene.setEventActive(true);
+
+    scene.setEventActive(false);
+
+    expect(scene.statusUi.visible).toBe(false);
+    expect(scene.statusButton.interactive).toBe(true);
+  });
+});

@@ -114,7 +114,11 @@ const UI_TEXT =
   '人生ゲームルーレットをまわして、ゴールへ' +
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
   // The multiplayer lobby, turn banner and result ranking.
-  'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません' +
+  'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
+  // The status panel.
+  'ステータスとじる▶' +
+  // The event popup's whose-event header.
+  'のイベント' +
   // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +

@@ -2,12 +2,33 @@ import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
 const FONT = '"DotGothic16", sans-serif';
 
+export interface NamePromptOptions {
+  /** The line above the field. */
+  label?: string;
+  /** What the field starts with — e.g. the name this player used last time. */
+  value?: string;
+  /**
+   * Closes the modal and resolves null when aborted.
+   *
+   * The overlay is `position:fixed` over the whole viewport, so a prompt left
+   * mounted after the scene that opened it goes away would swallow every tap
+   * on the scene that replaced it. Whoever opens a prompt that can be
+   * outlived has to be able to take it back.
+   */
+  signal?: AbortSignal;
+}
+
 /**
  * Shows a modal name-entry form over the canvas. Resolves with the sanitized
  * name, or null if the player cancels. IME-friendly: it is a real <input>.
  */
-export function promptName(): Promise<string | null> {
+export function promptName(options: NamePromptOptions = {}): Promise<string | null> {
   return new Promise((resolve) => {
+    if (options.signal?.aborted) {
+      resolve(null);
+      return;
+    }
+
     const overlay = document.createElement('div');
     overlay.style.cssText =
       'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
@@ -20,7 +41,7 @@ export function promptName(): Promise<string | null> {
       `width:min(320px,85vw);font-family:${FONT};color:#e8f4ff;text-align:center`;
 
     const label = document.createElement('div');
-    label.textContent = 'ランキング入り！なまえを入力';
+    label.textContent = options.label ?? 'ランキング入り！なまえを入力';
     label.style.cssText = 'font-size:18px';
 
     const input = document.createElement('input');
@@ -31,6 +52,7 @@ export function promptName(): Promise<string | null> {
     input.style.cssText =
       'font-size:20px;padding:8px;border-radius:4px;border:1px solid #9fb4d8;' +
       `background:#131d36;color:#e8f4ff;text-align:center;font-family:${FONT}`;
+    input.value = clampFieldValue(options.value ?? '');
 
     const makeButton = (text: string, primary: boolean): HTMLButtonElement => {
       const b = document.createElement('button');
@@ -50,9 +72,12 @@ export function promptName(): Promise<string | null> {
     ok.disabled = true;
 
     const finish = (value: string | null): void => {
+      options.signal?.removeEventListener('abort', abort);
       overlay.remove();
       resolve(value);
     };
+    const abort = (): void => finish(null);
+    options.signal?.addEventListener('abort', abort);
 
     // Trimming mid-composition would fight the IME (it rewrites the field as
     // you convert), so the limit is applied once the composition commits.
@@ -70,7 +95,9 @@ export function promptName(): Promise<string | null> {
       syncField();
     });
     input.addEventListener('input', syncField);
-    ok.style.opacity = '0.4';
+    // Not a hardcoded disabled state any more: the field can arrive prefilled
+    // with a remembered name, which is immediately submittable.
+    syncField();
     ok.addEventListener('click', () => {
       const name = sanitizeName(input.value);
       if (name !== null) finish(name);
