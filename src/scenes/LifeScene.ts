@@ -81,11 +81,13 @@ const BOARD_RESET_X = WIDTH - 56;
 const BOARD_MENU_X = 56;
 
 /**
- * ステータス, in the band between the board's bottom edge (704) and the
- * ルーレット button (802). Safe-area clearance lives in-scene, so this is an
- * absolute y like the rest.
+ * ステータス, centred in the band between the board's bottom edge (748: the
+ * last row's centre at 704 plus half a tile) and the ルーレット button's top
+ * (802). Safe-area clearance lives in-scene, so this is an absolute y like
+ * the rest, and the band is only 54px — hence the shorter button.
  */
-const STATUS_BUTTON_Y = 756;
+const STATUS_BUTTON_Y = 775;
+const STATUS_BUTTON_HEIGHT = 40;
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
 
@@ -257,7 +259,7 @@ export class LifeScene extends Phaser.Scene {
     // Needs no network, so it stays live offline and under `halted`: a player
     // frozen on an error banner can still read the stats they had.
     this.statusButton = this.add
-      .rectangle(WIDTH / 2, STATUS_BUTTON_Y, 180, 44, 0x0b1226)
+      .rectangle(WIDTH / 2, STATUS_BUTTON_Y, 180, STATUS_BUTTON_HEIGHT, 0x0b1226)
       .setStrokeStyle(2, 0x9fb4d8)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.setStatusActive(true));
