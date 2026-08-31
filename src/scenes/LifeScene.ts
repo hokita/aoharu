@@ -105,14 +105,19 @@ export class LifeScene extends Phaser.Scene {
   /** The first snapshot is rendered, never animated. */
   private rendered = false;
   /**
-   * Latched by `showRoomError` when a snapshot fails `isRenderable`, and
-   * cleared the next time one passes. While set, `drain` and `finishTurn`
-   * refuse to re-arm ルーレット or overwrite the エラー banner — without
-   * this, a turn already mid-animation when the corrupt snapshot lands
-   * would finish, call `finishTurn`, and re-enable spinning against
-   * `this.room`, which is already the corrupt document.
+   * Latched whenever this device can no longer trust the board it would
+   * draw: `showRoomError` sets it on a corrupt-but-shape-legal document
+   * (fails `isRenderable`), and `onError` sets it on a dead listener (no
+   * further snapshot will ever arrive to fix things). Cleared only when a
+   * later snapshot passes `isRenderable` — which can never happen after a
+   * listener error, so that path stays latched forever, on purpose. While
+   * set, `drain`, `finishTurn`, and takeTurn's rejection handler all refuse
+   * to re-arm ルーレット or overwrite whichever banner is currently shown
+   * — without this, a turn already mid-animation (or already in flight to
+   * Firestore) when either failure lands would finish, call `finishTurn`,
+   * and re-enable spinning against a room this device can no longer trust.
    */
-  private corrupt = false;
+  private halted = false;
   /** Resumes the queue when the event popup is dismissed. */
   private resume: (() => void) | null = null;
   /**
@@ -154,7 +159,7 @@ export class LifeScene extends Phaser.Scene {
     this.pending = [];
     this.animating = false;
     this.rendered = false;
-    this.corrupt = false;
+    this.halted = false;
     this.resume = null;
     this.leaving = false;
 
@@ -308,8 +313,10 @@ export class LifeScene extends Phaser.Scene {
       this.showRoomError();
       return;
     }
-    // A renderable snapshot clears any earlier error latch — see `corrupt`.
-    this.corrupt = false;
+    // A renderable snapshot clears any earlier error latch — see `halted`.
+    // This is the only place that clears it: onError's listener is dead, so
+    // no snapshot will ever arrive there to clear it, which is intentional.
+    this.halted = false;
     // isRenderable(room) being true guarantees state is a well-shaped,
     // non-null LifeState.
     const state = room.state as LifeState;
@@ -328,6 +335,26 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * Releases a `resume` parked by `reveal` while the event popup was open,
+   * clearing the `animating` flag it was guarding. Safe specifically when
+   * called from `showRoomError`/`onError`: by the time either runs, any
+   * tween/timer chain that would otherwise call `resume` has already
+   * completed, so nothing else is going to call it — つぎへ, resume's only
+   * other caller, would otherwise be the sole path back to a working
+   * `animating`, and in showRoomError's case setEventActive(false) below
+   * disables that very button. Never call this from the mid-walk case —
+   * that one already recovers on its own via finishTurn's `halted` early
+   * return still letting `done()` run, and clearing `animating` here too
+   * would double-drain.
+   */
+  private releaseParkedResume(): void {
+    if (this.resume !== null) {
+      this.resume = null;
+      this.animating = false;
+    }
+  }
+
+  /**
    * phase is 'playing' but the state isn't something the board can draw. No
    * rendering, no animation — just the error banner, ルーレット disabled,
    * and リセット left live so the room can be cleared. Also clears any popup
@@ -335,44 +362,45 @@ export class LifeScene extends Phaser.Scene {
    * setEventActive/setResultActive below) is what keeps リセット reachable.
    */
   private showRoomError(): void {
-    this.corrupt = true;
+    this.halted = true;
     // Nothing queued should replay against a room that just proved corrupt,
-    // and drain() checks `corrupt` before shifting the next one anyway.
+    // and drain() checks `halted` before shifting the next one anyway.
     this.pending = [];
-    // reveal() may have parked `resume` (dismissEvent's only caller) while
-    // the event popup was open, with `animating` still true — the popup's
-    // own tween/timer chain has already finished by the time reveal ran, so
-    // nothing else is going to call `done`. setEventActive(false) below
-    // disables nextButton, dismissEvent's only trigger, which would
-    // otherwise strand this client on エラー forever while a later valid
-    // snapshot's push to `pending` sits behind `animating` with no path back
-    // to false. Only safe here, mid-walk this already recovers on its own:
-    // finishTurn's `corrupt` early return still lets `done()` run.
-    if (this.resume !== null) {
-      this.resume = null;
-      this.animating = false;
-    }
+    this.releaseParkedResume();
     this.setEventActive(false);
     this.setResultActive(false);
     this.turnText.setText('エラー');
     this.setSpinActive(false);
   }
 
+  /**
+   * The Firestore listener failed permanently — no further snapshot is
+   * ever coming, so `halted` latches here just like it does in
+   * showRoomError, and for the same reason: an outstanding spin, walk, or
+   * open event popup must not finish, call `finishTurn`, and re-arm
+   * ルーレット for a room this device can no longer see updates to.
+   * Neither boardResetButton nor メニューへ is touched here — unlike
+   * ルーレット, neither depends on this device trusting `this.room`:
+   * メニューへ needs no network at all, and リセット failing here is
+   * harmless (it only logs a rejected write). boardResetButton's own
+   * interactive state is left exactly as it already was, same as before
+   * this method existed — see its own comment in create().
+   */
   private onError(): void {
+    this.halted = true;
+    this.pending = [];
+    this.releaseParkedResume();
     this.turnText.setText('せつぞくできません');
     this.setSpinActive(false);
-    // boardResetButton stays whatever it already was: Firestore drops the
-    // listener on error, so no later snapshot can re-arm anything, and
-    // リセット is the only escape left once that happens. メニューへ needs
-    // no network, so it is unaffected — see its own comment in create().
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
   private drain(): void {
-    // A corrupt snapshot cleared `pending` in showRoomError, but a turn
-    // already mid-animation when it landed could still call back in here —
-    // refuse to start another rather than resume against a corrupt room.
-    if (this.animating || this.corrupt) return;
+    // showRoomError/onError already cleared `pending`, but a turn already
+    // mid-animation when either landed could still call back in here —
+    // refuse to start another rather than resume against a room this
+    // device can no longer trust.
+    if (this.animating || this.halted) return;
 
     const next = this.pending.shift();
     if (next === undefined) return;
@@ -502,14 +530,15 @@ export class LifeScene extends Phaser.Scene {
     void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
       (error) => {
         console.warn('spin rejected', error);
-        // A corrupt snapshot (or a scene.start already queued by リセット /
-        // メニューへ) can land while this write is in flight. Re-arming
-        // ルーレット under corrupt would let a tap run reduce() on the
-        // corrupt state and write it back — the exact thing the `corrupt`
-        // latch exists to prevent; racing scene.start would dereference
-        // this.scene after destroy() clears it. Neither snapshot is coming
-        // to re-arm this button in either case, so there is nothing to do.
-        if (this.corrupt || this.leaving) return;
+        // A corrupt snapshot, a dead listener, or a scene.start already
+        // queued by リセット / メニューへ can all land while this write is
+        // in flight. Re-arming ルーレット under `halted` would let a tap
+        // run reduce() on a room this device can no longer trust and write
+        // it back — the exact thing the latch exists to prevent; racing
+        // scene.start would dereference this.scene after destroy() clears
+        // it. None of the three is coming back to re-arm this button, so
+        // there is nothing to do.
+        if (this.halted || this.leaving) return;
         // The write never landed, so no snapshot is coming to re-arm this
         // button — do it here, or the match wedges for everyone. A version
         // guard rejecting the write (commitRoom resolving false) is the
@@ -611,10 +640,11 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private finishTurn(): void {
-    // A corrupt snapshot can land mid-animation of a turn that started
-    // before it arrived; showRoomError already set the エラー banner and
-    // disabled ルーレット, and this must not paint over either.
-    if (this.corrupt) return;
+    // A corrupt snapshot or a dead listener can land mid-animation of a
+    // turn that started before it arrived; showRoomError/onError already
+    // set the right banner and disabled ルーレット, and this must not
+    // paint over either.
+    if (this.halted) return;
 
     this.renderStats();
     this.renderTurn();
