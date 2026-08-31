@@ -220,6 +220,22 @@ export function resetRoom(room: Room): Room {
   return { ...createRoom(), version: room.version };
 }
 
+/**
+ * Whether a snapshot should pull the lobby onto the board.
+ *
+ * A finished match stays in the document until someone presses リセット, and
+ * following one would make the lobby unreachable: every visit to 人生ゲーム
+ * would land on the last match's result panel, with the seat rows visible to
+ * nobody. Read defensively, like `isRenderable`: a state with no `finished`
+ * field predates the flag, and counts as live rather than stranding the
+ * players who are mid-match in the lobby.
+ */
+export function isMatchLive(room: Room): boolean {
+  if (room.phase !== 'playing' || room.state === null) return false;
+
+  return !room.state.finished;
+}
+
 /** Whether `clientId` may spin right now. */
 export function isMyTurn(room: Room, clientId: string): boolean {
   if (room.phase !== 'playing' || room.state === null) return false;

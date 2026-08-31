@@ -6,6 +6,7 @@ import {
   canStart,
   claimSeat,
   createRoom,
+  isMatchLive,
   isMyTurn,
   isRenderable,
   nameAt,
@@ -856,5 +857,45 @@ describe('seatOfPlayer', () => {
     const room = { ...playing([0, 'cid-a']), seats: undefined } as unknown as Room;
 
     expect(seatOfPlayer(room, 0)).toBeNull();
+  });
+});
+
+describe('isMatchLive', () => {
+  it('is true for a match still being played', () => {
+    expect(isMatchLive(playing([0, 'cid-a'], [1, 'cid-b']))).toBe(true);
+  });
+
+  it('is false in the lobby', () => {
+    expect(isMatchLive(lobbyWith([0, 'cid-a']))).toBe(false);
+  });
+
+  // The whole point: a finished match is left in the document until someone
+  // presses リセット, and the lobby must stay reachable the whole time.
+  it('is false once every player has reached the goal', () => {
+    const room = playing([0, 'cid-a']);
+    const finished = {
+      ...room,
+      state: { ...(room.state as LifeState), finished: true },
+    };
+
+    expect(isMatchLive(finished)).toBe(false);
+  });
+
+  // Same defensive reading as isRenderable's: this receives untrusted data
+  // straight off the network. A document with no `finished` field predates
+  // the flag, so it keeps the old behaviour rather than stranding its players
+  // in the lobby.
+  it('is true when the state carries no finished flag', () => {
+    const room = playing([0, 'cid-a']);
+    const legacy = {
+      ...room,
+      state: { ...(room.state as LifeState), finished: undefined },
+    } as unknown as Room;
+
+    expect(isMatchLive(legacy)).toBe(true);
+  });
+
+  it('is false for a playing room with no state at all', () => {
+    expect(isMatchLive({ ...createRoom(), phase: 'playing' })).toBe(false);
   });
 });

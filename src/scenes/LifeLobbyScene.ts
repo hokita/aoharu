@@ -5,6 +5,7 @@ import {
   canStart,
   claimSeat,
   createRoom,
+  isMatchLive,
   nameAt,
   type Room,
   releaseSeat,
@@ -218,8 +219,12 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
 
     // Someone already pressed スタート. The board is the only place to be,
-    // whether this player holds a seat or is about to spectate.
-    if (this.room.phase === 'playing') {
+    // whether this player holds a seat or is about to spectate — but only
+    // while the match is still being played. A finished one sits in the
+    // document until リセット, and following it would bounce every later
+    // visitor onto a result panel they cannot leave except through the
+    // board's own リセット, with the seat rows never reachable.
+    if (isMatchLive(this.room)) {
       this.leaving = true;
       this.scene.start('Life');
       return;
