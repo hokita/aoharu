@@ -339,6 +339,19 @@ export class LifeScene extends Phaser.Scene {
     // Nothing queued should replay against a room that just proved corrupt,
     // and drain() checks `corrupt` before shifting the next one anyway.
     this.pending = [];
+    // reveal() may have parked `resume` (dismissEvent's only caller) while
+    // the event popup was open, with `animating` still true — the popup's
+    // own tween/timer chain has already finished by the time reveal ran, so
+    // nothing else is going to call `done`. setEventActive(false) below
+    // disables nextButton, dismissEvent's only trigger, which would
+    // otherwise strand this client on エラー forever while a later valid
+    // snapshot's push to `pending` sits behind `animating` with no path back
+    // to false. Only safe here, mid-walk this already recovers on its own:
+    // finishTurn's `corrupt` early return still lets `done()` run.
+    if (this.resume !== null) {
+      this.resume = null;
+      this.animating = false;
+    }
     this.setEventActive(false);
     this.setResultActive(false);
     this.turnText.setText('エラー');
@@ -436,7 +449,18 @@ export class LifeScene extends Phaser.Scene {
     const state = this.state;
     if (state === null) return;
 
-    const { stats } = state.players[this.myPlayerIndex() ?? state.last?.player ?? state.turn];
+    // myPlayerIndex() is an index into this.room, which during a queued
+    // replay can be a *later* snapshot than `state` (the trailing one being
+    // drawn) — isRenderable only guarantees owners.length === players.length
+    // within one document, not across two. An index valid in this.room can
+    // be out of range for state.players, so it must be bounds-checked
+    // against the state it is about to index rather than trusted as-is;
+    // state.last?.player and state.turn are already safe, since both were
+    // validated against this same state's players.length.
+    const mine = this.myPlayerIndex();
+    const index =
+      mine !== null && mine < state.players.length ? mine : (state.last?.player ?? state.turn);
+    const { stats } = state.players[index];
     for (const key of STAT_KEYS) {
       this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
     }

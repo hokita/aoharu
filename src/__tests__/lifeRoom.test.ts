@@ -430,6 +430,46 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
   });
 
+  // {} passes "is an object", and Object.values({}).every(...) is vacuously
+  // true on an empty array — score() would then sum over undefined keys
+  // into NaN, and saveBest persists that NaN over a real local best. This is
+  // the exact data-loss case the stats check exists to prevent.
+  it('is false when a player’s stats is an empty object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const players = [
+      { ...state.players[0], stats: {} as unknown as Player['stats'] },
+      ...state.players.slice(1),
+    ];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
+  // Every value here is individually finite, but their sum overflows to
+  // Infinity in score()'s addition — a per-value finiteness check alone
+  // cannot catch this, only a magnitude bound can.
+  it('is false when a player’s stats would overflow score() to Infinity', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const huge = 1.7e308;
+    const players = [
+      {
+        ...state.players[0],
+        stats: {
+          money: huge,
+          smart: huge,
+          beauty: huge,
+          art: huge,
+          sport: huge,
+          stress: huge,
+        },
+      },
+      ...state.players.slice(1),
+    ];
+
+    expect(isRenderable({ ...room, state: { ...state, players } })).toBe(false);
+  });
+
   it('is false when a player’s name is missing', () => {
     const room = playing([0, 'cid-a']);
     const state = room.state as LifeState;
@@ -521,6 +561,16 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state })).toBe(false);
   });
 
+  // walk() only ever hops forward one tile at a time; from: 23, to: 0 is
+  // individually in-bounds on both ends but would fly the token off the
+  // board looking for a path that doesn't exist.
+  it('is false when last.to is behind last.from', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ from: 5, to: 2 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
   it('is false when last.event is present but not an object', () => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), last: lastLike({ event: 'nope' }) };
@@ -543,6 +593,29 @@ describe('isRenderable', () => {
     const state = {
       ...(room.state as LifeState),
       last: lastLike({ event: { label: 'x', effects: [] } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('is false when last.event.label is missing', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { effects: { money: 10 } } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  // player.name is bounded to keep the centred banner from overrunning;
+  // event.label gets drawn into the popup with no wordWrap and needs the
+  // same bound.
+  it('is false when last.event.label is unreasonably long', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x'.repeat(25), effects: { money: 10 } } }),
     };
 
     expect(isRenderable({ ...room, state })).toBe(false);

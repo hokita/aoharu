@@ -8,7 +8,7 @@
 
 import { GOAL_INDEX } from './board';
 import { createLife, type LifeAction, type LifeState, reduce } from './state';
-import { score } from './stats';
+import { STAT_KEYS, score } from './stats';
 
 export const SEAT_COUNT = 4;
 
@@ -136,8 +136,24 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
   return index === -1 ? null : index;
 }
 
-/** The longest name isRenderable accepts. The game's own names are P1..P4. */
-const MAX_NAME_LENGTH = 24;
+/**
+ * The longest free-text string isRenderable accepts: a player's name (the
+ * game's own names are P1..P4) or an event's label (the longest of the
+ * board's own is 8 characters). Bounded so neither can be used to blow up
+ * the centred banner or the event popup, which has no wordWrap on its
+ * label.
+ */
+const MAX_TEXT_LENGTH = 24;
+
+/**
+ * The largest magnitude isRenderable accepts for a single stat.
+ *
+ * Every value already has to be finite, but two finite values can still
+ * sum to Infinity in score()'s addition — 1e9 is nowhere near a real
+ * match's numbers (START_STATS.money is 100) but keeps six stats' worth
+ * of headroom well under Number.MAX_VALUE.
+ */
+const MAX_STAT_MAGNITUDE = 1e9;
 
 /**
  * Whether `room` carries a state the board can actually draw.
@@ -183,15 +199,25 @@ export function isRenderable(room: Room): boolean {
     }
 
     if (typeof p.stats !== 'object' || p.stats === null || Array.isArray(p.stats)) return false;
-    // A non-numeric stat value survives as a shape check but turns score()
-    // into NaN, which saveBest would then persist over a real local best.
+    // {} passes "is an object", and Object.values({}).every(...) on an empty
+    // array is vacuously true — score() would then sum over undefined keys
+    // into NaN, and saveBest persists that over a real local best. Requiring
+    // every STAT_KEYS entry by name closes that, and bounding magnitude
+    // closes the sibling case where every value is individually finite but
+    // their sum overflows to Infinity.
+    const stats = p.stats as Record<string, unknown>;
     if (
-      !Object.values(p.stats).every((value) => typeof value === 'number' && Number.isFinite(value))
+      !STAT_KEYS.every(
+        (key) =>
+          typeof stats[key] === 'number' &&
+          Number.isFinite(stats[key]) &&
+          Math.abs(stats[key] as number) <= MAX_STAT_MAGNITUDE,
+      )
     ) {
       return false;
     }
 
-    if (typeof p.name !== 'string' || p.name.length === 0 || p.name.length > MAX_NAME_LENGTH) {
+    if (typeof p.name !== 'string' || p.name.length === 0 || p.name.length > MAX_TEXT_LENGTH) {
       return false;
     }
   }
@@ -234,11 +260,20 @@ export function isRenderable(room: Room): boolean {
     if (typeof l.to !== 'number' || !Number.isInteger(l.to) || l.to < 0 || l.to > GOAL_INDEX) {
       return false;
     }
+    // walk() only ever hops forward one tile at a time; a `to` behind
+    // `from` would still be individually in-bounds but fly the token off
+    // the board looking for a path that doesn't exist.
+    if (l.to < l.from) return false;
 
     if (l.event !== null) {
       if (typeof l.event !== 'object') return false;
-      const effects = (l.event as { effects?: unknown }).effects;
-      if (typeof effects !== 'object' || effects === null || Array.isArray(effects)) return false;
+      const e = l.event as { label?: unknown; effects?: unknown };
+      if (typeof e.label !== 'string' || e.label.length === 0 || e.label.length > MAX_TEXT_LENGTH) {
+        return false;
+      }
+      if (typeof e.effects !== 'object' || e.effects === null || Array.isArray(e.effects)) {
+        return false;
+      }
     }
   }
 
