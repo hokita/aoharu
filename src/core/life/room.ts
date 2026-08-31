@@ -1,0 +1,82 @@
+// The room four players share: who holds which seat, and the match running
+// between them. Pure and serializable like the state it wraps — the Firestore
+// document is this value and nothing else.
+//
+// Every transition is total: it returns the room unchanged rather than
+// throwing when an action does not apply. A rejected action is normal here,
+// because two devices can tap the same button at the same moment.
+
+import type { LifeState } from './state';
+
+export const SEAT_COUNT = 4;
+
+/** Seat labels, which double as player names once a match starts. */
+export const SEAT_LABELS = ['P1', 'P2', 'P3', 'P4'];
+
+export interface Room {
+  phase: 'lobby' | 'playing';
+  /** Length SEAT_COUNT: the clientId holding each seat, or null. */
+  seats: (string | null)[];
+  /** Parallel to state.players: the clientId owning each player. */
+  owners: string[];
+  /** Null while in the lobby. */
+  state: LifeState | null;
+  /**
+   * Optimistic-concurrency guard, bumped only by `commitRoom`. Every
+   * transition here preserves it: which write wins is not game logic.
+   */
+  version: number;
+}
+
+export function createRoom(): Room {
+  return {
+    phase: 'lobby',
+    seats: Array.from({ length: SEAT_COUNT }, () => null),
+    owners: [],
+    state: null,
+    version: 0,
+  };
+}
+
+/** The seat `clientId` holds, or null. Seat 0 is a real answer, not falsy. */
+export function seatOf(room: Room, clientId: string): number | null {
+  const seat = room.seats.indexOf(clientId);
+  return seat === -1 ? null : seat;
+}
+
+/**
+ * Claims `seat` for `clientId`.
+ *
+ * A client holds at most one seat, so claiming a second releases the first —
+ * otherwise a mis-tap would strand a seat only リセット could free.
+ */
+export function claimSeat(room: Room, seat: number, clientId: string): Room {
+  if (room.phase !== 'lobby') return room;
+  if (seat < 0 || seat >= SEAT_COUNT) return room;
+
+  const holder = room.seats[seat];
+  if (holder !== null && holder !== clientId) return room;
+
+  return {
+    ...room,
+    seats: room.seats.map((current, index) => {
+      if (index === seat) return clientId;
+      return current === clientId ? null : current;
+    }),
+  };
+}
+
+export function releaseSeat(room: Room, clientId: string): Room {
+  if (room.phase !== 'lobby') return room;
+  if (seatOf(room, clientId) === null) return room;
+
+  return {
+    ...room,
+    seats: room.seats.map((current) => (current === clientId ? null : current)),
+  };
+}
+
+/** Whether スタート should be live: a lobby with at least one player. */
+export function canStart(room: Room): boolean {
+  return room.phase === 'lobby' && room.seats.some((holder) => holder !== null);
+}
