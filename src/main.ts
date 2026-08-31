@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 
 import { isDebug } from './core/debug';
 import { LIFE_GLYPHS } from './core/life/board';
+import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
 import {
   BirdScene,
@@ -12,9 +13,40 @@ import {
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
+import { showCrashNotice } from './ui/crashNotice';
+
+/**
+ * How long a visible page may go without a finished frame before the loop is
+ * called dead. Three seconds is ~180 frames — far past any hitch a phone can
+ * produce, and short enough that nobody keeps tapping a dead screen for long.
+ */
+const LOOP_STALLED_MS = 3000;
+const LOOP_CHECK_MS = 1000;
+
+/**
+ * Watches the loop from outside it.
+ *
+ * `setInterval` is not a detail here, it is the mechanism: it keeps firing
+ * after `requestAnimationFrame` has stopped, which is exactly the state being
+ * watched for. Anything hung off the game — an update hook, a Phaser timer —
+ * would die with the thing it is supposed to report. POST_RENDER rather than
+ * a step event because only a frame that finished rendering proves the whole
+ * loop ran, not just the half before a throw.
+ */
+function watchLoop(game: Phaser.Game): void {
+  const watchdog = createLoopWatchdog(LOOP_STALLED_MS);
+
+  game.events.on(Phaser.Core.Events.POST_RENDER, () => watchdog.step(performance.now()));
+
+  setInterval(() => {
+    if (watchdog.check(performance.now(), document.visibilityState === 'visible')) {
+      showCrashNotice();
+    }
+  }, LOOP_CHECK_MS);
+}
 
 function boot(): void {
-  new Phaser.Game({
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'app',
     width: WIDTH,
@@ -34,6 +66,8 @@ function boot(): void {
     },
     scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene],
   });
+
+  watchLoop(game);
 }
 
 // Phaser paints text onto canvas, which never reflows when a webfont lands
