@@ -127,6 +127,19 @@ export class LifeScene extends Phaser.Scene {
    * and keep animating a match this scene is about to abandon.
    */
   private leaving = false;
+  /**
+   * Bumped once per `create()` — deliberately NOT reset to a constant like
+   * every other per-visit field above, because its whole job is to differ
+   * between visits. Phaser reuses this scene instance across `scene.start`,
+   * so `halted`/`leaving` alone are not enough: both are reset to `false`
+   * by the very `create()` that starts a new visit, which is exactly the
+   * window a promise from the *previous* visit (e.g. takeTurn's in-flight
+   * commitRoom) can still resolve in and read them as if it belonged to the
+   * new one. A callback that captures `this.generation` before the async
+   * boundary and compares it after can tell "my visit" from "some later
+   * visit" even though every other flag has already been reset.
+   */
+  private generation = 0;
 
   private tokens!: Phaser.GameObjects.Arc[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
@@ -162,6 +175,8 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.resume = null;
     this.leaving = false;
+    // Incremented, not reset — see the field's own comment for why.
+    this.generation += 1;
 
     this.drawBackground();
     this.drawBoard();
@@ -525,11 +540,25 @@ export class LifeScene extends Phaser.Scene {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinActive(false);
 
+    // Captured before the async boundary: Phaser reuses this scene instance
+    // across scene.start, and create() resets `halted`/`leaving` to false
+    // for the new visit — so if this write is still in flight when the
+    // player leaves and comes back, checking those two alone would read as
+    // "current visit, all clear" even though this callback belongs to the
+    // one before. Comparing generations catches that even after every other
+    // flag has been reset out from under it.
+    const generation = this.generation;
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
     void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
       (error) => {
         console.warn('spin rejected', error);
+        // A later visit on this same reused instance: this.room, pending,
+        // and spinButton all belong to that visit now, not this write. Bail
+        // before consulting any of them — halted/leaving describe *this*
+        // visit and would both read false here regardless of what actually
+        // happened to the one this callback came from.
+        if (generation !== this.generation) return;
         // A corrupt snapshot, a dead listener, or a scene.start already
         // queued by リセット / メニューへ can all land while this write is
         // in flight. Re-arming ルーレット under `halted` would let a tap
