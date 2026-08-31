@@ -32,6 +32,13 @@ const LOOP_CHECK_MS = 1000;
  * would die with the thing it is supposed to report. POST_RENDER rather than
  * a step event because only a frame that finished rendering proves the whole
  * loop ran, not just the half before a throw.
+ *
+ * Silence only counts against a loop that is supposed to be running, and that
+ * is Phaser's own answer rather than ours: `loop.running` is false while the
+ * game is stopped or destroyed, whatever the page thinks. A loop killed by a
+ * throw never clears it — nothing runs to — so the failure this exists for
+ * still reports. `visibilityState` still has to be asked separately: a hidden
+ * tab keeps `running` true and simply stops being given frames by the browser.
  */
 function watchLoop(game: Phaser.Game): void {
   const watchdog = createLoopWatchdog(LOOP_STALLED_MS);
@@ -39,7 +46,9 @@ function watchLoop(game: Phaser.Game): void {
   game.events.on(Phaser.Core.Events.POST_RENDER, () => watchdog.step(performance.now()));
 
   setInterval(() => {
-    if (watchdog.check(performance.now(), document.visibilityState === 'visible')) {
+    const shouldBeRunning = game.loop.running && document.visibilityState === 'visible';
+
+    if (watchdog.check(performance.now(), shouldBeRunning)) {
       showCrashNotice();
     }
   }, LOOP_CHECK_MS);

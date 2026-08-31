@@ -12,47 +12,69 @@
 // test rather than a stopwatch: see `src/__tests__/loopWatchdog.test.ts`.
 
 export interface LoopWatchdog {
-  /** Call from the game loop. Any step at all means the loop is alive. */
+  /** Call from the game loop. Any frame at all means the loop is alive. */
   step(at: number): void;
   /**
    * Call from a timer the loop does not drive. True exactly once, on the
    * check that first finds the loop stopped.
+   *
+   * `shouldBeRunning` is the caller's answer to "is the loop even supposed to
+   * be producing frames right now?" — a paused or hidden game owes us nothing,
+   * and silence from one is not evidence of anything.
    */
-  check(at: number, visible: boolean): boolean;
+  check(at: number, shouldBeRunning: boolean): boolean;
 }
 
 /**
  * `stalledAfterMs` is the gap that counts as death rather than a slow frame.
- * It only has to clear the worst legitimate hitch (a long GC pause, a stalled
- * main thread) — a loop that is actually dead never comes back, so waiting
- * longer costs nothing but the delay before the player is told.
+ * It only has to clear the worst legitimate hitch — a long GC pause, a stalled
+ * main thread — because a loop that is actually dead never comes back, so
+ * waiting longer costs nothing but the delay before the player is told.
+ *
+ * It doubles as the bound on the gap between two *checks*: the caller polls far
+ * more often than this, so a longer gap means the timer missed ticks, and
+ * whatever stopped the timer stopped the frames too. See the `lastCheck` branch.
  */
 export function createLoopWatchdog(stalledAfterMs: number): LoopWatchdog {
   /** When the loop was last known to be alive; null until the first check. */
   let lastActivity: number | null = null;
+  /** When this was last asked; null until the first check. */
+  let lastCheck: number | null = null;
   let reported = false;
-  let wasHidden = false;
+  let rearm = false;
 
   return {
     step(at) {
       lastActivity = at;
     },
 
-    check(at, visible) {
-      // A hidden tab is not a broken one: Phaser pauses its own loop there, so
-      // the gap that opens up says nothing about whether the game is alive.
-      if (!visible) {
-        wasHidden = true;
+    check(at, shouldBeRunning) {
+      const sinceCheck = lastCheck === null ? 0 : at - lastCheck;
+      lastCheck = at;
+
+      // Nothing is owed while the loop is not supposed to run — a hidden tab
+      // (Phaser pauses there, and the browser stops rAF anyway) or a game
+      // paused on purpose. Keep the clock fresh so the pause is not later
+      // mistaken for a stall.
+      if (!shouldBeRunning) {
+        rearm = true;
         lastActivity = at;
         return false;
       }
 
-      // First check after coming back. The pause's gap is not a stall, and it
-      // is not bounded by the check interval either — Chrome throttles a hidden
-      // tab's timers, so the last hidden check can be minutes old. Re-arm from
-      // now and let the *next* check judge a loop that has had time to resume.
-      if (wasHidden) {
-        wasHidden = false;
+      // The checks themselves went quiet, so the page did too: a sleeping
+      // device, a debugger paused on a breakpoint, a main thread blocked long
+      // enough to stall rAF as well. Frames stopped because everything did,
+      // which is not a dead loop — and none of it changes `visibilityState`.
+      if (sinceCheck > stalledAfterMs) {
+        rearm = true;
+      }
+
+      // First check back from either. Judging now would read the whole gap as
+      // a stall; re-arm from here and let the next check judge a loop that has
+      // had time to resume.
+      if (rearm) {
+        rearm = false;
         lastActivity = at;
         return false;
       }

@@ -4,6 +4,12 @@ import { createLoopWatchdog } from '../core/loopWatchdog';
 
 /** Long enough that no real frame gap reaches it, short enough to notice. */
 const STALLED_AFTER_MS = 3000;
+/**
+ * What main.ts polls at. The watchdog reads its own gaps as evidence — a check
+ * that arrives late means the page stopped, not the loop — so these tests have
+ * to call it on a plausible cadence rather than only at the interesting moments.
+ */
+const CHECK_EVERY_MS = 1000;
 
 describe('createLoopWatchdog', () => {
   it('stays quiet while the loop keeps stepping', () => {
@@ -34,7 +40,8 @@ describe('createLoopWatchdog', () => {
     watchdog.step(1000);
 
     expect(watchdog.check(1001 + STALLED_AFTER_MS, true)).toBe(true);
-    expect(watchdog.check(9000 + STALLED_AFTER_MS, true)).toBe(false);
+    expect(watchdog.check(1001 + CHECK_EVERY_MS + STALLED_AFTER_MS, true)).toBe(false);
+    expect(watchdog.check(1001 + 2 * CHECK_EVERY_MS + STALLED_AFTER_MS, true)).toBe(false);
   });
 
   // Phaser pauses its own loop when the page is hidden, so a backgrounded tab
@@ -58,6 +65,26 @@ describe('createLoopWatchdog', () => {
 
     expect(watchdog.check(601_000, true)).toBe(false);
     // A loop that really is dead is still caught, just from the new baseline.
+    expect(watchdog.check(602_000, true)).toBe(false);
+    expect(watchdog.check(603_000, true)).toBe(false);
     expect(watchdog.check(601_001 + STALLED_AFTER_MS, true)).toBe(true);
+  });
+
+  // The checks run on a timer, and a timer that goes quiet took the whole page
+  // with it: a sleeping laptop, a debugger paused on a breakpoint, a main
+  // thread blocked long enough to stall rAF too. None of those is a dead loop,
+  // and all of them leave `visibilityState` saying 'visible', so the gap
+  // between two *checks* is the only thing that can tell them apart.
+  it('re-arms when the checks themselves stopped, not just the frames', () => {
+    const watchdog = createLoopWatchdog(STALLED_AFTER_MS);
+    watchdog.step(1000);
+    watchdog.check(2000, true);
+
+    // The laptop slept here: no frames, and no checks either.
+    expect(watchdog.check(2000 + 10 * 60_000, true)).toBe(false);
+    // A loop that really is dead still reports, once the checks are regular.
+    expect(watchdog.check(3000 + 10 * 60_000, true)).toBe(false);
+    expect(watchdog.check(4000 + 10 * 60_000, true)).toBe(false);
+    expect(watchdog.check(5001 + 10 * 60_000, true)).toBe(true);
   });
 });
