@@ -1,11 +1,21 @@
 import Phaser from 'phaser';
 
+import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { BOARD, GOAL_INDEX, type LifeEvent, type Tier } from '../core/life/board';
-import { createLife, type LifeState, reduce, rollRoulette } from '../core/life/state';
+import {
+  applySpin,
+  createRoom,
+  isMyTurn,
+  type Room,
+  resetRoom,
+  SEAT_COUNT,
+} from '../core/life/room';
+import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
 import { isGain, STAT_KEYS, STAT_LABELS, type StatKey, score } from '../core/life/stats';
+import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { TILE_SIZE, tileCenter } from '../ui/lifeLayout';
+import { TILE_SIZE, TOKEN_RADIUS, tileCenter, tokenCenter } from '../ui/lifeLayout';
 
 const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
@@ -44,10 +54,19 @@ const HOP_DURATION = 120;
 const STAT_COLUMNS = 3;
 const STAT_COLUMN_GAP = 136;
 const STAT_ROW_Y = [56, 92];
-const ROULETTE_Y = 130;
+const ROULETTE_Y = 118;
 
 /** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
 const SPIN_BUTTON_Y = HEIGHT - 82;
+
+/** One per seat, from the board's own palette. */
+const TOKEN_COLORS = [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a];
+
+/** Where the turn banner sits, between the stat HUD and the board. */
+const TURN_Y = 150;
+
+/** リセット on the board itself: a spectator's only way back to the lobby. */
+const BOARD_RESET_X = WIDTH - 56;
 
 /**
  * How many effect lines the event popup can draw.
@@ -57,32 +76,32 @@ const SPIN_BUTTON_Y = HEIGHT - 82;
  */
 const MAX_EFFECT_LINES = 3;
 
-/**
- * Where the token sits on a tile.
- *
- * A radius-15 circle at the tile centre overlaps the tier icon on every tile
- * it occupies. Parking it in a corner instead clears it, and funnels every
- * placement through one spot so the three call sites (create, resetRun, walk)
- * cannot drift apart.
- */
-function tokenCenter(index: number): { x: number; y: number } {
-  const { x, y } = tileCenter(index);
-  return { x: x - TILE_SIZE / 2 + 16, y: y + TILE_SIZE / 2 - 16 };
-}
-
 /** A delta as the popup writes it: signed, so +0 never appears unsigned. */
 function signed(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
 }
 
 export class LifeScene extends Phaser.Scene {
-  private state!: LifeState;
+  private room: Room = createRoom();
+  private clientId = '';
+  private unsubscribe: (() => void) | null = null;
+  /** The state currently drawn on screen, which trails the room during a walk. */
+  private state: LifeState | null = null;
+  /** States waiting to be animated, in the order they arrived. */
+  private pending: LifeState[] = [];
+  private animating = false;
+  /** The first snapshot is rendered, never animated. */
+  private rendered = false;
+  /** Resumes the queue when the event popup is dismissed. */
+  private resume: (() => void) | null = null;
 
-  private token!: Phaser.GameObjects.Arc;
+  private tokens!: Phaser.GameObjects.Arc[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
+  private turnText!: Phaser.GameObjects.Text;
   private rouletteText!: Phaser.GameObjects.Text;
   private spinButton!: Phaser.GameObjects.Rectangle;
   private spinLabel!: Phaser.GameObjects.Text;
+  private boardResetButton!: Phaser.GameObjects.Rectangle;
 
   private eventUi!: Phaser.GameObjects.Container;
   private eventIcon!: Phaser.GameObjects.Text;
@@ -91,10 +110,9 @@ export class LifeScene extends Phaser.Scene {
   private nextButton!: Phaser.GameObjects.Rectangle;
 
   private resultUi!: Phaser.GameObjects.Container;
-  private resultColumns!: Phaser.GameObjects.Text[];
-  private totalText!: Phaser.GameObjects.Text;
+  private resultRows!: Phaser.GameObjects.Text[];
   private bestText!: Phaser.GameObjects.Text;
-  private retryButton!: Phaser.GameObjects.Rectangle;
+  private resetButton!: Phaser.GameObjects.Rectangle;
   private toMenuButton!: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -102,19 +120,33 @@ export class LifeScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.clientId = getClientId();
+    this.room = createRoom();
+    this.state = null;
+    this.pending = [];
+    this.animating = false;
+    this.rendered = false;
+    this.resume = null;
+
     this.drawBackground();
     this.drawBoard();
     this.buildStatHud();
 
+    this.turnText = this.add
+      .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px' })
+      .setOrigin(0.5);
     this.rouletteText = this.add
       .text(WIDTH / 2, ROULETTE_Y, '-', { ...TEXT_STYLE, fontSize: '30px', color: ACCENT_CSS })
       .setOrigin(0.5);
 
-    const start = tokenCenter(0);
-    this.token = this.add
-      .circle(start.x, start.y, 15, ACCENT)
-      .setStrokeStyle(2, 0x06121f)
-      .setDepth(10);
+    const start = tokenCenter(0, 0);
+    this.tokens = Array.from({ length: SEAT_COUNT }, (_, player) =>
+      this.add
+        .circle(start.x, start.y, TOKEN_RADIUS, TOKEN_COLORS[player])
+        .setStrokeStyle(2, 0x06121f)
+        .setDepth(10)
+        .setVisible(false),
+    );
 
     this.spinButton = this.add
       .rectangle(WIDTH / 2, SPIN_BUTTON_Y, 220, 56, ACCENT)
@@ -127,12 +159,29 @@ export class LifeScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    // Always live, and deliberately not part of the result panel: a spectator
+    // never sees that panel, and リセット is their only way back to the lobby.
+    this.boardResetButton = this.add
+      .rectangle(BOARD_RESET_X, TURN_Y, 88, 32, 0x0b1226)
+      .setStrokeStyle(2, 0x9fb4d8)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.commitReset());
+    this.add
+      .text(BOARD_RESET_X, TURN_Y, 'リセット', { ...TEXT_STYLE, fontSize: '15px' })
+      .setOrigin(0.5);
+
     this.buildEventUi();
     this.buildResultUi();
-    // Every per-run field is set here rather than in an initializer: Phaser
-    // reuses the scene instance across scene.start, so state from the last
-    // visit would otherwise survive into this one.
-    this.resetRun();
+    this.setSpinActive(false);
+
+    this.unsubscribe = subscribeRoom(
+      (room) => this.onRoom(room),
+      () => this.onError(),
+    );
+    this.events.once('shutdown', () => {
+      this.unsubscribe?.();
+      this.unsubscribe = null;
+    });
   }
 
   private drawBackground(): void {
@@ -186,43 +235,136 @@ export class LifeScene extends Phaser.Scene {
     this.statTexts = texts;
   }
 
-  private resetRun(): void {
-    this.state = createLife(['あなた']);
-    const start = tokenCenter(0);
-    this.token.setPosition(start.x, start.y);
-    this.rouletteText.setText('-');
-    this.renderStats();
-    this.setEventActive(false);
-    this.setResultActive(false);
-    this.setSpinActive(true);
+  private onRoom(room: Room | null): void {
+    // Someone pressed リセット. Everyone goes back to the lobby together.
+    if (room === null || room.phase === 'lobby') {
+      this.scene.start('LifeLobby');
+      return;
+    }
+
+    this.room = room;
+    if (room.state === null) return;
+
+    // The first snapshot is where we came in: render it, never animate it. A
+    // spectator arriving mid-match, or a player reloading, would otherwise
+    // animate a turn they never saw.
+    if (!this.rendered) {
+      this.rendered = true;
+      this.renderAll(room.state);
+      return;
+    }
+
+    this.pending.push(room.state);
+    this.drain();
   }
 
+  private onError(): void {
+    this.turnText.setText('せつぞくできません');
+    this.setSpinActive(false);
+    this.boardResetButton.disableInteractive();
+  }
+
+  /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
+  private drain(): void {
+    if (this.animating) return;
+
+    const next = this.pending.shift();
+    if (next === undefined) return;
+
+    this.animating = true;
+    this.playTurn(next, () => {
+      this.animating = false;
+      this.drain();
+    });
+  }
+
+  private playTurn(state: LifeState, done: () => void): void {
+    const log = state.last;
+    if (log === null) {
+      this.renderAll(state);
+      done();
+      return;
+    }
+
+    this.setSpinActive(false);
+    this.spinRoulette(log.roll, () => {
+      this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
+    });
+  }
+
+  /** The player index this device controls, or null when spectating. */
+  private myPlayerIndex(): number | null {
+    const index = this.room.owners.indexOf(this.clientId);
+    return index === -1 ? null : index;
+  }
+
+  /** Draws a state whole, with no animation. */
+  private renderAll(state: LifeState): void {
+    this.state = state;
+
+    state.players.forEach((player, index) => {
+      const { x, y } = tokenCenter(player.position, index);
+      this.tokens[index].setPosition(x, y).setVisible(true);
+    });
+    for (let index = state.players.length; index < SEAT_COUNT; index++) {
+      this.tokens[index].setVisible(false);
+    }
+
+    this.rouletteText.setText(state.last ? String(state.last.roll) : '-');
+    this.renderStats();
+    this.renderTurn();
+    this.setEventActive(false);
+
+    if (state.finished) {
+      this.showResult();
+    } else {
+      this.setResultActive(false);
+      this.setSpinActive(isMyTurn(this.room, this.clientId));
+    }
+  }
+
+  /** Your own six stats. A spectator watches whoever is acting instead. */
   private renderStats(): void {
-    const { stats } = this.state.players[0];
+    const state = this.state;
+    if (state === null) return;
+
+    const { stats } = state.players[this.myPlayerIndex() ?? state.turn];
     for (const key of STAT_KEYS) {
       this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
     }
   }
 
+  private renderTurn(): void {
+    const state = this.state;
+    if (state === null) return;
+
+    if (this.myPlayerIndex() === null) {
+      this.turnText.setText('かんせん中');
+      return;
+    }
+    this.turnText.setText(
+      isMyTurn(this.room, this.clientId)
+        ? 'あなたのばん'
+        : `${state.players[state.turn].name} のばん`,
+    );
+  }
+
   /**
-   * One turn: spin, walk, reveal.
-   *
-   * The button is dead for the whole sequence and comes back only once the
-   * popup is dismissed, so a second tap mid-walk cannot mint a second action
-   * against a state the animation has not caught up with yet.
+   * Mints a turn and commits it. Nothing animates here: this device waits for
+   * its own snapshot like every other, so all four render from one document
+   * rather than from a local guess.
    */
   private takeTurn(): void {
+    if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinActive(false);
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
-    this.spinRoulette(roll, () => {
-      this.state = reduce(this.state, { type: 'spin', roll, draw });
-      // `last` already carries the from/to this turn moved between — no need
-      // to snapshot position before the reduce and re-read it after.
-      const log = this.state.last;
-      if (log) this.walk(log.from, log.to, () => this.reveal());
-    });
+    void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
+      (error) => {
+        console.warn('spin rejected', error);
+      },
+    );
   }
 
   /** Flickers through numbers, then settles on `roll` and calls `done`. */
@@ -234,17 +376,16 @@ export class LifeScene extends Phaser.Scene {
       callback: () => {
         tick += 1;
         const last = tick === SPIN_TICKS;
-        // The flicker is decoration, not the roll: the real one was minted
-        // before this started, so the player cannot land on a different
-        // number than the state already moved to.
+        // The flicker is decoration: the real roll was minted on the acting
+        // device and already folded into the state being replayed.
         this.rouletteText.setText(String(last ? roll : rollRoulette(Math.random)));
         if (last) done();
       },
     });
   }
 
-  /** Hops the token one square at a time from `from` to `to`. */
-  private walk(from: number, to: number, done: () => void): void {
+  /** Hops one player's token a square at a time from `from` to `to`. */
+  private walk(player: number, from: number, to: number, done: () => void): void {
     if (to === from) {
       done();
       return;
@@ -252,9 +393,9 @@ export class LifeScene extends Phaser.Scene {
     let at = from;
     const hop = (): void => {
       at += 1;
-      const { x, y } = tokenCenter(at);
+      const { x, y } = tokenCenter(at, player);
       this.tweens.add({
-        targets: this.token,
+        targets: this.tokens[player],
         x,
         y,
         duration: HOP_DURATION,
@@ -268,13 +409,15 @@ export class LifeScene extends Phaser.Scene {
   /**
    * What the tile would not say.
    *
-   * The HUD deliberately does not move yet: the popup is the reveal, and the
-   * numbers catch up when it closes.
+   * `done` is held until つぎへ is pressed, so the queue waits for this player
+   * to read the popup rather than skipping past it.
    */
-  private reveal(): void {
-    const log = this.state.last;
-    if (!log?.event) {
+  private reveal(log: TurnLog, state: LifeState, done: () => void): void {
+    this.state = state;
+
+    if (log.event === null) {
       this.finishTurn();
+      done();
       return;
     }
 
@@ -282,6 +425,7 @@ export class LifeScene extends Phaser.Scene {
     this.eventIcon.setText(square.tier ? TIER_STYLE[square.tier].icon : '');
     this.eventLabel.setText(log.event.label);
     this.renderEffects(log.event);
+    this.resume = done;
     this.setEventActive(true);
   }
 
@@ -302,29 +446,55 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
+  /** Local only: dismissing a popup writes nothing and blocks nobody else. */
   private dismissEvent(): void {
     this.setEventActive(false);
     this.finishTurn();
+
+    const resume = this.resume;
+    this.resume = null;
+    resume?.();
   }
 
   private finishTurn(): void {
     this.renderStats();
-    if (this.state.finished) this.showResult();
-    else this.setSpinActive(true);
+    this.renderTurn();
+
+    if (this.state?.finished) {
+      this.showResult();
+      return;
+    }
+    // Still queued turns to replay: the button comes back when they are done.
+    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
   }
 
   private showResult(): void {
-    const { stats } = this.state.players[0];
-    const total = score(stats);
-    // Persisted the moment the run ends, not when a button is pressed.
-    const best = saveBest(this.scene.key, total);
+    const state = this.state;
+    if (state === null) return;
 
-    this.resultColumns.forEach((text, column) => {
-      const keys = STAT_KEYS.slice(column * 3, column * 3 + 3);
-      text.setText(keys.map((key) => `${STAT_LABELS[key]} ${stats[key]}`).join('\n'));
+    const mine = this.myPlayerIndex();
+    const ranked = state.players
+      .map((player, index) => ({ name: player.name, index, total: score(player.stats) }))
+      .sort((a, b) => b.total - a.total || a.index - b.index);
+
+    this.resultRows.forEach((text, row) => {
+      const entry = ranked[row];
+      if (entry === undefined) {
+        text.setText('').setVisible(false);
+        return;
+      }
+      text
+        .setText(`${row + 1}位  ${entry.name}  ${entry.total}`)
+        .setColor(entry.index === mine ? ACCENT_CSS : '#e8f4ff')
+        .setVisible(true);
     });
-    this.totalText.setText(`総合 ${total}`);
-    this.bestText.setText(`ベスト ${best}`);
+
+    // A spectator has no total, so there is nothing to record.
+    this.bestText.setText(
+      mine === null
+        ? ''
+        : `ベスト ${saveBest(this.scene.key, ranked.find((e) => e.index === mine)?.total ?? 0)}`,
+    );
     this.setResultActive(true);
   }
 
@@ -383,37 +553,34 @@ export class LifeScene extends Phaser.Scene {
       .rectangle(cx, cy, WIDTH - 80, 420, 0x0b1226, 0.94)
       .setStrokeStyle(2, ACCENT);
     const title = this.add
-      .text(cx, cy - 180, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px' })
+      .text(cx, cy - 170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px' })
       .setOrigin(0.5);
 
-    // Two columns of three rather than one column of six: six lines plus the
-    // total would run the panel past the retry button.
-    this.resultColumns = [cx - 140, cx + 10].map((x) =>
+    // One row per seat: a four-player ranking is the result now, not one
+    // player's six stats.
+    this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
       this.add
-        .text(x, cy - 140, '', { ...TEXT_STYLE, fontSize: '18px', lineSpacing: 8 })
-        .setOrigin(0, 0),
+        .text(cx, cy - 100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' })
+        .setOrigin(0.5),
     );
 
-    this.totalText = this.add
-      .text(cx, cy - 20, '', { ...TEXT_STYLE, fontSize: '26px', color: ACCENT_CSS })
-      .setOrigin(0.5);
     this.bestText = this.add
-      .text(cx, cy + 18, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
+      .text(cx, cy + 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
       .setOrigin(0.5);
 
-    this.retryButton = this.add
-      .rectangle(cx, cy + 90, 220, 56, ACCENT)
-      .on('pointerdown', () => this.resetRun());
-    const retryLabel = this.add
-      .text(cx, cy + 90, 'もう一度', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
+    this.resetButton = this.add
+      .rectangle(cx, cy + 116, 220, 56, ACCENT)
+      .on('pointerdown', () => this.commitReset());
+    const resetLabel = this.add
+      .text(cx, cy + 116, 'リセット', { ...TEXT_STYLE, fontSize: '24px', color: '#06121f' })
       .setOrigin(0.5);
 
     this.toMenuButton = this.add
-      .rectangle(cx, cy + 160, 220, 56, 0x0b1226)
+      .rectangle(cx, cy + 182, 220, 56, 0x0b1226)
       .setStrokeStyle(2, 0x9fb4d8)
       .on('pointerdown', () => this.scene.start('Menu'));
     const toMenuLabel = this.add
-      .text(cx, cy + 160, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
+      .text(cx, cy + 182, 'メニューへ', { ...TEXT_STYLE, fontSize: '24px' })
       .setOrigin(0.5);
 
     this.resultUi = this.add
@@ -421,16 +588,21 @@ export class LifeScene extends Phaser.Scene {
         dim,
         panel,
         title,
-        ...this.resultColumns,
-        this.totalText,
+        ...this.resultRows,
         this.bestText,
-        this.retryButton,
-        retryLabel,
+        this.resetButton,
+        resetLabel,
         this.toMenuButton,
         toMenuLabel,
       ])
       .setDepth(20)
       .setVisible(false);
+  }
+
+  private commitReset(): void {
+    void commitRoom(resetRoom(this.room), this.room.version).catch((error) => {
+      console.warn('reset rejected', error);
+    });
   }
 
   // Visibility alone is not enough: a hidden container's interactive children
@@ -446,10 +618,10 @@ export class LifeScene extends Phaser.Scene {
   private setResultActive(active: boolean): void {
     this.resultUi.setVisible(active);
     if (active) {
-      this.retryButton.setInteractive({ useHandCursor: true });
+      this.resetButton.setInteractive({ useHandCursor: true });
       this.toMenuButton.setInteractive({ useHandCursor: true });
     } else {
-      this.retryButton.disableInteractive();
+      this.resetButton.disableInteractive();
       this.toMenuButton.disableInteractive();
     }
   }
