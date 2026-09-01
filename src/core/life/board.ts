@@ -25,77 +25,279 @@ export interface LifeEvent {
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
-export const BOARD: Square[] = [
+export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '社会人'] as const;
+
+/** Every stage board is exactly this long; lifeLayout's geometry assumes it. */
+export const STAGE_LENGTH = 24;
+export const GOAL_INDEX = STAGE_LENGTH - 1;
+
+/**
+ * One chapter of the life: its own tile layout and its own event pools.
+ *
+ * The pools escalate stage by stage — 高校1年 deals pocket money, 社会人
+ * deals lottery wins and layoffs — which the tests hold as a strict
+ * invariant: each stage's best `great` outswings the last's, and its worst
+ * `terrible` undercuts it. That is what keeps the late game worth playing
+ * when the early stats are already on the board.
+ */
+export interface Stage {
+  name: string;
+  board: Square[];
+  events: Record<Tier, LifeEvent[]>;
+}
+
+const ends = (middle: Square[]): Square[] => [
   { label: 'スタート', tier: null },
-  tile('good'),
-  tile('great'),
-  tile('bad'),
-  tile('good'),
-  tile('terrible'),
-  tile('good'),
-  tile('great'),
-  tile('bad'),
-  tile('good'),
-  tile('bad'),
-  tile('great'),
-  tile('good'),
-  tile('terrible'),
-  tile('good'),
-  tile('bad'),
-  tile('great'),
-  tile('bad'),
-  tile('good'),
-  tile('terrible'),
-  tile('great'),
-  tile('bad'),
-  tile('good'),
+  ...middle,
   { label: 'ゴール', tier: null },
 ];
 
-export const GOAL_INDEX = BOARD.length - 1;
-
-/**
- * What each tier can deal.
- *
- * The invariant the tests hold this to: every star and thumb-up event
- * improves the score and every thumb-down and skull event worsens it. The
- * icon is the only warning a
- * player gets, so a pool that can contradict it makes the board a liar.
- */
-export const EVENTS: Record<Tier, LifeEvent[]> = {
-  great: [
-    { label: '宝くじ当選', effects: { money: 300, stress: -10 } },
-    { label: '大企業に内定', effects: { money: 150, smart: 20, stress: -10 } },
-    { label: '個展が大成功', effects: { art: 65, money: 40 } },
-    { label: '世界大会で優勝', effects: { sport: 60, smart: 10, stress: -20 } },
-    { label: '天才とよばれる', effects: { smart: 70, beauty: 10 } },
-    { label: '運命の出会い', effects: { beauty: 50, stress: -30 } },
-  ],
-  good: [
-    { label: 'おこづかい', effects: { money: 30 } },
-    { label: 'テストで満点', effects: { smart: 25 } },
-    { label: '部活で活やく', effects: { sport: 25, stress: 5 } },
-    { label: '絵をほめられる', effects: { art: 20 } },
-    { label: '新しい髪がた', effects: { beauty: 20, money: -5 } },
-    { label: '温泉りょこう', effects: { stress: -25, money: -15 } },
-  ],
-  bad: [
-    { label: 'さいふを落とす', effects: { money: -40 } },
-    { label: '足をくじく', effects: { sport: -25, stress: 10 } },
-    { label: 'スランプ', effects: { art: -20, stress: 15 } },
-    { label: '友だちとけんか', effects: { beauty: -5, stress: 30 } },
-    { label: '寝ぐせがひどい', effects: { beauty: -20 } },
-    { label: '徹夜で勉強', effects: { smart: 10, stress: 25 } },
-  ],
-  terrible: [
-    { label: '全財産をなくす', effects: { money: -250, stress: 50 } },
-    { label: '大病をわずらう', effects: { money: -120, sport: -40, stress: 30 } },
-    { label: '大事故にあう', effects: { money: -80, sport: -60, stress: 40 } },
-    { label: '大失恋', effects: { beauty: -40, stress: 60 } },
-    { label: '受験に失敗', effects: { smart: -50, stress: 45 } },
-    { label: '作品を酷評される', effects: { art: -55, stress: 35 } },
-  ],
-};
+export const STAGES: Stage[] = [
+  {
+    name: STAGE_NAMES[0],
+    board: ends([
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('good'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('good'),
+    ]),
+    events: {
+      great: [
+        { label: '入学祝いきん', effects: { money: 120, stress: -10 } },
+        { label: '部活でレギュラー', effects: { sport: 60, stress: -10 } },
+        { label: '初めての親友', effects: { beauty: 30, stress: -40 } },
+        { label: '文化祭で大かっさい', effects: { art: 60, money: 10 } },
+        { label: 'テストで学年1位', effects: { smart: 80, stress: 10 } },
+        { label: 'お年玉が大当たり', effects: { money: 150, stress: -30 } },
+      ],
+      good: [
+        { label: 'おこづかい', effects: { money: 30 } },
+        { label: 'テストで満点', effects: { smart: 25 } },
+        { label: '部活で活やく', effects: { sport: 25, stress: 5 } },
+        { label: '絵をほめられる', effects: { art: 20 } },
+        { label: '新しい髪がた', effects: { beauty: 20, money: -5 } },
+        { label: '友だちが増える', effects: { beauty: 10, stress: -10 } },
+      ],
+      bad: [
+        { label: 'さいふを落とす', effects: { money: -40 } },
+        { label: '足をくじく', effects: { sport: -25, stress: 10 } },
+        { label: '寝ぐせがひどい', effects: { beauty: -20 } },
+        { label: '宿題を忘れる', effects: { smart: -15, stress: 10 } },
+        { label: '友だちとけんか', effects: { beauty: -5, stress: 30 } },
+        { label: '徹夜でゲーム', effects: { smart: -10, stress: 20 } },
+      ],
+      terrible: [
+        { label: '自転車で転ぶ', effects: { sport: -60, money: -50, stress: 30 } },
+        { label: '赤点で追試', effects: { smart: -80, stress: 40 } },
+        { label: 'インフルエンザ', effects: { sport: -50, smart: -30, stress: 40 } },
+        { label: 'スマホをこわす', effects: { money: -120, stress: 40 } },
+        { label: '初恋やぶれる', effects: { beauty: -40, stress: 60 } },
+        { label: '部活で大ケガ', effects: { sport: -100, stress: 80 } },
+      ],
+    },
+  },
+  {
+    name: STAGE_NAMES[1],
+    board: ends([
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('bad'),
+      tile('great'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('bad'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+    ]),
+    events: {
+      great: [
+        { label: '宝くじ当選', effects: { money: 280, stress: -20 } },
+        { label: '天才とよばれる', effects: { smart: 70, beauty: 10 } },
+        { label: '運命の出会い', effects: { beauty: 50, stress: -30 } },
+        { label: '県大会で優勝', effects: { sport: 90, stress: -20 } },
+        { label: '個展が大成功', effects: { art: 65, money: 40 } },
+        { label: '生徒会長に当選', effects: { smart: 50, beauty: 30, stress: 10 } },
+      ],
+      good: [
+        { label: 'アルバイト代', effects: { money: 45, stress: 5 } },
+        { label: '実力テストで上位', effects: { smart: 35 } },
+        { label: '大会で入賞', effects: { sport: 35, stress: 5 } },
+        { label: 'コンクールで佳作', effects: { art: 30 } },
+        { label: 'イメチェン成功', effects: { beauty: 30, money: -10 } },
+        { label: '温泉りょこう', effects: { stress: -25, money: -15 } },
+      ],
+      bad: [
+        { label: 'さいふを落とす', effects: { money: -60 } },
+        { label: 'スランプ', effects: { art: -20, stress: 15 } },
+        { label: '徹夜で勉強', effects: { smart: 10, stress: 25 } },
+        { label: 'SNSで炎上', effects: { beauty: -30, stress: 30 } },
+        { label: '成績が急降下', effects: { smart: -40, stress: 15 } },
+        { label: '練習でねんざ', effects: { sport: -40, stress: 10 } },
+      ],
+      terrible: [
+        { label: '全財産をなくす', effects: { money: -250, stress: 50 } },
+        { label: '大病をわずらう', effects: { money: -120, sport: -40, stress: 30 } },
+        { label: '大失恋', effects: { beauty: -40, stress: 60 } },
+        { label: '作品を酷評される', effects: { art: -55, stress: 35 } },
+        { label: '停学処分', effects: { smart: -60, beauty: -40, stress: 60 } },
+        { label: '大事故にあう', effects: { money: -80, sport: -60, stress: 40 } },
+      ],
+    },
+  },
+  {
+    name: STAGE_NAMES[2],
+    board: ends([
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('great'),
+      tile('good'),
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('bad'),
+      tile('great'),
+    ]),
+    events: {
+      great: [
+        { label: '難関大に合格', effects: { smart: 300, money: 50, stress: -100 } },
+        { label: 'スポーツ推薦をつかむ', effects: { sport: 200, stress: -80 } },
+        { label: '芸術コンクール大賞', effects: { art: 250, money: 60 } },
+        { label: '模試で全国1位', effects: { smart: 250, stress: 20 } },
+        { label: '卒業式で告白される', effects: { beauty: 150, stress: -80 } },
+        { label: '奨学金を勝ちとる', effects: { money: 200, smart: 60 } },
+      ],
+      good: [
+        { label: '予備校が楽しい', effects: { smart: 60, stress: 10 } },
+        { label: '合格祈願のお守り', effects: { stress: -40, money: -5 } },
+        { label: '引退試合で有終の美', effects: { sport: 60, stress: 20 } },
+        { label: '卒業文集で人気', effects: { art: 40, beauty: 20 } },
+        { label: '面接の練習ばっちり', effects: { smart: 40, beauty: 20 } },
+        { label: 'バイトで貯金', effects: { money: 70, stress: 15 } },
+      ],
+      bad: [
+        { label: '願書を出しわすれる', effects: { smart: -50, stress: 40 } },
+        { label: '模試でE判定', effects: { smart: -60, stress: 30 } },
+        { label: '運動不足になる', effects: { sport: -70 } },
+        { label: 'ストレスで肌あれ', effects: { beauty: -50, stress: 30 } },
+        { label: '参考書を買いすぎる', effects: { money: -80 } },
+        { label: 'プレッシャーで不眠', effects: { smart: -30, stress: 60 } },
+      ],
+      terrible: [
+        { label: '受験に失敗', effects: { smart: -250, stress: 150 } },
+        { label: '就活全滅', effects: { money: -100, smart: -150, stress: 150 } },
+        { label: '直前でインフルエンザ', effects: { smart: -180, sport: -80, stress: 120 } },
+        { label: '学費が払えない', effects: { money: -350, stress: 100 } },
+        { label: '燃えつき症候群', effects: { sport: -150, art: -100, stress: 130 } },
+        { label: '卒業旅行で大散財', effects: { money: -280, stress: 60 } },
+      ],
+    },
+  },
+  {
+    name: STAGE_NAMES[3],
+    board: ends([
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('great'),
+      tile('bad'),
+    ]),
+    events: {
+      great: [
+        { label: '宝くじで一等', effects: { money: 600, stress: -50 } },
+        { label: '大ヒット作を生む', effects: { art: 400, money: 150 } },
+        { label: '異例のスピード出世', effects: { money: 300, smart: 150, stress: 50 } },
+        { label: '運命の人と結婚', effects: { beauty: 300, stress: -150 } },
+        { label: 'マラソン完走', effects: { sport: 250, stress: -100 } },
+        { label: '資格試験に一発合格', effects: { smart: 300, money: 100 } },
+      ],
+      good: [
+        { label: 'ボーナス支給', effects: { money: 100 } },
+        { label: 'プロジェクト成功', effects: { smart: 80, stress: 20 } },
+        { label: 'ジム通いが続く', effects: { sport: 80, money: -20 } },
+        { label: '趣味の個展をひらく', effects: { art: 90, money: -30 } },
+        { label: '温泉で長期休暇', effects: { stress: -80, money: -20 } },
+        { label: '後輩に慕われる', effects: { beauty: 60, stress: -20 } },
+      ],
+      bad: [
+        { label: '飲み会続きで散財', effects: { money: -100, stress: 20 } },
+        { label: '残業続き', effects: { stress: 100 } },
+        { label: '運動不足で体重増', effects: { sport: -80, beauty: -30 } },
+        { label: '感性がにぶる', effects: { art: -90 } },
+        { label: '上司としょうとつ', effects: { smart: -40, stress: 80 } },
+        { label: '家賃が上がる', effects: { money: -110 } },
+      ],
+      terrible: [
+        { label: 'リストラされる', effects: { money: -400, stress: 200 } },
+        { label: '投資で大損', effects: { money: -500, stress: 150 } },
+        { label: '過労で入院', effects: { sport: -250, money: -200, stress: 150 } },
+        { label: '大切な人と別れる', effects: { beauty: -250, stress: 300 } },
+        { label: '転職に大失敗', effects: { money: -300, smart: -150, stress: 100 } },
+        { label: '詐欺にあう', effects: { money: -450, stress: 180 } },
+      ],
+    },
+  },
+];
 
 /**
  * The event a landing deals, given a draw in [0, 1).
@@ -105,8 +307,8 @@ export const EVENTS: Record<Tier, LifeEvent[]> = {
  * because a draw of exactly 1 — impossible from Math.random, possible off the
  * network — would otherwise index past the pool.
  */
-export function drawEvent(tier: Tier, draw: number): LifeEvent {
-  const pool = EVENTS[tier];
+export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
+  const pool = STAGES[stage].events[tier];
   return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
 }
 
@@ -142,6 +344,9 @@ const UI_TEXT =
  * which DotGothic16 has nothing to say about.
  */
 export const LIFE_GLYPHS =
-  BOARD.map((square) => square.label).join('') +
-  TIERS.flatMap((tier) => EVENTS[tier].map((event) => event.label)).join('') +
-  UI_TEXT;
+  STAGES.map(
+    (stage) =>
+      stage.name +
+      stage.board.map((square) => square.label).join('') +
+      TIERS.flatMap((tier) => stage.events[tier].map((event) => event.label)).join(''),
+  ).join('') + UI_TEXT;
