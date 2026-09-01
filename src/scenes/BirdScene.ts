@@ -18,7 +18,7 @@ import {
   step as pipesStep,
   rectsOf,
 } from '../core/pipes';
-import { earnsReward } from '../core/reward';
+import { rewardTextureFor } from '../core/reward';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -40,6 +40,8 @@ const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' }
 
 const REWARD_KEY = 'reward';
 const REWARD_URL = 'reward.webp';
+const SUPER_REWARD_KEY = 'reward80';
+const SUPER_REWARD_URL = 'reward80.webp';
 export const REWARD_MESSAGE = 'Thank you for playing\u2661';
 /** Just below centre: off the middle of the artwork, clear of the button. */
 export const REWARD_MESSAGE_Y = HEIGHT / 2 + 70;
@@ -65,6 +67,7 @@ export class BirdScene extends Phaser.Scene {
   private rankingRows: Phaser.GameObjects.Text[] = [];
   private rankingStatus!: Phaser.GameObjects.Text;
   private rewardUi!: Phaser.GameObjects.Container;
+  private rewardArt?: Phaser.GameObjects.Image;
   private rewardBackdrop!: Phaser.GameObjects.Rectangle;
   private rewardButton!: Phaser.GameObjects.Rectangle;
   private rewardPromptUi!: Phaser.GameObjects.Container;
@@ -81,6 +84,7 @@ export class BirdScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image(REWARD_KEY, REWARD_URL);
+    this.load.image(SUPER_REWARD_KEY, SUPER_REWARD_URL);
   }
 
   create(): void {
@@ -194,7 +198,8 @@ export class BirdScene extends Phaser.Scene {
     };
     // The ranking flow can open a DOM name prompt; starting it under either
     // of these would pop that dialog over what the player just earned.
-    if (earnsReward(score)) this.showRewardPrompt(() => this.showReward(showPanel));
+    const earned = rewardTextureFor(score);
+    if (earned) this.showRewardPrompt(() => this.showReward(earned, showPanel));
     else showPanel();
   }
 
@@ -348,6 +353,7 @@ export class BirdScene extends Phaser.Scene {
       // The asset keeps its own aspect ratio, so cover-fit instead of
       // stretching to the canvas; the canvas clips what hangs over the sides.
       art.setScale(Math.max(WIDTH / art.width, HEIGHT / art.height));
+      this.rewardArt = art;
       layers.push(art);
     }
 
@@ -434,12 +440,26 @@ export class BirdScene extends Phaser.Scene {
   }
 
   /**
+   * Points the overlay's artwork at the picture a run earned. The base
+   * picture stands in when the rarer asset failed to load, for the same
+   * reason the artwork itself is optional: never the missing-texture
+   * checkerboard.
+   */
+  private setRewardArt(key: string): void {
+    if (!this.rewardArt) return;
+    this.rewardArt.setTexture(this.textures.exists(key) ? key : REWARD_KEY);
+    // The two pictures need not share dimensions; refit after every swap.
+    this.rewardArt.setScale(Math.max(WIDTH / this.rewardArt.width, HEIGHT / this.rewardArt.height));
+  }
+
+  /**
    * Shows the reward picture; `onDismiss` runs when its button is pressed.
    *
    * The button is the only way out, so the picture stays up until the player
    * is actually done looking at it.
    */
-  private showReward(onDismiss: () => void): void {
+  private showReward(key: string, onDismiss: () => void): void {
+    this.setRewardArt(key);
     this.rewardUi.setVisible(true);
     this.rewardButton.setInteractive({ useHandCursor: true });
     this.rewardButton.once('pointerdown', () => {

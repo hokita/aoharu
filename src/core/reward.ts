@@ -5,3 +5,13 @@ export const REWARD_SCORE = 50;
 export function earnsReward(score: number): boolean {
   return score >= REWARD_SCORE;
 }
+
+/** Pipes cleared in one run before the second, rarer picture is unlocked. */
+export const SUPER_REWARD_SCORE = 80;
+
+/** The texture key of the picture a run earned, or null below the first tier. */
+export function rewardTextureFor(score: number): 'reward' | 'reward80' | null {
+  if (score >= SUPER_REWARD_SCORE) return 'reward80';
+  if (score >= REWARD_SCORE) return 'reward';
+  return null;
+}
