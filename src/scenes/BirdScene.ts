@@ -44,7 +44,7 @@ const SUPER_REWARD_KEY = 'reward80';
 const SUPER_REWARD_URL = 'reward80.webp';
 export const REWARD_MESSAGE = 'Thank you for playing\u2661';
 /** Just below centre: off the middle of the artwork, clear of the button. */
-export const REWARD_MESSAGE_Y = HEIGHT / 2 + 70;
+export const REWARD_MESSAGE_Y = HEIGHT / 2 + 130;
 export const REWARD_DISMISS_LABEL = 'とじる';
 export const REWARD_PROMPT_LABEL = 'スペシャル画像を表示';
 /** How far the message's scrim reaches above and below it. */
