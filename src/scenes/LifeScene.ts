@@ -624,6 +624,18 @@ export class LifeScene extends Phaser.Scene {
       } else {
         this.renderEventStats(state.players[log.player].stats, log.event?.effects ?? {});
         this.renderEventPanel(log);
+        // Opened, not merely repainted: the popup can be hidden here even
+        // though the turn is mid-reveal — showRoomError closes it, and the
+        // renderable snapshot that clears `halted` drains this same turn one
+        // step on. Repainting alone would leave a hidden-but-interactive
+        // button taking taps over the board, hide the event from this device,
+        // and — because `refreshSpin` reads `eventUi.visible` — re-arm
+        // ルーレット for the next player while every other device is still
+        // reading the popup. Idempotent: popIn only runs when the container
+        // was not already visible, so the ordinary 0→1 tap is untouched.
+        // After renderEventPanel, never before: setEventActive may only take
+        // the button's enabled state away.
+        this.setEventActive(true);
       }
       done();
       return;
@@ -1030,11 +1042,14 @@ export class LifeScene extends Phaser.Scene {
    * cannot let a turn slip in underneath, because the popup is not this
    * device's own any more — it opens from the same log on *every* device and
    * stays up on all of them until the thrower's closing advance, and
-   * `refreshSpin` disables ルーレット wherever a popup is visible. So while
-   * this one is being read there is nowhere left for a spin to be committed
-   * from: the only writes the room can take are further steps of this same
-   * turn, which repaint the popup instead of animating over it, and
-   * リセット, which sends every device to the lobby rather than queueing
+   * `refreshSpin` disables ルーレット wherever a popup is visible. The one
+   * device that can lose it early is one `showRoomError` closed it on, and
+   * that device is `halted`, which stops `refreshSpin` just as flatly —
+   * `playTurn` re-opens the popup when a renderable snapshot brings it back.
+   * So while this one is being read there is nowhere left for a spin to be
+   * committed from: the only writes the room can take are further steps of
+   * this same turn, which repaint the popup instead of animating over it,
+   * and リセット, which sends every device to the lobby rather than queueing
    * anything.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {

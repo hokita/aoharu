@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Room } from '../core/life/room';
-import type { LifeState, Player } from '../core/life/state';
+import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import type { SpinMode } from '../ui/lifeDice';
 
@@ -555,5 +555,177 @@ describe('renderEventStats', () => {
     // number by turning a cell back on.
     expect(scene.statCells[0].delta.text).toBe('');
     expect(scene.statCells[1].delta.text).toBe('+25');
+  });
+});
+
+const ADVANCE_EVENT = { label: 'たからくじが当たった', effects: { money: 300 } };
+
+function turnAt(step: RevealStep): TurnLog {
+  return { player: 0, roll: 3, from: 0, to: 3, event: ADVANCE_EVENT, step };
+}
+
+function stateAt(step: RevealStep): LifeState {
+  return {
+    players: [player('ひろ'), player('さくら')],
+    turn: 1,
+    last: turnAt(step),
+    finished: false,
+  };
+}
+
+/**
+ * A stand-in for the parts of LifeScene that playTurn's same-turn branch
+ * touches — the popup's pieces plus the toggles it drives.
+ *
+ * `clientId` decides whether this device threw the dice: the room seats cid-a
+ * as player 0 and cid-c as player 1, and every log here is player 0's.
+ */
+function fakeAdvanceScene(clientId: string) {
+  const eventButton = () => ({
+    visible: false,
+    interactive: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  });
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  const overlayPiece = () => ({
+    setAlpha() {
+      return this;
+    },
+    setScale() {
+      return this;
+    },
+  });
+
+  return {
+    // Carries the state, so `isMyTurn` — and through it refreshSpin — can
+    // tell the thrower from the player whose turn it is about to be.
+    room: {
+      ...room([
+        [0, 'cid-a'],
+        [2, 'cid-c'],
+      ]),
+      state: stateAt(0),
+    },
+    clientId,
+    // The turn already drawn, at the step this device last saw.
+    state: stateAt(0),
+    pending: [] as LifeState[],
+    halted: false,
+    animating: false,
+    tumbling: false,
+    spinMode: null as SpinMode | null,
+    tweens: { killTweensOf: vi.fn(), add: vi.fn() },
+    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    nextButton: eventButton(),
+    nextLabel: fakeText(),
+    eventUi: panel(),
+    resultUi: panel(),
+    statusUi: panel(),
+    eventDim: overlayPiece(),
+    eventInner: overlayPiece(),
+    boardResetButton: eventButton(),
+    statusButton: eventButton(),
+    finishTurn: vi.fn(),
+    setSpinMode(mode: SpinMode) {
+      this.spinMode = mode;
+    },
+    cancelTumble() {
+      this.tumbling = false;
+    },
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    isSameTurn: LifeScene.prototype['isSameTurn'],
+    renderEventStats: LifeScene.prototype['renderEventStats'],
+    renderEventPanel: LifeScene.prototype['renderEventPanel'],
+    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    setEventActive: LifeScene.prototype['setEventActive'],
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+    playTurn: LifeScene.prototype['playTurn'],
+  };
+}
+
+describe('playTurn, on a further step of the turn already drawn', () => {
+  // showRoomError closes the popup and latches `halted`; the next renderable
+  // snapshot clears the latch and drains that same turn one step on. Merely
+  // repainting a hidden popup would leave a hidden-but-interactive つぎへ over
+  // the board, hide the event from this device, and — since refreshSpin reads
+  // eventUi.visible — re-arm ルーレット for the next player while every other
+  // device is still reading the popup.
+  it('re-opens a popup that was closed underneath it', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    const done = vi.fn();
+
+    scene.playTurn(stateAt(1), done);
+
+    expect(scene.eventUi.visible).toBe(true);
+    expect(scene.nextButton.visible).toBe(true);
+    expect(scene.nextButton.interactive).toBe(true);
+    expect(done).toHaveBeenCalled();
+  });
+
+  // cid-c is the player the turn has already moved to, so a popup this device
+  // failed to re-open would hand them the die while everyone else is still
+  // reading it — refreshSpin arms ルーレット from eventUi.visible.
+  it('leaves ルーレット disabled for the next player once the popup is back up', () => {
+    const scene = fakeAdvanceScene('cid-c');
+
+    scene.playTurn(stateAt(1), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('disabled');
+  });
+
+  // renderEventPanel runs before setEventActive, which may only ever take the
+  // button away: re-opening the popup must not hand つぎへ to a player who did
+  // not throw the dice.
+  it('re-opens without a button for a player who did not throw', () => {
+    const scene = fakeAdvanceScene('cid-c');
+
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.eventUi.visible).toBe(true);
+    expect(scene.nextButton.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // Step 1 is where the numbers arrive; at step 0 the cells hold their space
+  // so the button does not move between the two taps.
+  it('reveals the stat cells at step 1', () => {
+    const scene = fakeAdvanceScene('cid-a');
+
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.statCells.every((cell) => cell.value.visible)).toBe(true);
+    expect(scene.statCells[0].delta.text).toBe('+300');
+    expect(scene.statCells[0].delta.visible).toBe(true);
+  });
+
+  // The closing tap: the popup goes down on every device, and the turn ends.
+  it('closes the popup at step 2', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    scene.playTurn(stateAt(1), vi.fn());
+
+    scene.playTurn(stateAt(2), vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
   });
 });
