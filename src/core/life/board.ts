@@ -116,6 +116,8 @@ const UI_TEXT =
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
   // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
+  // The spin button's throw phase.
+  'なげる！' +
   // The lobby's line for a finished match nobody has cleared yet.
   'まえのゲームをリセットしてください' +
   // The status panel.

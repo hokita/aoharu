@@ -1,0 +1,66 @@
+// The player-controlled die: what the spin button offers in each phase of a
+// turn, and the pose of the die through its throw. Pure on purpose, like
+// lifeLayout: the scene tweens a counter from 0 to 1 and asks for the pose,
+// and that arithmetic is worth testing without a Phaser canvas in the room.
+
+/**
+ * The spin button's three phases: waiting for this device's turn, offering
+ * to start the roll, and offering to throw the tumbling die.
+ */
+export type SpinMode = 'disabled' | 'roll' | 'throw';
+
+export interface SpinControl {
+  label: string;
+  style: 'primary' | 'disabled';
+  enabled: boolean;
+}
+
+export function spinControl(mode: SpinMode): SpinControl {
+  switch (mode) {
+    case 'disabled':
+      return { label: 'ルーレット', style: 'disabled', enabled: false };
+    case 'roll':
+      return { label: 'ルーレット', style: 'primary', enabled: true };
+    case 'throw':
+      return { label: 'なげる！', style: 'primary', enabled: true };
+  }
+}
+
+export interface ThrowPose {
+  /** Height above the rest point, as a fraction of the main toss's peak. */
+  lift: number;
+  /** Rotation still to unwind, in radians; 0 means settled face up. */
+  angle: number;
+  /** Growth toward the camera at the top of the toss; 1 at rest. */
+  scale: number;
+}
+
+/** How much of the flight the main toss takes; the rest is the bounce. */
+const TOSS_END = 0.7;
+/** The bounce's height relative to the toss. */
+const BOUNCE = 0.18;
+/** Total rotation over the flight: a turn and a half. */
+const SPIN = 3 * Math.PI;
+/** How much the die grows at the top of the toss. */
+const GROW = 0.35;
+
+/**
+ * Where the die is at time `t` of its throw, 0 = leaving the hand and
+ * 1 = at rest. A toss up and down, then one small bounce, spinning all the
+ * while and unwinding to land flat.
+ */
+export function throwPose(t: number): ThrowPose {
+  const at = Math.min(1, Math.max(0, t));
+  const arc =
+    at < TOSS_END
+      ? Math.sin((Math.PI * at) / TOSS_END)
+      : Math.sin((Math.PI * (at - TOSS_END)) / (1 - TOSS_END)) * BOUNCE;
+
+  return {
+    lift: arc,
+    // (1 - t)² decelerates the spin, so the last face is readable in flight.
+    angle: SPIN * (1 - at) ** 2,
+    // Growth follows the toss only; the bounce stays at true size.
+    scale: 1 + (at < TOSS_END ? arc * GROW : 0),
+  };
+}

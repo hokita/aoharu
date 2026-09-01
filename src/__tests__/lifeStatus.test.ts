@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
+import type { SpinMode } from '../ui/lifeDice';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -200,12 +201,19 @@ function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: b
     clientId: 'cid-a',
     pending: [] as LifeState[],
     halted: false,
+    animating: false,
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
     statusUi: { visible: overlays.status ?? false },
-    active: null as boolean | null,
-    setSpinActive(active: boolean) {
-      this.active = active;
+    tumbling: false,
+    cancelled: false,
+    mode: null as SpinMode | null,
+    setSpinMode(mode: SpinMode) {
+      this.mode = mode;
+    },
+    cancelTumble() {
+      this.cancelled = true;
+      this.tumbling = false;
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
   };
@@ -217,7 +225,19 @@ describe('refreshSpin', () => {
 
     scene.refreshSpin();
 
-    expect(scene.active).toBe(true);
+    expect(scene.mode).toBe('roll');
+  });
+
+  // The same button in its second phase: the die is up and tumbling, and
+  // the next press throws it.
+  it('offers なげる！ while the die is tumbling on your turn', () => {
+    const scene = fakeSpinScene({});
+    scene.tumbling = true;
+
+    scene.refreshSpin();
+
+    expect(scene.mode).toBe('throw');
+    expect(scene.cancelled).toBe(false);
   });
 
   // No popup's dim layer is interactive, so a tap in the roulette area lands
@@ -227,7 +247,19 @@ describe('refreshSpin', () => {
 
     scene.refreshSpin();
 
-    expect(scene.active).toBe(false);
+    expect(scene.mode).toBe('disabled');
+  });
+
+  // なげる！ is dead under a panel, so a die left flicking behind the dim
+  // would outlive the turn it belonged to.
+  it('takes a tumbling die down when a panel opens over it', () => {
+    const scene = fakeSpinScene({ status: true });
+    scene.tumbling = true;
+
+    scene.refreshSpin();
+
+    expect(scene.cancelled).toBe(true);
+    expect(scene.mode).toBe('disabled');
   });
 
   it('leaves it disabled under the event popup and the result panel', () => {
@@ -237,8 +269,8 @@ describe('refreshSpin', () => {
     underEvent.refreshSpin();
     underResult.refreshSpin();
 
-    expect(underEvent.active).toBe(false);
-    expect(underResult.active).toBe(false);
+    expect(underEvent.mode).toBe('disabled');
+    expect(underResult.mode).toBe('disabled');
   });
 
   it('leaves it disabled on a room this device can no longer trust', () => {
@@ -247,7 +279,7 @@ describe('refreshSpin', () => {
 
     scene.refreshSpin();
 
-    expect(scene.active).toBe(false);
+    expect(scene.mode).toBe('disabled');
   });
 
   it('leaves it disabled when it is not your turn', () => {
@@ -256,7 +288,65 @@ describe('refreshSpin', () => {
 
     scene.refreshSpin();
 
-    expect(scene.active).toBe(false);
+    expect(scene.mode).toBe('disabled');
+  });
+
+  // pending empties the moment a replay starts, so the queue alone cannot
+  // tell "idle" from "mid-animation" — in a one-player match ルーレット would
+  // re-arm during its own throw and let a second tumble start under the
+  // stale sequence still running.
+  it('leaves it disabled while a turn is animating, without touching the die', () => {
+    const scene = fakeSpinScene({});
+    scene.animating = true;
+
+    scene.refreshSpin();
+
+    expect(scene.mode).toBe('disabled');
+    expect(scene.cancelled).toBe(false);
+  });
+
+  it('takes a tumbling die down when the turn is no longer yours', () => {
+    const scene = fakeSpinScene({});
+    scene.clientId = 'cid-c';
+    scene.tumbling = true;
+
+    scene.refreshSpin();
+
+    expect(scene.cancelled).toBe(true);
+    expect(scene.mode).toBe('disabled');
+  });
+});
+
+/** A stand-in for the parts of LifeScene that cancelTumble touches. */
+function fakeTumbleScene(tumbling: boolean) {
+  return {
+    tumbling,
+    stopTumbleTicker: vi.fn(),
+    hideDie: vi.fn(),
+    cancelTumble: LifeScene.prototype['cancelTumble'],
+  };
+}
+
+describe('cancelTumble', () => {
+  it('takes down a die tumbling in hand', () => {
+    const scene = fakeTumbleScene(true);
+
+    scene.cancelTumble();
+
+    expect(scene.tumbling).toBe(false);
+    expect(scene.hideDie).toHaveBeenCalled();
+    expect(scene.stopTumbleTicker).toHaveBeenCalled();
+  });
+
+  // A die mid-throw belongs to the replay, not the hand — a spectator
+  // closing the status panel during another player's throw must not make
+  // the die vanish mid-flight.
+  it('leaves a die that is no longer in hand alone', () => {
+    const scene = fakeTumbleScene(false);
+
+    scene.cancelTumble();
+
+    expect(scene.hideDie).not.toHaveBeenCalled();
   });
 });
 
@@ -300,7 +390,9 @@ function fakePanelScene() {
     state: stateOf(player('ひろ'), player('さくら')),
     pending: [] as LifeState[],
     halted: false,
-    spinActive: null as boolean | null,
+    animating: false,
+    spinMode: null as SpinMode | null,
+    tumbling: false,
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },
     time: { delayedCall: vi.fn() },
     confetti: { start: vi.fn(), stop: vi.fn() },
@@ -320,8 +412,11 @@ function fakePanelScene() {
     boardResetButton: button(),
     statusButton: button(),
     renderStatus: vi.fn(),
-    setSpinActive(active: boolean) {
-      this.spinActive = active;
+    setSpinMode(mode: SpinMode) {
+      this.spinMode = mode;
+    },
+    cancelTumble() {
+      this.tumbling = false;
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
@@ -364,7 +459,7 @@ describe('panels that cover each other', () => {
 
     scene.setEventActive(true);
 
-    expect(scene.spinActive).toBe(false);
+    expect(scene.spinMode).toBe('disabled');
   });
 
   // Closing the popup does not bring the panel back: it was dismissed, not

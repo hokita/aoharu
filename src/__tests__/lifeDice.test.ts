@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+
+import { spinControl, throwPose } from '../ui/lifeDice';
+
+describe('spinControl', () => {
+  it('waits disabled when it is not this device turn', () => {
+    expect(spinControl('disabled')).toEqual({
+      label: 'ルーレット',
+      style: 'disabled',
+      enabled: false,
+    });
+  });
+
+  it('offers to start the roll on this device turn', () => {
+    expect(spinControl('roll')).toEqual({
+      label: 'ルーレット',
+      style: 'primary',
+      enabled: true,
+    });
+  });
+
+  it('offers to throw while the die is tumbling', () => {
+    expect(spinControl('throw')).toEqual({
+      label: 'なげる！',
+      style: 'primary',
+      enabled: true,
+    });
+  });
+});
+
+describe('throwPose', () => {
+  it('starts from rest, in hand', () => {
+    const pose = throwPose(0);
+
+    expect(pose.lift).toBeCloseTo(0);
+    expect(pose.scale).toBeCloseTo(1);
+  });
+
+  it('comes to rest, face up and true size, at the end', () => {
+    const pose = throwPose(1);
+
+    expect(pose.lift).toBeCloseTo(0);
+    expect(pose.angle).toBeCloseTo(0);
+    expect(pose.scale).toBeCloseTo(1);
+  });
+
+  it('is airborne mid-flight', () => {
+    expect(throwPose(0.5).lift).toBeGreaterThan(0);
+  });
+
+  it('never sinks below the rest point', () => {
+    for (let step = 0; step <= 20; step++) {
+      expect(throwPose(step / 20).lift).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('spins on the way and unwinds by landing', () => {
+    expect(throwPose(0.25).angle).not.toBeCloseTo(0);
+  });
+
+  it('clamps outside the flight window', () => {
+    expect(throwPose(-0.5)).toEqual(throwPose(0));
+    expect(throwPose(1.5)).toEqual(throwPose(1));
+  });
+});
