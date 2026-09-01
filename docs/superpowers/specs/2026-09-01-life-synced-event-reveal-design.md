@@ -118,7 +118,7 @@ an advance of this same turn.
 
 **`playTurn` sorts each queued state into two cases.**
 
-- *A new turn* → `setSpinActive(false)`, `spinRoulette`, `walk`, then open the
+- *A new turn* → `setSpinMode('disabled')`, `throwDie`, `walk`, then open the
   popup at whatever `step` the state carries. That step may already be 1 or 2
   even on first sight: `onSnapshot` does not promise every intermediate
   document, so a fast roller's taps can coalesce. At step 2 — or when
@@ -167,7 +167,9 @@ player reads. That is the lesser risk against an unrecoverable table.
 
 So: `covered` excludes the event popup for リセット only. The result and status
 panels still disable it — both are locally dismissible, so neither can strand
-anyone. ステータス keeps its current behaviour under every popup.
+anyone. ステータス keeps its current behaviour under every popup. The decision
+moves into a pure `boardButtons` helper in `lifeEvent.ts` so it can be tested
+without a Phaser canvas.
 
 ### `src/ui/lifeEvent.ts` (new)
 
@@ -216,9 +218,9 @@ Non-rollers get an empty footer — no button, no waiting text.
   step 2; `applyAdvance` normalises `names`; `isRenderable` accepts step 0/1/2
   and absent, rejects 3, -1, 1.5, and non-numbers.
 - `src/__tests__/lifeEvent.test.ts` (new) — the panel table above.
-- `src/__tests__/lifeChrome.test.ts` or a scene-level test — リセット stays
-  interactive while the event popup is visible, and stays disabled under the
-  result and status panels.
+- `src/__tests__/lifeEvent.test.ts` — `boardButtons`, the pure helper
+  `refreshBoardButtons` delegates to: リセット stays live under the event
+  popup, and both buttons go dead under the result and status panels.
 
 Unit tests are the safety net. Cross-device behaviour needs a harness page
 driving `game.step()` by hand, because the automation tab's rAF is frozen; that
