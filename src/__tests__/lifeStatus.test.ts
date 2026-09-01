@@ -788,3 +788,73 @@ describe('reveal, on a turn minted by a client that predates step', () => {
     expect(scene.spinMode).toBe('roll');
   });
 });
+
+/** Turn B: a different turn from the one `turnAt`/`stateAt` draw as turn A. */
+function turnB(event: TurnLog['event'], step: RevealStep): TurnLog {
+  return { player: 1, roll: 2, from: 3, to: 5, event, step };
+}
+
+function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
+  return {
+    players: [player('ひろ'), player('さくら')],
+    turn: 0,
+    last: turnB(event, step),
+    finished: false,
+  };
+}
+
+describe('reveal, retiring a stale popup left by an earlier turn', () => {
+  // Codex P1: this device is still showing turn A's popup — it missed A's
+  // closing snapshots (a coalesced resync, or an old bundle dismissing A
+  // locally and writing B straight away). Turn B arrives on playTurn's
+  // different-turn path and reaches reveal(B). Neither of reveal's two
+  // early returns used to call setEventActive(false), so turn A's popup
+  // would stay on screen forever — and refreshSpin disables ルーレット on
+  // every device while eventUi.visible, wedging the room with no way out
+  // but リセット.
+  it('hides a stale popup when the new turn has no event', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+    const log = turnB(null, 2);
+    const done = vi.fn();
+
+    scene.reveal(log, stateB(null, 2), done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('arms ルーレット for the next player once the eventless turn retires the stale popup', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.reveal(turnB(null, 2), stateB(null, 2), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+
+  it('hides a stale popup when the new turn arrives already closed', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+    const log = turnB(ADVANCE_EVENT, 2);
+    const done = vi.fn();
+
+    scene.reveal(log, stateB(ADVANCE_EVENT, 2), done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('arms ルーレット for the next player once the already-closed turn retires the stale popup', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+});

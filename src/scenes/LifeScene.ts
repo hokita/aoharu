@@ -1039,24 +1039,47 @@ export class LifeScene extends Phaser.Scene {
    * `done` runs as the popup opens, not when it closes: the popup is
    * advanced by a snapshot now, and a queue parked behind it could never
    * drain the very snapshot that would close it. Releasing the queue here
-   * cannot let a turn slip in underneath, because the popup is not this
-   * device's own any more — it opens from the same log on *every* device and
-   * stays up on all of them until the thrower's closing advance, and
-   * `refreshSpin` disables ルーレット wherever a popup is visible. The one
-   * device that can lose it early is one `showRoomError` closed it on, and
-   * that device is `halted`, which stops `refreshSpin` just as flatly —
-   * `playTurn` re-opens the popup when a renderable snapshot brings it back.
-   * So while this one is being read there is nowhere left for a spin to be
-   * committed from: the only writes the room can take are further steps of
-   * this same turn, which repaint the popup instead of animating over it,
-   * and リセット, which sends every device to the lobby rather than queueing
-   * anything.
+   * cannot let a turn slip in underneath *this* popup, because it is not
+   * this device's own any more — it opens from the same log on *every*
+   * device, and `refreshSpin` disables ルーレット wherever a popup is
+   * visible. So while this turn's own popup is up there is nowhere for a
+   * spin to be committed from: the only writes the room can take are
+   * further steps of this same turn, which repaint the popup instead of
+   * animating over it, and リセット, which sends every device to the lobby
+   * rather than queueing anything.
+   *
+   * What is not guaranteed is that every device sees the closing advance
+   * that ends that popup: the listen stream can coalesce across a
+   * background or resync and skip straight past it, or an old bundle in a
+   * mixed deployment can dismiss it locally and write the next turn
+   * without ever minting one. A device that missed it is still showing a
+   * *previous* turn's card when the next log — a different player's, or a
+   * square with no event — reaches this method. Both of `reveal`'s early
+   * returns retire whatever popup is on screen with `setEventActive(false)`
+   * before calling `finishTurn`, regardless of whether it belongs to the
+   * log just handed in — idempotent, so it costs nothing on the ordinary
+   * path where nothing was left open. Skipping that would leave
+   * `finishTurn`'s `refreshSpin` reading a stale `eventUi.visible` as
+   * still-covered and disable ルーレット for good, on every device, with
+   * no further snapshot ever coming to close a popup that no longer
+   * belongs to any turn in play — the same wedge `showRoomError`'s own
+   * closing call prevents for the one device it errors out from under.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
     this.syncTokens(state);
 
     if (log.event === null) {
+      // Retires whatever popup an *earlier* turn left on screen. playTurn
+      // only reaches reveal on the different-turn path, so this log is not
+      // necessarily the one whose card is still up — a missed closing
+      // snapshot (a coalesced resync, or an old bundle dismissing it locally
+      // and writing straight past it) can leave that popup showing right
+      // through this turn. Before finishTurn, whose refreshSpin reads
+      // eventUi.visible: left stale, it disables ルーレット on every device
+      // for good, since no further snapshot will ever close a popup that
+      // does not belong to the turn now in `last`.
+      this.setEventActive(false);
       this.finishTurn();
       done();
       return;
@@ -1066,8 +1089,11 @@ export class LifeScene extends Phaser.Scene {
 
     // Snapshots coalesce, so a fast thrower's taps can land before this
     // device ever drew the popup. Nothing to open in that case — and a
-    // legacy log with no `step` reads the same way, via `revealStep`.
+    // legacy log with no `step` reads the same way, via `revealStep`. Same
+    // stale-popup hazard as above: this device may still be showing an
+    // earlier turn's card, and finishTurn's refreshSpin must see it closed.
     if (revealStep(log) >= 2) {
+      this.setEventActive(false);
       this.finishTurn();
       done();
       return;
