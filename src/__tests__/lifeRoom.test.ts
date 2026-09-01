@@ -847,6 +847,20 @@ describe('isRenderable and the reveal step', () => {
   it.each([3, -1, 1.5, '1', {}])('rejects step %p', (step) => {
     expect(isRenderable(withStep(step))).toBe(false);
   });
+
+  // A match already under way when the step shipped has a log with no
+  // `step` at all. The thrower's first tap must not poison the document
+  // with NaN — that would fail isRenderable on every connected client.
+  it('stays renderable after advancing a legacy log without step', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+    const legacy = { ...room, state: { ...state, last: lastLike({}) } };
+
+    const advanced = applyAdvance(legacy);
+
+    expect((advanced.state as LifeState).last?.step).toBe(1);
+    expect(isRenderable(advanced)).toBe(true);
+  });
 });
 
 describe('rankPlayers', () => {

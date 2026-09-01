@@ -99,9 +99,12 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
-  // `advance`: the transition that carries the last player to the goal sets
-  // `finished` *and* produces that player's final popup, so a blanket guard
-  // here would refuse the tap that closes it and freeze the table.
+  // `advance`, as a defensive narrowing rather than one the current board
+  // exercises: `BOARD[GOAL_INDEX].tier` is null, so the spin that carries
+  // the last player home always has `event: null` and is born `step: 2` —
+  // `finished` never flips true while a popup is still open. A future board
+  // whose goal square deals an event would need `advance` to keep working
+  // here, or that popup would freeze the table with no way to close it.
   if (state.finished) return state;
 
   const index = state.turn;
@@ -139,7 +142,14 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
 /** Walks the popup one step forward, touching nothing else. */
 function advance(state: LifeState): LifeState {
   const last = state.last;
-  if (last === null || last.step >= 2) return state;
+  if (last === null) return state;
 
-  return { ...state, last: { ...last, step: (last.step + 1) as RevealStep } };
+  // A document written before `step` existed has no `step` at all — the
+  // same case `isRenderable` deliberately accepts. Every other reader
+  // defends with `?? 0`; this must too, or raw `undefined` arithmetic mints
+  // NaN, a legal Firestore double that fails `isRenderable` on every client.
+  const step = last.step ?? 0;
+  if (step >= 2) return state;
+
+  return { ...state, last: { ...last, step: (step + 1) as RevealStep } };
 }

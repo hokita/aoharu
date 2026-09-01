@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOARD, drawEvent, GOAL_INDEX } from '../core/life/board';
-import { createLife, type LifeState, ROULETTE_MAX, reduce, rollRoulette } from '../core/life/state';
+import {
+  createLife,
+  type LifeState,
+  type RevealStep,
+  ROULETTE_MAX,
+  reduce,
+  rollRoulette,
+} from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
@@ -234,17 +241,35 @@ describe('reveal step', () => {
     expect(advance(fresh)).toEqual(fresh);
   });
 
-  // The last player to reach the goal sets `finished` in the very
-  // transition that produced their final popup. A blanket `finished` guard
-  // would refuse the closing tap and freeze the table on that popup.
-  it('still closes the popup on the turn that finished the match', () => {
-    const walked = spinTimes(createLife(['あなた']), 6, Math.ceil(GOAL_INDEX / 6));
+  // A document written before `step` existed has no `step` at all. Every
+  // other reader defends with `?? 0`; `advance` must too, or raw `undefined`
+  // arithmetic produces NaN — a legal Firestore double that fails
+  // isRenderable on every connected client.
+  it('advances a log with step absent to 1, not NaN', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    if (zero.last === null) throw new Error('a spin always writes a log');
+    const legacy: LifeState = {
+      ...zero,
+      last: { ...zero.last, step: undefined as unknown as RevealStep },
+    };
 
-    expect(walked.finished).toBe(true);
+    expect(advance(legacy).last?.step).toBe(1);
+  });
 
-    const closed = advance(advance(walked));
+  // The `finished` guard is narrowed to `spin` rather than blanket. This
+  // state is not one `reduce` can produce today — the goal square is
+  // tierless, so the spin that sets `finished` is always born `step: 2` —
+  // but a future board whose goal square deals an event would need
+  // `advance` to keep working here, and this pins that a blanket guard
+  // would break it.
+  it('advances the popup even when the match is already finished', () => {
+    const finished: LifeState = {
+      ...createLife(['あなた']),
+      finished: true,
+      last: { player: 0, roll: 1, from: 0, to: 1, event: null, step: 0 },
+    };
 
-    expect(closed.last?.step).toBe(2);
+    expect(advance(finished).last?.step).toBe(1);
   });
 
   it('still refuses a spin once the match is finished', () => {

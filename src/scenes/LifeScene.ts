@@ -1180,8 +1180,11 @@ export class LifeScene extends Phaser.Scene {
   /**
    * The thrower's tap, which moves the popup on for everyone.
    *
-   * Built from `this.room` — the newest snapshot — exactly as `takeTurn` is,
-   * and guarded the same way across the async boundary.
+   * The write is built from `this.room` — the newest snapshot — exactly as
+   * `takeTurn`'s is, because `commitRoom`'s version guard needs it. The
+   * rejection repaint instead reads `this.state`: that is what is on
+   * screen, and `this.room` can legitimately be ahead of it when a
+   * snapshot is still queued behind an in-flight `animating` walk.
    */
   private advanceEvent(): void {
     if (!canAdvance(this.room, this.clientId)) return;
@@ -1198,6 +1201,9 @@ export class LifeScene extends Phaser.Scene {
       // button. A version guard rejecting the write (commitRoom resolving
       // false) is the opposite case: someone else wrote, their snapshot is
       // on its way, and that path is deliberately left alone.
+      // Structural, not incidental: only repaint over a popup that is
+      // actually up, rather than relying on step/turn/halted to imply it.
+      if (!this.eventUi.visible) return;
       const log = this.state?.last;
       if (log != null) this.renderEventPanel(log);
     });
