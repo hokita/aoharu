@@ -34,7 +34,7 @@ function room(seated: [number, string][]): Room {
 }
 
 function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false };
+  return { players, turn: 0, last: null, finished: false, stage: 0 };
 }
 
 /** A stand-in for the parts of LifeScene that eventOwnerText touches. */
