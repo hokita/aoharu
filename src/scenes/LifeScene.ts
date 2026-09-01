@@ -38,6 +38,7 @@ import {
   popIn,
   restOverlay,
 } from '../ui/lifeChrome';
+import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -73,13 +74,21 @@ const PANEL_FILL = 0x0d1730;
  * is drawn, so one texture serves the tile, the popup, and the HUD crisply.
  */
 const ICON_TEXTURE_SIZE = 96;
-/** The die face inside the roulette ring, in display pixels. */
-const DIE_SIZE = 32;
+/** The thrown die at rest over the board, in display pixels. */
+const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
-
-/** How long the roulette flickers before settling on the roll. */
-const SPIN_DURATION = 700;
-const SPIN_TICKS = 12;
+/** Where the die rests: the board's centre, midway down its six rows. */
+const DIE_Y = 459;
+const DIE_SHADOW_ALPHA = 0.35;
+/** How high the toss carries the die above its rest point. */
+const THROW_HEIGHT = 130;
+const THROW_DURATION = 620;
+/** Face-flick cadence while the die tumbles in hand. */
+const TUMBLE_TICK = 90;
+/** How long a watcher sees the die tumble before a throw they didn't start. */
+const PRE_THROW_TUMBLE = 450;
+/** The settled face holds this long before the die fades and the walk starts. */
+const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
 
@@ -93,7 +102,6 @@ const HOP_DURATION = 120;
 const STAT_COLUMNS = 3;
 const STAT_COLUMN_GAP = 136;
 const STAT_ROW_Y = [56, 92];
-const ROULETTE_Y = 118;
 
 /** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
 const SPIN_BUTTON_Y = HEIGHT - 82;
@@ -194,7 +202,11 @@ export class LifeScene extends Phaser.Scene {
   private tokens!: Phaser.GameObjects.Image[];
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
   private turnText!: Phaser.GameObjects.Text;
-  private rouletteDie!: Phaser.GameObjects.Image;
+  private die!: Phaser.GameObjects.Image;
+  private dieShadow!: Phaser.GameObjects.Ellipse;
+  /** True from ルーレット's press until the throw begins or is cancelled. */
+  private tumbling = false;
+  private tumbleTicker: Phaser.Time.TimerEvent | null = null;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
   private boardResetButton!: Phaser.GameObjects.Image;
@@ -257,6 +269,9 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.resume = null;
     this.leaving = false;
+    this.tumbling = false;
+    // The previous visit's ticker died with its scene; only the ref is stale.
+    this.tumbleTicker = null;
     // Incremented, not reset — see the field's own comment for why.
     this.generation += 1;
 
@@ -268,11 +283,19 @@ export class LifeScene extends Phaser.Scene {
     this.turnText = this.add
       .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px' })
       .setOrigin(0.5);
-    this.add.circle(WIDTH / 2, ROULETTE_Y, 22, PANEL_FILL, 1).setStrokeStyle(3, ACCENT);
-    this.rouletteDie = this.add
-      .image(WIDTH / 2, ROULETTE_Y, 'life-icon-die-blank')
+    // Hidden until someone rolls. Depth sits between the tokens (10) and
+    // the overlays (20): the die is thrown over the board, never over a
+    // popup.
+    this.dieShadow = this.add
+      .ellipse(WIDTH / 2, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
+      .setDepth(15)
+      .setVisible(false);
+    this.die = this.add
+      .image(WIDTH / 2, DIE_Y, 'life-icon-die-blank')
       .setScale(DIE_SCALE)
-      .setTint(ACCENT);
+      .setTint(ACCENT)
+      .setDepth(15)
+      .setVisible(false);
 
     const start = tokenCenter(0, 0);
     this.tokens = Array.from({ length: SEAT_COUNT }, () =>
@@ -286,7 +309,7 @@ export class LifeScene extends Phaser.Scene {
     );
 
     const spin = makeButton(this, WIDTH / 2, SPIN_BUTTON_Y, 220, 56, 'ルーレット', 'primary', 24);
-    this.spinButton = spin.image.on('pointerdown', () => this.takeTurn());
+    this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
     this.spinLabel = spin.label;
 
     // Always live, and deliberately not part of the result panel: a spectator
@@ -332,7 +355,7 @@ export class LifeScene extends Phaser.Scene {
     this.buildResultUi();
     // Before anything can call refreshBoardButtons, which reads statusUi.
     this.buildStatusUi();
-    this.setSpinActive(false);
+    this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
       (room) => this.onRoom(room),
@@ -533,7 +556,8 @@ export class LifeScene extends Phaser.Scene {
     this.setEventActive(false);
     this.setResultActive(false);
     this.turnText.setText('エラー');
-    this.setSpinActive(false);
+    this.cancelTumble();
+    this.setSpinMode('disabled');
   }
 
   /**
@@ -554,7 +578,8 @@ export class LifeScene extends Phaser.Scene {
     this.pending = [];
     this.releaseParkedResume();
     this.turnText.setText('せつぞくできません');
-    this.setSpinActive(false);
+    this.cancelTumble();
+    this.setSpinMode('disabled');
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
@@ -583,8 +608,8 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
-    this.setSpinActive(false);
-    this.spinRoulette(log.roll, () => {
+    this.setSpinMode('disabled');
+    this.throwDie(log.roll, () => {
       this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
     });
   }
@@ -627,7 +652,9 @@ export class LifeScene extends Phaser.Scene {
     // a later つぎへ would resolve a `done` the queue has already moved past.
     this.resume = null;
 
-    this.rouletteDie.setTexture(state.last ? dieIcon(state.last.roll) : 'life-icon-die-blank');
+    // A whole-state render supersedes any turn mid-animation — a die left
+    // up would belong to a turn that is no longer being played.
+    this.cancelTumble();
     this.renderStats();
     this.renderTurn();
     this.setEventActive(false);
@@ -738,7 +765,7 @@ export class LifeScene extends Phaser.Scene {
    */
   private takeTurn(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
-    this.setSpinActive(false);
+    this.setSpinMode('disabled');
 
     // Captured before the async boundary: Phaser reuses this scene instance
     // across scene.start, and create() resets `halted`/`leaving` to false
@@ -778,32 +805,135 @@ export class LifeScene extends Phaser.Scene {
     );
   }
 
-  /** Flickers through numbers, then settles on `roll` and calls `done`. */
-  private spinRoulette(roll: number, done: () => void): void {
-    let tick = 0;
-    this.time.addEvent({
-      delay: SPIN_DURATION / SPIN_TICKS,
-      repeat: SPIN_TICKS - 1,
+  /** ルーレット starts the tumble; the same button, now なげる！, throws. */
+  private onSpinPressed(): void {
+    if (this.tumbling) this.takeTurn();
+    else this.startTumble();
+  }
+
+  /**
+   * Pops the die up over the board and sets it tumbling, committing
+   * nothing: the roll is minted only when なげる！ is pressed, so the
+   * player — not the button — decides when the die leaves the hand.
+   */
+  private startTumble(): void {
+    if (!isMyTurn(this.room, this.clientId)) return;
+    this.tumbling = true;
+    this.showDie();
+    this.startTumbleTicker();
+    this.setSpinMode('throw');
+  }
+
+  /** Takes the die off the board, ticker and all. Safe when already gone. */
+  private cancelTumble(): void {
+    this.tumbling = false;
+    this.stopTumbleTicker();
+    this.hideDie();
+  }
+
+  private showDie(): void {
+    if (this.die.visible) return;
+    this.dieShadow.setVisible(true).setAlpha(DIE_SHADOW_ALPHA).setScale(1);
+    this.die
+      .setVisible(true)
+      .setAlpha(1)
+      .setY(DIE_Y)
+      .setScale(DIE_SCALE * 0.3);
+    this.tweens.add({
+      targets: this.die,
+      scale: DIE_SCALE,
+      duration: 180,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  private hideDie(): void {
+    // killTweensOf strands whatever it interrupts, so every property a die
+    // tween drives is pinned back to rest here.
+    this.tweens.killTweensOf([this.die, this.dieShadow]);
+    this.die.setVisible(false).setAlpha(1).setRotation(0).setY(DIE_Y).setScale(DIE_SCALE);
+    this.dieShadow.setVisible(false).setAlpha(DIE_SHADOW_ALPHA).setScale(1);
+  }
+
+  private startTumbleTicker(): void {
+    this.tumbleTicker?.remove();
+    this.tumbleTicker = this.time.addEvent({
+      delay: TUMBLE_TICK,
+      loop: true,
       callback: () => {
-        tick += 1;
-        const last = tick === SPIN_TICKS;
-        // The flicker is decoration: the real roll was minted on the acting
-        // device and already folded into the state being replayed.
-        this.rouletteDie.setTexture(dieIcon(last ? roll : rollRoulette(Math.random)));
-        if (last) {
+        // Decoration only: the real roll is minted at the throw, not here.
+        this.die.setTexture(dieIcon(rollRoulette(Math.random)));
+        this.die.setRotation((Math.random() - 0.5) * 0.5);
+      },
+    });
+  }
+
+  private stopTumbleTicker(): void {
+    this.tumbleTicker?.remove();
+    this.tumbleTicker = null;
+  }
+
+  /**
+   * Throws the die: up, over, and down onto its rolled face, then a short
+   * hold so the number can be read before the die fades and the walk
+   * starts. On the acting device the die is already up and tumbling;
+   * everyone else gets PRE_THROW_TUMBLE of tumble first, so the throw
+   * never starts cold. The face is decoration: the real roll was minted on
+   * the acting device and already folded into the state being replayed.
+   */
+  private throwDie(roll: number, done: () => void): void {
+    const lead = this.die.visible ? 0 : PRE_THROW_TUMBLE;
+    if (lead > 0) {
+      this.showDie();
+      this.startTumbleTicker();
+    }
+    this.tumbling = false;
+
+    this.time.delayedCall(lead, () => {
+      this.stopTumbleTicker();
+      // The pop-in tween may still be running — pin the pose before flying.
+      this.tweens.killTweensOf(this.die);
+      this.die.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: THROW_DURATION,
+        onUpdate: (tween) => {
+          const pose = throwPose(tween.getValue() ?? 1);
+          this.die
+            .setY(DIE_Y - pose.lift * THROW_HEIGHT)
+            .setRotation(pose.angle)
+            .setScale(DIE_SCALE * pose.scale);
+          this.dieShadow
+            .setAlpha(DIE_SHADOW_ALPHA * (1 - pose.lift * 0.7))
+            .setScale(1 - pose.lift * 0.45);
+        },
+        onComplete: () => {
           // A settle pop, from a known rest state — killTweensOf strands
           // whatever it interrupts, so the scale is pinned before tweening.
-          this.tweens.killTweensOf(this.rouletteDie);
-          this.rouletteDie.setScale(DIE_SCALE * 1.35);
+          this.tweens.killTweensOf(this.die);
+          this.die
+            .setY(DIE_Y)
+            .setRotation(0)
+            .setScale(DIE_SCALE * 1.3);
           this.tweens.add({
-            targets: this.rouletteDie,
+            targets: this.die,
             scale: DIE_SCALE,
             duration: 160,
             ease: 'Back.easeOut',
           });
-          done();
-        }
-      },
+          this.time.delayedCall(THROW_HOLD, () => {
+            this.tweens.add({
+              targets: [this.die, this.dieShadow],
+              alpha: 0,
+              duration: 180,
+              onComplete: () => this.hideDie(),
+            });
+            // The walk overlaps the fade; the die is out of its way above.
+            done();
+          });
+        },
+      });
     });
   }
 
@@ -1017,21 +1147,35 @@ export class LifeScene extends Phaser.Scene {
    */
   private refreshSpin(): void {
     if (this.halted || this.eventUi.visible || this.resultUi.visible || this.statusUi.visible) {
-      this.setSpinActive(false);
+      // An overlay opening mid-tumble takes the die with it: なげる！ is
+      // dead under a panel, and a die left flicking behind the dim would
+      // outlive the turn it belonged to.
+      this.cancelTumble();
+      this.setSpinMode('disabled');
       return;
     }
-    this.setSpinActive(isMyTurn(this.room, this.clientId) && this.pending.length === 0);
+    if (!isMyTurn(this.room, this.clientId) || this.pending.length > 0) {
+      this.cancelTumble();
+      this.setSpinMode('disabled');
+      return;
+    }
+    // Tumbling survives a failed commit: なげる！ stays armed for a retry.
+    this.setSpinMode(this.tumbling ? 'throw' : 'roll');
   }
 
-  private setSpinActive(active: boolean): void {
-    this.spinButton.setTexture(buttonTexture(this, active ? 'primary' : 'disabled', 220, 56));
-    this.spinLabel.setColor(active ? BUTTON_LABEL_CSS.primary : BUTTON_LABEL_CSS.disabled);
+  private setSpinMode(mode: SpinMode): void {
+    const control = spinControl(mode);
+    this.spinButton.setTexture(buttonTexture(this, control.style, 220, 56));
+    this.spinLabel.setColor(BUTTON_LABEL_CSS[control.style]);
+    // repaintText, not setText: the label swaps between the modes' texts,
+    // and a same-string set would skip the repaint after a late font load.
+    repaintText(this.spinLabel, control.label);
     // The pulse below animates scale; kill it from a known rest state either
     // way — killTweensOf strands whatever it interrupts.
     this.tweens.killTweensOf([this.spinButton, this.spinLabel]);
     this.spinButton.setScale(1);
     this.spinLabel.setScale(1);
-    if (active) {
+    if (control.enabled) {
       this.spinButton.setInteractive({ useHandCursor: true });
       // A soft breathe while it is this player's turn: the one button that
       // wants pressing should be the one thing on the board that moves.

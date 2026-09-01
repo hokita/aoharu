@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   BOARD,
   drawEvent,
@@ -10,6 +9,7 @@ import {
   type Tier,
 } from '../core/life/board';
 import { applyEffects, START_STATS, STAT_KEYS, STAT_LABELS, score } from '../core/life/stats';
+import { spinControl } from '../ui/lifeDice';
 
 const tiers = (): Tier[] => BOARD.flatMap((square) => (square.tier ? [square.tier] : []));
 
@@ -144,6 +144,18 @@ describe('LIFE_GLYPHS', () => {
   // game, and the easiest to forget when a stat is renamed.
   it('covers every stat label', () => {
     const labels = STAT_KEYS.map((key) => STAT_LABELS[key]).join('');
+    const missing = [...new Set(labels)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+
+  // The spin button relabels at runtime as the roll goes through its
+  // phases; a label minted in lifeDice but absent here would draw in the
+  // fallback font for the whole session.
+  it('covers every spin button label', () => {
+    const labels = (['disabled', 'roll', 'throw'] as const)
+      .map((mode) => spinControl(mode).label)
+      .join('');
     const missing = [...new Set(labels)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
