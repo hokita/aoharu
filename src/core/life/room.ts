@@ -7,7 +7,7 @@
 // because two devices can tap the same button at the same moment.
 
 import { trimToCodePoints } from '../leaderboard';
-import { GOAL_INDEX } from './board';
+import { GOAL_INDEX, STAGES } from './board';
 import { createLife, type LifeAction, type LifeState, reduce } from './state';
 import { STAT_KEYS, score } from './stats';
 
@@ -340,6 +340,14 @@ export function isRenderable(room: Room): boolean {
   if (typeof turn !== 'number' || !Number.isInteger(turn)) return false;
   if (turn < 0 || turn >= players.length) return false;
 
+  // Which of the four boards the room is walking. Bounded like `position`:
+  // the scene indexes STAGES with it on every paint, and a document written
+  // before stages existed has no such field at all — that room lands on the
+  // error state, where リセット recovers it.
+  const stage = (state as { stage?: unknown }).stage;
+  if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
+  if (stage < 0 || stage >= STAGES.length) return false;
+
   // `last` drives the whole animation path — LifeScene reads it for whom to
   // move, where from/to, and what popped up — so it needs the same scrutiny
   // as `players`, not just "is a map".
@@ -352,6 +360,7 @@ export function isRenderable(room: Room): boolean {
       from?: unknown;
       to?: unknown;
       event?: unknown;
+      advancedFrom?: unknown;
     };
 
     if (
@@ -378,6 +387,20 @@ export function isRenderable(room: Room): boolean {
     // `from` would still be individually in-bounds but fly the token off
     // the board looking for a path that doesn't exist.
     if (l.to < l.from) return false;
+
+    // The scene sequences the stage-advance splash off this field, so it
+    // gets the same scrutiny as the rest of the log.
+    const advancedFrom = (l as { advancedFrom?: unknown }).advancedFrom;
+    if (advancedFrom !== null) {
+      if (
+        typeof advancedFrom !== 'number' ||
+        !Number.isInteger(advancedFrom) ||
+        advancedFrom < 0 ||
+        advancedFrom >= STAGES.length
+      ) {
+        return false;
+      }
+    }
 
     if (l.event !== null) {
       if (typeof l.event !== 'object') return false;

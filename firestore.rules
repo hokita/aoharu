@@ -44,7 +44,8 @@ service cloud.firestore {
           // that gap is exactly why src/core/life/room.ts's isRenderable
           // exists as a second, client-side layer.
           && (request.resource.data.phase == 'playing'
-              ? request.resource.data.state.keys().hasAll(['players', 'turn', 'last', 'finished'])
+              ? request.resource.data.state.keys().hasAll(
+                  ['players', 'turn', 'stage', 'last', 'finished'])
                 && request.resource.data.state.players is list
                 && request.resource.data.state.players.size() >= 1
                 && request.resource.data.state.players.size() <= 4
@@ -54,6 +55,7 @@ service cloud.firestore {
                 && request.resource.data.owners.size()
                      == request.resource.data.state.players.size()
                 && request.resource.data.state.turn is int
+                && request.resource.data.state.stage is int
                 && request.resource.data.state.finished is bool
                 && (request.resource.data.state.last == null
                     || request.resource.data.state.last is map)
