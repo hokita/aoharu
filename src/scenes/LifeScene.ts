@@ -723,34 +723,48 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
-    // A listener resync can skip documents — including the one that carried
-    // a stage advance — so the board on screen may not be the stage this
-    // walk belongs to. The walk's own stage is `advancedFrom` when the log
-    // closed a stage out (that spin walks the board that just ended;
-    // playStageAdvance repaints to the new one afterwards) and `state.stage`
-    // otherwise. Reconcile before walking, not after: a stale board would
-    // jump the actor's token backwards across it before the walk even
-    // starts. Ordinary turns pass through untouched — drawnStage already
-    // matches.
+    // A listener resync can skip documents, and the board and the tokens
+    // each need their own reconcile for it — one skipped snapshot does not
+    // imply the other was skipped too.
+    //
+    // The board belongs to the stage this walk is actually on: `advancedFrom`
+    // when the log closed a stage out (that spin walks the board that just
+    // ended; playStageAdvance repaints to the new one afterwards) and
+    // `state.stage` otherwise. Only repainted when it disagrees with what's
+    // drawn — ordinary turns pass through untouched.
     const walkStage = log.advancedFrom ?? state.stage;
-    if (this.drawnStage !== walkStage) {
+    const stageStale = this.drawnStage !== walkStage;
+    if (stageStale) {
       this.paintStage(walkStage);
       this.stageText.setText(STAGE_NAMES[walkStage]);
+    }
+
+    // The tokens belong to the walk's own baseline, independent of whether
+    // the board needed repainting: a listener can skip a *mid*-stage
+    // snapshot (some other player reaching ゴール) yet still deliver the
+    // closing advance snapshot with drawnStage already correct — in which
+    // case that other player's token is still sitting wherever it was last
+    // observed, not on ゴール, and playStageAdvance would glide it home from
+    // the wrong spot.
+    if (log.advancedFrom !== null) {
+      // The closing spin of a stage: its precondition is that every player
+      // already stands on ゴール, so every token is parked there except the
+      // actor, who walks in from log.from. Always run, not guarded by
+      // stageStale, so a skipped mid-stage snapshot is corrected regardless
+      // — and idempotent when nothing was skipped, since that's exactly
+      // where every token already is. Position-only: `state` already has
+      // everyone reset to スタート — the *next* stage's zeros — which is
+      // where playStageAdvance will glide them, after this walk, not before;
+      // syncTokens(state) here would show that early.
+      state.players.forEach((_, index) => {
+        const at = index === log.player ? log.from : GOAL_INDEX;
+        const spot = tokenCenter(at, index);
+        this.tokens[index].setPosition(spot.x, spot.y);
+      });
+    } else if (stageStale) {
       this.syncTokens(state);
-      if (log.advancedFrom !== null) {
-        // The closing spin of a missed stage: everyone else was already
-        // parked on that stage's ゴール, and the actor walks in from
-        // log.from. `state` has them all reset to スタート, which is where
-        // playStageAdvance will glide them — after this walk, not before.
-        state.players.forEach((_, index) => {
-          const at = index === log.player ? log.from : GOAL_INDEX;
-          const spot = tokenCenter(at, index);
-          this.tokens[index].setPosition(spot.x, spot.y);
-        });
-      } else {
-        const start = tokenCenter(log.from, log.player);
-        this.tokens[log.player].setPosition(start.x, start.y);
-      }
+      const start = tokenCenter(log.from, log.player);
+      this.tokens[log.player].setPosition(start.x, start.y);
     }
 
     this.setSpinMode('disabled');
