@@ -663,6 +663,21 @@ function fakeAdvanceScene(clientId: string) {
   };
 }
 
+describe('isSameTurn', () => {
+  // A player's (from, to, roll) never repeats within a stage, but a stage
+  // advance resets every position to 0 — a later stage's own first turn can
+  // mint the exact tuple an earlier stage already used. Comparing the stage
+  // too is what tells the two apart, so a listener resuming across a stage
+  // boundary does not mistake a fresh turn for a further reveal step of an
+  // old one.
+  it('treats a same-tuple log at a different stage as a new turn, not a further step', () => {
+    const scene = fakeAdvanceScene('cid-a');
+
+    expect(scene.isSameTurn(turnAt(0), 0)).toBe(true);
+    expect(scene.isSameTurn(turnAt(0), 1)).toBe(false);
+  });
+});
+
 describe('playTurn, on a further step of the turn already drawn', () => {
   // showRoomError closes the popup and latches `halted`; the next renderable
   // snapshot clears the latch and drains that same turn one step on. Merely

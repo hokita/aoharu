@@ -664,16 +664,23 @@ export class LifeScene extends Phaser.Scene {
    * Whether `log` is a further step of the turn already drawn, rather than a
    * new one.
    *
-   * Compares the four fields that identify a turn. That is exact, not
-   * approximate: a player's `from` strictly increases across their own turns
-   * — a player who has reached the goal is `goal: true` and skipped by
-   * `nextTurn` — so a (player, from) pair never repeats within a match.
+   * Compares the four fields that identify a turn, plus the stage. That is
+   * exact, not approximate: a player's `from` strictly increases across
+   * their own turns — a player who has reached the goal is `goal: true` and
+   * skipped by `nextTurn` — so a (player, from) pair never repeats *within a
+   * stage*. But a stage advance resets every position to 0, so the same
+   * (player, from, to, roll) tuple can recur across stages — hence the
+   * stage check too. Two snapshots of the same turn always agree on it: the
+   * spin document and its reveal-step documents all carry the turn's own
+   * stage, including the stage-closing spin, whose log is born at step 2 and
+   * so never has further steps to compare against.
    */
-  private isSameTurn(log: TurnLog): boolean {
+  private isSameTurn(log: TurnLog, stage: number): boolean {
     const drawn = this.state?.last;
     if (drawn === null || drawn === undefined) return false;
 
     return (
+      this.state?.stage === stage &&
       drawn.player === log.player &&
       drawn.from === log.from &&
       drawn.to === log.to &&
@@ -691,7 +698,7 @@ export class LifeScene extends Phaser.Scene {
 
     // A further step of the turn already on screen: no die, no walk, just
     // the popup moving on.
-    if (this.isSameTurn(log)) {
+    if (this.isSameTurn(log, state.stage)) {
       this.state = state;
       if (revealStep(log) >= 2) {
         this.setEventActive(false);
