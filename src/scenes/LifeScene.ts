@@ -662,6 +662,21 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
+    // A listener resync can skip the one document that carried the advance,
+    // landing here on the old stage's board with a fresh-stage `log` —
+    // walking that stale board would jump the actor's token backwards
+    // across it before the walk even starts. Reconcile first: repaint,
+    // snap everyone to the new stage's positions, then put the actor back
+    // at the walk's start so it still animates forward as normal. An
+    // advance log (`advancedFrom !== null`) walks the old board on
+    // purpose — playStageAdvance owns that repaint — so it's excluded.
+    if (this.drawnStage !== state.stage && log.advancedFrom === null) {
+      this.renderStage(state);
+      this.syncTokens(state);
+      const start = tokenCenter(log.from, log.player);
+      this.tokens[log.player].setPosition(start.x, start.y);
+    }
+
     this.setSpinMode('disabled');
     this.throwDie(log.roll, () => {
       this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
@@ -1066,10 +1081,6 @@ export class LifeScene extends Phaser.Scene {
       this.playStageAdvance(state, done);
       return;
     }
-    // A listener resync can skip the one document that carried the advance,
-    // landing here with a stage the board hasn't painted yet — paintStage's
-    // drawnStage guard makes this a no-op on every ordinary turn.
-    this.renderStage(state);
     this.syncTokens(state);
 
     if (log.event === null) {
