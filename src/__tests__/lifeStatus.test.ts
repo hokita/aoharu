@@ -676,6 +676,38 @@ describe('isSameTurn', () => {
     expect(scene.isSameTurn(turnAt(0), 0)).toBe(true);
     expect(scene.isSameTurn(turnAt(0), 1)).toBe(false);
   });
+
+  // A stage-closing spin's own state.stage is already the *next* stage —
+  // the advance that produced it bumped `stage` in the same write that set
+  // `last` — but the walk it describes ran on the stage it closed out
+  // (`advancedFrom`). Comparing raw state.stage would conflate that closing
+  // spin with a genuine turn on the new stage sharing its tuple: positions
+  // reset to 0 on the advance, so P0 rolling the same die and landing the
+  // same tile is exactly as plausible one stage later.
+  it('treats a same-tuple log as a new turn when one side is a stage-closing spin', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    // Drawn: the stage-0-closing spin. state.stage reads 1 (already
+    // advanced), but this log's own walked stage — advancedFrom — is 0.
+    scene.state = {
+      ...stateAt(2),
+      stage: 1,
+      last: { player: 0, roll: 6, from: 18, to: 23, event: null, advancedFrom: 0, step: 2 },
+    };
+    // Incoming: a genuine new turn on stage 1, P0's again, sharing the
+    // closing spin's tuple by coincidence — advancedFrom null, since this
+    // one closes nothing (the others are still short of ゴール).
+    const closingSpinTuple: TurnLog = {
+      player: 0,
+      roll: 6,
+      from: 18,
+      to: 23,
+      event: null,
+      advancedFrom: null,
+      step: 0,
+    };
+
+    expect(scene.isSameTurn(closingSpinTuple, 1)).toBe(false);
+  });
 });
 
 describe('playTurn, on a further step of the turn already drawn', () => {
