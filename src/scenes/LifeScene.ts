@@ -1129,6 +1129,19 @@ export class LifeScene extends Phaser.Scene {
       ease: 'Back.easeOut',
       onComplete: () => {
         this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
+          // A corrupt snapshot or a dead listener can latch mid-hold:
+          // showRoomError/onError already froze the banner in place, and
+          // repainting the board or gliding tokens under it would break
+          // that contract the same way every other animated path in this
+          // file is careful not to. done() still runs, matching walk's
+          // completion, so the queue drains; nothing past this point is
+          // reached, so the fade below never starts and needs no guard of
+          // its own.
+          if (this.halted) {
+            splash.destroy();
+            done();
+            return;
+          }
           this.renderStage(state);
           state.players.forEach((_, index) => {
             const { x, y } = tokenCenter(0, index);
