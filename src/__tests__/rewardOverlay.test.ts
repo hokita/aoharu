@@ -15,7 +15,7 @@ vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 
 const { BirdScene } = await import('../scenes/BirdScene');
-const { REWARD_SCORE } = await import('../core/reward');
+const { REWARD_SCORE, SUPER_REWARD_SCORE } = await import('../core/reward');
 const { REWARD_MESSAGE_Y } = await import('../scenes/BirdScene');
 const { HEIGHT } = await import('../gameConfig');
 
@@ -46,6 +46,8 @@ function fakeRewardScene() {
   });
   return {
     handlers,
+    rewardArt: { setTexture: vi.fn(), setScale: vi.fn(), width: 840, height: 1493 },
+    textures: { exists: vi.fn((_key: string) => true) },
     rewardUi: { setVisible: vi.fn() },
     rewardBackdrop: { setInteractive: vi.fn(), disableInteractive: vi.fn() },
     rewardButton: button(),
@@ -53,6 +55,7 @@ function fakeRewardScene() {
     rewardPromptButton: button(),
     showReward: BirdScene.prototype['showReward'],
     showRewardPrompt: BirdScene.prototype['showRewardPrompt'],
+    setRewardArt: BirdScene.prototype['setRewardArt'],
   };
 }
 
@@ -85,6 +88,18 @@ describe('enterGameOver', () => {
     expect(scene.runRankingFlow).not.toHaveBeenCalled();
   });
 
+  it('hands the picture each tier earned to the viewer', () => {
+    const base = fakeScene(REWARD_SCORE);
+    base.enterGameOver();
+    base.showRewardPrompt.mock.calls[0][0]();
+    expect(base.showReward).toHaveBeenCalledWith('reward', expect.any(Function));
+
+    const rare = fakeScene(SUPER_REWARD_SCORE);
+    rare.enterGameOver();
+    rare.showRewardPrompt.mock.calls[0][0]();
+    expect(rare.showReward).toHaveBeenCalledWith('reward80', expect.any(Function));
+  });
+
   it('walks prompt → picture → panel, one deliberate tap at a time', () => {
     const scene = fakeScene(REWARD_SCORE);
 
@@ -94,7 +109,7 @@ describe('enterGameOver', () => {
     expect(scene.showReward).toHaveBeenCalledTimes(1);
     expect(scene.setGameOverUiActive).not.toHaveBeenCalled();
 
-    scene.showReward.mock.calls[0][0]();
+    scene.showReward.mock.calls[0][1]();
 
     expect(scene.setGameOverUiActive).toHaveBeenCalledWith(true);
     expect(scene.runRankingFlow).toHaveBeenCalledWith(REWARD_SCORE);
@@ -105,7 +120,7 @@ describe('showReward', () => {
   it('dismisses from its button only, never from a tap on the picture', () => {
     const scene = fakeRewardScene();
 
-    scene.showReward(vi.fn());
+    scene.showReward('reward', vi.fn());
 
     // A stray tap is how this game is played: the picture itself must not be
     // a dismiss target, or the run that earned it closes it by accident.
@@ -118,7 +133,7 @@ describe('showReward', () => {
     const scene = fakeRewardScene();
     const onDismiss = vi.fn();
 
-    scene.showReward(onDismiss);
+    scene.showReward('reward', onDismiss);
     expect(onDismiss).not.toHaveBeenCalled();
     scene.handlers.pointerdown();
 
@@ -127,6 +142,37 @@ describe('showReward', () => {
     // would put a dead button over the game-over panel underneath.
     expect(scene.rewardButton.disableInteractive).toHaveBeenCalled();
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setRewardArt', () => {
+  it('swaps the artwork to the picture the run earned', () => {
+    const scene = fakeRewardScene();
+
+    scene.showReward('reward80', vi.fn());
+
+    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
+    // The two pictures need not share dimensions, so the cover-fit scale is
+    // recomputed after every swap.
+    expect(scene.rewardArt.setScale).toHaveBeenCalled();
+  });
+
+  it('substitutes the rare picture when the base one is what failed to load', () => {
+    const scene = fakeRewardScene();
+    scene.textures.exists = vi.fn((key: string): boolean => key === 'reward80');
+
+    scene.showReward('reward', vi.fn());
+
+    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
+  });
+
+  it('falls back to the base picture when the rarer one failed to load', () => {
+    const scene = fakeRewardScene();
+    scene.textures.exists = vi.fn((key: string): boolean => key !== 'reward80');
+
+    scene.showReward('reward80', vi.fn());
+
+    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward');
   });
 });
 
