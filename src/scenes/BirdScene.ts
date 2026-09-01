@@ -18,7 +18,7 @@ import {
   step as pipesStep,
   rectsOf,
 } from '../core/pipes';
-import { rewardTextureFor } from '../core/reward';
+import { availableRewardTexture, rewardTextureFor } from '../core/reward';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -348,8 +348,9 @@ export class BirdScene extends Phaser.Scene {
 
     // Guarded like the menu artwork: a failed load leaves the message on the
     // backdrop rather than Phaser's missing-texture checkerboard.
-    if (this.textures.exists(REWARD_KEY)) {
-      const art = this.add.image(WIDTH / 2, HEIGHT / 2, REWARD_KEY);
+    const initialKey = availableRewardTexture(REWARD_KEY, (k) => this.textures.exists(k));
+    if (initialKey) {
+      const art = this.add.image(WIDTH / 2, HEIGHT / 2, initialKey);
       // The asset keeps its own aspect ratio, so cover-fit instead of
       // stretching to the canvas; the canvas clips what hangs over the sides.
       art.setScale(Math.max(WIDTH / art.width, HEIGHT / art.height));
@@ -447,7 +448,8 @@ export class BirdScene extends Phaser.Scene {
    */
   private setRewardArt(key: string): void {
     if (!this.rewardArt) return;
-    this.rewardArt.setTexture(this.textures.exists(key) ? key : REWARD_KEY);
+    const shown = availableRewardTexture(key, (k) => this.textures.exists(k));
+    if (shown) this.rewardArt.setTexture(shown);
     // The two pictures need not share dimensions; refit after every swap.
     this.rewardArt.setScale(Math.max(WIDTH / this.rewardArt.width, HEIGHT / this.rewardArt.height));
   }

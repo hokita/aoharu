@@ -47,7 +47,7 @@ function fakeRewardScene() {
   return {
     handlers,
     rewardArt: { setTexture: vi.fn(), setScale: vi.fn(), width: 840, height: 1493 },
-    textures: { exists: vi.fn(() => true) },
+    textures: { exists: vi.fn((_key: string) => true) },
     rewardUi: { setVisible: vi.fn() },
     rewardBackdrop: { setInteractive: vi.fn(), disableInteractive: vi.fn() },
     rewardButton: button(),
@@ -157,9 +157,18 @@ describe('setRewardArt', () => {
     expect(scene.rewardArt.setScale).toHaveBeenCalled();
   });
 
+  it('substitutes the rare picture when the base one is what failed to load', () => {
+    const scene = fakeRewardScene();
+    scene.textures.exists = vi.fn((key: string): boolean => key === 'reward80');
+
+    scene.showReward('reward', vi.fn());
+
+    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
+  });
+
   it('falls back to the base picture when the rarer one failed to load', () => {
     const scene = fakeRewardScene();
-    scene.textures.exists = vi.fn((key: string) => key !== 'reward80');
+    scene.textures.exists = vi.fn((key: string): boolean => key !== 'reward80');
 
     scene.showReward('reward80', vi.fn());
 

@@ -15,3 +15,15 @@ export function rewardTextureFor(score: number): 'reward' | 'reward80' | null {
   if (score >= REWARD_SCORE) return 'reward';
   return null;
 }
+
+/**
+ * The picture the overlay should actually show: the preferred one when it
+ * loaded, otherwise whichever reward picture did — a wrong picture beats a
+ * blank overlay or a missing-texture checkerboard.
+ */
+export function availableRewardTexture(
+  preferred: string,
+  exists: (key: string) => boolean,
+): string | null {
+  return [preferred, 'reward', 'reward80'].find(exists) ?? null;
+}

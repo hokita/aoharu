@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { earnsReward, REWARD_SCORE, rewardTextureFor, SUPER_REWARD_SCORE } from '../core/reward';
+import {
+  availableRewardTexture,
+  earnsReward,
+  REWARD_SCORE,
+  rewardTextureFor,
+  SUPER_REWARD_SCORE,
+} from '../core/reward';
 
 describe('earnsReward', () => {
   it('rewards fifty pipes', () => {
@@ -36,5 +42,25 @@ describe('rewardTextureFor', () => {
   it('picks the second picture at eighty and above', () => {
     expect(rewardTextureFor(SUPER_REWARD_SCORE)).toBe('reward80');
     expect(rewardTextureFor(SUPER_REWARD_SCORE + 10)).toBe('reward80');
+  });
+});
+
+describe('availableRewardTexture', () => {
+  const loaded =
+    (...keys: string[]) =>
+    (key: string) =>
+      keys.includes(key);
+
+  it('picks the preferred picture when it loaded', () => {
+    expect(availableRewardTexture('reward80', loaded('reward', 'reward80'))).toBe('reward80');
+  });
+
+  it('substitutes whichever picture did load', () => {
+    expect(availableRewardTexture('reward80', loaded('reward'))).toBe('reward');
+    expect(availableRewardTexture('reward', loaded('reward80'))).toBe('reward80');
+  });
+
+  it('offers nothing when no picture loaded', () => {
+    expect(availableRewardTexture('reward', loaded())).toBeNull();
   });
 });
