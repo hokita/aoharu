@@ -59,14 +59,13 @@ describe('reveal step', () => {
     expect(state.last.step).toBe(0);
   });
 
+  // スタート and ゴール are the board's only tierless squares, and ゴール is
+  // the only one a spin can land on. A square that deals nothing has no popup
+  // to pace, so it is born closed rather than making callers special-case it.
   it('starts an eventless square already closed', () => {
-    // Square 0 is the start and carries no tier, so a player who somehow
-    // lands on a tierless square gets no popup at all.
-    const tierless = BOARD.findIndex((square, index) => index > 0 && !square.tier);
-    if (tierless === -1) throw new Error('the board is expected to have a tierless square');
+    const state = spin(createLife(['あなた']), GOAL_INDEX);
 
-    const state = spin(createLife(['あなた']), tierless);
-
+    expect(BOARD[GOAL_INDEX].tier).toBeNull();
     expect(state.last?.event).toBeNull();
     expect(state.last?.step).toBe(2);
   });
