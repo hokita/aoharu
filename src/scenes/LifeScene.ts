@@ -176,8 +176,6 @@ export class LifeScene extends Phaser.Scene {
    * and re-enable spinning against a room this device can no longer trust.
    */
   private halted = false;
-  /** Resumes the queue when the event popup is dismissed. */
-  private resume: (() => void) | null = null;
   /**
    * Set just before `scene.start`, which Phaser defers to the next frame.
    * The Firestore listener stays live until shutdown, so without this a
@@ -267,7 +265,6 @@ export class LifeScene extends Phaser.Scene {
     this.animating = false;
     this.rendered = false;
     this.halted = false;
-    this.resume = null;
     this.leaving = false;
     this.tumbling = false;
     // The previous visit's ticker died with its scene; only the ref is stale.
@@ -521,26 +518,6 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Releases a `resume` parked by `reveal` while the event popup was open,
-   * clearing the `animating` flag it was guarding. Safe specifically when
-   * called from `showRoomError`/`onError`: by the time either runs, any
-   * tween/timer chain that would otherwise call `resume` has already
-   * completed, so nothing else is going to call it — つぎへ, resume's only
-   * other caller, would otherwise be the sole path back to a working
-   * `animating`, and in showRoomError's case setEventActive(false) below
-   * disables that very button. Never call this from the mid-walk case —
-   * that one already recovers on its own via finishTurn's `halted` early
-   * return still letting `done()` run, and clearing `animating` here too
-   * would double-drain.
-   */
-  private releaseParkedResume(): void {
-    if (this.resume !== null) {
-      this.resume = null;
-      this.animating = false;
-    }
-  }
-
-  /**
    * phase is 'playing' but the state isn't something the board can draw. No
    * rendering, no animation — just the error banner, ルーレット disabled,
    * and リセット left live so the room can be cleared. Also clears any popup
@@ -552,7 +529,6 @@ export class LifeScene extends Phaser.Scene {
     // Nothing queued should replay against a room that just proved corrupt,
     // and drain() checks `halted` before shifting the next one anyway.
     this.pending = [];
-    this.releaseParkedResume();
     this.setEventActive(false);
     this.setResultActive(false);
     this.turnText.setText('エラー');
@@ -576,7 +552,6 @@ export class LifeScene extends Phaser.Scene {
   private onError(): void {
     this.halted = true;
     this.pending = [];
-    this.releaseParkedResume();
     this.turnText.setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
@@ -651,11 +626,6 @@ export class LifeScene extends Phaser.Scene {
   private renderAll(state: LifeState): void {
     this.state = state;
     this.syncTokens(state);
-
-    // Any resume this render supersedes belongs to an animation that is
-    // being abandoned rather than finished — drop it without calling it, or
-    // a later つぎへ would resolve a `done` the queue has already moved past.
-    this.resume = null;
 
     // A whole-state render supersedes any turn mid-animation — a die left
     // up would belong to a turn that is no longer being played.
@@ -1001,8 +971,12 @@ export class LifeScene extends Phaser.Scene {
   /**
    * What the tile would not say.
    *
-   * `done` is held until つぎへ is pressed, so the queue waits for this player
-   * to read the popup rather than skipping past it.
+   * `done` runs as the popup opens, not when it closes: the popup is
+   * advanced by a snapshot now, and a queue parked behind it could never
+   * drain the very snapshot that would close it. Nothing can slip into the
+   * gap — `refreshSpin` disables ルーレット on every device while a popup is
+   * visible, and a spectator has no button at all, so the only write anyone
+   * can make against this room is an advance of this same turn.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
@@ -1031,12 +1005,12 @@ export class LifeScene extends Phaser.Scene {
     }
     this.eventLabel.setText(log.event.label);
     this.renderEventStats(state.players[log.player].stats, log.event.effects);
-    this.resume = done;
     this.setEventActive(true);
     // The extremes get a burst; the middle tiers stay quiet so the loud ones
     // keep meaning something.
     if (square.tier === 'great') this.starBurst.explode(26);
     else if (square.tier === 'terrible') this.puffBurst.explode(18);
+    done();
   }
 
   /**
@@ -1081,14 +1055,10 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  /** Local only: dismissing a popup writes nothing and blocks nobody else. */
+  /** Local only, for now: Task 5 makes this a write. */
   private dismissEvent(): void {
     this.setEventActive(false);
     this.finishTurn();
-
-    const resume = this.resume;
-    this.resume = null;
-    resume?.();
   }
 
   private finishTurn(): void {
