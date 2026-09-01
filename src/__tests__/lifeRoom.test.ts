@@ -768,10 +768,10 @@ describe('isRenderable', () => {
   });
 
   // The other `true` fixtures above build a synthetic `last.event` by hand.
-  // This one carries a real EVENTS entry, drawn the same way LifeScene's own
-  // reduce() draws one — the assertion a future tightening of label,
-  // effects, or the to >= from rule could otherwise silently break against
-  // genuine board data.
+  // This one carries a real entry from a stage's own event pool, drawn the
+  // same way LifeScene's own reduce() draws one — the assertion a future
+  // tightening of label, effects, or the to >= from rule could otherwise
+  // silently break against genuine board data.
   it('is true for a real applySpin state carrying a genuine event', () => {
     const room = applySpin(playing([0, 'cid-a'], [1, 'cid-b']), {
       type: 'spin',

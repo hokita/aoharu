@@ -77,10 +77,10 @@ export function seatOfPlayer(room: Room, playerIndex: number): number | null {
 
 /**
  * The longest free-text string `nameAt` and `isRenderable` accept: a player's
- * name (ten code points out of the modal) or an event's label (the longest of
- * the board's own is 8 characters). Bounded so neither can be used to blow up
- * the centred banner or the event popup, which has no wordWrap on its
- * label.
+ * name (ten code points out of the modal) or an event's label (the longest
+ * across the four stages' pools is now ten code points too, e.g.
+ * スポーツ推薦をつかむ). Bounded so neither can be used to blow up the
+ * centred banner or the event popup, which has no wordWrap on its label.
  */
 const MAX_TEXT_LENGTH = 24;
 
@@ -390,7 +390,7 @@ export function isRenderable(room: Room): boolean {
 
     // The scene sequences the stage-advance splash off this field, so it
     // gets the same scrutiny as the rest of the log.
-    const advancedFrom = (l as { advancedFrom?: unknown }).advancedFrom;
+    const advancedFrom = l.advancedFrom;
     if (advancedFrom !== null) {
       if (
         typeof advancedFrom !== 'number' ||
