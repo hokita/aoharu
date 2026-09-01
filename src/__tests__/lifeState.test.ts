@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOARD, drawEvent, GOAL_INDEX } from '../core/life/board';
-import { createLife, type LifeState, ROULETTE_MAX, reduce, rollRoulette } from '../core/life/state';
+import {
+  createLife,
+  type LifeState,
+  type RevealStep,
+  ROULETTE_MAX,
+  reduce,
+  revealStep,
+  rollRoulette,
+  type TurnLog,
+} from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
@@ -14,6 +23,10 @@ function spinTimes(state: LifeState, roll: number, times: number): LifeState {
   let next = state;
   for (let i = 0; i < times; i++) next = spin(next, roll);
   return next;
+}
+
+function advance(state: LifeState): LifeState {
+  return reduce(state, { type: 'advance' });
 }
 
 describe('createLife', () => {
@@ -76,6 +89,7 @@ describe('reduce', () => {
       from: 0,
       to: 2,
       event: drawEvent(tier, 0.1),
+      step: 0,
     });
   });
 
@@ -172,5 +186,134 @@ describe('rollRoulette', () => {
     const seen = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((v) => rollRoulette(() => v)));
 
     expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe('reveal step', () => {
+  // The popup is what `step` paces, so a square with no event is born
+  // already-closed rather than making every caller special-case it.
+  it('opens a drawn event at step 0', () => {
+    const state = spin(createLife(['あなた']), 3, 0.5);
+    if (state.last === null) throw new Error('a spin always writes a log');
+
+    expect(state.last.event).not.toBeNull();
+    expect(state.last.step).toBe(0);
+  });
+
+  // スタート and ゴール are the board's only tierless squares, and ゴール is
+  // the only one a spin can land on. A square that deals nothing has no popup
+  // to pace, so it is born closed rather than making callers special-case it.
+  it('starts an eventless square already closed', () => {
+    const state = spin(createLife(['あなた']), GOAL_INDEX);
+
+    expect(BOARD[GOAL_INDEX].tier).toBeNull();
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('advances one step at a time', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    const one = advance(zero);
+    const two = advance(one);
+
+    expect(one.last?.step).toBe(1);
+    expect(two.last?.step).toBe(2);
+  });
+
+  it('stops at closed rather than running past it', () => {
+    let state = spin(createLife(['あなた']), 3, 0.5);
+    for (let i = 0; i < 5; i++) state = advance(state);
+
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('changes nothing but the step', () => {
+    const before = spin(createLife(['あなた', 'ともだち']), 3, 0.5);
+    const after = advance(before);
+
+    expect(after.players).toEqual(before.players);
+    expect(after.turn).toBe(before.turn);
+    expect(after.finished).toBe(before.finished);
+    expect({ ...after.last, step: 0 }).toEqual({ ...before.last, step: 0 });
+  });
+
+  it('does nothing before anyone has moved', () => {
+    const fresh = createLife(['あなた']);
+
+    expect(advance(fresh)).toEqual(fresh);
+  });
+
+  // A document written before `step` existed has no `step` at all — the
+  // same case `isRenderable` deliberately accepts. `revealStep` reads that
+  // absence as already-closed (2), not the card (0): the old client that
+  // minted this log dismissed its popup locally and will never write an
+  // `advance`, so treating it as open would sync a popup nobody can ever
+  // close. `advance` on such a log is therefore a no-op — importantly, not
+  // NaN, which raw `undefined` arithmetic would produce and which would fail
+  // isRenderable on every connected client.
+  it('does nothing to a log with step absent, and does not produce NaN', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    if (zero.last === null) throw new Error('a spin always writes a log');
+    const legacy: LifeState = {
+      ...zero,
+      last: { ...zero.last, step: undefined as unknown as RevealStep },
+    };
+
+    const advanced = advance(legacy);
+
+    expect(advanced).toEqual(legacy);
+    expect(advanced.last?.step).not.toBeNaN();
+  });
+
+  // The `finished` guard is narrowed to `spin` rather than blanket. This
+  // state is not one `reduce` can produce today — the goal square is
+  // tierless, so the spin that sets `finished` is always born `step: 2` —
+  // but a future board whose goal square deals an event would need
+  // `advance` to keep working here, and this pins that a blanket guard
+  // would break it.
+  it('advances the popup even when the match is already finished', () => {
+    const finished: LifeState = {
+      ...createLife(['あなた']),
+      finished: true,
+      last: { player: 0, roll: 1, from: 0, to: 1, event: null, step: 0 },
+    };
+
+    expect(advance(finished).last?.step).toBe(1);
+  });
+
+  it('still refuses a spin once the match is finished', () => {
+    const walked = spinTimes(createLife(['あなた']), 6, Math.ceil(GOAL_INDEX / 6));
+
+    expect(spin(walked, 3)).toBe(walked);
+  });
+});
+
+describe('revealStep', () => {
+  /** A log fixture, loosely typed so `step` can be forced to shapes reduce() never produces. */
+  function logWith(step: unknown): TurnLog {
+    return { player: 0, roll: 1, from: 0, to: 1, event: null, step } as unknown as TurnLog;
+  }
+
+  // The whole point of this helper: an absent step reads as closed, not the
+  // card — see LEGACY_STEP's own comment for why the direction matters.
+  it('reads an absent step as closed (2)', () => {
+    expect(revealStep(logWith(undefined))).toBe(2);
+  });
+
+  it.each([0, 1, 2] as const)('reads a stored step %i as itself', (step) => {
+    expect(revealStep(logWith(step))).toBe(step);
+  });
+
+  // Reached from isRenderable-adjacent defensive code, so it must survive
+  // garbage off the network, not just the well-typed TurnLog its signature
+  // promises.
+  it('is total: never throws, and defaults anything else to closed', () => {
+    for (const garbage of [null, undefined, 'nope', 3, {}, []]) {
+      expect(() => revealStep(garbage as unknown as TurnLog)).not.toThrow();
+    }
+    expect(revealStep(null as unknown as TurnLog)).toBe(2);
+    expect(revealStep(logWith(3))).toBe(2);
+    expect(revealStep(logWith(-1))).toBe(2);
+    expect(revealStep(logWith('1'))).toBe(2);
   });
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Room } from '../core/life/room';
-import type { LifeState, Player } from '../core/life/state';
+import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
+import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
@@ -555,5 +556,407 @@ describe('renderEventStats', () => {
     // number by turning a cell back on.
     expect(scene.statCells[0].delta.text).toBe('');
     expect(scene.statCells[1].delta.text).toBe('+25');
+  });
+});
+
+const ADVANCE_EVENT = { label: 'たからくじが当たった', effects: { money: 300 } };
+
+function turnAt(step: RevealStep): TurnLog {
+  return { player: 0, roll: 3, from: 0, to: 3, event: ADVANCE_EVENT, step };
+}
+
+function stateAt(step: RevealStep): LifeState {
+  return {
+    players: [player('ひろ'), player('さくら')],
+    turn: 1,
+    last: turnAt(step),
+    finished: false,
+  };
+}
+
+/**
+ * A stand-in for the parts of LifeScene that playTurn's same-turn branch
+ * touches — the popup's pieces plus the toggles it drives.
+ *
+ * `clientId` decides whether this device threw the dice: the room seats cid-a
+ * as player 0 and cid-c as player 1, and every log here is player 0's.
+ */
+function fakeAdvanceScene(clientId: string) {
+  const eventButton = () => ({
+    visible: false,
+    interactive: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  });
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  const overlayPiece = () => ({
+    setAlpha() {
+      return this;
+    },
+    setScale() {
+      return this;
+    },
+  });
+
+  return {
+    // Carries the state, so `isMyTurn` — and through it refreshSpin — can
+    // tell the thrower from the player whose turn it is about to be.
+    room: {
+      ...room([
+        [0, 'cid-a'],
+        [2, 'cid-c'],
+      ]),
+      state: stateAt(0),
+    },
+    clientId,
+    // The turn already drawn, at the step this device last saw.
+    state: stateAt(0),
+    pending: [] as LifeState[],
+    halted: false,
+    animating: false,
+    tumbling: false,
+    spinMode: null as SpinMode | null,
+    tweens: { killTweensOf: vi.fn(), add: vi.fn() },
+    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    nextButton: eventButton(),
+    nextLabel: fakeText(),
+    eventUi: panel(),
+    resultUi: panel(),
+    statusUi: panel(),
+    eventDim: overlayPiece(),
+    eventInner: overlayPiece(),
+    boardResetButton: eventButton(),
+    statusButton: eventButton(),
+    finishTurn: vi.fn(),
+    setSpinMode(mode: SpinMode) {
+      this.spinMode = mode;
+    },
+    cancelTumble() {
+      this.tumbling = false;
+    },
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    isSameTurn: LifeScene.prototype['isSameTurn'],
+    renderEventStats: LifeScene.prototype['renderEventStats'],
+    renderEventPanel: LifeScene.prototype['renderEventPanel'],
+    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    setEventActive: LifeScene.prototype['setEventActive'],
+    refreshSpin: LifeScene.prototype['refreshSpin'],
+    playTurn: LifeScene.prototype['playTurn'],
+  };
+}
+
+describe('playTurn, on a further step of the turn already drawn', () => {
+  // showRoomError closes the popup and latches `halted`; the next renderable
+  // snapshot clears the latch and drains that same turn one step on. Merely
+  // repainting a hidden popup would leave a hidden-but-interactive つぎへ over
+  // the board, hide the event from this device, and — since refreshSpin reads
+  // eventUi.visible — re-arm ルーレット for the next player while every other
+  // device is still reading the popup.
+  it('re-opens a popup that was closed underneath it', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    const done = vi.fn();
+
+    scene.playTurn(stateAt(1), done);
+
+    expect(scene.eventUi.visible).toBe(true);
+    expect(scene.nextButton.visible).toBe(true);
+    expect(scene.nextButton.interactive).toBe(true);
+    expect(done).toHaveBeenCalled();
+  });
+
+  // cid-c is the player the turn has already moved to, so a popup this device
+  // failed to re-open would hand them the die while everyone else is still
+  // reading it — refreshSpin arms ルーレット from eventUi.visible.
+  it('leaves ルーレット disabled for the next player once the popup is back up', () => {
+    const scene = fakeAdvanceScene('cid-c');
+
+    scene.playTurn(stateAt(1), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('disabled');
+  });
+
+  // renderEventPanel runs before setEventActive, which may only ever take the
+  // button away: re-opening the popup must not hand つぎへ to a player who did
+  // not throw the dice.
+  it('re-opens without a button for a player who did not throw', () => {
+    const scene = fakeAdvanceScene('cid-c');
+
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.eventUi.visible).toBe(true);
+    expect(scene.nextButton.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // Step 1 is where the numbers arrive; at step 0 the cells hold their space
+  // so the button does not move between the two taps.
+  it('reveals the stat cells at step 1', () => {
+    const scene = fakeAdvanceScene('cid-a');
+
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.statCells.every((cell) => cell.value.visible)).toBe(true);
+    expect(scene.statCells[0].delta.text).toBe('+300');
+    expect(scene.statCells[0].delta.visible).toBe(true);
+  });
+
+  // The closing tap: the popup goes down on every device, and the turn ends.
+  it('closes the popup at step 2', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    scene.playTurn(stateAt(1), vi.fn());
+
+    scene.playTurn(stateAt(2), vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `reveal` touches, layered on
+ * `fakeAdvanceScene`. The die-and-walk animation that precedes `reveal` in
+ * `playTurn` needs a real Phaser scene, but `reveal` itself does not, so it
+ * can be driven directly — which is what lets this reach the actual wedge
+ * Codex flagged: a *new* turn (not a further step of one already drawn)
+ * whose log has no `step` at all, because the client that minted it predates
+ * the `advance` action entirely.
+ */
+function fakeRevealScene(clientId: string) {
+  return {
+    ...fakeAdvanceScene(clientId),
+    syncTokens: vi.fn(),
+    renderEventContent: vi.fn(),
+    starBurst: { explode: vi.fn() },
+    puffBurst: { explode: vi.fn() },
+    reveal: LifeScene.prototype['reveal'],
+  };
+}
+
+describe('reveal, on a turn minted by a client that predates step', () => {
+  // The bug: `?? 0` read an absent step as open (0). A new client landing
+  // here for a turn an old client dismissed only *locally* — that old
+  // client's bundle has no `advance` to write — opened a synced popup on
+  // every new client that turn reached. None of them threw those dice, so
+  // eventPanel gave every one of them no button, and refreshSpin disabled
+  // ルーレット for as long as the popup stayed visible: the match wedged
+  // solid the moment it became a new client's turn. revealStep reads the
+  // absence as already-closed, so the popup must not open at all here.
+  it('does not open the event popup for a legacy log', () => {
+    const scene = fakeRevealScene('cid-c');
+    const legacyLog = turnAt(undefined as unknown as RevealStep);
+    const legacyState = stateAt(undefined as unknown as RevealStep);
+    const done = vi.fn();
+
+    scene.reveal(legacyLog, legacyState, done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  // The wedge itself: cid-c is the player the turn has already moved to. A
+  // popup stuck open with no button would leave refreshSpin disabling
+  // ルーレット right when it becomes their turn. With the popup never open,
+  // refreshSpin arms it instead.
+  it('leaves ルーレット armed for the next player instead of disabled', () => {
+    const scene = fakeRevealScene('cid-c');
+    const legacyLog = turnAt(undefined as unknown as RevealStep);
+    const legacyState = stateAt(undefined as unknown as RevealStep);
+
+    scene.reveal(legacyLog, legacyState, vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+});
+
+/** Turn B: a different turn from the one `turnAt`/`stateAt` draw as turn A. */
+function turnB(event: TurnLog['event'], step: RevealStep): TurnLog {
+  return { player: 1, roll: 2, from: 3, to: 5, event, step };
+}
+
+function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
+  return {
+    players: [player('ひろ'), player('さくら')],
+    turn: 0,
+    last: turnB(event, step),
+    finished: false,
+  };
+}
+
+describe('reveal, retiring a stale popup left by an earlier turn', () => {
+  // Codex P1: this device is still showing turn A's popup — it missed A's
+  // closing snapshots (a coalesced resync, or an old bundle dismissing A
+  // locally and writing B straight away). Turn B arrives on playTurn's
+  // different-turn path and reaches reveal(B). Neither of reveal's two
+  // early returns used to call setEventActive(false), so turn A's popup
+  // would stay on screen forever — and refreshSpin disables ルーレット on
+  // every device while eventUi.visible, wedging the room with no way out
+  // but リセット.
+  it('hides a stale popup when the new turn has no event', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+    const log = turnB(null, 2);
+    const done = vi.fn();
+
+    scene.reveal(log, stateB(null, 2), done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('arms ルーレット for the next player once the eventless turn retires the stale popup', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.reveal(turnB(null, 2), stateB(null, 2), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+
+  it('hides a stale popup when the new turn arrives already closed', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+    const log = turnB(ADVANCE_EVENT, 2);
+    const done = vi.fn();
+
+    scene.reveal(log, stateB(ADVANCE_EVENT, 2), done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('arms ルーレット for the next player once the already-closed turn retires the stale popup', () => {
+    const scene = fakeRevealScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `onError` and `advanceEvent`
+ * touch, layered on `fakeAdvanceScene`.
+ *
+ * The extra fields are the ones only these two methods read: the banner
+ * `onError` rewrites, and the `generation`/`leaving` pair `advanceEvent`
+ * captures across its commit.
+ */
+function fakeErrorScene(clientId: string) {
+  return {
+    ...fakeAdvanceScene(clientId),
+    generation: 1,
+    leaving: false,
+    turnText: fakeText(),
+    onError: LifeScene.prototype['onError'],
+    advanceEvent: LifeScene.prototype['advanceEvent'],
+  };
+}
+
+describe('onError, with an event popup open', () => {
+  // The third face of one root cause: dismissal used to be local, so a popup
+  // could always be closed by whoever was looking at it. It is a network
+  // write now, and this listener is dead — no snapshot will ever arrive to
+  // close what is on screen. A player who did not throw has no button at
+  // all, so their popup would sit there for the rest of the session.
+  it('hides an open event popup', () => {
+    const scene = fakeErrorScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.onError();
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+
+  // The thrower's half: つぎへ stayed live and interactive, so a tap ran
+  // advanceEvent against a room this device had already latched as
+  // untrusted — exactly what `halted` exists to prevent.
+  it('takes つぎへ away from the thrower', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.eventUi.visible = true;
+    scene.nextButton.setVisible(true).setInteractive();
+
+    scene.onError();
+
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // ステータス needs no network, so it is meant to stay readable under
+  // `halted` — but refreshBoardButtons kills it while a popup covers the
+  // board, and that popup could never come down. Retiring it hands the
+  // frozen player back the one panel that still works.
+  it('brings ステータス back for a player frozen under the popup', () => {
+    const scene = fakeErrorScene('cid-c');
+    scene.eventUi.visible = true;
+    scene.statusButton.disableInteractive();
+
+    scene.onError();
+
+    expect(scene.statusButton.interactive).toBe(true);
+  });
+
+  it('still latches halted and disables ルーレット', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.eventUi.visible = true;
+
+    scene.onError();
+
+    expect(scene.halted).toBe(true);
+    expect(scene.spinMode).toBe('disabled');
+  });
+});
+
+describe('advanceEvent, under a latched error', () => {
+  // `takeTurn` is kept off a room this device cannot trust by refreshSpin,
+  // which checks `halted` before ever arming ルーレット. advanceEvent had no
+  // equivalent: its only protection was some *other* path having disabled
+  // つぎへ first. Under showRoomError's latch `this.room` is the corrupt
+  // document itself, so a write built from it is the one thing the latch
+  // exists to stop.
+  it('refuses to write against a room this device has latched as untrusted', () => {
+    const scene = fakeErrorScene('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+    scene.halted = true;
+
+    scene.advanceEvent();
+
+    expect(commitRoom).not.toHaveBeenCalled();
+  });
+
+  it('still writes the advance on the ordinary path', () => {
+    const scene = fakeErrorScene('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.advanceEvent();
+
+    expect(commitRoom).toHaveBeenCalledTimes(1);
+    // The double-tap guard: the arriving snapshot is what re-paints it.
+    expect(scene.nextButton.interactive).toBe(false);
   });
 });

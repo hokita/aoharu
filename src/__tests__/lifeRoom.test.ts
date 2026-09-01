@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { GOAL_INDEX } from '../core/life/board';
 import {
+  applyAdvance,
   applySpin,
+  canAdvance,
   canStart,
   claimSeat,
   createRoom,
@@ -749,6 +751,132 @@ describe('isRenderable', () => {
   it('is total: does not throw when handed null', () => {
     expect(() => isRenderable(null as unknown as Room)).not.toThrow();
     expect(isRenderable(null as unknown as Room)).toBe(false);
+  });
+});
+
+/** A match with two seats claimed, one turn already taken. */
+function spun(): Room {
+  return applySpin(playing([0, 'a'], [1, 'b']), { type: 'spin', roll: 3, draw: 0.5 });
+}
+
+/** The clientId of whoever threw the dice in `room`. */
+function thrower(room: Room): string {
+  return room.owners[(room.state as LifeState).last?.player ?? 0];
+}
+
+describe('canAdvance', () => {
+  it('lets the player who threw the dice advance the popup', () => {
+    const room = spun();
+
+    expect(canAdvance(room, thrower(room))).toBe(true);
+  });
+
+  // `turn` has already moved on by the time the popup is up, so the thrower
+  // is precisely the player `isMyTurn` answers false for. The two predicates
+  // must not be confused.
+  it('does not let the next player advance it', () => {
+    const room = spun();
+    const next = room.owners[(room.state as LifeState).turn];
+
+    expect(next).not.toBe(thrower(room));
+    expect(isMyTurn(room, next)).toBe(true);
+    expect(canAdvance(room, next)).toBe(false);
+  });
+
+  it('does not let a spectator advance it', () => {
+    expect(canAdvance(spun(), 'nobody')).toBe(false);
+  });
+
+  it('refuses once the popup is closed', () => {
+    const room = spun();
+    const closed = applyAdvance(applyAdvance(room));
+
+    expect((closed.state as LifeState).last?.step).toBe(2);
+    expect(canAdvance(closed, thrower(room))).toBe(false);
+  });
+
+  it('refuses in a lobby', () => {
+    expect(canAdvance(createRoom(), 'anyone')).toBe(false);
+  });
+
+  it('refuses before anyone has moved', () => {
+    expect(canAdvance(playing([0, 'a'], [1, 'b']), 'a')).toBe(false);
+  });
+
+  // The whole point of routing through revealStep: a log with no `step` was
+  // minted by a client whose bundle predates `advance` entirely. It already
+  // dismissed its own popup locally and will never write one, so nobody —
+  // not even the player `owners` names as the thrower — may advance it.
+  // Granting the thrower a button here would open a synced popup that only
+  // this one client, which never asked for it, could ever close.
+  it('refuses a legacy log with no step, even for the thrower', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+    const legacy = { ...room, state: { ...state, last: lastLike({ player: state.last?.player }) } };
+
+    expect(canAdvance(legacy, thrower(room))).toBe(false);
+  });
+});
+
+describe('applyAdvance', () => {
+  it('walks the popup forward', () => {
+    expect((applyAdvance(spun()).state as LifeState).last?.step).toBe(1);
+  });
+
+  it('leaves a lobby alone', () => {
+    const lobby = createRoom();
+
+    expect(applyAdvance(lobby)).toEqual(lobby);
+  });
+
+  // Same reason applySpin normalises: a match opened by a client from before
+  // `names` existed would otherwise be unwritable from here on.
+  it('normalises names, like applySpin', () => {
+    const room = { ...spun(), names: undefined as unknown as (string | null)[] };
+
+    expect(applyAdvance(room).names).toHaveLength(SEAT_COUNT);
+  });
+});
+
+describe('isRenderable and the reveal step', () => {
+  function withStep(step: unknown): Room {
+    const room = spun();
+    const state = room.state as LifeState;
+    return { ...room, state: { ...state, last: lastLike({ step }) } };
+  }
+
+  it.each([0, 1, 2])('accepts step %i', (step) => {
+    expect(isRenderable(withStep(step))).toBe(true);
+  });
+
+  // A match already in progress when this ships has no `step`. Rejecting it
+  // would freeze every connected client on the error banner mid-match.
+  it('accepts a log written before the step existed', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+
+    expect(isRenderable({ ...room, state: { ...state, last: lastLike({}) } })).toBe(true);
+  });
+
+  it.each([3, -1, 1.5, '1', {}])('rejects step %p', (step) => {
+    expect(isRenderable(withStep(step))).toBe(false);
+  });
+
+  // A match already under way when the step shipped has a log with no
+  // `step` at all. `canAdvance` refuses that log (see below), so nobody's
+  // tap ever reaches `applyAdvance` for it in practice — but `applyAdvance`
+  // itself still must not poison the document with NaN if it somehow did,
+  // and a legacy log reads as already-closed, so advancing it is a no-op
+  // that stays renderable.
+  it('stays renderable after advancing a legacy log without step', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+    const legacy = { ...room, state: { ...state, last: lastLike({}) } };
+
+    const advanced = applyAdvance(legacy);
+
+    expect((advanced.state as LifeState).last?.step).toBeUndefined();
+    expect(isRenderable(advanced)).toBe(true);
   });
 });
 

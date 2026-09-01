@@ -17,6 +17,16 @@ export interface Player {
   goal: boolean;
 }
 
+/**
+ * How far the event popup has been advanced: the card alone, the card with
+ * the stat changes, then closed.
+ *
+ * It lives on the turn log rather than on the state because the popup is
+ * drawn entirely from the log — and because `reduce` rebuilds `last` on
+ * every spin, which resets it for free.
+ */
+export type RevealStep = 0 | 1 | 2;
+
 /** What the last transition did. The scene animates from this. */
 export interface TurnLog {
   /** Index into `players` of whoever moved. */
@@ -26,6 +36,7 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  step: RevealStep;
 }
 
 export interface LifeState {
@@ -40,8 +51,11 @@ export interface LifeState {
  * `roll` moves the token; `draw` — a number in [0, 1) — picks the event off
  * the landing square's pool. Both are minted by the caller for the same
  * reason: see `rollRoulette`.
+ *
+ * `advance` carries nothing: it walks the popup one step forward, and which
+ * step that is comes from the state being folded, not from the caller.
  */
-export type LifeAction = { type: 'spin'; roll: number; draw: number };
+export type LifeAction = { type: 'spin'; roll: number; draw: number } | { type: 'advance' };
 
 export const ROULETTE_MAX = 6;
 
@@ -82,7 +96,15 @@ function nextTurn(players: Player[], from: number): number {
 }
 
 export function reduce(state: LifeState, action: LifeAction): LifeState {
-  // A late or duplicate action moves no one.
+  if (action.type === 'advance') return advance(state);
+
+  // A late or duplicate spin moves no one. Deliberately not applied to
+  // `advance`, as a defensive narrowing rather than one the current board
+  // exercises: `BOARD[GOAL_INDEX].tier` is null, so the spin that carries
+  // the last player home always has `event: null` and is born `step: 2` —
+  // `finished` never flips true while a popup is still open. A future board
+  // whose goal square deals an event would need `advance` to keep working
+  // here, or that popup would freeze the table with no way to close it.
   if (state.finished) return state;
 
   const index = state.turn;
@@ -110,7 +132,59 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       from: player.position,
       to,
       event,
+      // A square with no event has no popup to pace, so it is born closed.
+      step: event ? 0 : 2,
     },
     finished: players.every((p) => p.goal),
   };
+}
+
+/**
+ * How an absent `step` reads: closed, not the card. See `revealStep`.
+ *
+ * A room written before this field existed can still be mid-match during a
+ * rolling deploy. Its turns are dismissed *locally* by whatever old client
+ * minted them — that client's bundle predates the `advance` action, so it
+ * never writes one; it just tears its own popup down and moves on. Reading
+ * the absence as 0 would open a *synced* popup on every new client that
+ * turn reaches, on a document nobody there ever threw dice for: `canAdvance`
+ * hands that client no button, `refreshSpin` disables ルーレット for as long
+ * as the popup is visible, and the table wedges solid the moment it becomes
+ * a new client's turn — only リセット recovers, and that throws the match
+ * away. Reading absent as already-closed instead means a legacy turn shows
+ * no popup at all on a new client, and play just continues; the cost is that
+ * a new client misses the event card for turns an old client minted during
+ * the deploy window — a visible but non-blocking degradation next to a
+ * wedged match.
+ */
+const LEGACY_STEP: RevealStep = 2;
+
+/**
+ * `log.step`, defaulting an absent value to `LEGACY_STEP`.
+ *
+ * Total: never throws, whatever shape `log` is handed. It is reached from
+ * `isRenderable`-adjacent defensive code — `advance`, `canAdvance`, and every
+ * scene reader that used to write `?? 0` by hand — so it has to survive
+ * garbage straight off the network, not just the well-typed `TurnLog` its
+ * signature promises.
+ */
+export function revealStep(log: TurnLog): RevealStep {
+  if (log === null || typeof log !== 'object') return LEGACY_STEP;
+
+  const { step } = log as { step?: unknown };
+  return step === 0 || step === 1 || step === 2 ? step : LEGACY_STEP;
+}
+
+/** Walks the popup one step forward, touching nothing else. */
+function advance(state: LifeState): LifeState {
+  const last = state.last;
+  if (last === null) return state;
+
+  // A legacy log reads as already-closed (see LEGACY_STEP), so this is a
+  // no-op rather than an increment — there is nothing to advance on a turn
+  // this device never saw open.
+  const step = revealStep(last);
+  if (step >= 2) return state;
+
+  return { ...state, last: { ...last, step: (step + 1) as RevealStep } };
 }
