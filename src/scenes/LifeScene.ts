@@ -177,6 +177,9 @@ export class LifeScene extends Phaser.Scene {
    * — without this, a turn already mid-animation (or already in flight to
    * Firestore) when either failure lands would finish, call `finishTurn`,
    * and re-enable spinning against a room this device can no longer trust.
+   * It is also the guard on both of the scene's writes: `refreshSpin` reads
+   * it before ever arming ルーレット, and `advanceEvent` reads it directly,
+   * since つぎへ has no equivalent refresh to disable it from.
    */
   private halted = false;
   /**
@@ -525,9 +528,16 @@ export class LifeScene extends Phaser.Scene {
   /**
    * phase is 'playing' but the state isn't something the board can draw. No
    * rendering, no animation — just the error banner, ルーレット disabled,
-   * and リセット left live so the room can be cleared. Also clears any popup
-   * that might have been showing, since refreshBoardButtons (called by
-   * setEventActive/setResultActive below) is what keeps リセット reachable.
+   * and リセット left live so the room can be cleared.
+   *
+   * Both popups are retired. The result panel because refreshBoardButtons
+   * takes リセット away underneath it, and リセット is the only way out of
+   * a corrupt room. The event popup because its card was drawn from a
+   * document that has since proved corrupt, and because — dismissal being a
+   * network write now — nothing local could ever close it: a player who did
+   * not throw has no button, and the thrower's つぎへ would be aimed at the
+   * corrupt document itself. Closing it also hands back ステータス, which
+   * refreshBoardButtons keeps off while any popup covers the board.
    */
   private showRoomError(): void {
     this.halted = true;
@@ -544,19 +554,35 @@ export class LifeScene extends Phaser.Scene {
   /**
    * The Firestore listener failed permanently — no further snapshot is
    * ever coming, so `halted` latches here just like it does in
-   * showRoomError, and for the same reason: an outstanding spin, walk, or
-   * open event popup must not finish, call `finishTurn`, and re-arm
-   * ルーレット for a room this device can no longer see updates to.
-   * Neither boardResetButton nor メニューへ is touched here — unlike
+   * showRoomError, and for the same reason: an outstanding spin or walk
+   * must not finish, call `finishTurn`, and re-arm ルーレット for a room
+   * this device can no longer see updates to.
+   *
+   * An open event popup is retired for a sharper reason than that. It is
+   * advanced by a snapshot now, not by a local tap, so on a dead listener
+   * nothing is left that could ever close it: a player who did not throw
+   * has no button at all and would read that card for the rest of the
+   * session, and the thrower's つぎへ would stay live over a room already
+   * latched as untrusted. Closing it is also what hands ステータス back —
+   * refreshBoardButtons kills it while a popup covers the board, and that
+   * panel is meant to keep working under `halted` precisely because it
+   * needs no network.
+   *
+   * The result panel is deliberately left alone, unlike in showRoomError:
+   * the last snapshot to arrive was a good one, so what it shows is true,
+   * and its own メニューへ needs no network to leave by.
+   *
+   * Neither boardResetButton nor メニューへ is disabled here — unlike
    * ルーレット, neither depends on this device trusting `this.room`:
    * メニューへ needs no network at all, and リセット failing here is
-   * harmless (it only logs a rejected write). boardResetButton's own
-   * interactive state is left exactly as it already was, same as before
-   * this method existed — see its own comment in create().
+   * harmless (it only logs a rejected write). boardResetButton is only
+   * ever touched via the refreshBoardButtons that retiring the popup runs,
+   * which can enable it but never disables it on this path.
    */
   private onError(): void {
     this.halted = true;
     this.pending = [];
+    this.setEventActive(false);
     this.turnText.setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
@@ -1212,8 +1238,18 @@ export class LifeScene extends Phaser.Scene {
    * rejection repaint instead reads `this.state`: that is what is on
    * screen, and `this.room` can legitimately be ahead of it when a
    * snapshot is still queued behind an in-flight `animating` walk.
+   *
+   * The `halted` guard is this method's own, not a formality. ルーレット is
+   * kept off an untrusted room by `refreshSpin`, which every path that could
+   * arm it runs and which checks `halted` first; つぎへ has no such refresh
+   * — the only thing that ever takes it away is whichever caller happened to
+   * close the popup. Relying on that is relying on luck, and the write it
+   * would let through is the worst one available: under showRoomError's
+   * latch `this.room` *is* the corrupt document, so `applyAdvance` would
+   * fold garbage and commit it back for all four players.
    */
   private advanceEvent(): void {
+    if (this.halted) return;
     if (!canAdvance(this.room, this.clientId)) return;
     // A double tap must not write twice; the arriving snapshot re-paints it.
     this.nextButton.disableInteractive();

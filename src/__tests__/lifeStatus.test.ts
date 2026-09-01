@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
+import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
@@ -856,5 +857,106 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     scene.refreshSpin();
 
     expect(scene.spinMode).toBe('roll');
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `onError` and `advanceEvent`
+ * touch, layered on `fakeAdvanceScene`.
+ *
+ * The extra fields are the ones only these two methods read: the banner
+ * `onError` rewrites, and the `generation`/`leaving` pair `advanceEvent`
+ * captures across its commit.
+ */
+function fakeErrorScene(clientId: string) {
+  return {
+    ...fakeAdvanceScene(clientId),
+    generation: 1,
+    leaving: false,
+    turnText: fakeText(),
+    onError: LifeScene.prototype['onError'],
+    advanceEvent: LifeScene.prototype['advanceEvent'],
+  };
+}
+
+describe('onError, with an event popup open', () => {
+  // The third face of one root cause: dismissal used to be local, so a popup
+  // could always be closed by whoever was looking at it. It is a network
+  // write now, and this listener is dead — no snapshot will ever arrive to
+  // close what is on screen. A player who did not throw has no button at
+  // all, so their popup would sit there for the rest of the session.
+  it('hides an open event popup', () => {
+    const scene = fakeErrorScene('cid-c');
+    scene.eventUi.visible = true;
+
+    scene.onError();
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+
+  // The thrower's half: つぎへ stayed live and interactive, so a tap ran
+  // advanceEvent against a room this device had already latched as
+  // untrusted — exactly what `halted` exists to prevent.
+  it('takes つぎへ away from the thrower', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.eventUi.visible = true;
+    scene.nextButton.setVisible(true).setInteractive();
+
+    scene.onError();
+
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // ステータス needs no network, so it is meant to stay readable under
+  // `halted` — but refreshBoardButtons kills it while a popup covers the
+  // board, and that popup could never come down. Retiring it hands the
+  // frozen player back the one panel that still works.
+  it('brings ステータス back for a player frozen under the popup', () => {
+    const scene = fakeErrorScene('cid-c');
+    scene.eventUi.visible = true;
+    scene.statusButton.disableInteractive();
+
+    scene.onError();
+
+    expect(scene.statusButton.interactive).toBe(true);
+  });
+
+  it('still latches halted and disables ルーレット', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.eventUi.visible = true;
+
+    scene.onError();
+
+    expect(scene.halted).toBe(true);
+    expect(scene.spinMode).toBe('disabled');
+  });
+});
+
+describe('advanceEvent, under a latched error', () => {
+  // `takeTurn` is kept off a room this device cannot trust by refreshSpin,
+  // which checks `halted` before ever arming ルーレット. advanceEvent had no
+  // equivalent: its only protection was some *other* path having disabled
+  // つぎへ first. Under showRoomError's latch `this.room` is the corrupt
+  // document itself, so a write built from it is the one thing the latch
+  // exists to stop.
+  it('refuses to write against a room this device has latched as untrusted', () => {
+    const scene = fakeErrorScene('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+    scene.halted = true;
+
+    scene.advanceEvent();
+
+    expect(commitRoom).not.toHaveBeenCalled();
+  });
+
+  it('still writes the advance on the ordinary path', () => {
+    const scene = fakeErrorScene('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.advanceEvent();
+
+    expect(commitRoom).toHaveBeenCalledTimes(1);
+    // The double-tap guard: the arriving snapshot is what re-paints it.
+    expect(scene.nextButton.interactive).toBe(false);
   });
 });
