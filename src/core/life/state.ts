@@ -5,13 +5,13 @@
 // game needs. The sample runs with one player; `players` is a list because
 // that is the only difference between this and the multiplayer version.
 
-import { BOARD, drawEvent, GOAL_INDEX, type LifeEvent } from './board';
+import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
 export interface Player {
   id: string;
   name: string;
-  /** Index into BOARD. */
+  /** Index into the current stage's board. */
   position: number;
   stats: Stats;
   goal: boolean;
@@ -36,6 +36,12 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  /**
+   * The stage this spin closed out, or null. Positions are already reset by
+   * the time the scene reads this log, so without it the advance is
+   * indistinguishable from an ordinary landing on ゴール.
+   */
+  advancedFrom: number | null;
   step: RevealStep;
 }
 
@@ -43,6 +49,8 @@ export interface LifeState {
   players: Player[];
   /** Index into `players` of whoever acts next. */
   turn: number;
+  /** Index into STAGES: which of the four boards is being walked. */
+  stage: number;
   last: TurnLog | null;
   finished: boolean;
 }
@@ -69,6 +77,7 @@ export function createLife(names: string[]): LifeState {
       goal: false,
     })),
     turn: 0,
+    stage: 0,
     last: null,
     finished: false,
   };
@@ -100,7 +109,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board
-  // exercises: `BOARD[GOAL_INDEX].tier` is null, so the spin that carries
+  // exercises: every stage's ゴール square has a null tier, so the spin that carries
   // the last player home always has `event: null` and is born `step: 2` —
   // `finished` never flips true while a popup is still open. A future board
   // whose goal square deals an event would need `advance` to keep working
@@ -113,29 +122,41 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // The event comes off the square landed *on*, so it cannot be drawn before
   // the move is resolved — which is why the action carries a raw draw rather
   // than an event the caller picked.
-  const square = BOARD[to];
-  const event = square.tier ? drawEvent(square.tier, action.draw) : null;
+  const square = STAGES[state.stage].board[to];
+  const event = square.tier ? drawEvent(state.stage, square.tier, action.draw) : null;
   const moved: Player = {
     ...player,
     position: to,
     stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
   };
-  const players = state.players.map((p, i) => (i === index ? moved : p));
+  let players = state.players.map((p, i) => (i === index ? moved : p));
+
+  // The stage turns over only when the *last* player reaches ゴール — early
+  // finishers park there and get skipped by nextTurn until then. On the
+  // final stage there is nothing to advance into: the match ends instead.
+  const allGoal = players.every((p) => p.goal);
+  const advancing = allGoal && state.stage < STAGES.length - 1;
+  if (advancing) {
+    players = players.map((p) => ({ ...p, position: 0, goal: false }));
+  }
 
   return {
     players,
-    turn: nextTurn(players, index),
+    stage: advancing ? state.stage + 1 : state.stage,
+    // Player 0 opens every stage; mid-stage the turn passes as before.
+    turn: advancing ? 0 : nextTurn(players, index),
     last: {
       player: index,
       roll: action.roll,
       from: player.position,
       to,
       event,
+      advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,
     },
-    finished: players.every((p) => p.goal),
+    finished: allGoal && state.stage === STAGES.length - 1,
   };
 }
 

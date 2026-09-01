@@ -33,7 +33,7 @@ function player(name: string, stats = START_STATS): Player {
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
 function stateWith(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false };
+  return { players, turn: 0, stage: 0, last: null, finished: false };
 }
 
 /**
@@ -64,6 +64,7 @@ function lastLike(overrides: Record<string, unknown>): LifeState['last'] {
     from: 0,
     to: 0,
     event: null,
+    advancedFrom: null,
     ...overrides,
   } as unknown as LifeState['last'];
 }
@@ -583,6 +584,49 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state })).toBe(false);
   });
 
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['a string', '2'],
+    ['fractional', 1.5],
+    ['negative', -1],
+    ['past the last stage', 4],
+  ])('rejects a state whose stage is %s', (_what, stage) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), stage } as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('accepts every real stage index', () => {
+    const room = playing([0, 'cid-a']);
+    for (let stage = 0; stage < 4; stage++) {
+      const state = { ...(room.state as LifeState), stage };
+
+      expect(isRenderable({ ...room, state })).toBe(true);
+    }
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['a string', '0'],
+    ['fractional', 0.5],
+    ['negative', -1],
+    ['past the last stage', 4],
+  ])('rejects a last whose advancedFrom is %s', (_what, advancedFrom) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ advancedFrom }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('accepts a last that just advanced a stage', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ advancedFrom: 0 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
   // `last` drives the entire animation path; a bad field here throws from
   // inside a Phaser tween/timer callback, not a snapshot handler, which
   // stops the whole game loop rather than just the board.
@@ -726,10 +770,10 @@ describe('isRenderable', () => {
   });
 
   // The other `true` fixtures above build a synthetic `last.event` by hand.
-  // This one carries a real EVENTS entry, drawn the same way LifeScene's own
-  // reduce() draws one — the assertion a future tightening of label,
-  // effects, or the to >= from rule could otherwise silently break against
-  // genuine board data.
+  // This one carries a real entry from a stage's own event pool, drawn the
+  // same way LifeScene's own reduce() draws one — the assertion a future
+  // tightening of label, effects, or the to >= from rule could otherwise
+  // silently break against genuine board data.
   it('is true for a real applySpin state carrying a genuine event', () => {
     const room = applySpin(playing([0, 'cid-a'], [1, 'cid-b']), {
       type: 'spin',

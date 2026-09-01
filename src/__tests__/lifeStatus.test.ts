@@ -35,7 +35,7 @@ function room(seated: [number, string][]): Room {
 }
 
 function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false };
+  return { players, turn: 0, last: null, finished: false, stage: 0 };
 }
 
 /** A stand-in for the parts of LifeScene that eventOwnerText touches. */
@@ -562,13 +562,14 @@ describe('renderEventStats', () => {
 const ADVANCE_EVENT = { label: 'たからくじが当たった', effects: { money: 300 } };
 
 function turnAt(step: RevealStep): TurnLog {
-  return { player: 0, roll: 3, from: 0, to: 3, event: ADVANCE_EVENT, step };
+  return { player: 0, roll: 3, from: 0, to: 3, event: ADVANCE_EVENT, advancedFrom: null, step };
 }
 
 function stateAt(step: RevealStep): LifeState {
   return {
     players: [player('ひろ'), player('さくら')],
     turn: 1,
+    stage: 0,
     last: turnAt(step),
     finished: false,
   };
@@ -661,6 +662,53 @@ function fakeAdvanceScene(clientId: string) {
     playTurn: LifeScene.prototype['playTurn'],
   };
 }
+
+describe('isSameTurn', () => {
+  // A player's (from, to, roll) never repeats within a stage, but a stage
+  // advance resets every position to 0 — a later stage's own first turn can
+  // mint the exact tuple an earlier stage already used. Comparing the stage
+  // too is what tells the two apart, so a listener resuming across a stage
+  // boundary does not mistake a fresh turn for a further reveal step of an
+  // old one.
+  it('treats a same-tuple log at a different stage as a new turn, not a further step', () => {
+    const scene = fakeAdvanceScene('cid-a');
+
+    expect(scene.isSameTurn(turnAt(0), 0)).toBe(true);
+    expect(scene.isSameTurn(turnAt(0), 1)).toBe(false);
+  });
+
+  // A stage-closing spin's own state.stage is already the *next* stage —
+  // the advance that produced it bumped `stage` in the same write that set
+  // `last` — but the walk it describes ran on the stage it closed out
+  // (`advancedFrom`). Comparing raw state.stage would conflate that closing
+  // spin with a genuine turn on the new stage sharing its tuple: positions
+  // reset to 0 on the advance, so P0 rolling the same die and landing the
+  // same tile is exactly as plausible one stage later.
+  it('treats a same-tuple log as a new turn when one side is a stage-closing spin', () => {
+    const scene = fakeAdvanceScene('cid-a');
+    // Drawn: the stage-0-closing spin. state.stage reads 1 (already
+    // advanced), but this log's own walked stage — advancedFrom — is 0.
+    scene.state = {
+      ...stateAt(2),
+      stage: 1,
+      last: { player: 0, roll: 6, from: 18, to: 23, event: null, advancedFrom: 0, step: 2 },
+    };
+    // Incoming: a genuine new turn on stage 1, P0's again, sharing the
+    // closing spin's tuple by coincidence — advancedFrom null, since this
+    // one closes nothing (the others are still short of ゴール).
+    const closingSpinTuple: TurnLog = {
+      player: 0,
+      roll: 6,
+      from: 18,
+      to: 23,
+      event: null,
+      advancedFrom: null,
+      step: 0,
+    };
+
+    expect(scene.isSameTurn(closingSpinTuple, 1)).toBe(false);
+  });
+});
 
 describe('playTurn, on a further step of the turn already drawn', () => {
   // showRoomError closes the popup and latches `halted`; the next renderable
@@ -792,13 +840,14 @@ describe('reveal, on a turn minted by a client that predates step', () => {
 
 /** Turn B: a different turn from the one `turnAt`/`stateAt` draw as turn A. */
 function turnB(event: TurnLog['event'], step: RevealStep): TurnLog {
-  return { player: 1, roll: 2, from: 3, to: 5, event, step };
+  return { player: 1, roll: 2, from: 3, to: 5, event, advancedFrom: null, step };
 }
 
 function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
   return {
     players: [player('ひろ'), player('さくら')],
     turn: 0,
+    stage: 0,
     last: turnB(event, step),
     finished: false,
   };

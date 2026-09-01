@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
-import { BOARD, GOAL_INDEX, type Tier } from '../core/life/board';
+import { GOAL_INDEX, STAGE_LENGTH, STAGE_NAMES, STAGES, type Tier } from '../core/life/board';
 import {
   applyAdvance,
   applySpin,
@@ -94,6 +94,13 @@ const PRE_THROW_TUMBLE = 450;
 const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
+
+/** Where the stage name sits, in the band between the stat HUD and TURN_Y. */
+const STAGE_LABEL_Y = 124;
+/** How long the stage splash holds before the new board fades in under it. */
+const STAGE_SPLASH_HOLD = 900;
+/** Tokens glide back to スタート under the splash in this long. */
+const STAGE_RETURN_DURATION = 300;
 
 /**
  * The HUD grid above the board: six stats, three to a row.
@@ -204,6 +211,10 @@ export class LifeScene extends Phaser.Scene {
   private generation = 0;
 
   private tokens!: Phaser.GameObjects.Image[];
+  private boardLayer!: Phaser.GameObjects.Container;
+  /** Which stage boardLayer currently shows; -1 before the first paint. */
+  private drawnStage = -1;
+  private stageText!: Phaser.GameObjects.Text;
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
   private turnText!: Phaser.GameObjects.Text;
   private die!: Phaser.GameObjects.Image;
@@ -277,12 +288,26 @@ export class LifeScene extends Phaser.Scene {
     this.tumbling = false;
     // The previous visit's ticker died with its scene; only the ref is stale.
     this.tumbleTicker = null;
+    // boardLayer itself is rebuilt below, empty — without this, a new visit
+    // that also starts on the previous visit's last-painted stage would find
+    // paintStage's guard already satisfied and leave that fresh container
+    // unpainted.
+    this.drawnStage = -1;
     // Incremented, not reset — see the field's own comment for why.
     this.generation += 1;
 
     ensureLifeTextures(this);
     drawBackdrop(this);
-    this.drawBoard();
+    this.drawBoardChrome();
+    this.boardLayer = this.add.container(0, 0);
+    this.paintStage(0);
+    this.stageText = this.add
+      .text(WIDTH / 2, STAGE_LABEL_Y, STAGE_NAMES[0], {
+        ...TEXT_STYLE,
+        fontSize: '15px',
+        color: DIM,
+      })
+      .setOrigin(0.5);
     this.buildStatHud();
 
     this.turnText = this.add
@@ -372,23 +397,28 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  private drawBoard(): void {
+  /**
+   * Everything about the board that is the same on every stage: the snake
+   * ribbon, the direction arrows, and the breathing ゴール glow. Drawn once;
+   * only the tiles above it change when the stage turns over.
+   */
+  private drawBoardChrome(): void {
     // The path ribbon first, under everything: the snake is the board's
     // shape, and drawing it makes the walking order legible at a glance.
     const ribbon = this.add.graphics();
     ribbon.lineStyle(16, 0x1b2848, 1);
-    for (let index = 0; index < BOARD.length - 1; index++) {
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const a = tileCenter(index);
       const b = tileCenter(index + 1);
       ribbon.lineBetween(a.x, a.y, b.x, b.y);
     }
     // Round the corners the line caps leave square.
     ribbon.fillStyle(0x1b2848, 1);
-    for (let index = 0; index < BOARD.length; index++) {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
       const { x, y } = tileCenter(index);
       ribbon.fillCircle(x, y, 8);
     }
-    for (let index = 0; index < BOARD.length - 1; index++) {
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const { x, y } = connectorCenter(index);
       this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.85);
     }
@@ -404,26 +434,45 @@ export class LifeScene extends Phaser.Scene {
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
+  }
 
-    BOARD.forEach((square, index) => {
+  /**
+   * The current stage's tiles, into a container created right after the
+   * chrome so a mid-match repaint keeps them under the tokens. removeAll(true)
+   * rather than a rebuild-in-place: 22 images is nothing, and reusing them
+   * would trade this method's one invariant (the layer always shows exactly
+   * `stage`) for bookkeeping.
+   */
+  private paintStage(stage: number): void {
+    if (this.drawnStage === stage) return;
+    this.drawnStage = stage;
+    this.boardLayer.removeAll(true);
+
+    STAGES[stage].board.forEach((square, index) => {
       const { x, y } = tileCenter(index);
 
-      this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal')));
+      this.boardLayer.add(
+        this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal'))),
+      );
       if (square.tier) {
-        this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1);
-        this.add
-          .image(x, y, TIER_THEME[square.tier].icon)
-          .setDisplaySize(28, 28)
-          .setTint(TIER_THEME[square.tier].iconTint);
+        this.boardLayer.add(this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1));
+        this.boardLayer.add(
+          this.add
+            .image(x, y, TIER_THEME[square.tier].icon)
+            .setDisplaySize(28, 28)
+            .setTint(TIER_THEME[square.tier].iconTint),
+        );
       } else {
-        this.add
-          .text(x, y, square.label, {
-            ...TEXT_STYLE,
-            fontSize: '13px',
-            align: 'center',
-            wordWrap: { width: 64 },
-          })
-          .setOrigin(0.5);
+        this.boardLayer.add(
+          this.add
+            .text(x, y, square.label, {
+              ...TEXT_STYLE,
+              fontSize: '13px',
+              align: 'center',
+              wordWrap: { width: 64 },
+            })
+            .setOrigin(0.5),
+        );
       }
     });
   }
@@ -615,16 +664,26 @@ export class LifeScene extends Phaser.Scene {
    * Whether `log` is a further step of the turn already drawn, rather than a
    * new one.
    *
-   * Compares the four fields that identify a turn. That is exact, not
-   * approximate: a player's `from` strictly increases across their own turns
-   * — a player who has reached the goal is `goal: true` and skipped by
-   * `nextTurn` — so a (player, from) pair never repeats within a match.
+   * The identity is (walked stage, player, from, to, roll) — walked stage,
+   * not raw `state.stage`. A stage-closing spin's `state.stage` is already
+   * the *next* stage (the advance that produced it bumped `stage` in the
+   * same write that set `last`), but the walk it describes ran on the stage
+   * it closed out — `advancedFrom`. Comparing `state.stage` directly would
+   * conflate that closing spin with a genuine turn on the new stage sharing
+   * its tuple: a stage advance resets every position to 0, so a player's own
+   * (from, to, roll) only avoids repeating *within* the stage it actually
+   * walked, not across the boundary. `log.advancedFrom ?? stage` — and
+   * `drawn.advancedFrom ?? this.state?.stage` for the log already drawn —
+   * is each log's own walked stage, immune to that mismatch. Two snapshots
+   * of one turn always agree on both fields (same `advancedFrom`, same
+   * `state.stage`), so a genuine reveal step still compares equal.
    */
-  private isSameTurn(log: TurnLog): boolean {
+  private isSameTurn(log: TurnLog, stage: number): boolean {
     const drawn = this.state?.last;
     if (drawn === null || drawn === undefined) return false;
 
     return (
+      (drawn.advancedFrom ?? this.state?.stage) === (log.advancedFrom ?? stage) &&
       drawn.player === log.player &&
       drawn.from === log.from &&
       drawn.to === log.to &&
@@ -642,7 +701,7 @@ export class LifeScene extends Phaser.Scene {
 
     // A further step of the turn already on screen: no die, no walk, just
     // the popup moving on.
-    if (this.isSameTurn(log)) {
+    if (this.isSameTurn(log, state.stage)) {
       this.state = state;
       if (revealStep(log) >= 2) {
         this.setEventActive(false);
@@ -665,6 +724,50 @@ export class LifeScene extends Phaser.Scene {
       }
       done();
       return;
+    }
+
+    // A listener resync can skip documents, and the board and the tokens
+    // each need their own reconcile for it — one skipped snapshot does not
+    // imply the other was skipped too.
+    //
+    // The board belongs to the stage this walk is actually on: `advancedFrom`
+    // when the log closed a stage out (that spin walks the board that just
+    // ended; playStageAdvance repaints to the new one afterwards) and
+    // `state.stage` otherwise. Only repainted when it disagrees with what's
+    // drawn — ordinary turns pass through untouched.
+    const walkStage = log.advancedFrom ?? state.stage;
+    const stageStale = this.drawnStage !== walkStage;
+    if (stageStale) {
+      this.paintStage(walkStage);
+      this.stageText.setText(STAGE_NAMES[walkStage]);
+    }
+
+    // The tokens belong to the walk's own baseline, independent of whether
+    // the board needed repainting: a listener can skip a *mid*-stage
+    // snapshot (some other player reaching ゴール) yet still deliver the
+    // closing advance snapshot with drawnStage already correct — in which
+    // case that other player's token is still sitting wherever it was last
+    // observed, not on ゴール, and playStageAdvance would glide it home from
+    // the wrong spot.
+    if (log.advancedFrom !== null) {
+      // The closing spin of a stage: its precondition is that every player
+      // already stands on ゴール, so every token is parked there except the
+      // actor, who walks in from log.from. Always run, not guarded by
+      // stageStale, so a skipped mid-stage snapshot is corrected regardless
+      // — and idempotent when nothing was skipped, since that's exactly
+      // where every token already is. Position-only: `state` already has
+      // everyone reset to スタート — the *next* stage's zeros — which is
+      // where playStageAdvance will glide them, after this walk, not before;
+      // syncTokens(state) here would show that early.
+      state.players.forEach((_, index) => {
+        const at = index === log.player ? log.from : GOAL_INDEX;
+        const spot = tokenCenter(at, index);
+        this.tokens[index].setPosition(spot.x, spot.y);
+      });
+    } else if (stageStale) {
+      this.syncTokens(state);
+      const start = tokenCenter(log.from, log.player);
+      this.tokens[log.player].setPosition(start.x, start.y);
     }
 
     this.setSpinMode('disabled');
@@ -704,6 +807,7 @@ export class LifeScene extends Phaser.Scene {
   /** Draws a state whole, with no animation. */
   private renderAll(state: LifeState): void {
     this.state = state;
+    this.renderStage(state);
     this.syncTokens(state);
 
     // A whole-state render supersedes any turn mid-animation — a die left
@@ -799,6 +903,12 @@ export class LifeScene extends Phaser.Scene {
           .setVisible(true);
       });
     });
+  }
+
+  /** The board and its heading match state.stage; a no-op when they already do. */
+  private renderStage(state: LifeState): void {
+    this.paintStage(state.stage);
+    this.stageText.setText(STAGE_NAMES[state.stage]);
   }
 
   private renderTurn(): void {
@@ -1079,20 +1189,28 @@ export class LifeScene extends Phaser.Scene {
    * background or resync and skip straight past it, or an old bundle in a
    * mixed deployment can dismiss it locally and write the next turn
    * without ever minting one. A device that missed it is still showing a
-   * *previous* turn's card when the next log — a different player's, or a
-   * square with no event — reaches this method. Both of `reveal`'s early
-   * returns retire whatever popup is on screen with `setEventActive(false)`
-   * before calling `finishTurn`, regardless of whether it belongs to the
-   * log just handed in — idempotent, so it costs nothing on the ordinary
-   * path where nothing was left open. Skipping that would leave
-   * `finishTurn`'s `refreshSpin` reading a stale `eventUi.visible` as
-   * still-covered and disable ルーレット for good, on every device, with
-   * no further snapshot ever coming to close a popup that no longer
-   * belongs to any turn in play — the same wedge `showRoomError`'s own
-   * closing call prevents for the one device it errors out from under.
+   * *previous* turn's card when the next log — a different player's, a
+   * square with no event, or a stage advance — reaches this method. All
+   * three of `reveal`'s early returns retire whatever popup is on screen
+   * with `setEventActive(false)` before calling `finishTurn` (directly, or
+   * via `playStageAdvance`), regardless of whether it belongs to the log
+   * just handed in — idempotent, so it costs nothing on the ordinary path
+   * where nothing was left open. Skipping that would leave `finishTurn`'s
+   * `refreshSpin` reading a stale `eventUi.visible` as still-covered and
+   * disable ルーレット for good, on every device, with no further snapshot
+   * ever coming to close a popup that no longer belongs to any turn in
+   * play — the same wedge `showRoomError`'s own closing call prevents for
+   * the one device it errors out from under.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
+    if (log.advancedFrom !== null) {
+      // Same stale-popup hazard as this method's other two early returns —
+      // see the doc comment above — before playStageAdvance's own finishTurn.
+      this.setEventActive(false);
+      this.playStageAdvance(state, done);
+      return;
+    }
     this.syncTokens(state);
 
     if (log.event === null) {
@@ -1128,7 +1246,7 @@ export class LifeScene extends Phaser.Scene {
     this.setEventActive(true);
     // The extremes get a burst; the middle tiers stay quiet so the loud ones
     // keep meaning something.
-    const { tier } = BOARD[log.to];
+    const { tier } = STAGES[state.stage].board[log.to];
     if (tier === 'great') this.starBurst.explode(26);
     else if (tier === 'terrible') this.puffBurst.explode(18);
     done();
@@ -1136,7 +1254,7 @@ export class LifeScene extends Phaser.Scene {
 
   /** The popup's contents for `log`: header, icon, band, label, stats, footer. */
   private renderEventContent(log: TurnLog, state: LifeState): void {
-    const square = BOARD[log.to];
+    const square = STAGES[state.stage].board[log.to];
     // repaintText: the name is typed at runtime, so its font subset may have
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
@@ -1186,6 +1304,75 @@ export class LifeScene extends Phaser.Scene {
     // and a same-string set would skip the repaint after a late font load.
     repaintText(this.nextLabel, panel.button.label);
     this.nextLabel.setVisible(true);
+  }
+
+  /**
+   * The moment between two stages: the walk has just put the last token on
+   * ゴール, and `state` is already the next stage — positions reset, stage
+   * bumped. Splash the new stage's name, repaint the board under it, glide
+   * every token back to スタート, then hand the turn machinery back.
+   * Driven off `last` like the rest of the pipeline, so the actor and every
+   * watcher play the same beat.
+   */
+  private playStageAdvance(state: LifeState, done: () => void): void {
+    const splash = this.add
+      .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
+        ...TEXT_STYLE,
+        fontSize: '40px',
+        color: ACCENT_CSS,
+      })
+      .setOrigin(0.5)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: splash,
+      alpha: { from: 0, to: 1 },
+      scale: { from: 0.6, to: 1 },
+      duration: 350,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
+          // A corrupt snapshot or a dead listener can latch mid-hold:
+          // showRoomError/onError already froze the banner in place, and
+          // repainting the board or gliding tokens under it would break
+          // that contract the same way every other animated path in this
+          // file is careful not to. done() still runs, matching walk's
+          // completion, so the queue drains; nothing past this point is
+          // reached, so the fade below never starts and needs no guard of
+          // its own.
+          if (this.halted) {
+            splash.destroy();
+            done();
+            return;
+          }
+          this.renderStage(state);
+          state.players.forEach((_, index) => {
+            const { x, y } = tokenCenter(0, index);
+            this.tweens.add({
+              targets: this.tokens[index],
+              x,
+              y,
+              duration: STAGE_RETURN_DURATION,
+              ease: 'Sine.easeInOut',
+            });
+          });
+          this.tweens.add({
+            targets: splash,
+            alpha: 0,
+            duration: 300,
+            delay: STAGE_RETURN_DURATION,
+            onComplete: () => {
+              splash.destroy();
+              // Pin every token exactly where the glide aimed, then rejoin
+              // the normal end-of-turn path (banner, stats, ルーレット).
+              this.syncTokens(state);
+              this.finishTurn();
+              done();
+            },
+          });
+        });
+      },
+    });
   }
 
   /**

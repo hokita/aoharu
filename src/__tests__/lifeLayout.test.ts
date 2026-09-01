@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOARD } from '../core/life/board';
+import { STAGE_LENGTH } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
   COLUMNS,
@@ -43,14 +43,14 @@ describe('tileCenter', () => {
   });
 
   it('keeps every square on the canvas', () => {
-    BOARD.forEach((_, index) => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
       const { x, y } = tileCenter(index);
 
       expect(x - TILE_SIZE / 2).toBeGreaterThanOrEqual(0);
       expect(x + TILE_SIZE / 2).toBeLessThanOrEqual(WIDTH);
       expect(y - TILE_SIZE / 2).toBeGreaterThanOrEqual(0);
       expect(y + TILE_SIZE / 2).toBeLessThanOrEqual(HEIGHT);
-    });
+    }
   });
 });
 
@@ -112,7 +112,7 @@ describe('connectorCenter', () => {
   });
 
   it('has one joint per gap, all on the canvas', () => {
-    for (let index = 0; index < BOARD.length - 1; index++) {
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const { x, y } = connectorCenter(index);
 
       expect(x).toBeGreaterThanOrEqual(0);
