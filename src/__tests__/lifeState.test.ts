@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOARD, drawEvent, GOAL_INDEX } from '../core/life/board';
+import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
 import { createLife, type LifeState, ROULETTE_MAX, reduce, rollRoulette } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 
@@ -24,6 +24,7 @@ describe('createLife', () => {
       { id: 'p0', name: 'あなた', position: 0, stats: START_STATS, goal: false },
     ]);
     expect(state.turn).toBe(0);
+    expect(state.stage).toBe(0);
     expect(state.last).toBeNull();
     expect(state.finished).toBe(false);
   });
@@ -36,20 +37,22 @@ describe('createLife', () => {
 describe('reduce', () => {
   it('moves the acting player by the roll and applies the drawn event', () => {
     const state = spin(createLife(['あなた']), 3, 0.5);
-    const tier = BOARD[3].tier;
+    const tier = STAGES[0].board[3].tier;
     if (!tier) throw new Error('square 3 is expected to have a tier');
 
     expect(state.players[0].position).toBe(3);
-    expect(state.players[0].stats).toEqual(applyEffects(START_STATS, drawEvent(tier, 0.5).effects));
+    expect(state.players[0].stats).toEqual(
+      applyEffects(START_STATS, drawEvent(0, tier, 0.5).effects),
+    );
   });
 
   // The reducer must fold the same action to the same state on every client —
   // which is only true while the randomness arrives *in* the action.
   it('draws from the tier of the square landed on, not the square left', () => {
-    const tier = BOARD[2].tier;
+    const tier = STAGES[0].board[2].tier;
     if (!tier) throw new Error('square 2 is expected to have a tier');
 
-    expect(spin(createLife(['あなた']), 2, 0.9).last?.event).toBe(drawEvent(tier, 0.9));
+    expect(spin(createLife(['あなた']), 2, 0.9).last?.event).toBe(drawEvent(0, tier, 0.9));
   });
 
   it('is deterministic: the same action folds to the same state', () => {
@@ -67,7 +70,7 @@ describe('reduce', () => {
 
   it('records what happened, for the scene to animate', () => {
     const state = spin(createLife(['あなた']), 2, 0.1);
-    const tier = BOARD[2].tier;
+    const tier = STAGES[0].board[2].tier;
     if (!tier) throw new Error('square 2 is expected to have a tier');
 
     expect(state.last).toEqual({
@@ -75,17 +78,19 @@ describe('reduce', () => {
       roll: 2,
       from: 0,
       to: 2,
-      event: drawEvent(tier, 0.1),
+      event: drawEvent(0, tier, 0.1),
+      advancedFrom: null,
     });
   });
 
   // The endpoints have no pool. The scene reads a null event as "skip the
   // popup", so it has to actually be null rather than an empty event.
   it('logs no event for a square without a tier', () => {
-    const state = spinTimes(createLife(['あなた']), 6, 4);
+    // The goal (tier-less square) returns null for event, advancing the stage.
+    const state = spin(createLife(['あなた']), GOAL_INDEX);
 
-    expect(state.players[0].position).toBe(GOAL_INDEX);
     expect(state.last?.event).toBeNull();
+    expect(state.last?.advancedFrom).toBe(0);
   });
 
   it('leaves the state it was given untouched', () => {
@@ -96,15 +101,6 @@ describe('reduce', () => {
     expect(before.players[0].position).toBe(0);
     expect(before.players[0].stats).toEqual(START_STATS);
     expect(before.last).toBeNull();
-  });
-
-  it('clamps at the goal rather than running off the board', () => {
-    // 4 x 6 = 24 steps, past the last index at 23.
-    const state = spinTimes(createLife(['あなた']), 6, 4);
-
-    expect(state.players[0].position).toBe(GOAL_INDEX);
-    expect(state.players[0].goal).toBe(true);
-    expect(state.finished).toBe(true);
   });
 
   it('moves only the player whose turn it is', () => {
@@ -145,11 +141,72 @@ describe('reduce', () => {
     expect(state.turn).toBe(1); // still b: a is done and gets skipped
     expect(state.players[0].position).toBe(GOAL_INDEX);
   });
+});
 
+/** Walks a fresh single-player game to the end of `stages` stages (4 spins of 6 each). */
+function throughStages(stages: number): LifeState {
+  return spinTimes(createLife(['あなた']), 6, 4 * stages);
+}
+
+describe('stages', () => {
+  it('clamps at the goal rather than running off the board', () => {
+    // 3 spins of 6 reach square 18; the 4th would overshoot 23 and clamps.
+    const atGoalSpin = spinTimes(createLife(['あなた']), 6, 4);
+
+    expect(atGoalSpin.last?.to).toBe(GOAL_INDEX);
+  });
+
+  it('advances a full room to the next stage with everything reset but the stats', () => {
+    const advanced = throughStages(1);
+
+    expect(advanced.stage).toBe(1);
+    expect(advanced.finished).toBe(false);
+    expect(advanced.turn).toBe(0);
+    expect(advanced.players[0].position).toBe(0);
+    expect(advanced.players[0].goal).toBe(false);
+    expect(advanced.last?.advancedFrom).toBe(0);
+    // Stats survive the advance: three tiered landings happened on the way.
+    expect(advanced.players[0].stats).not.toEqual(START_STATS);
+  });
+
+  it('waits at the goal until every player arrives', () => {
+    // a walks to the goal; b crawls. Until b lands on ゴール, no advance.
+    let state = createLife(['a', 'b']);
+    for (let i = 0; i < 4; i++) {
+      state = spin(state, 6); // a
+      if (!state.finished && state.turn === 1) state = spin(state, 1); // b
+    }
+
+    expect(state.players[0].goal).toBe(true);
+    expect(state.stage).toBe(0);
+    expect(state.last?.advancedFrom).toBeNull();
+    expect(state.turn).toBe(1); // a is parked on ゴール and gets skipped
+  });
+
+  it("draws events from the current stage's pools", () => {
+    const inStageTwo = spin(throughStages(1), 2, 0.9);
+    const tier = STAGES[1].board[2].tier;
+    if (!tier) throw new Error('stage 1 square 2 is expected to have a tier');
+
+    expect(inStageTwo.last?.event).toBe(drawEvent(1, tier, 0.9));
+  });
+
+  it('finishes only after 社会人, not before', () => {
+    expect(throughStages(3).finished).toBe(false);
+    expect(throughStages(3).stage).toBe(3);
+
+    const done = throughStages(4);
+    expect(done.finished).toBe(true);
+    expect(done.stage).toBe(3);
+    expect(done.players[0].goal).toBe(true);
+  });
+});
+
+describe('state transitions', () => {
   // A double tap, or later a duplicate message off the network, must not
   // move anyone after the game is over.
   it('ignores a spin once everyone has finished', () => {
-    const finished = spinTimes(createLife(['あなた']), 6, 4);
+    const finished = throughStages(4);
 
     expect(spin(finished, 6)).toBe(finished);
   });
