@@ -201,6 +201,7 @@ function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: b
     clientId: 'cid-a',
     pending: [] as LifeState[],
     halted: false,
+    animating: false,
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
     statusUi: { visible: overlays.status ?? false },
@@ -290,6 +291,20 @@ describe('refreshSpin', () => {
     expect(scene.mode).toBe('disabled');
   });
 
+  // pending empties the moment a replay starts, so the queue alone cannot
+  // tell "idle" from "mid-animation" — in a one-player match ルーレット would
+  // re-arm during its own throw and let a second tumble start under the
+  // stale sequence still running.
+  it('leaves it disabled while a turn is animating, without touching the die', () => {
+    const scene = fakeSpinScene({});
+    scene.animating = true;
+
+    scene.refreshSpin();
+
+    expect(scene.mode).toBe('disabled');
+    expect(scene.cancelled).toBe(false);
+  });
+
   it('takes a tumbling die down when the turn is no longer yours', () => {
     const scene = fakeSpinScene({});
     scene.clientId = 'cid-c';
@@ -299,6 +314,39 @@ describe('refreshSpin', () => {
 
     expect(scene.cancelled).toBe(true);
     expect(scene.mode).toBe('disabled');
+  });
+});
+
+/** A stand-in for the parts of LifeScene that cancelTumble touches. */
+function fakeTumbleScene(tumbling: boolean) {
+  return {
+    tumbling,
+    stopTumbleTicker: vi.fn(),
+    hideDie: vi.fn(),
+    cancelTumble: LifeScene.prototype['cancelTumble'],
+  };
+}
+
+describe('cancelTumble', () => {
+  it('takes down a die tumbling in hand', () => {
+    const scene = fakeTumbleScene(true);
+
+    scene.cancelTumble();
+
+    expect(scene.tumbling).toBe(false);
+    expect(scene.hideDie).toHaveBeenCalled();
+    expect(scene.stopTumbleTicker).toHaveBeenCalled();
+  });
+
+  // A die mid-throw belongs to the replay, not the hand — a spectator
+  // closing the status panel during another player's throw must not make
+  // the die vanish mid-flight.
+  it('leaves a die that is no longer in hand alone', () => {
+    const scene = fakeTumbleScene(false);
+
+    scene.cancelTumble();
+
+    expect(scene.hideDie).not.toHaveBeenCalled();
   });
 });
 
@@ -342,6 +390,7 @@ function fakePanelScene() {
     state: stateOf(player('ひろ'), player('さくら')),
     pending: [] as LifeState[],
     halted: false,
+    animating: false,
     spinMode: null as SpinMode | null,
     tumbling: false,
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },

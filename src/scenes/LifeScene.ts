@@ -597,6 +597,11 @@ export class LifeScene extends Phaser.Scene {
     this.playTurn(next, () => {
       this.animating = false;
       this.drain();
+      // finishTurn's refreshSpin ran while `animating` was still true (the
+      // drain callback is the last link of the chain it belongs to), so the
+      // button re-arms here — unless drain() just started the next replay,
+      // in which case refreshSpin sees `animating` and stays disabled.
+      this.refreshSpin();
     });
   }
 
@@ -824,8 +829,14 @@ export class LifeScene extends Phaser.Scene {
     this.setSpinMode('throw');
   }
 
-  /** Takes the die off the board, ticker and all. Safe when already gone. */
+  /**
+   * Takes an in-hand die off the board, ticker and all. A die that is no
+   * longer in hand is left alone: mid-throw it belongs to the replay, whose
+   * own chain hides it — and whose `done` must still run, or `animating`
+   * never clears and the board wedges.
+   */
   private cancelTumble(): void {
+    if (!this.tumbling) return;
     this.tumbling = false;
     this.stopTumbleTicker();
     this.hideDie();
@@ -1156,6 +1167,15 @@ export class LifeScene extends Phaser.Scene {
     }
     if (!isMyTurn(this.room, this.clientId) || this.pending.length > 0) {
       this.cancelTumble();
+      this.setSpinMode('disabled');
+      return;
+    }
+    // `pending` empties the moment drain() starts a replay, so the queue
+    // alone cannot tell idle from mid-animation — in a one-player match the
+    // button would re-arm during its own throw, and a second tumble would
+    // start under the stale sequence still running. drain()'s completion
+    // calls back in here, so this branch is not a dead end.
+    if (this.animating) {
       this.setSpinMode('disabled');
       return;
     }
