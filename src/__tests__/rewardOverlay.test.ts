@@ -177,8 +177,8 @@ describe('setRewardArt', () => {
 });
 
 describe('reward layout', () => {
-  it('sets the message just below the vertical centre', () => {
-    expect(REWARD_MESSAGE_Y).toBeGreaterThan(HEIGHT / 2);
+  it('sets the message in the lower third, clear of the picture centre', () => {
+    expect(REWARD_MESSAGE_Y).toBeGreaterThan(HEIGHT / 2 + 100);
     // Low enough to sit off the centre line, high enough to leave the
     // dismiss button its own room at the foot of the picture.
     expect(REWARD_MESSAGE_Y).toBeLessThan(HEIGHT - 200);
