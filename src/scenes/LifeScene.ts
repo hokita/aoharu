@@ -4,7 +4,9 @@ import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { BOARD, GOAL_INDEX, type Tier } from '../core/life/board';
 import {
+  applyAdvance,
   applySpin,
+  canAdvance,
   createRoom,
   isMyTurn,
   isRenderable,
@@ -15,7 +17,7 @@ import {
   SEAT_COUNT,
   seatOfPlayer,
 } from '../core/life/room';
-import { type LifeState, rollRoulette, type TurnLog } from '../core/life/state';
+import { type LifeState, type RevealStep, rollRoulette, type TurnLog } from '../core/life/state';
 import {
   type Effects,
   isGain,
@@ -39,6 +41,7 @@ import {
   restOverlay,
 } from '../ui/lifeChrome';
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
+import { boardButtons, eventPanel } from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -219,6 +222,8 @@ export class LifeScene extends Phaser.Scene {
   private eventLabel!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
   private nextButton!: Phaser.GameObjects.Image;
+  /** Held beside the button so the two can be hidden together. */
+  private nextLabel!: Phaser.GameObjects.Text;
   private starBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private puffBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
 
@@ -580,10 +585,46 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Whether `log` is a further step of the turn already drawn, rather than a
+   * new one.
+   *
+   * Compares the four fields that identify a turn. That is exact, not
+   * approximate: a player's `from` strictly increases across their own turns
+   * — a player who has reached the goal is `goal: true` and skipped by
+   * `nextTurn` — so a (player, from) pair never repeats within a match.
+   */
+  private isSameTurn(log: TurnLog): boolean {
+    const drawn = this.state?.last;
+    if (drawn === null || drawn === undefined) return false;
+
+    return (
+      drawn.player === log.player &&
+      drawn.from === log.from &&
+      drawn.to === log.to &&
+      drawn.roll === log.roll
+    );
+  }
+
   private playTurn(state: LifeState, done: () => void): void {
     const log = state.last;
     if (log === null) {
       this.renderAll(state);
+      done();
+      return;
+    }
+
+    // A further step of the turn already on screen: no die, no walk, just
+    // the popup moving on.
+    if (this.isSameTurn(log)) {
+      this.state = state;
+      if ((log.step ?? 0) >= 2) {
+        this.setEventActive(false);
+        this.finishTurn();
+      } else {
+        this.renderEventStats(state.players[log.player].stats, log.event?.effects ?? {});
+        this.renderEventPanel(log);
+      }
       done();
       return;
     }
@@ -632,7 +673,19 @@ export class LifeScene extends Phaser.Scene {
     this.cancelTumble();
     this.renderStats();
     this.renderTurn();
-    this.setEventActive(false);
+
+    // Not hidden unconditionally any more: if the thrower reloads mid-popup,
+    // this is the path their first snapshot takes, and a hidden popup would
+    // leave them no way to advance while every other device sits frozen
+    // behind them. Drawn statically, at the document's step — the first
+    // snapshot is still where we came in, so nothing animates.
+    const log = state.last;
+    if (log !== null && log.event !== null && (log.step ?? 0) < 2) {
+      this.renderEventContent(log, state);
+      this.setEventActive(true);
+    } else {
+      this.setEventActive(false);
+    }
 
     if (state.finished) {
       this.showResult();
@@ -973,10 +1026,16 @@ export class LifeScene extends Phaser.Scene {
    *
    * `done` runs as the popup opens, not when it closes: the popup is
    * advanced by a snapshot now, and a queue parked behind it could never
-   * drain the very snapshot that would close it. Nothing can slip into the
-   * gap — `refreshSpin` disables ルーレット on every device while a popup is
-   * visible, and a spectator has no button at all, so the only write anyone
-   * can make against this room is an advance of this same turn.
+   * drain the very snapshot that would close it. Releasing the queue here
+   * cannot let a turn slip in underneath, because the popup is not this
+   * device's own any more — it opens from the same log on *every* device and
+   * stays up on all of them until the thrower's closing advance, and
+   * `refreshSpin` disables ルーレット wherever a popup is visible. So while
+   * this one is being read there is nowhere left for a spin to be committed
+   * from: the only writes the room can take are further steps of this same
+   * turn, which repaint the popup instead of animating over it, and
+   * リセット, which sends every device to the lobby rather than queueing
+   * anything.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
@@ -988,6 +1047,27 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
+    this.renderEventContent(log, state);
+
+    // Snapshots coalesce, so a fast thrower's taps can land before this
+    // device ever drew the popup. Nothing to open in that case.
+    if ((log.step ?? 0) >= 2) {
+      this.finishTurn();
+      done();
+      return;
+    }
+
+    this.setEventActive(true);
+    // The extremes get a burst; the middle tiers stay quiet so the loud ones
+    // keep meaning something.
+    const { tier } = BOARD[log.to];
+    if (tier === 'great') this.starBurst.explode(26);
+    else if (tier === 'terrible') this.puffBurst.explode(18);
+    done();
+  }
+
+  /** The popup's contents for `log`: header, icon, band, label, stats, footer. */
+  private renderEventContent(log: TurnLog, state: LifeState): void {
     const square = BOARD[log.to];
     // repaintText: the name is typed at runtime, so its font subset may have
     // landed only after an earlier draw — see ui/fontReady.ts.
@@ -1003,14 +1083,41 @@ export class LifeScene extends Phaser.Scene {
       this.eventIcon.setVisible(false);
       this.eventBand.setVisible(false);
     }
-    this.eventLabel.setText(log.event.label);
-    this.renderEventStats(state.players[log.player].stats, log.event.effects);
-    this.setEventActive(true);
-    // The extremes get a burst; the middle tiers stay quiet so the loud ones
-    // keep meaning something.
-    if (square.tier === 'great') this.starBurst.explode(26);
-    else if (square.tier === 'terrible') this.puffBurst.explode(18);
-    done();
+    // Both callers reach here only with an event to draw; the fallbacks keep
+    // this total rather than asserting a shape off the network.
+    this.eventLabel.setText(log.event?.label ?? '');
+    this.renderEventStats(state.players[log.player].stats, log.event?.effects ?? {});
+    this.renderEventPanel(log);
+  }
+
+  /**
+   * Paints the popup for `log` at its own step.
+   *
+   * The stat cells keep their reserved space at step 0 rather than the panel
+   * resizing, so the button does not move between the two taps.
+   *
+   * Takes only the log: whose event it is comes from `this.room`, the newest
+   * snapshot, since a seat cannot change mid-match.
+   */
+  private renderEventPanel(log: TurnLog): void {
+    const step = (log.step ?? 0) as RevealStep;
+    const panel = eventPanel(step, log.player === this.myPlayerIndex());
+
+    for (const cell of this.statCells) {
+      cell.value.setVisible(panel.showStats);
+      cell.delta.setVisible(panel.showStats && cell.delta.text.length > 0);
+    }
+
+    if (panel.button === null) {
+      this.nextButton.setVisible(false).disableInteractive();
+      this.nextLabel.setVisible(false);
+      return;
+    }
+    this.nextButton.setVisible(true).setInteractive({ useHandCursor: true });
+    // repaintText, not setText: the label swaps between つぎへ and とじる,
+    // and a same-string set would skip the repaint after a late font load.
+    repaintText(this.nextLabel, panel.button.label);
+    this.nextLabel.setVisible(true);
   }
 
   /**
@@ -1055,10 +1162,30 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  /** Local only, for now: Task 5 makes this a write. */
-  private dismissEvent(): void {
-    this.setEventActive(false);
-    this.finishTurn();
+  /**
+   * The thrower's tap, which moves the popup on for everyone.
+   *
+   * Built from `this.room` — the newest snapshot — exactly as `takeTurn` is,
+   * and guarded the same way across the async boundary.
+   */
+  private advanceEvent(): void {
+    if (!canAdvance(this.room, this.clientId)) return;
+    // A double tap must not write twice; the arriving snapshot re-paints it.
+    this.nextButton.disableInteractive();
+
+    const generation = this.generation;
+    void commitRoom(applyAdvance(this.room), this.room.version).catch((error) => {
+      console.warn('advance rejected', error);
+      // A later visit on this same reused instance — see takeTurn.
+      if (generation !== this.generation) return;
+      if (this.halted || this.leaving) return;
+      // The write never landed, so no snapshot is coming to re-arm this
+      // button. A version guard rejecting the write (commitRoom resolving
+      // false) is the opposite case: someone else wrote, their snapshot is
+      // on its way, and that path is deliberately left alone.
+      const log = this.state?.last;
+      if (log != null) this.renderEventPanel(log);
+    });
   }
 
   private finishTurn(): void {
@@ -1232,7 +1359,8 @@ export class LifeScene extends Phaser.Scene {
     });
 
     const next = makeButton(this, 0, 118, 220, 52, 'つぎへ', 'primary', 24);
-    this.nextButton = next.image.on('pointerdown', () => this.dismissEvent());
+    this.nextButton = next.image.on('pointerdown', () => this.advanceEvent());
+    this.nextLabel = next.label;
     addPressEffect(this, next);
 
     // Both bursts fire from the icon; they live in the inner container so
@@ -1435,23 +1563,23 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * boardResetButton and ステータス both sit outside every popup, and no
-   * popup's dim rectangle is interactive — so without this, a stray tap in
-   * either place reaches straight through the overlay covering it and, in
-   * リセット's case, resets the match for all four players. Both stay live
-   * everywhere else, including offline: see `onError`, リセット is the only
-   * escape once a snapshot stops arriving, and closing a popup (つぎへ works
-   * regardless of connectivity) re-enables them here.
+   * Applies `boardButtons` to what is currently open. Both of these sit
+   * outside every popup and no dim layer is interactive, so without this a
+   * stray tap reaches straight through whatever covers them; see the helper
+   * for why the event popup is リセット's one exception.
    */
   private refreshBoardButtons(): void {
-    const covered = this.eventUi.visible || this.resultUi.visible || this.statusUi.visible;
-    if (covered) {
-      this.boardResetButton.disableInteractive();
-      this.statusButton.disableInteractive();
-    } else {
-      this.boardResetButton.setInteractive({ useHandCursor: true });
-      this.statusButton.setInteractive({ useHandCursor: true });
-    }
+    const live = boardButtons({
+      event: this.eventUi.visible,
+      result: this.resultUi.visible,
+      status: this.statusUi.visible,
+    });
+
+    if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
+    else this.boardResetButton.disableInteractive();
+
+    if (live.status) this.statusButton.setInteractive({ useHandCursor: true });
+    else this.statusButton.disableInteractive();
   }
 
   // Visibility alone is not enough: a hidden container's interactive children
@@ -1462,8 +1590,12 @@ export class LifeScene extends Phaser.Scene {
     if (active && !this.eventUi.visible) popIn(this, this.eventDim, this.eventInner);
     if (!active) restOverlay(this, this.eventDim, this.eventInner);
     this.eventUi.setVisible(active);
-    if (active) this.nextButton.setInteractive({ useHandCursor: true });
-    else this.nextButton.disableInteractive();
+    // Only ever disabled here. Whether the button is live at all — and
+    // whether it is drawn, label and all — is renderEventPanel's call, since
+    // a player who did not throw has no button; it runs before every path
+    // that opens the popup, so there is nothing to enable here and nothing
+    // stale to hide either.
+    if (!active) this.nextButton.disableInteractive();
     this.closeCoveredStatus(active);
     this.refreshBoardButtons();
   }
