@@ -95,6 +95,15 @@ const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
 
+/**
+ * How long a write may be in flight before the button that started it comes
+ * back. Well past any round trip a phone on a working connection makes, and
+ * short enough that a player whose connection is *not* working is not left
+ * tapping a dead button — see `commitOrRestore` for why a Firestore
+ * transaction can hang rather than fail.
+ */
+const COMMIT_STALLED_MS = 6000;
+
 /** Where the stage name sits, in the band between the stat HUD and TURN_Y. */
 const STAGE_LABEL_Y = 124;
 /** How long the stage splash holds before the new board fades in under it. */
@@ -179,7 +188,7 @@ export class LifeScene extends Phaser.Scene {
    * further snapshot will ever arrive to fix things). Cleared only when a
    * later snapshot passes `isRenderable` — which can never happen after a
    * listener error, so that path stays latched forever, on purpose. While
-   * set, `drain`, `finishTurn`, and takeTurn's rejection handler all refuse
+   * set, `drain`, `finishTurn`, and `commitOrRestore` all refuse
    * to re-arm ルーレット or overwrite whichever banner is currently shown
    * — without this, a turn already mid-animation (or already in flight to
    * Firestore) when either failure lands would finish, call `finishTurn`,
@@ -935,49 +944,86 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * Commits `next`, and puts the control the player just used back if the
+   * write does not land.
+   *
+   * Every write this scene makes takes its own button away first, so a double
+   * tap cannot write twice, and hands the job of bringing it back to the
+   * snapshot the write produces. That is only sound while a write either
+   * lands or reports that it did not, and a phone offers a third answer: a
+   * Firestore transaction on a device with no network neither resolves nor
+   * rejects — it waits, indefinitely, and the promise this returns is never
+   * settled at all. `restore` therefore runs on all three of the outcomes
+   * that leave the room where the tap found it:
+   *
+   *  - the write threw (rejected rules, a dead client, App Check);
+   *  - the version guard refused it (`commitRoom` resolving false), which is
+   *    only "someone else's snapshot is coming" when there *is* someone else
+   *    — in a one-player match nothing else will ever write, so leaving the
+   *    button dead there strands the player for good;
+   *  - it is still in flight after COMMIT_STALLED_MS, which is the offline
+   *    case above and the one with no callback of its own.
+   *
+   * The stall watchdog is guarded on the room's version rather than on the
+   * promise: a write that landed slowly bumped the version through its own
+   * snapshot, and that snapshot has already redrawn the control properly. A
+   * retry after a late landing is harmless anyway — it is minted from a
+   * `this.room` the server has since moved past, so `commitRoom`'s own guard
+   * refuses it rather than applying the same tap twice.
+   *
+   * `generation` is captured before the async boundary: Phaser reuses this
+   * scene instance across scene.start, and create() resets `halted`/`leaving`
+   * to false for the new visit — so a write still in flight when the player
+   * leaves and comes back would read those two as "current visit, all clear"
+   * even though it belongs to the visit before. `halted` and `leaving` are
+   * then checked for this visit's own reasons: a corrupt snapshot or a dead
+   * listener must not have a control re-armed over a room this device can no
+   * longer trust, and a queued scene.start must not have one dereferenced
+   * after destroy().
+   */
+  private commitOrRestore(next: Room, restore: () => void, what: string): void {
+    const generation = this.generation;
+    const version = this.room.version;
+
+    const guarded = (): void => {
+      if (generation !== this.generation) return;
+      if (this.halted || this.leaving) return;
+      restore();
+    };
+    const stalled = this.time.delayedCall(COMMIT_STALLED_MS, () => {
+      if (this.room.version === version) guarded();
+    });
+
+    void commitRoom(next, version)
+      .then((landed) => {
+        if (!landed) guarded();
+      })
+      .catch((error) => {
+        console.warn(`${what} rejected`, error);
+        guarded();
+      })
+      .finally(() => stalled.remove());
+  }
+
+  /**
    * Mints a turn and commits it. Nothing animates here: this device waits for
    * its own snapshot like every other, so all four render from one document
    * rather than from a local guess.
+   *
+   * A write that does not land re-arms ルーレット through `refreshSpin`,
+   * which re-reads whose turn it is: if the room moved on under a slow write,
+   * the button correctly stays down.
    */
   private takeTurn(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinMode('disabled');
 
-    // Captured before the async boundary: Phaser reuses this scene instance
-    // across scene.start, and create() resets `halted`/`leaving` to false
-    // for the new visit — so if this write is still in flight when the
-    // player leaves and comes back, checking those two alone would read as
-    // "current visit, all clear" even though this callback belongs to the
-    // one before. Comparing generations catches that even after every other
-    // flag has been reset out from under it.
-    const generation = this.generation;
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
-    void commitRoom(applySpin(this.room, { type: 'spin', roll, draw }), this.room.version).catch(
-      (error) => {
-        console.warn('spin rejected', error);
-        // A later visit on this same reused instance: this.room, pending,
-        // and spinButton all belong to that visit now, not this write. Bail
-        // before consulting any of them — halted/leaving describe *this*
-        // visit and would both read false here regardless of what actually
-        // happened to the one this callback came from.
-        if (generation !== this.generation) return;
-        // A corrupt snapshot, a dead listener, or a scene.start already
-        // queued by リセット / メニューへ can all land while this write is
-        // in flight. Re-arming ルーレット under `halted` would let a tap
-        // run reduce() on a room this device can no longer trust and write
-        // it back — the exact thing the latch exists to prevent; racing
-        // scene.start would dereference this.scene after destroy() clears
-        // it. None of the three is coming back to re-arm this button, so
-        // there is nothing to do.
-        if (this.halted || this.leaving) return;
-        // The write never landed, so no snapshot is coming to re-arm this
-        // button — do it here, or the match wedges for everyone. A version
-        // guard rejecting the write (commitRoom resolving false) is the
-        // opposite case: someone else wrote, and their snapshot is on its
-        // way, so that path is deliberately left alone.
-        this.refreshSpin();
-      },
+    this.commitOrRestore(
+      applySpin(this.room, { type: 'spin', roll, draw }),
+      () => this.refreshSpin(),
+      'spin',
     );
   }
 
@@ -1284,10 +1330,15 @@ export class LifeScene extends Phaser.Scene {
    *
    * Takes only the log: whose event it is comes from `this.room`, the newest
    * snapshot, since a seat cannot change mid-match.
+   *
+   * `retry` is set by the one caller that repaints without a snapshot behind
+   * it — `rearmNextButton`, after a tap that went nowhere. Every other call
+   * is drawing a step that did arrive, and clears the label back by leaving
+   * it false.
    */
-  private renderEventPanel(log: TurnLog): void {
+  private renderEventPanel(log: TurnLog, retry = false): void {
     const step = revealStep(log);
-    const panel = eventPanel(step, log.player === this.myPlayerIndex());
+    const panel = eventPanel(step, log.player === this.myPlayerIndex(), retry);
 
     for (const cell of this.statCells) {
       cell.value.setVisible(panel.showStats);
@@ -1422,9 +1473,9 @@ export class LifeScene extends Phaser.Scene {
    *
    * The write is built from `this.room` — the newest snapshot — exactly as
    * `takeTurn`'s is, because `commitRoom`'s version guard needs it. The
-   * rejection repaint instead reads `this.state`: that is what is on
-   * screen, and `this.room` can legitimately be ahead of it when a
-   * snapshot is still queued behind an in-flight `animating` walk.
+   * repaint that puts the button back instead reads `this.state`: that is
+   * what is on screen, and `this.room` can legitimately be ahead of it when
+   * a snapshot is still queued behind an in-flight `animating` walk.
    *
    * The `halted` guard is this method's own, not a formality. ルーレット is
    * kept off an untrusted room by `refreshSpin`, which every path that could
@@ -1438,25 +1489,28 @@ export class LifeScene extends Phaser.Scene {
   private advanceEvent(): void {
     if (this.halted) return;
     if (!canAdvance(this.room, this.clientId)) return;
-    // A double tap must not write twice; the arriving snapshot re-paints it.
+    // A double tap must not write twice; the arriving snapshot re-paints it
+    // — or `commitOrRestore` does, if that snapshot is never coming.
     this.nextButton.disableInteractive();
 
-    const generation = this.generation;
-    void commitRoom(applyAdvance(this.room), this.room.version).catch((error) => {
-      console.warn('advance rejected', error);
-      // A later visit on this same reused instance — see takeTurn.
-      if (generation !== this.generation) return;
-      if (this.halted || this.leaving) return;
-      // The write never landed, so no snapshot is coming to re-arm this
-      // button. A version guard rejecting the write (commitRoom resolving
-      // false) is the opposite case: someone else wrote, their snapshot is
-      // on its way, and that path is deliberately left alone.
-      // Structural, not incidental: only repaint over a popup that is
-      // actually up, rather than relying on step/turn/halted to imply it.
-      if (!this.eventUi.visible) return;
-      const log = this.state?.last;
-      if (log != null) this.renderEventPanel(log);
-    });
+    this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton(), 'advance');
+  }
+
+  /**
+   * Puts つぎへ back after a tap that never reached the room, labelled
+   * もういちど so the player can tell a button that is waiting for them from
+   * one that swallowed their tap.
+   *
+   * Structural, not incidental: only repaints over a popup that is actually
+   * up, rather than relying on step/turn/halted to imply it. If the popup
+   * closed while the write was in flight, its own `setEventActive(false)`
+   * has already disabled the button and there is nothing to bring back.
+   */
+  private rearmNextButton(): void {
+    if (!this.eventUi.visible) return;
+
+    const log = this.state?.last;
+    if (log != null) this.renderEventPanel(log, true);
   }
 
   private finishTurn(): void {

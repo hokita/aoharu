@@ -11,6 +11,9 @@ export interface EventPanel {
   button: { label: string } | null;
 }
 
+/** What the button says when the last tap never reached the room. */
+export const RETRY_LABEL = 'もういちど';
+
 /**
  * The panel at `step`, for a device that either did (`isOwner`) or did not
  * throw the dice.
@@ -18,12 +21,20 @@ export interface EventPanel {
  * Only the thrower gets a button: their taps drive the popup on every device,
  * so a button anywhere else would be a lie. Nothing takes its place — the
  * panel header already names whose event this is.
+ *
+ * `retry` is the state after a tap that went nowhere. Advancing is a network
+ * write, so a tap can be refused, rejected, or — an offline phone's answer —
+ * simply never answered at all, and the step it was aiming at never arrives.
+ * The button comes back either way, and says so: an unchanged つぎへ over a
+ * popup that did not move reads as a dead button, which is exactly what it
+ * looked like to the player the first time.
  */
-export function eventPanel(step: RevealStep, isOwner: boolean): EventPanel {
+export function eventPanel(step: RevealStep, isOwner: boolean, retry = false): EventPanel {
   const showStats = step >= 1;
   if (!isOwner || step >= 2) return { showStats, button: null };
 
-  return { showStats, button: { label: step === 0 ? 'つぎへ' : 'とじる' } };
+  const label = step === 0 ? 'つぎへ' : 'とじる';
+  return { showStats, button: { label: retry ? RETRY_LABEL : label } };
 }
 
 /** Which popups are open over the board. */

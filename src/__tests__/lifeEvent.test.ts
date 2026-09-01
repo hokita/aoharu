@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { boardButtons, eventPanel } from '../ui/lifeEvent';
+import { boardButtons, eventPanel, RETRY_LABEL } from '../ui/lifeEvent';
 
 describe('eventPanel', () => {
   it('shows the card alone first, offering to go on', () => {
@@ -23,6 +23,21 @@ describe('eventPanel', () => {
   it('offers nothing once the popup is closed', () => {
     expect(eventPanel(2, true).button).toBeNull();
     expect(eventPanel(2, false).button).toBeNull();
+  });
+
+  // A tap that never reached the room leaves the popup exactly where it was,
+  // so an unchanged label would read as the same dead button that swallowed
+  // the first tap.
+  it('asks for the tap again when the last one never landed', () => {
+    expect(eventPanel(0, true, true)).toEqual({ showStats: false, button: { label: RETRY_LABEL } });
+    expect(eventPanel(1, true, true)).toEqual({ showStats: true, button: { label: RETRY_LABEL } });
+  });
+
+  // Nothing about a failed write gives a spectator a button, or reopens a
+  // popup the room has already closed.
+  it('offers no retry where there was no button', () => {
+    expect(eventPanel(0, false, true).button).toBeNull();
+    expect(eventPanel(2, true, true).button).toBeNull();
   });
 });
 
