@@ -100,7 +100,14 @@ duplicate *spin* is still refused, which is what the guard was written for.
 
   Absent is the legacy case: a match already in progress when this ships has no
   `step`, and rejecting it would freeze every connected client on the error
-  banner mid-match. The scene reads it as `?? 0`.
+  banner mid-match. The scene reads it through `revealStep`, which defaults an
+  absent step to **2 (closed)**, not 0 — see that helper's own doc comment in
+  `src/core/life/state.ts` for why the direction matters: during a rolling
+  deploy an old client dismisses a step-less turn locally and never writes an
+  `advance`, so reading it as open (0) would sync a popup on every new client
+  that turn reaches with no button and no way to ever close it, wedging the
+  match the moment it becomes a new client's turn. Reading it as closed instead
+  costs only a missed event card on that one legacy turn, and play continues.
 
 ### `src/scenes/LifeScene.ts`
 
@@ -205,17 +212,29 @@ Non-rollers get an empty footer — no button, no waiting text.
   the parked-resume branch gone.
 - **Advance write rejected** — version conflict; the winning write's snapshot is
   already inbound. Do nothing.
-- **Legacy document without `step`** — accepted by `isRenderable`, read as 0.
+- **Legacy document without `step`** — accepted by `isRenderable`, read as
+  **2 (closed)** by `revealStep`, not 0. A rolling deploy can leave a live
+  match with a turn an old client minted and dismissed only locally, never
+  writing the `advance` that does not exist in its bundle. Reading that
+  absence as open would sync a popup on a new client with no button (it did
+  not throw the dice) while `refreshSpin` disables ルーレット for as long as
+  the popup is visible — wedging the match the instant it becomes that
+  client's turn, recoverable only by リセット, which throws the match away.
+  Reading it as closed instead shows no popup for that one legacy turn and
+  lets play continue; `canAdvance` refuses the log too, for the same reason.
 
 ## Testing
 
 - `src/__tests__/lifeState.test.ts` — `advance` increments only `last.step`;
-  stops at 2; is a no-op on `last === null`; still works when `finished` is
-  true (the guard fix); `spin` sets `step: 2` on an eventless square and 0
-  otherwise.
+  stops at 2; is a no-op on `last === null` and on a legacy log with no
+  `step` (closed, per `revealStep`, not an increment to 1 — and never NaN);
+  still works when `finished` is true (the guard fix); `spin` sets `step: 2`
+  on an eventless square and 0 otherwise; `revealStep` itself reads an absent
+  step as 2, a stored 0/1/2 as itself, and never throws on garbage.
 - `src/__tests__/lifeRoom.test.ts` — `canAdvance` is true only for the roller,
   false for the player whose turn it now is, false for a spectator, false at
-  step 2; `applyAdvance` normalises `names`; `isRenderable` accepts step 0/1/2
+  step 2, and false for a legacy log with no `step` — even for the roller;
+  `applyAdvance` normalises `names`; `isRenderable` accepts step 0/1/2
   and absent, rejects 3, -1, 1.5, and non-numbers.
 - `src/__tests__/lifeEvent.test.ts` (new) — the panel table above.
 - `src/__tests__/lifeEvent.test.ts` — `boardButtons`, the pure helper

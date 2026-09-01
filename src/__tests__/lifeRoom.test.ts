@@ -802,6 +802,20 @@ describe('canAdvance', () => {
   it('refuses before anyone has moved', () => {
     expect(canAdvance(playing([0, 'a'], [1, 'b']), 'a')).toBe(false);
   });
+
+  // The whole point of routing through revealStep: a log with no `step` was
+  // minted by a client whose bundle predates `advance` entirely. It already
+  // dismissed its own popup locally and will never write one, so nobody —
+  // not even the player `owners` names as the thrower — may advance it.
+  // Granting the thrower a button here would open a synced popup that only
+  // this one client, which never asked for it, could ever close.
+  it('refuses a legacy log with no step, even for the thrower', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+    const legacy = { ...room, state: { ...state, last: lastLike({ player: state.last?.player }) } };
+
+    expect(canAdvance(legacy, thrower(room))).toBe(false);
+  });
 });
 
 describe('applyAdvance', () => {
@@ -849,8 +863,11 @@ describe('isRenderable and the reveal step', () => {
   });
 
   // A match already under way when the step shipped has a log with no
-  // `step` at all. The thrower's first tap must not poison the document
-  // with NaN — that would fail isRenderable on every connected client.
+  // `step` at all. `canAdvance` refuses that log (see below), so nobody's
+  // tap ever reaches `applyAdvance` for it in practice — but `applyAdvance`
+  // itself still must not poison the document with NaN if it somehow did,
+  // and a legacy log reads as already-closed, so advancing it is a no-op
+  // that stays renderable.
   it('stays renderable after advancing a legacy log without step', () => {
     const room = spun();
     const state = room.state as LifeState;
@@ -858,7 +875,7 @@ describe('isRenderable and the reveal step', () => {
 
     const advanced = applyAdvance(legacy);
 
-    expect((advanced.state as LifeState).last?.step).toBe(1);
+    expect((advanced.state as LifeState).last?.step).toBeUndefined();
     expect(isRenderable(advanced)).toBe(true);
   });
 });

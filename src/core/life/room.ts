@@ -8,7 +8,7 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX } from './board';
-import { createLife, type LifeAction, type LifeState, reduce } from './state';
+import { createLife, type LifeAction, type LifeState, reduce, revealStep } from './state';
 import { STAT_KEYS, score } from './stats';
 
 export const SEAT_COUNT = 4;
@@ -229,13 +229,19 @@ export function applyAdvance(room: Room): Room {
  * moved to the next player, so the player who threw the dice is precisely the
  * one `isMyTurn` answers false for. Total and defensive like its neighbours —
  * it reads a snapshot straight off the network.
+ *
+ * A legacy log with no `step` reads as closed via `revealStep`, so this is
+ * false for it — nobody, not even the thrower, can advance a turn an old
+ * client minted. That client dismissed its own popup locally and will never
+ * write an `advance`; treating the log as open (step 0) would instead grant
+ * the button to the one client that can never legally use it.
  */
 export function canAdvance(room: Room, clientId: string): boolean {
   if (room.phase !== 'playing' || room.state === null) return false;
 
   const last = room.state.last;
   if (last === null || last === undefined) return false;
-  if ((last.step ?? 0) >= 2) return false;
+  if (revealStep(last) >= 2) return false;
 
   return room.owners[last.player] === clientId;
 }
@@ -440,7 +446,8 @@ export function isRenderable(room: Room): boolean {
 
     // Absent is legal: a match already in progress when the step shipped has
     // no `step`, and rejecting it would freeze every client on the error
-    // banner mid-match. LifeScene reads it as `?? 0`.
+    // banner mid-match. `revealStep` reads it as closed (2), not the card —
+    // see that function's own comment for why.
     if (l.step !== undefined) {
       if (typeof l.step !== 'number' || !Number.isInteger(l.step)) return false;
       if (l.step < 0 || l.step > 2) return false;

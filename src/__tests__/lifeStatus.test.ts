@@ -729,3 +729,62 @@ describe('playTurn, on a further step of the turn already drawn', () => {
     expect(scene.finishTurn).toHaveBeenCalled();
   });
 });
+
+/**
+ * A stand-in for the parts of LifeScene that `reveal` touches, layered on
+ * `fakeAdvanceScene`. The die-and-walk animation that precedes `reveal` in
+ * `playTurn` needs a real Phaser scene, but `reveal` itself does not, so it
+ * can be driven directly — which is what lets this reach the actual wedge
+ * Codex flagged: a *new* turn (not a further step of one already drawn)
+ * whose log has no `step` at all, because the client that minted it predates
+ * the `advance` action entirely.
+ */
+function fakeRevealScene(clientId: string) {
+  return {
+    ...fakeAdvanceScene(clientId),
+    syncTokens: vi.fn(),
+    renderEventContent: vi.fn(),
+    starBurst: { explode: vi.fn() },
+    puffBurst: { explode: vi.fn() },
+    reveal: LifeScene.prototype['reveal'],
+  };
+}
+
+describe('reveal, on a turn minted by a client that predates step', () => {
+  // The bug: `?? 0` read an absent step as open (0). A new client landing
+  // here for a turn an old client dismissed only *locally* — that old
+  // client's bundle has no `advance` to write — opened a synced popup on
+  // every new client that turn reached. None of them threw those dice, so
+  // eventPanel gave every one of them no button, and refreshSpin disabled
+  // ルーレット for as long as the popup stayed visible: the match wedged
+  // solid the moment it became a new client's turn. revealStep reads the
+  // absence as already-closed, so the popup must not open at all here.
+  it('does not open the event popup for a legacy log', () => {
+    const scene = fakeRevealScene('cid-c');
+    const legacyLog = turnAt(undefined as unknown as RevealStep);
+    const legacyState = stateAt(undefined as unknown as RevealStep);
+    const done = vi.fn();
+
+    scene.reveal(legacyLog, legacyState, done);
+
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  // The wedge itself: cid-c is the player the turn has already moved to. A
+  // popup stuck open with no button would leave refreshSpin disabling
+  // ルーレット right when it becomes their turn. With the popup never open,
+  // refreshSpin arms it instead.
+  it('leaves ルーレット armed for the next player instead of disabled', () => {
+    const scene = fakeRevealScene('cid-c');
+    const legacyLog = turnAt(undefined as unknown as RevealStep);
+    const legacyState = stateAt(undefined as unknown as RevealStep);
+
+    scene.reveal(legacyLog, legacyState, vi.fn());
+    scene.refreshSpin();
+
+    expect(scene.spinMode).toBe('roll');
+  });
+});

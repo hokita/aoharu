@@ -139,16 +139,51 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   };
 }
 
+/**
+ * How an absent `step` reads: closed, not the card. See `revealStep`.
+ *
+ * A room written before this field existed can still be mid-match during a
+ * rolling deploy. Its turns are dismissed *locally* by whatever old client
+ * minted them — that client's bundle predates the `advance` action, so it
+ * never writes one; it just tears its own popup down and moves on. Reading
+ * the absence as 0 would open a *synced* popup on every new client that
+ * turn reaches, on a document nobody there ever threw dice for: `canAdvance`
+ * hands that client no button, `refreshSpin` disables ルーレット for as long
+ * as the popup is visible, and the table wedges solid the moment it becomes
+ * a new client's turn — only リセット recovers, and that throws the match
+ * away. Reading absent as already-closed instead means a legacy turn shows
+ * no popup at all on a new client, and play just continues; the cost is that
+ * a new client misses the event card for turns an old client minted during
+ * the deploy window — a visible but non-blocking degradation next to a
+ * wedged match.
+ */
+const LEGACY_STEP: RevealStep = 2;
+
+/**
+ * `log.step`, defaulting an absent value to `LEGACY_STEP`.
+ *
+ * Total: never throws, whatever shape `log` is handed. It is reached from
+ * `isRenderable`-adjacent defensive code — `advance`, `canAdvance`, and every
+ * scene reader that used to write `?? 0` by hand — so it has to survive
+ * garbage straight off the network, not just the well-typed `TurnLog` its
+ * signature promises.
+ */
+export function revealStep(log: TurnLog): RevealStep {
+  if (log === null || typeof log !== 'object') return LEGACY_STEP;
+
+  const { step } = log as { step?: unknown };
+  return step === 0 || step === 1 || step === 2 ? step : LEGACY_STEP;
+}
+
 /** Walks the popup one step forward, touching nothing else. */
 function advance(state: LifeState): LifeState {
   const last = state.last;
   if (last === null) return state;
 
-  // A document written before `step` existed has no `step` at all — the
-  // same case `isRenderable` deliberately accepts. Every other reader
-  // defends with `?? 0`; this must too, or raw `undefined` arithmetic mints
-  // NaN, a legal Firestore double that fails `isRenderable` on every client.
-  const step = last.step ?? 0;
+  // A legacy log reads as already-closed (see LEGACY_STEP), so this is a
+  // no-op rather than an increment — there is nothing to advance on a turn
+  // this device never saw open.
+  const step = revealStep(last);
   if (step >= 2) return state;
 
   return { ...state, last: { ...last, step: (step + 1) as RevealStep } };

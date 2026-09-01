@@ -7,7 +7,9 @@ import {
   type RevealStep,
   ROULETTE_MAX,
   reduce,
+  revealStep,
   rollRoulette,
+  type TurnLog,
 } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 
@@ -241,11 +243,15 @@ describe('reveal step', () => {
     expect(advance(fresh)).toEqual(fresh);
   });
 
-  // A document written before `step` existed has no `step` at all. Every
-  // other reader defends with `?? 0`; `advance` must too, or raw `undefined`
-  // arithmetic produces NaN — a legal Firestore double that fails
+  // A document written before `step` existed has no `step` at all — the
+  // same case `isRenderable` deliberately accepts. `revealStep` reads that
+  // absence as already-closed (2), not the card (0): the old client that
+  // minted this log dismissed its popup locally and will never write an
+  // `advance`, so treating it as open would sync a popup nobody can ever
+  // close. `advance` on such a log is therefore a no-op — importantly, not
+  // NaN, which raw `undefined` arithmetic would produce and which would fail
   // isRenderable on every connected client.
-  it('advances a log with step absent to 1, not NaN', () => {
+  it('does nothing to a log with step absent, and does not produce NaN', () => {
     const zero = spin(createLife(['あなた']), 3, 0.5);
     if (zero.last === null) throw new Error('a spin always writes a log');
     const legacy: LifeState = {
@@ -253,7 +259,10 @@ describe('reveal step', () => {
       last: { ...zero.last, step: undefined as unknown as RevealStep },
     };
 
-    expect(advance(legacy).last?.step).toBe(1);
+    const advanced = advance(legacy);
+
+    expect(advanced).toEqual(legacy);
+    expect(advanced.last?.step).not.toBeNaN();
   });
 
   // The `finished` guard is narrowed to `spin` rather than blanket. This
@@ -276,5 +285,35 @@ describe('reveal step', () => {
     const walked = spinTimes(createLife(['あなた']), 6, Math.ceil(GOAL_INDEX / 6));
 
     expect(spin(walked, 3)).toBe(walked);
+  });
+});
+
+describe('revealStep', () => {
+  /** A log fixture, loosely typed so `step` can be forced to shapes reduce() never produces. */
+  function logWith(step: unknown): TurnLog {
+    return { player: 0, roll: 1, from: 0, to: 1, event: null, step } as unknown as TurnLog;
+  }
+
+  // The whole point of this helper: an absent step reads as closed, not the
+  // card — see LEGACY_STEP's own comment for why the direction matters.
+  it('reads an absent step as closed (2)', () => {
+    expect(revealStep(logWith(undefined))).toBe(2);
+  });
+
+  it.each([0, 1, 2] as const)('reads a stored step %i as itself', (step) => {
+    expect(revealStep(logWith(step))).toBe(step);
+  });
+
+  // Reached from isRenderable-adjacent defensive code, so it must survive
+  // garbage off the network, not just the well-typed TurnLog its signature
+  // promises.
+  it('is total: never throws, and defaults anything else to closed', () => {
+    for (const garbage of [null, undefined, 'nope', 3, {}, []]) {
+      expect(() => revealStep(garbage as unknown as TurnLog)).not.toThrow();
+    }
+    expect(revealStep(null as unknown as TurnLog)).toBe(2);
+    expect(revealStep(logWith(3))).toBe(2);
+    expect(revealStep(logWith(-1))).toBe(2);
+    expect(revealStep(logWith('1'))).toBe(2);
   });
 });

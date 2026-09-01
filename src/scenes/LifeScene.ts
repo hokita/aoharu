@@ -17,7 +17,7 @@ import {
   SEAT_COUNT,
   seatOfPlayer,
 } from '../core/life/room';
-import { type LifeState, type RevealStep, rollRoulette, type TurnLog } from '../core/life/state';
+import { type LifeState, revealStep, rollRoulette, type TurnLog } from '../core/life/state';
 import {
   type Effects,
   isGain,
@@ -618,7 +618,7 @@ export class LifeScene extends Phaser.Scene {
     // the popup moving on.
     if (this.isSameTurn(log)) {
       this.state = state;
-      if ((log.step ?? 0) >= 2) {
+      if (revealStep(log) >= 2) {
         this.setEventActive(false);
         this.finishTurn();
       } else {
@@ -692,7 +692,7 @@ export class LifeScene extends Phaser.Scene {
     // behind them. Drawn statically, at the document's step — the first
     // snapshot is still where we came in, so nothing animates.
     const log = state.last;
-    if (log !== null && log.event !== null && (log.step ?? 0) < 2) {
+    if (log !== null && log.event !== null && revealStep(log) < 2) {
       this.renderEventContent(log, state);
       this.setEventActive(true);
     } else {
@@ -1065,8 +1065,9 @@ export class LifeScene extends Phaser.Scene {
     this.renderEventContent(log, state);
 
     // Snapshots coalesce, so a fast thrower's taps can land before this
-    // device ever drew the popup. Nothing to open in that case.
-    if ((log.step ?? 0) >= 2) {
+    // device ever drew the popup. Nothing to open in that case — and a
+    // legacy log with no `step` reads the same way, via `revealStep`.
+    if (revealStep(log) >= 2) {
       this.finishTurn();
       done();
       return;
@@ -1115,7 +1116,7 @@ export class LifeScene extends Phaser.Scene {
    * snapshot, since a seat cannot change mid-match.
    */
   private renderEventPanel(log: TurnLog): void {
-    const step = (log.step ?? 0) as RevealStep;
+    const step = revealStep(log);
     const panel = eventPanel(step, log.player === this.myPlayerIndex());
 
     for (const cell of this.statCells) {
