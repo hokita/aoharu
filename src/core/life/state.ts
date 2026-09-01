@@ -17,6 +17,16 @@ export interface Player {
   goal: boolean;
 }
 
+/**
+ * How far the event popup has been advanced: the card alone, the card with
+ * the stat changes, then closed.
+ *
+ * It lives on the turn log rather than on the state because the popup is
+ * drawn entirely from the log — and because `reduce` rebuilds `last` on
+ * every spin, which resets it for free.
+ */
+export type RevealStep = 0 | 1 | 2;
+
 /** What the last transition did. The scene animates from this. */
 export interface TurnLog {
   /** Index into `players` of whoever moved. */
@@ -26,6 +36,7 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  step: RevealStep;
 }
 
 export interface LifeState {
@@ -40,8 +51,11 @@ export interface LifeState {
  * `roll` moves the token; `draw` — a number in [0, 1) — picks the event off
  * the landing square's pool. Both are minted by the caller for the same
  * reason: see `rollRoulette`.
+ *
+ * `advance` carries nothing: it walks the popup one step forward, and which
+ * step that is comes from the state being folded, not from the caller.
  */
-export type LifeAction = { type: 'spin'; roll: number; draw: number };
+export type LifeAction = { type: 'spin'; roll: number; draw: number } | { type: 'advance' };
 
 export const ROULETTE_MAX = 6;
 
@@ -82,7 +96,12 @@ function nextTurn(players: Player[], from: number): number {
 }
 
 export function reduce(state: LifeState, action: LifeAction): LifeState {
-  // A late or duplicate action moves no one.
+  if (action.type === 'advance') return advance(state);
+
+  // A late or duplicate spin moves no one. Deliberately not applied to
+  // `advance`: the transition that carries the last player to the goal sets
+  // `finished` *and* produces that player's final popup, so a blanket guard
+  // here would refuse the tap that closes it and freeze the table.
   if (state.finished) return state;
 
   const index = state.turn;
@@ -110,7 +129,17 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       from: player.position,
       to,
       event,
+      // A square with no event has no popup to pace, so it is born closed.
+      step: event ? 0 : 2,
     },
     finished: players.every((p) => p.goal),
   };
+}
+
+/** Walks the popup one step forward, touching nothing else. */
+function advance(state: LifeState): LifeState {
+  const last = state.last;
+  if (last === null || last.step >= 2) return state;
+
+  return { ...state, last: { ...last, step: (last.step + 1) as RevealStep } };
 }

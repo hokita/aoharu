@@ -16,6 +16,10 @@ function spinTimes(state: LifeState, roll: number, times: number): LifeState {
   return next;
 }
 
+function advance(state: LifeState): LifeState {
+  return reduce(state, { type: 'advance' });
+}
+
 describe('createLife', () => {
   it('starts everyone on the first square with the starting stats', () => {
     const state = createLife(['あなた']);
@@ -76,6 +80,7 @@ describe('reduce', () => {
       from: 0,
       to: 2,
       event: drawEvent(tier, 0.1),
+      step: 0,
     });
   });
 
@@ -172,5 +177,79 @@ describe('rollRoulette', () => {
     const seen = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((v) => rollRoulette(() => v)));
 
     expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe('reveal step', () => {
+  // The popup is what `step` paces, so a square with no event is born
+  // already-closed rather than making every caller special-case it.
+  it('opens a drawn event at step 0', () => {
+    const state = spin(createLife(['あなた']), 3, 0.5);
+    if (state.last === null) throw new Error('a spin always writes a log');
+
+    expect(state.last.event).not.toBeNull();
+    expect(state.last.step).toBe(0);
+  });
+
+  // スタート and ゴール are the board's only tierless squares, and ゴール is
+  // the only one a spin can land on. A square that deals nothing has no popup
+  // to pace, so it is born closed rather than making callers special-case it.
+  it('starts an eventless square already closed', () => {
+    const state = spin(createLife(['あなた']), GOAL_INDEX);
+
+    expect(BOARD[GOAL_INDEX].tier).toBeNull();
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('advances one step at a time', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    const one = advance(zero);
+    const two = advance(one);
+
+    expect(one.last?.step).toBe(1);
+    expect(two.last?.step).toBe(2);
+  });
+
+  it('stops at closed rather than running past it', () => {
+    let state = spin(createLife(['あなた']), 3, 0.5);
+    for (let i = 0; i < 5; i++) state = advance(state);
+
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('changes nothing but the step', () => {
+    const before = spin(createLife(['あなた', 'ともだち']), 3, 0.5);
+    const after = advance(before);
+
+    expect(after.players).toEqual(before.players);
+    expect(after.turn).toBe(before.turn);
+    expect(after.finished).toBe(before.finished);
+    expect({ ...after.last, step: 0 }).toEqual({ ...before.last, step: 0 });
+  });
+
+  it('does nothing before anyone has moved', () => {
+    const fresh = createLife(['あなた']);
+
+    expect(advance(fresh)).toEqual(fresh);
+  });
+
+  // The last player to reach the goal sets `finished` in the very
+  // transition that produced their final popup. A blanket `finished` guard
+  // would refuse the closing tap and freeze the table on that popup.
+  it('still closes the popup on the turn that finished the match', () => {
+    const walked = spinTimes(createLife(['あなた']), 6, Math.ceil(GOAL_INDEX / 6));
+
+    expect(walked.finished).toBe(true);
+
+    const closed = advance(advance(walked));
+
+    expect(closed.last?.step).toBe(2);
+  });
+
+  it('still refuses a spin once the match is finished', () => {
+    const walked = spinTimes(createLife(['あなた']), 6, Math.ceil(GOAL_INDEX / 6));
+
+    expect(spin(walked, 3)).toBe(walked);
   });
 });
