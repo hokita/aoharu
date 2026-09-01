@@ -210,6 +210,37 @@ export function applySpin(room: Room, action: LifeAction): Room {
 }
 
 /**
+ * Walks the open event popup one step forward for everyone.
+ *
+ * `names` is normalized here for the same reason as in `applySpin`: a match
+ * opened by a client from before names existed would leave every later write
+ * unwritable.
+ */
+export function applyAdvance(room: Room): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'advance' }) };
+}
+
+/**
+ * Whether `clientId` may advance the event popup right now.
+ *
+ * Deliberately not `isMyTurn`: by the time a popup is up, `turn` has already
+ * moved to the next player, so the player who threw the dice is precisely the
+ * one `isMyTurn` answers false for. Total and defensive like its neighbours —
+ * it reads a snapshot straight off the network.
+ */
+export function canAdvance(room: Room, clientId: string): boolean {
+  if (room.phase !== 'playing' || room.state === null) return false;
+
+  const last = room.state.last;
+  if (last === null || last === undefined) return false;
+  if ((last.step ?? 0) >= 2) return false;
+
+  return room.owners[last.player] === clientId;
+}
+
+/**
  * A fresh lobby that carries `version` forward.
  *
  * Returning `createRoom()` alone would reset the version to 0, and every
@@ -352,6 +383,7 @@ export function isRenderable(room: Room): boolean {
       from?: unknown;
       to?: unknown;
       event?: unknown;
+      step?: unknown;
     };
 
     if (
@@ -404,6 +436,14 @@ export function isRenderable(room: Room): boolean {
       ) {
         return false;
       }
+    }
+
+    // Absent is legal: a match already in progress when the step shipped has
+    // no `step`, and rejecting it would freeze every client on the error
+    // banner mid-match. LifeScene reads it as `?? 0`.
+    if (l.step !== undefined) {
+      if (typeof l.step !== 'number' || !Number.isInteger(l.step)) return false;
+      if (l.step < 0 || l.step > 2) return false;
     }
   }
 
