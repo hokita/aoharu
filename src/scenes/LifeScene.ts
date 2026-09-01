@@ -1186,21 +1186,25 @@ export class LifeScene extends Phaser.Scene {
    * background or resync and skip straight past it, or an old bundle in a
    * mixed deployment can dismiss it locally and write the next turn
    * without ever minting one. A device that missed it is still showing a
-   * *previous* turn's card when the next log — a different player's, or a
-   * square with no event — reaches this method. Both of `reveal`'s early
-   * returns retire whatever popup is on screen with `setEventActive(false)`
-   * before calling `finishTurn`, regardless of whether it belongs to the
-   * log just handed in — idempotent, so it costs nothing on the ordinary
-   * path where nothing was left open. Skipping that would leave
-   * `finishTurn`'s `refreshSpin` reading a stale `eventUi.visible` as
-   * still-covered and disable ルーレット for good, on every device, with
-   * no further snapshot ever coming to close a popup that no longer
-   * belongs to any turn in play — the same wedge `showRoomError`'s own
-   * closing call prevents for the one device it errors out from under.
+   * *previous* turn's card when the next log — a different player's, a
+   * square with no event, or a stage advance — reaches this method. All
+   * three of `reveal`'s early returns retire whatever popup is on screen
+   * with `setEventActive(false)` before calling `finishTurn` (directly, or
+   * via `playStageAdvance`), regardless of whether it belongs to the log
+   * just handed in — idempotent, so it costs nothing on the ordinary path
+   * where nothing was left open. Skipping that would leave `finishTurn`'s
+   * `refreshSpin` reading a stale `eventUi.visible` as still-covered and
+   * disable ルーレット for good, on every device, with no further snapshot
+   * ever coming to close a popup that no longer belongs to any turn in
+   * play — the same wedge `showRoomError`'s own closing call prevents for
+   * the one device it errors out from under.
    */
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
     this.state = state;
     if (log.advancedFrom !== null) {
+      // Same stale-popup hazard as this method's other two early returns —
+      // see the doc comment above — before playStageAdvance's own finishTurn.
+      this.setEventActive(false);
       this.playStageAdvance(state, done);
       return;
     }
