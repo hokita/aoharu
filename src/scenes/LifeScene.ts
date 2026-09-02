@@ -41,7 +41,7 @@ import {
   restOverlay,
 } from '../ui/lifeChrome';
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
-import { boardButtons, eventPanel } from '../ui/lifeEvent';
+import { boardButtons, eventPanel, type TapPhase } from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -50,6 +50,7 @@ import {
   ensureRoundedRect,
   PAWN_TEXTURES,
   SPARK_TEXTURE,
+  SPINNER_TEXTURE,
   STAR_TEXTURE,
   tileTexture,
 } from '../ui/lifeTextures';
@@ -103,6 +104,9 @@ const HOP_DURATION = 120;
  * transaction can hang rather than fail.
  */
 const COMMIT_STALLED_MS = 6000;
+
+/** One full turn of the waiting ring. */
+const SPINNER_TURN = 900;
 
 /** Where the stage name sits, in the band between the stat HUD and TURN_Y. */
 const STAGE_LABEL_Y = 124;
@@ -245,6 +249,8 @@ export class LifeScene extends Phaser.Scene {
   private eventLabel!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
   private nextButton!: Phaser.GameObjects.Image;
+  /** The waiting ring, up in the button's place while a write is in flight. */
+  private eventSpinner!: Phaser.GameObjects.Image;
   /** Held beside the button so the two can be hidden together. */
   private nextLabel!: Phaser.GameObjects.Text;
   private starBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -1331,14 +1337,14 @@ export class LifeScene extends Phaser.Scene {
    * Takes only the log: whose event it is comes from `this.room`, the newest
    * snapshot, since a seat cannot change mid-match.
    *
-   * `retry` is set by the one caller that repaints without a snapshot behind
-   * it — `rearmNextButton`, after a tap that went nowhere. Every other call
-   * is drawing a step that did arrive, and clears the label back by leaving
-   * it false.
+   * `phase` is passed only by the two callers that repaint without a
+   * snapshot behind them: `advanceEvent` while its write is in flight, and
+   * `rearmNextButton` after one that went nowhere. Every other call is
+   * drawing a step that did arrive, and takes the default back to 'ready'.
    */
-  private renderEventPanel(log: TurnLog, retry = false): void {
+  private renderEventPanel(log: TurnLog, phase: TapPhase = 'ready'): void {
     const step = revealStep(log);
-    const panel = eventPanel(step, log.player === this.myPlayerIndex(), retry);
+    const panel = eventPanel(step, log.player === this.myPlayerIndex(), phase);
 
     for (const cell of this.statCells) {
       cell.value.setVisible(panel.showStats);
@@ -1348,13 +1354,44 @@ export class LifeScene extends Phaser.Scene {
     if (panel.button === null) {
       this.nextButton.setVisible(false).disableInteractive();
       this.nextLabel.setVisible(false);
+      this.setSpinnerActive(false);
       return;
     }
-    this.nextButton.setVisible(true).setInteractive({ useHandCursor: true });
-    // repaintText, not setText: the label swaps between つぎへ and とじる,
-    // and a same-string set would skip the repaint after a late font load.
-    repaintText(this.nextLabel, panel.button.label);
-    this.nextLabel.setVisible(true);
+    this.nextButton.setVisible(true);
+    // Waiting on the room: the ring takes the label's place, and the button
+    // stops taking taps until an answer arrives — a second one would write
+    // the same step twice.
+    this.setSpinnerActive(panel.button.spinner);
+    if (panel.button.spinner) this.nextButton.disableInteractive();
+    else this.nextButton.setInteractive({ useHandCursor: true });
+
+    this.nextLabel.setVisible(panel.button.label !== null);
+    // repaintText, not setText: the label swaps between つぎへ, とじる and
+    // もういちど, and a same-string set would skip the repaint after a late
+    // font load.
+    if (panel.button.label !== null) repaintText(this.nextLabel, panel.button.label);
+  }
+
+  /**
+   * The waiting ring on つぎへ, turning while it is up.
+   *
+   * The spin is a tween rather than an update hook so it costs nothing while
+   * the ring is down, and it is killed from a known rest angle on the way
+   * out — killTweensOf strands whatever it interrupts, and a ring left at a
+   * stray angle would show tilted the next time a write is in flight.
+   */
+  private setSpinnerActive(active: boolean): void {
+    this.tweens.killTweensOf(this.eventSpinner);
+    this.eventSpinner.setAngle(0).setVisible(active);
+    if (!active) return;
+
+    this.tweens.add({
+      targets: this.eventSpinner,
+      angle: 360,
+      duration: SPINNER_TURN,
+      repeat: -1,
+      ease: 'Linear',
+    });
   }
 
   /**
@@ -1489,9 +1526,13 @@ export class LifeScene extends Phaser.Scene {
   private advanceEvent(): void {
     if (this.halted) return;
     if (!canAdvance(this.room, this.clientId)) return;
-    // A double tap must not write twice; the arriving snapshot re-paints it
-    // — or `commitOrRestore` does, if that snapshot is never coming.
-    this.nextButton.disableInteractive();
+    // The ring goes up and the button stops taking taps, so a double tap
+    // cannot write twice and the wait is visible rather than looking like a
+    // tap that went nowhere. The arriving snapshot re-paints it — or
+    // `commitOrRestore` does, if that snapshot is never coming.
+    const log = this.state?.last;
+    if (log != null) this.renderEventPanel(log, 'waiting');
+    else this.nextButton.disableInteractive();
 
     this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton(), 'advance');
   }
@@ -1510,7 +1551,7 @@ export class LifeScene extends Phaser.Scene {
     if (!this.eventUi.visible) return;
 
     const log = this.state?.last;
-    if (log != null) this.renderEventPanel(log, true);
+    if (log != null) this.renderEventPanel(log, 'retry');
   }
 
   private finishTurn(): void {
@@ -1687,6 +1728,9 @@ export class LifeScene extends Phaser.Scene {
     this.nextButton = next.image.on('pointerdown', () => this.advanceEvent());
     this.nextLabel = next.label;
     addPressEffect(this, next);
+    // Sits where the label does, since it stands in for it while the write
+    // this button started is still in flight.
+    this.eventSpinner = this.add.image(0, 118, SPINNER_TEXTURE).setVisible(false);
 
     // Both bursts fire from the icon; they live in the inner container so
     // closing the popup takes any straggling grains with it.
@@ -1717,6 +1761,7 @@ export class LifeScene extends Phaser.Scene {
       ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
       next.image,
       next.label,
+      this.eventSpinner,
       this.starBurst,
       this.puffBurst,
     ]);
@@ -1919,8 +1964,13 @@ export class LifeScene extends Phaser.Scene {
     // whether it is drawn, label and all — is renderEventPanel's call, since
     // a player who did not throw has no button; it runs before every path
     // that opens the popup, so there is nothing to enable here and nothing
-    // stale to hide either.
-    if (!active) this.nextButton.disableInteractive();
+    // stale to hide either. The ring is taken down with it: a popup retired
+    // while a write was in flight would otherwise leave it turning, hidden,
+    // for the rest of the session.
+    if (!active) {
+      this.nextButton.disableInteractive();
+      this.setSpinnerActive(false);
+    }
     this.closeCoveredStatus(active);
     this.refreshBoardButtons();
   }

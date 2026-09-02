@@ -117,6 +117,22 @@ function fakePawn() {
   };
 }
 
+/** The waiting ring, as much of it as renderEventPanel drives. */
+function fakeSpinner() {
+  return {
+    visible: false,
+    angle: 0,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setAngle(angle: number) {
+      this.angle = angle;
+      return this;
+    },
+  };
+}
+
 /** A stand-in for the parts of LifeScene that renderStatus touches. */
 function fakeStatusScene(state: LifeState, clientId: string) {
   return {
@@ -408,6 +424,7 @@ function fakePanelScene() {
     statusDim: overlayPiece(),
     statusInner: overlayPiece(),
     nextButton: button(),
+    eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
     closeStatusButton: button(),
@@ -425,6 +442,7 @@ function fakePanelScene() {
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
+    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
   };
 }
@@ -638,6 +656,7 @@ function fakeAdvanceScene(clientId: string) {
     statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
     nextButton: eventButton(),
     nextLabel: fakeText(),
+    eventSpinner: fakeSpinner(),
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
@@ -656,6 +675,7 @@ function fakeAdvanceScene(clientId: string) {
     isSameTurn: LifeScene.prototype['isSameTurn'],
     renderEventStats: LifeScene.prototype['renderEventStats'],
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
+    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setEventActive: LifeScene.prototype['setEventActive'],
@@ -1061,6 +1081,51 @@ describe('advanceEvent, when the write never lands', () => {
     return scene;
   }
 
+  // The tap's own feedback: the popup cannot move until the room answers, so
+  // without this a write in flight is indistinguishable from one that was
+  // swallowed — which is what the freeze looked like.
+  it('turns the ring on つぎへ while the write is in flight', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    scene.advanceEvent();
+
+    expect(scene.eventSpinner.visible).toBe(true);
+    expect(scene.nextLabel.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  it('takes the ring down once the step it was waiting for arrives', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+    scene.advanceEvent();
+
+    // The write's own snapshot, drained like any other.
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.eventSpinner.visible).toBe(false);
+    expect(scene.nextLabel.visible).toBe(true);
+    expect(scene.nextButton.interactive).toBe(true);
+  });
+
+  // A popup retired mid-write would otherwise leave the ring turning,
+  // hidden, for the rest of the session.
+  it('takes the ring down when the popup is retired mid-write', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+    scene.advanceEvent();
+
+    scene.setEventActive(false);
+
+    expect(scene.eventSpinner.visible).toBe(false);
+  });
+
   it('puts つぎへ back after a rejected write', async () => {
     const scene = open('cid-a');
     vi.mocked(commitRoom).mockReset().mockRejectedValue(new Error('offline'));
@@ -1070,6 +1135,7 @@ describe('advanceEvent, when the write never lands', () => {
 
     expect(scene.nextButton.interactive).toBe(true);
     expect(scene.nextLabel.text).toBe(RETRY_LABEL);
+    expect(scene.eventSpinner.visible).toBe(false);
   });
 
   // commitRoom resolving false means the room moved under this tap — which
@@ -1085,6 +1151,7 @@ describe('advanceEvent, when the write never lands', () => {
 
     expect(scene.nextButton.interactive).toBe(true);
     expect(scene.nextLabel.text).toBe(RETRY_LABEL);
+    expect(scene.eventSpinner.visible).toBe(false);
   });
 
   // The offline case, and the one with no callback of its own: a Firestore

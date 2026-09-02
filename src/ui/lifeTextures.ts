@@ -35,6 +35,7 @@ export const ARROW_TEXTURE = 'life-arrow';
 export const STAR_TEXTURE = 'life-star';
 export const SPARK_TEXTURE = 'life-spark';
 export const CONFETTI_TEXTURE = 'life-confetti';
+export const SPINNER_TEXTURE = 'life-spinner';
 
 /** Padding a chip's canvas keeps around the tile, for the baked shadow. */
 const CHIP_PAD = 8;
@@ -149,6 +150,31 @@ function drawArrow(scene: Phaser.Scene): void {
   g.destroy();
 }
 
+/** The waiting ring's canvas, square so it turns about its own middle. */
+const SPINNER_SIZE = 24;
+
+/**
+ * The ring that turns on a button while its write is in flight.
+ *
+ * Three quarters of a circle, not a whole one: the gap is the only thing that
+ * makes the rotation readable. Drawn in the primary button's label colour,
+ * since that is the one place it is ever shown.
+ */
+function drawSpinner(scene: Phaser.Scene): void {
+  if (scene.textures.exists(SPINNER_TEXTURE)) return;
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  const centre = SPINNER_SIZE / 2;
+
+  g.lineStyle(3, 0x06121f, 1);
+  g.beginPath();
+  // From twelve o'clock round to nine, leaving the last quarter open.
+  g.arc(centre, centre, centre - 3, -Math.PI / 2, Math.PI, false);
+  g.strokePath();
+
+  g.generateTexture(SPINNER_TEXTURE, SPINNER_SIZE, SPINNER_SIZE);
+  g.destroy();
+}
+
 function drawGrains(scene: Phaser.Scene): void {
   if (!scene.textures.exists(STAR_TEXTURE)) {
     const g = scene.make.graphics({ x: 0, y: 0 }, false);
@@ -202,4 +228,5 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
   });
   drawArrow(scene);
   drawGrains(scene);
+  drawSpinner(scene);
 }
