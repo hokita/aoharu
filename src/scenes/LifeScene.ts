@@ -222,6 +222,16 @@ export class LifeScene extends Phaser.Scene {
    * visit" even though every other flag has already been reset.
    */
   private generation = 0;
+  /**
+   * Which write `commitOrRestore` is currently waiting on, counted up per
+   * attempt so a superseded one can be told from the live one — see there.
+   *
+   * Deliberately not reset in `create()`, for the same reason as
+   * `generation`: a counter reset to zero could hand a new visit's first
+   * attempt the number an in-flight write from the previous visit is still
+   * carrying, which is precisely the collision it exists to catch.
+   */
+  private commitAttempt = 0;
 
   private tokens!: Phaser.GameObjects.Image[];
   private boardLayer!: Phaser.GameObjects.Container;
@@ -977,6 +987,16 @@ export class LifeScene extends Phaser.Scene {
    * `this.room` the server has since moved past, so `commitRoom`'s own guard
    * refuses it rather than applying the same tap twice.
    *
+   * Only the newest attempt may restore anything. The stall does not cancel
+   * the transaction it gave up on — nothing can — so a write the player has
+   * already retried past can still answer, late, while its replacement is in
+   * flight. Restoring on that answer would take the ring down and hand back a
+   * live button over a write that is still running, which is the double-tap
+   * guard undone on exactly the slow path this exists for. `attempt` is what
+   * tells a superseded answer from the current one; the room itself is never
+   * at risk either way, since two writes minted from one version cannot both
+   * pass `commitRoom`'s guard.
+   *
    * `generation` is captured before the async boundary: Phaser reuses this
    * scene instance across scene.start, and create() resets `halted`/`leaving`
    * to false for the new visit — so a write still in flight when the player
@@ -990,8 +1010,10 @@ export class LifeScene extends Phaser.Scene {
   private commitOrRestore(next: Room, restore: () => void, what: string): void {
     const generation = this.generation;
     const version = this.room.version;
+    const attempt = ++this.commitAttempt;
 
     const guarded = (): void => {
+      if (attempt !== this.commitAttempt) return;
       if (generation !== this.generation) return;
       if (this.halted || this.leaving) return;
       restore();

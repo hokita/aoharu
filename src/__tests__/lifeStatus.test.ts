@@ -972,6 +972,7 @@ function fakeErrorScene(clientId: string) {
     ...fakeAdvanceScene(clientId),
     generation: 1,
     leaving: false,
+    commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
     onError: LifeScene.prototype['onError'],
@@ -1183,6 +1184,34 @@ describe('advanceEvent, when the write never lands', () => {
     scene.room = { ...scene.room, version: scene.room.version + 1 };
     scene.time.timers[0].fire();
 
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // Codex P2: the stall gives up on a write but cannot cancel it, so the
+  // attempt the player retried past can still answer while its replacement is
+  // in flight. Restoring on that answer would take the ring down and hand
+  // back a live button over a write that is still running — the double-tap
+  // guard undone on exactly the slow path this exists for.
+  it('ignores a superseded attempt answering while the retry is in flight', async () => {
+    const scene = open('cid-a');
+    let refuseFirst = (_landed: boolean) => {};
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValueOnce(new Promise<boolean>((resolve) => (refuseFirst = resolve)))
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    // Tap, stall, tap again: the second write is the live one now.
+    scene.advanceEvent();
+    scene.time.timers[0].fire();
+    scene.advanceEvent();
+    expect(scene.eventSpinner.visible).toBe(true);
+
+    // The abandoned first write finally answers — refused, since the room it
+    // was minted from is the one the retry is writing to.
+    refuseFirst(false);
+    await settle();
+
+    expect(scene.eventSpinner.visible).toBe(true);
     expect(scene.nextButton.interactive).toBe(false);
   });
 
