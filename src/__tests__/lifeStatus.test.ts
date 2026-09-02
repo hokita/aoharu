@@ -5,6 +5,7 @@ import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state'
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
+import { RETRY_LABEL } from '../ui/lifeEvent';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -111,6 +112,22 @@ function fakePawn() {
     },
     setVisible(visible: boolean) {
       this.visible = visible;
+      return this;
+    },
+  };
+}
+
+/** The waiting ring, as much of it as renderEventPanel drives. */
+function fakeSpinner() {
+  return {
+    visible: false,
+    angle: 0,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setAngle(angle: number) {
+      this.angle = angle;
       return this;
     },
   };
@@ -407,6 +424,7 @@ function fakePanelScene() {
     statusDim: overlayPiece(),
     statusInner: overlayPiece(),
     nextButton: button(),
+    eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
     closeStatusButton: button(),
@@ -424,6 +442,7 @@ function fakePanelScene() {
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
+    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
   };
 }
@@ -637,6 +656,7 @@ function fakeAdvanceScene(clientId: string) {
     statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
     nextButton: eventButton(),
     nextLabel: fakeText(),
+    eventSpinner: fakeSpinner(),
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
@@ -655,6 +675,7 @@ function fakeAdvanceScene(clientId: string) {
     isSameTurn: LifeScene.prototype['isSameTurn'],
     renderEventStats: LifeScene.prototype['renderEventStats'],
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
+    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setEventActive: LifeScene.prototype['setEventActive'],
@@ -910,21 +931,55 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
 });
 
 /**
+ * Phaser's clock, as much of it as `commitOrRestore` uses: a delayed call
+ * this test fires by hand, so the stall watchdog can be reached without
+ * waiting six real seconds for it.
+ */
+function fakeClock() {
+  const timers: { fire: () => void; removed: boolean }[] = [];
+
+  return {
+    timers,
+    delayedCall(_delay: number, fire: () => void) {
+      const timer = {
+        fire,
+        removed: false,
+        remove() {
+          this.removed = true;
+        },
+      };
+      timers.push(timer);
+      return timer;
+    },
+  };
+}
+
+/** Lets the commit's `then`/`catch`/`finally` chain run. */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
  * A stand-in for the parts of LifeScene that `onError` and `advanceEvent`
  * touch, layered on `fakeAdvanceScene`.
  *
- * The extra fields are the ones only these two methods read: the banner
- * `onError` rewrites, and the `generation`/`leaving` pair `advanceEvent`
- * captures across its commit.
+ * The extra fields are the ones only these methods read: the banner
+ * `onError` rewrites, and the `generation`/`leaving` pair and clock that
+ * `commitOrRestore` captures across its commit.
  */
 function fakeErrorScene(clientId: string) {
   return {
     ...fakeAdvanceScene(clientId),
     generation: 1,
     leaving: false,
+    commitAttempt: 0,
     turnText: fakeText(),
+    time: fakeClock(),
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
+    rearmNextButton: LifeScene.prototype['rearmNextButton'],
+    commitOrRestore: LifeScene.prototype['commitOrRestore'],
+    takeTurn: LifeScene.prototype['takeTurn'],
   };
 }
 
@@ -1007,5 +1062,182 @@ describe('advanceEvent, under a latched error', () => {
     expect(commitRoom).toHaveBeenCalledTimes(1);
     // The double-tap guard: the arriving snapshot is what re-paints it.
     expect(scene.nextButton.interactive).toBe(false);
+  });
+});
+
+/**
+ * The popup's one way forward is a write, and the tap that starts it takes
+ * つぎへ away until the snapshot it produces paints the next step. Every
+ * outcome where that snapshot never comes used to leave the button dead with
+ * the popup still up: the player taps, nothing happens, and — since only the
+ * thrower may advance, and リセット throws the match away — nothing else on
+ * the board can move the game on either.
+ */
+describe('advanceEvent, when the write never lands', () => {
+  /** The popup as the thrower sees it: up, at step 0, with つぎへ live. */
+  function open(clientId: string) {
+    const scene = fakeErrorScene(clientId);
+    scene.eventUi.visible = true;
+    scene.nextButton.setVisible(true).setInteractive();
+    return scene;
+  }
+
+  // The tap's own feedback: the popup cannot move until the room answers, so
+  // without this a write in flight is indistinguishable from one that was
+  // swallowed — which is what the freeze looked like.
+  it('turns the ring on つぎへ while the write is in flight', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    scene.advanceEvent();
+
+    expect(scene.eventSpinner.visible).toBe(true);
+    expect(scene.nextLabel.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  it('takes the ring down once the step it was waiting for arrives', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+    scene.advanceEvent();
+
+    // The write's own snapshot, drained like any other.
+    scene.playTurn(stateAt(1), vi.fn());
+
+    expect(scene.eventSpinner.visible).toBe(false);
+    expect(scene.nextLabel.visible).toBe(true);
+    expect(scene.nextButton.interactive).toBe(true);
+  });
+
+  // A popup retired mid-write would otherwise leave the ring turning,
+  // hidden, for the rest of the session.
+  it('takes the ring down when the popup is retired mid-write', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+    scene.advanceEvent();
+
+    scene.setEventActive(false);
+
+    expect(scene.eventSpinner.visible).toBe(false);
+  });
+
+  it('puts つぎへ back after a rejected write', async () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom).mockReset().mockRejectedValue(new Error('offline'));
+
+    scene.advanceEvent();
+    await settle();
+
+    expect(scene.nextButton.interactive).toBe(true);
+    expect(scene.nextLabel.text).toBe(RETRY_LABEL);
+    expect(scene.eventSpinner.visible).toBe(false);
+  });
+
+  // commitRoom resolving false means the room moved under this tap — which
+  // is "someone else's snapshot is on its way" only where there is someone
+  // else. In a one-player match nothing will ever write again, so a button
+  // left down here is down for the rest of the match.
+  it('puts つぎへ back after a write the version guard refused', async () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
+
+    scene.advanceEvent();
+    await settle();
+
+    expect(scene.nextButton.interactive).toBe(true);
+    expect(scene.nextLabel.text).toBe(RETRY_LABEL);
+    expect(scene.eventSpinner.visible).toBe(false);
+  });
+
+  // The offline case, and the one with no callback of its own: a Firestore
+  // transaction on a device with no network neither resolves nor rejects.
+  it('puts つぎへ back when the write is still in flight at the stall', async () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    scene.advanceEvent();
+    expect(scene.nextButton.interactive).toBe(false);
+    scene.time.timers[0].fire();
+
+    expect(scene.nextButton.interactive).toBe(true);
+    expect(scene.nextLabel.text).toBe(RETRY_LABEL);
+  });
+
+  // A write that lands slowly bumps the version through its own snapshot,
+  // and that snapshot has already painted the step properly — a watchdog
+  // firing behind it would ask for a tap the room does not need.
+  it('leaves the button alone when the stall finds a room that moved on', () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    scene.advanceEvent();
+    scene.room = { ...scene.room, version: scene.room.version + 1 };
+    scene.time.timers[0].fire();
+
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // Codex P2: the stall gives up on a write but cannot cancel it, so the
+  // attempt the player retried past can still answer while its replacement is
+  // in flight. Restoring on that answer would take the ring down and hand
+  // back a live button over a write that is still running — the double-tap
+  // guard undone on exactly the slow path this exists for.
+  it('ignores a superseded attempt answering while the retry is in flight', async () => {
+    const scene = open('cid-a');
+    let refuseFirst = (_landed: boolean) => {};
+    vi.mocked(commitRoom)
+      .mockReset()
+      .mockReturnValueOnce(new Promise<boolean>((resolve) => (refuseFirst = resolve)))
+      .mockReturnValue(new Promise<boolean>(() => {}));
+
+    // Tap, stall, tap again: the second write is the live one now.
+    scene.advanceEvent();
+    scene.time.timers[0].fire();
+    scene.advanceEvent();
+    expect(scene.eventSpinner.visible).toBe(true);
+
+    // The abandoned first write finally answers — refused, since the room it
+    // was minted from is the one the retry is writing to.
+    refuseFirst(false);
+    await settle();
+
+    expect(scene.eventSpinner.visible).toBe(true);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  it('cancels the stall watchdog once the write lands', async () => {
+    const scene = open('cid-a');
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.advanceEvent();
+    await settle();
+
+    expect(scene.time.timers[0].removed).toBe(true);
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  // The same dead end on the other button: a spin that never lands leaves
+  // ルーレット down, and in a one-player match nothing else will re-arm it.
+  it('re-arms ルーレット after a spin the version guard refused', async () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
+    scene.state = { ...stateAt(2), turn: 0 };
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
+
+    scene.takeTurn();
+    expect(scene.spinMode).toBe('disabled');
+    await settle();
+
+    expect(scene.spinMode).toBe('roll');
   });
 });

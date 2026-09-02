@@ -4,12 +4,37 @@
 
 import type { RevealStep } from '../core/life/state';
 
+export interface EventButton {
+  /** The word on the button, or null while the spinner has its place. */
+  label: string | null;
+  /**
+   * Whether the waiting ring turns in the button's middle. It is live exactly
+   * when this is false: a second tap while the first is still in flight would
+   * write the same step twice.
+   */
+  spinner: boolean;
+}
+
 export interface EventPanel {
   /** Whether the six stat cells are drawn. */
   showStats: boolean;
   /** The footer button, or null when this device may not advance. */
-  button: { label: string } | null;
+  button: EventButton | null;
 }
+
+/**
+ * Where the thrower's own tap has got to.
+ *
+ * Advancing is a network write, so the button has more to say than its label:
+ * `waiting` is a write in flight, and `retry` is one that never landed — it
+ * was rejected, refused, or simply never answered by a device with no
+ * network. Both are states the player has to be able to see, because the
+ * popup itself does not move until the room does.
+ */
+export type TapPhase = 'ready' | 'waiting' | 'retry';
+
+/** What the button says when the last tap never reached the room. */
+export const RETRY_LABEL = 'もういちど';
 
 /**
  * The panel at `step`, for a device that either did (`isOwner`) or did not
@@ -18,12 +43,26 @@ export interface EventPanel {
  * Only the thrower gets a button: their taps drive the popup on every device,
  * so a button anywhere else would be a lie. Nothing takes its place — the
  * panel header already names whose event this is.
+ *
+ * `phase` is what the tap itself is doing, and both of its non-idle values
+ * exist because the popup cannot move until the room does. While the write
+ * is in flight the button turns instead of reading つぎへ, so a tap that is
+ * working does not look like one that was swallowed; if that write never
+ * lands the button comes back asking to be pressed again, because an
+ * unchanged つぎへ over a popup that did not move reads as dead.
  */
-export function eventPanel(step: RevealStep, isOwner: boolean): EventPanel {
+export function eventPanel(
+  step: RevealStep,
+  isOwner: boolean,
+  phase: TapPhase = 'ready',
+): EventPanel {
   const showStats = step >= 1;
   if (!isOwner || step >= 2) return { showStats, button: null };
 
-  return { showStats, button: { label: step === 0 ? 'つぎへ' : 'とじる' } };
+  if (phase === 'waiting') return { showStats, button: { label: null, spinner: true } };
+
+  const label = step === 0 ? 'つぎへ' : 'とじる';
+  return { showStats, button: { label: phase === 'retry' ? RETRY_LABEL : label, spinner: false } };
 }
 
 /** Which popups are open over the board. */
