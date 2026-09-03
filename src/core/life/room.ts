@@ -8,7 +8,15 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES } from './board';
-import { createLife, type LifeAction, type LifeState, reduce, revealStep } from './state';
+import { jobById } from './jobs';
+import {
+  createLife,
+  type LifeAction,
+  type LifeState,
+  mustChoose,
+  reduce,
+  revealStep,
+} from './state';
 import { STAT_KEYS, score } from './stats';
 
 export const SEAT_COUNT = 4;
@@ -210,6 +218,26 @@ export function applySpin(room: Room, action: LifeAction): Room {
 }
 
 /**
+ * Employs the turn player; names normalized as in `applySpin`, for the same
+ * reason. Whether the choice is legal — the stage, the gate, the id — is the
+ * reducer's own check, so an illegal one folds to the same room.
+ */
+export function applyChoose(room: Room, job: string): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'choose', job }) };
+}
+
+/**
+ * Whether `clientId` owes the room a job choice right now — what opens the
+ * modal. `isMyTurn` already covers phase, state, finished, and ownership.
+ */
+export function mustChooseJob(room: Room, clientId: string): boolean {
+  if (!isMyTurn(room, clientId)) return false;
+  return mustChoose(room.state as LifeState);
+}
+
+/**
  * Walks the open event popup one step forward for everyone.
  *
  * `names` is normalized here for the same reason as in `applySpin`: a match
@@ -371,6 +399,12 @@ export function isRenderable(room: Room): boolean {
     if (typeof p.name !== 'string' || p.name.length === 0 || tooLong(p.name)) {
       return false;
     }
+
+    // Absent is legal — a document from before jobs existed — and null is
+    // school. Anything else must name a real job: the scene draws its label
+    // and the reducer draws from its pools. jobById is total over garbage.
+    const job = (p as { job?: unknown }).job;
+    if (job !== undefined && job !== null && jobById(job) === null) return false;
   }
 
   const turn = (state as { turn?: unknown }).turn;
@@ -475,6 +509,11 @@ export function isRenderable(room: Room): boolean {
       if (typeof l.step !== 'number' || !Number.isInteger(l.step)) return false;
       if (l.step < 0 || l.step > 2) return false;
     }
+
+    // A choose log names the job it granted; the splash draws that job's
+    // label, so it gets the same scrutiny as player.job above.
+    const logJob = (l as { job?: unknown }).job;
+    if (logJob !== undefined && logJob !== null && jobById(logJob) === null) return false;
   }
 
   return true;
