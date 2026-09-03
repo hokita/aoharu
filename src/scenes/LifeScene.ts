@@ -1965,6 +1965,7 @@ export class LifeScene extends Phaser.Scene {
       event: this.eventUi.visible,
       result: this.resultUi.visible,
       status: this.statusUi.visible,
+      job: false,
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
