@@ -28,7 +28,7 @@ import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
-  return { id: name, name, position: 0, stats, goal: false };
+  return { id: name, name, position: 0, stats, goal: false, job: null };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
@@ -358,7 +358,10 @@ describe('isMyTurn', () => {
   it('is false once the match is finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      // 社会人 refuses the spin until the turn player has a job — the state
+      // reference is the tell, since applySpin rewraps the room either way.
+      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
     }
 
     expect(room.state?.players[0].position).toBe(GOAL_INDEX);
@@ -399,7 +402,10 @@ describe('isRenderable', () => {
   it('is true once the match has finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      // 社会人 refuses the spin until the turn player has a job — the state
+      // reference is the tell, since applySpin rewraps the room either way.
+      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
     }
 
     expect(isRenderable(room)).toBe(true);
