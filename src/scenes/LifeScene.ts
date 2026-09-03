@@ -2095,14 +2095,22 @@ export class LifeScene extends Phaser.Scene {
   /**
    * Commits the choice. The rows go dead while the write is in flight so a
    * double tap cannot write twice; the snapshot the write produces closes
-   * the modal, and the restore re-arms the rows if it never lands.
+   * the modal.
+   *
+   * The restore goes through refreshJobChoice, never straight to
+   * renderJobChoice: on the losing side of a version race the winner's
+   * snapshot has already closed this modal by the time the answer comes
+   * back, and repainting the rows would re-arm them under a hidden
+   * container — which still hit-tests, leaving six dead zones over the
+   * board. refreshJobChoice re-reads the room instead, so a still-pending
+   * choice gets its rows back and a superseded one stays down.
    */
   private onJobPressed(job: string): void {
     if (this.halted) return;
     if (!mustChooseJob(this.room, this.clientId)) return;
 
     for (const row of this.jobRows) row.button.disableInteractive();
-    this.commitOrRestore(applyChoose(this.room, job), () => this.renderJobChoice(), 'choose');
+    this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice(), 'choose');
   }
 
   private buildResultUi(): void {
