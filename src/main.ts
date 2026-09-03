@@ -78,6 +78,12 @@ function boot(): void {
   });
 
   watchLoop(game);
+
+  // The browser-automation harness drives game.step() by hand — a hidden
+  // tab's rAF never fires — so a debug load leaves the instance reachable.
+  if (isDebug(window.location.search)) {
+    (window as unknown as { game: Phaser.Game }).game = game;
+  }
 }
 
 // Phaser paints text onto canvas, which never reflows when a webfont lands

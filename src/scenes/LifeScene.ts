@@ -358,7 +358,9 @@ export class LifeScene extends Phaser.Scene {
     this.buildStatHud();
 
     this.turnText = this.add
-      .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px' })
+      // Centre-aligned for the one two-line string it ever shows, the
+      // choosing banner; single lines are unaffected.
+      .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
       .setOrigin(0.5);
     // Hidden until someone rolls. Depth sits between the tokens (10) and
     // the overlays (20): the die is thrown over the board, never over a
@@ -995,7 +997,8 @@ export class LifeScene extends Phaser.Scene {
     }
     // Someone else's pending 就職: name what the table is waiting on. The
     // chooser's own device keeps あなたのばん under the modal. Smaller type
-    // than the banner's usual: name + suffix can run 24 characters.
+    // than the banner's usual, and CHOOSING_SUFFIX carries its own line
+    // break — see that constant for why.
     const chooser = state.players[state.turn];
     if (
       !state.finished &&
@@ -1003,7 +1006,7 @@ export class LifeScene extends Phaser.Scene {
       chooser?.job == null &&
       playerIndexOf(this.room, this.clientId) !== state.turn
     ) {
-      this.turnText.setFontSize(15);
+      this.turnText.setFontSize(14);
       repaintText(this.turnText, `${chooser.name}${CHOOSING_SUFFIX}`);
       return;
     }

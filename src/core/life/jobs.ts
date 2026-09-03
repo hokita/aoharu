@@ -15,8 +15,12 @@ export const JOB_STAGE = 3;
 
 /** The job modal's title. */
 export const CHOOSE_TITLE = 'しょくぎょうをえらぶ';
-/** After a player's name in the turn banner while their choice is pending. */
-export const CHOOSING_SUFFIX = 'がしょくぎょうをえらんでいます';
+/**
+ * After a player's name in the turn banner while their choice is pending.
+ * Two lines on purpose: name + suffix on one can run 24 characters, straight
+ * under the メニューへ and リセット buttons flanking the banner.
+ */
+export const CHOOSING_SUFFIX = 'が\nしょくぎょうをえらんでいます';
 /** After the job's label in the splash a landed choice plays. */
 export const BECAME_SUFFIX = 'になった！';
 
