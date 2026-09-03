@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 
 import { isDebug } from './core/debug';
 import { LIFE_GLYPHS } from './core/life/board';
+import { JOB_GLYPHS } from './core/life/jobs';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
 import {
@@ -77,6 +78,12 @@ function boot(): void {
   });
 
   watchLoop(game);
+
+  // The browser-automation harness drives game.step() by hand — a hidden
+  // tab's rAF never fires — so a debug load leaves the instance reachable.
+  if (isDebug(window.location.search)) {
+    (window as unknown as { game: Phaser.Game }).game = game;
+  }
 }
 
 // Phaser paints text onto canvas, which never reflows when a webfont lands
@@ -99,7 +106,7 @@ Promise.race([
         // that risk is exactly what this preload-before-boot race exists to
         // avoid. Only a debug load — the one path that can actually see the
         // board — pays for them.
-        (isDebug(window.location.search) ? LIFE_GLYPHS : ''),
+        (isDebug(window.location.search) ? LIFE_GLYPHS + JOB_GLYPHS : ''),
     )
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the

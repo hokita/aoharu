@@ -72,7 +72,7 @@ describe('eventPanel', () => {
 
 describe('boardButtons', () => {
   it('leaves both live on an open board', () => {
-    expect(boardButtons({ event: false, result: false, status: false })).toEqual({
+    expect(boardButtons({ event: false, result: false, status: false, job: false })).toEqual({
       reset: true,
       status: true,
     });
@@ -81,22 +81,31 @@ describe('boardButtons', () => {
   // The event popup is the exception: only its thrower can close it, so
   // リセット has to stay reachable or a vanished thrower strands the table.
   it('keeps リセット live under the event popup', () => {
-    expect(boardButtons({ event: true, result: false, status: false })).toEqual({
+    expect(boardButtons({ event: true, result: false, status: false, job: false })).toEqual({
       reset: true,
       status: false,
     });
   });
 
   it('disables both under the result panel', () => {
-    expect(boardButtons({ event: false, result: true, status: false })).toEqual({
+    expect(boardButtons({ event: false, result: true, status: false, job: false })).toEqual({
       reset: false,
       status: false,
     });
   });
 
   it('disables both under the status panel', () => {
-    expect(boardButtons({ event: false, result: false, status: true })).toEqual({
+    expect(boardButtons({ event: false, result: false, status: true, job: false })).toEqual({
       reset: false,
+      status: false,
+    });
+  });
+
+  // Same stranding argument as the event popup: only the choosing player can
+  // act, and if they close the tab the other three need a way out.
+  it('keeps リセット live under the job modal', () => {
+    expect(boardButtons({ event: false, result: false, status: false, job: true })).toEqual({
+      reset: true,
       status: false,
     });
   });

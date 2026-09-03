@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
+import { drawJobEvent, JOB_STAGE, jobById } from '../core/life/jobs';
 import {
   createLife,
   type LifeState,
+  mustChoose,
   type RevealStep,
   ROULETTE_MAX,
   reduce,
@@ -29,12 +31,24 @@ function advance(state: LifeState): LifeState {
   return reduce(state, { type: 'advance' });
 }
 
+/** Chooses for the current player. */
+function choose(state: LifeState, job: string): LifeState {
+  return reduce(state, { type: 'choose', job });
+}
+
+/** Makes whatever choices 社会人 is waiting on, so spins keep working. */
+function employed(state: LifeState): LifeState {
+  let next = state;
+  while (mustChoose(next)) next = choose(next, 'freeter');
+  return next;
+}
+
 describe('createLife', () => {
   it('starts everyone on the first square with the starting stats', () => {
     const state = createLife(['あなた']);
 
     expect(state.players).toEqual([
-      { id: 'p0', name: 'あなた', position: 0, stats: START_STATS, goal: false },
+      { id: 'p0', name: 'あなた', position: 0, stats: START_STATS, goal: false, job: null },
     ]);
     expect(state.turn).toBe(0);
     expect(state.stage).toBe(0);
@@ -157,9 +171,19 @@ describe('reduce', () => {
   });
 });
 
-/** Walks a fresh single-player game to the end of `stages` stages (4 spins of 6 each). */
+/**
+ * Walks a fresh single-player game to the end of `stages` stages (4 spins of
+ * 6 each), choosing フリーター wherever 社会人 demands it — except after the
+ * final spin, so `throughStages(3)` hands back the un-chosen state the job
+ * tests are about.
+ */
 function throughStages(stages: number): LifeState {
-  return spinTimes(createLife(['あなた']), 6, 4 * stages);
+  let state = createLife(['あなた']);
+  for (let i = 0; i < 4 * stages; i++) {
+    state = spin(state, 6);
+    if (i < 4 * stages - 1) state = employed(state);
+  }
+  return state;
 }
 
 describe('stages', () => {
@@ -213,6 +237,123 @@ describe('stages', () => {
     expect(done.finished).toBe(true);
     expect(done.stage).toBe(3);
     expect(done.players[0].goal).toBe(true);
+  });
+});
+
+describe('jobs', () => {
+  it('starts every player jobless', () => {
+    expect(createLife(['あなた']).players[0].job).toBeNull();
+  });
+
+  it('refuses a spin while the turn player must choose', () => {
+    const atJobStage = throughStages(3);
+
+    expect(atJobStage.stage).toBe(JOB_STAGE);
+    expect(spin(atJobStage, 3)).toBe(atJobStage);
+  });
+
+  it('choosing sets the job, passes the turn, and logs it born closed', () => {
+    const chosen = choose(throughStages(3), 'freeter');
+
+    expect(chosen.players[0].job).toBe('freeter');
+    expect(chosen.last).toEqual({
+      player: 0,
+      roll: 0,
+      from: 0,
+      to: 0,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      job: 'freeter',
+    });
+  });
+
+  it('refuses to choose outside 社会人', () => {
+    const fresh = createLife(['あなた']);
+
+    expect(choose(fresh, 'freeter')).toBe(fresh);
+  });
+
+  it('refuses an unknown job and an unmet requirement', () => {
+    const atJobStage = throughStages(3);
+    expect(choose(atJobStage, 'ninja')).toBe(atJobStage);
+
+    // A run of lucky squares may or may not reach 医者's floor, so pin the
+    // stats to something that cannot qualify.
+    const broke: LifeState = {
+      ...atJobStage,
+      players: atJobStage.players.map((p) => ({ ...p, stats: START_STATS })),
+    };
+    expect(choose(broke, 'doctor')).toBe(broke);
+  });
+
+  it('refuses a second job', () => {
+    const chosen = choose(throughStages(3), 'freeter');
+
+    expect(choose(chosen, 'freeter')).toBe(chosen);
+  });
+
+  it('makes every player choose, in turn order, before any 社会人 spin', () => {
+    let state = createLife(['a', 'b']);
+    while (state.stage < JOB_STAGE) state = spin(state, 6);
+
+    expect(state.turn).toBe(0);
+    expect(spin(state, 3)).toBe(state); // a must choose first
+    state = choose(state, 'freeter');
+    expect(state.turn).toBe(1);
+    expect(spin(state, 3)).toBe(state); // now b must
+    state = choose(state, 'freeter');
+    expect(state.turn).toBe(0);
+    expect(spin(state, 3)).not.toBe(state); // choices done, play resumes
+  });
+
+  it('draws 社会人 events from the job pool, not the stage pool', () => {
+    const chosen = choose(throughStages(3), 'freeter');
+    const landed = spin(chosen, 2, 0.9);
+    const tier = STAGES[JOB_STAGE].board[2].tier;
+    if (!tier) throw new Error('社会人 square 2 is expected to have a tier');
+    const freeter = jobById('freeter');
+    if (!freeter) throw new Error('freeter must exist');
+
+    expect(landed.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
+  });
+
+  // Firestore rejects a document with an undefined-valued field, so a spin
+  // log must omit the key entirely rather than carry `job: undefined`.
+  it('a spin log carries no job key at all', () => {
+    const landed = spin(createLife(['あなた']), 3, 0.5);
+
+    expect(landed.last !== null && 'job' in landed.last).toBe(false);
+  });
+});
+
+describe('mustChoose', () => {
+  it('is false through school, true at 社会人 until the turn player chose', () => {
+    expect(mustChoose(createLife(['あなた']))).toBe(false);
+
+    const atJobStage = throughStages(3);
+    expect(mustChoose(atJobStage)).toBe(true);
+    expect(mustChoose(choose(atJobStage, 'freeter'))).toBe(false);
+  });
+
+  // A document from before jobs existed has no `job` key at all; its holder
+  // (on a new bundle) should still be asked to choose.
+  it('reads an absent job as unchosen', () => {
+    const atJobStage = throughStages(3);
+    const legacy: LifeState = {
+      ...atJobStage,
+      players: atJobStage.players.map((p) => {
+        const { job: _job, ...rest } = p;
+        return rest as unknown as typeof p;
+      }),
+    };
+
+    expect(mustChoose(legacy)).toBe(true);
+    expect(spin(legacy, 2, 0.9)).toBe(legacy);
+  });
+
+  it('is false once the match is finished', () => {
+    expect(mustChoose({ ...throughStages(3), finished: true })).toBe(false);
   });
 });
 

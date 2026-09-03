@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { GOAL_INDEX } from '../core/life/board';
+import { JOB_STAGE } from '../core/life/jobs';
 import {
   applyAdvance,
+  applyChoose,
   applySpin,
   canAdvance,
   canStart,
@@ -11,6 +13,7 @@ import {
   isMatchLive,
   isMyTurn,
   isRenderable,
+  mustChooseJob,
   nameAt,
   playerIndexOf,
   type Room,
@@ -28,7 +31,7 @@ import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
-  return { id: name, name, position: 0, stats, goal: false };
+  return { id: name, name, position: 0, stats, goal: false, job: null };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
@@ -358,7 +361,10 @@ describe('isMyTurn', () => {
   it('is false once the match is finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      // 社会人 refuses the spin until the turn player has a job — the state
+      // reference is the tell, since applySpin rewraps the room either way.
+      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
     }
 
     expect(room.state?.players[0].position).toBe(GOAL_INDEX);
@@ -399,7 +405,10 @@ describe('isRenderable', () => {
   it('is true once the match has finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      room = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      // 社会人 refuses the spin until the turn player has a job — the state
+      // reference is the tell, since applySpin rewraps the room either way.
+      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
     }
 
     expect(isRenderable(room)).toBe(true);
@@ -1109,5 +1118,92 @@ describe('isMatchLive', () => {
 
       expect(() => isMatchLive(garbage)).not.toThrow();
     }
+  });
+});
+
+/** A playing room whose state sits at 社会人, every choice still pending. */
+function atJobStage(...claims: [number, string, string?][]): Room {
+  const room = playing(...claims);
+  return { ...room, state: { ...(room.state as LifeState), stage: JOB_STAGE } };
+}
+
+describe('applyChoose', () => {
+  it('folds a choose for the turn player', () => {
+    const chosen = applyChoose(atJobStage([0, 'cid-a'], [1, 'cid-b']), 'freeter');
+
+    expect(chosen.state?.players[0].job).toBe('freeter');
+    expect(chosen.state?.last?.job).toBe('freeter');
+    expect(chosen.state?.turn).toBe(1);
+  });
+
+  it('does nothing in the lobby', () => {
+    const lobby = lobbyWith([0, 'cid-a']);
+
+    expect(applyChoose(lobby, 'freeter')).toBe(lobby);
+  });
+});
+
+describe('mustChooseJob', () => {
+  it('is true only for the turn owner while their choice is pending', () => {
+    const room = atJobStage([0, 'cid-a'], [1, 'cid-b']);
+    expect(mustChooseJob(room, 'cid-a')).toBe(true);
+    expect(mustChooseJob(room, 'cid-b')).toBe(false);
+    expect(mustChooseJob(room, 'cid-z')).toBe(false); // spectator
+
+    const chosen = applyChoose(room, 'freeter');
+    expect(mustChooseJob(chosen, 'cid-a')).toBe(false); // turn moved on
+    expect(mustChooseJob(chosen, 'cid-b')).toBe(true);
+  });
+
+  it('is false in the lobby and through school', () => {
+    expect(mustChooseJob(lobbyWith([0, 'cid-a']), 'cid-a')).toBe(false);
+    expect(mustChooseJob(playing([0, 'cid-a']), 'cid-a')).toBe(false);
+  });
+});
+
+describe('isRenderable and jobs', () => {
+  const withJob = (room: Room, job: unknown): Room => ({
+    ...room,
+    state: {
+      ...(room.state as LifeState),
+      players: (room.state as LifeState).players.map((p) => ({ ...p, job }) as unknown as Player),
+    },
+  });
+
+  it('accepts job null, a known id, and an absent key', () => {
+    const room = playing([0, 'cid-a']);
+    expect(isRenderable(withJob(room, null))).toBe(true);
+    expect(isRenderable(withJob(room, 'doctor'))).toBe(true);
+
+    // A document from before jobs existed has no `job` key at all.
+    const absent = {
+      ...room,
+      state: {
+        ...(room.state as LifeState),
+        players: (room.state as LifeState).players.map((p) => {
+          const { job: _job, ...rest } = p;
+          return rest as unknown as Player;
+        }),
+      },
+    };
+    expect(isRenderable(absent)).toBe(true);
+  });
+
+  it('rejects an unknown or non-string job', () => {
+    const room = playing([0, 'cid-a']);
+
+    expect(isRenderable(withJob(room, 'ninja'))).toBe(false);
+    expect(isRenderable(withJob(room, 3))).toBe(false);
+  });
+
+  it('accepts a choose log and rejects one naming a job that does not exist', () => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+
+    const chooseLog = lastLike({ roll: 0, step: 2, job: 'freeter' });
+    expect(isRenderable({ ...room, state: { ...state, last: chooseLog } })).toBe(true);
+
+    const badLog = lastLike({ roll: 0, step: 2, job: 'ninja' });
+    expect(isRenderable({ ...room, state: { ...state, last: badLog } })).toBe(false);
   });
 });

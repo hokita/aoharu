@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { JOB_STAGE } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
@@ -17,7 +18,7 @@ vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) =>
 const { LifeScene } = await import('../scenes/LifeScene');
 
 function player(name: string): Player {
-  return { id: name, name, position: 0, stats: START_STATS, goal: false };
+  return { id: name, name, position: 0, stats: START_STATS, goal: false, job: null };
 }
 
 /** A room mid-match, with `owners` seated in the given seats. */
@@ -98,6 +99,9 @@ function fakeText() {
       this.visible = visible;
       return this;
     },
+    setFontSize(_size: number) {
+      return this;
+    },
   };
 }
 
@@ -145,6 +149,7 @@ function fakeStatusScene(state: LifeState, clientId: string) {
     statusRows: Array.from({ length: 4 }, () => ({
       pawn: fakePawn(),
       name: fakeText(),
+      job: fakeText(),
       lines: [fakeText(), fakeText()],
     })),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
@@ -206,7 +211,12 @@ describe('renderStatus', () => {
 });
 
 /** A stand-in for the parts of LifeScene that refreshSpin reads. */
-function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: boolean }) {
+function fakeSpinScene(overlays: {
+  event?: boolean;
+  result?: boolean;
+  status?: boolean;
+  job?: boolean;
+}) {
   const playing = room([
     [0, 'cid-a'],
     [2, 'cid-c'],
@@ -223,6 +233,7 @@ function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: b
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
     statusUi: { visible: overlays.status ?? false },
+    jobUi: { visible: overlays.job ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -417,6 +428,7 @@ function fakePanelScene() {
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
+    jobUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -438,6 +450,7 @@ function fakePanelScene() {
       this.tumbling = false;
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
+    refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
@@ -660,6 +673,7 @@ function fakeAdvanceScene(clientId: string) {
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
+    jobUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -975,6 +989,9 @@ function fakeErrorScene(clientId: string) {
     commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
+    // Stubbed: onError retires the job modal, but its mechanics are not what
+    // these tests exercise.
+    setJobActive(_active: boolean) {},
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],
@@ -1239,5 +1256,147 @@ describe('advanceEvent, when the write never lands', () => {
     await settle();
 
     expect(scene.spinMode).toBe('roll');
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that refreshJobChoice reads: the
+ * guards, the overlays, and the room whose turn drives mustChooseJob.
+ */
+function fakeJobChoiceScene(clientId: string, stage: number) {
+  const base = room([
+    [0, 'cid-a'],
+    [2, 'cid-c'],
+  ]);
+  return {
+    room: { ...base, state: { ...stateOf(player('ひろ'), player('さくら')), stage } },
+    clientId,
+    pending: [] as LifeState[],
+    halted: false,
+    animating: false,
+    eventUi: { visible: false },
+    resultUi: { visible: false },
+    jobUi: { visible: false },
+    activated: [] as boolean[],
+    rendered: 0,
+    setJobActive(active: boolean) {
+      this.activated.push(active);
+      this.jobUi.visible = active;
+    },
+    renderJobChoice() {
+      this.rendered += 1;
+    },
+    refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
+  };
+}
+
+describe('refreshJobChoice', () => {
+  it('opens for the turn owner with a pending choice', () => {
+    const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
+
+    scene.refreshJobChoice();
+
+    expect(scene.activated).toEqual([true]);
+  });
+
+  it('repaints the rows when already open, without reopening', () => {
+    const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
+    scene.jobUi.visible = true;
+
+    scene.refreshJobChoice();
+
+    expect(scene.activated).toEqual([]);
+    expect(scene.rendered).toBe(1);
+  });
+
+  it('does nothing when the modal is closed and nothing is pending', () => {
+    const scene = fakeJobChoiceScene('cid-a', 0); // school: nothing to choose
+
+    scene.refreshJobChoice();
+
+    expect(scene.activated).toEqual([]);
+    expect(scene.rendered).toBe(0);
+  });
+
+  it('closes a modal the room has moved past', () => {
+    const scene = fakeJobChoiceScene('cid-c', JOB_STAGE); // not the turn owner
+    scene.jobUi.visible = true;
+
+    scene.refreshJobChoice();
+
+    expect(scene.activated).toEqual([false]);
+  });
+});
+
+/** As much of a job row as renderJobChoice drives. */
+function fakeJobRow() {
+  return {
+    button: {
+      interactive: false,
+      alpha: 1,
+      setAlpha(alpha: number) {
+        this.alpha = alpha;
+        return this;
+      },
+      setInteractive() {
+        this.interactive = true;
+        return this;
+      },
+      disableInteractive() {
+        this.interactive = false;
+        return this;
+      },
+    },
+    label: {
+      alpha: 1,
+      setAlpha(alpha: number) {
+        this.alpha = alpha;
+        return this;
+      },
+    },
+  };
+}
+
+describe('onJobPressed', () => {
+  // The losing side of a version race: another tab's choose wins, its
+  // snapshot closes this modal, and only then does this tab's write come
+  // back false. The restore must re-check the room rather than repaint the
+  // rows — hidden containers still hit-test, so rows re-armed under a
+  // closed modal would swallow taps across the board.
+  it('a failed write does not re-arm rows under a modal the room closed', async () => {
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
+    const scene = {
+      ...fakeErrorScene('cid-c'),
+      jobUi: { visible: true },
+      jobRows: Array.from({ length: 6 }, fakeJobRow),
+      activated: [] as boolean[],
+      setJobActive(active: boolean) {
+        this.activated.push(active);
+        this.jobUi.visible = active;
+      },
+      onJobPressed: LifeScene.prototype['onJobPressed'],
+      refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
+      renderJobChoice: LifeScene.prototype['renderJobChoice'],
+      myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    };
+    // 社会人, さくら (owned by cid-c) to choose: stateAt(0) has turn 1.
+    scene.room.state = { ...(scene.room.state as LifeState), stage: JOB_STAGE };
+
+    scene.onJobPressed('freeter');
+    expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
+
+    // The winner's snapshot lands while the write is in flight: modal down,
+    // choice no longer pending.
+    scene.jobUi.visible = false;
+    const moved = scene.room.state as LifeState;
+    scene.room = {
+      ...scene.room,
+      state: { ...moved, players: moved.players.map((p) => ({ ...p, job: 'freeter' })) },
+    };
+
+    await settle();
+
+    expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
+    expect(scene.activated).toEqual([]);
   });
 });

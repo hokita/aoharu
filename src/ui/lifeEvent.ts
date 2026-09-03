@@ -70,6 +70,7 @@ export interface OpenPanels {
   event: boolean;
   result: boolean;
   status: boolean;
+  job: boolean;
 }
 
 /**
@@ -93,5 +94,8 @@ export interface OpenPanels {
 export function boardButtons(open: OpenPanels): { reset: boolean; status: boolean } {
   if (open.result || open.status) return { reset: false, status: false };
 
-  return { reset: true, status: !open.event };
+  // The job modal keeps リセット for the same reason the event popup does:
+  // only the choosing player can act, and if they close the tab the other
+  // three need a way out.
+  return { reset: true, status: !open.event && !open.job };
 }

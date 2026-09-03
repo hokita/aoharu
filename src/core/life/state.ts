@@ -6,6 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
+import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
 export interface Player {
@@ -15,6 +16,8 @@ export interface Player {
   position: number;
   stats: Stats;
   goal: boolean;
+  /** The job chosen at 就職, or null through school. */
+  job: string | null;
 }
 
 /**
@@ -36,6 +39,11 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  /**
+   * The job just chosen — present only on a choose log, absent on every
+   * other kind (never `undefined`-valued: Firestore rejects that).
+   */
+  job?: string;
   /**
    * The stage this spin closed out, or null. Positions are already reset by
    * the time the scene reads this log, so without it the advance is
@@ -62,8 +70,15 @@ export interface LifeState {
  *
  * `advance` carries nothing: it walks the popup one step forward, and which
  * step that is comes from the state being folded, not from the caller.
+ *
+ * `choose` carries only the job's id — whether the chooser qualifies is the
+ * reducer's own check, so a stale or hand-built action cannot buy a job the
+ * stats don't pay for.
  */
-export type LifeAction = { type: 'spin'; roll: number; draw: number } | { type: 'advance' };
+export type LifeAction =
+  | { type: 'spin'; roll: number; draw: number }
+  | { type: 'advance' }
+  | { type: 'choose'; job: string };
 
 export const ROULETTE_MAX = 6;
 
@@ -75,6 +90,7 @@ export function createLife(names: string[]): LifeState {
       position: 0,
       stats: START_STATS,
       goal: false,
+      job: null,
     })),
     turn: 0,
     stage: 0,
@@ -104,8 +120,50 @@ function nextTurn(players: Player[], from: number): number {
   return from;
 }
 
+/**
+ * Whether the game is waiting on a job choice: 社会人, and the turn player
+ * has none. `== null` on purpose — a document from before jobs existed has
+ * no `job` key at all, and its holder (on a new bundle) should choose too.
+ */
+export function mustChoose(state: LifeState): boolean {
+  if (state.finished) return false;
+  if (state.stage !== JOB_STAGE) return false;
+
+  const player = state.players[state.turn];
+  return player != null && player.job == null;
+}
+
+/** Employs the turn player. Total: a bad id or an unmet gate changes nothing. */
+function chooseJob(state: LifeState, id: string): LifeState {
+  if (!mustChoose(state)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const job = jobById(id);
+  if (job === null || !canChoose(job, player.stats)) return state;
+
+  const players = state.players.map((p, i) => (i === index ? { ...p, job: job.id } : p));
+  return {
+    ...state,
+    players,
+    turn: nextTurn(players, index),
+    // Born closed: the choice has its own splash, not the event popup.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      job: job.id,
+    },
+  };
+}
+
 export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
+  if (action.type === 'choose') return chooseJob(state, action.job);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board
@@ -115,15 +173,25 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // whose goal square deals an event would need `advance` to keep working
   // here, or that popup would freeze the table with no way to close it.
   if (state.finished) return state;
+  // 社会人 opens with a job choice; until the turn player makes one, their
+  // spin is as rejected as a late or duplicate action.
+  if (mustChoose(state)) return state;
 
   const index = state.turn;
   const player = state.players[index];
   const to = Math.min(player.position + action.roll, GOAL_INDEX);
   // The event comes off the square landed *on*, so it cannot be drawn before
   // the move is resolved — which is why the action carries a raw draw rather
-  // than an event the caller picked.
+  // than an event the caller picked. A player with a job draws from that
+  // job's pools instead of the stage's; only 社会人 hands jobs out, so the
+  // stage needs no separate check here.
   const square = STAGES[state.stage].board[to];
-  const event = square.tier ? drawEvent(state.stage, square.tier, action.draw) : null;
+  const job = jobById(player.job);
+  const event = square.tier
+    ? job
+      ? drawJobEvent(job, square.tier, action.draw)
+      : drawEvent(state.stage, square.tier, action.draw)
+    : null;
   const moved: Player = {
     ...player,
     position: to,
