@@ -98,6 +98,9 @@ function fakeText() {
       this.visible = visible;
       return this;
     },
+    setFontSize(_size: number) {
+      return this;
+    },
   };
 }
 
@@ -145,6 +148,7 @@ function fakeStatusScene(state: LifeState, clientId: string) {
     statusRows: Array.from({ length: 4 }, () => ({
       pawn: fakePawn(),
       name: fakeText(),
+      job: fakeText(),
       lines: [fakeText(), fakeText()],
     })),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
@@ -206,7 +210,12 @@ describe('renderStatus', () => {
 });
 
 /** A stand-in for the parts of LifeScene that refreshSpin reads. */
-function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: boolean }) {
+function fakeSpinScene(overlays: {
+  event?: boolean;
+  result?: boolean;
+  status?: boolean;
+  job?: boolean;
+}) {
   const playing = room([
     [0, 'cid-a'],
     [2, 'cid-c'],
@@ -223,6 +232,7 @@ function fakeSpinScene(overlays: { event?: boolean; result?: boolean; status?: b
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
     statusUi: { visible: overlays.status ?? false },
+    jobUi: { visible: overlays.job ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -417,6 +427,7 @@ function fakePanelScene() {
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
+    jobUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -438,6 +449,7 @@ function fakePanelScene() {
       this.tumbling = false;
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
+    refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
@@ -660,6 +672,7 @@ function fakeAdvanceScene(clientId: string) {
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
+    jobUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -975,6 +988,9 @@ function fakeErrorScene(clientId: string) {
     commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
+    // Stubbed: onError retires the job modal, but its mechanics are not what
+    // these tests exercise.
+    setJobActive(_active: boolean) {},
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],

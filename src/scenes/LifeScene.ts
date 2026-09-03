@@ -4,12 +4,24 @@ import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { GOAL_INDEX, STAGE_LENGTH, STAGE_NAMES, STAGES, type Tier } from '../core/life/board';
 import {
+  BECAME_SUFFIX,
+  CHOOSE_TITLE,
+  CHOOSING_SUFFIX,
+  canChoose,
+  JOB_STAGE,
+  JOBS,
+  jobById,
+  requirementText,
+} from '../core/life/jobs';
+import {
   applyAdvance,
+  applyChoose,
   applySpin,
   canAdvance,
   createRoom,
   isMyTurn,
   isRenderable,
+  mustChooseJob,
   playerIndexOf,
   type Room,
   rankPlayers,
@@ -272,10 +284,20 @@ export class LifeScene extends Phaser.Scene {
   private statusRows!: {
     pawn: Phaser.GameObjects.Image;
     name: Phaser.GameObjects.Text;
+    job: Phaser.GameObjects.Text;
     lines: Phaser.GameObjects.Text[];
   }[];
   private statusButton!: Phaser.GameObjects.Image;
   private closeStatusButton!: Phaser.GameObjects.Image;
+
+  private jobUi!: Phaser.GameObjects.Container;
+  private jobInner!: Phaser.GameObjects.Container;
+  private jobDim!: Phaser.GameObjects.Rectangle;
+  private jobRows!: {
+    button: Phaser.GameObjects.Image;
+    label: Phaser.GameObjects.Text;
+    requirement: Phaser.GameObjects.Text;
+  }[];
 
   private resultUi!: Phaser.GameObjects.Container;
   private resultInner!: Phaser.GameObjects.Container;
@@ -410,6 +432,7 @@ export class LifeScene extends Phaser.Scene {
     this.buildResultUi();
     // Before anything can call refreshBoardButtons, which reads statusUi.
     this.buildStatusUi();
+    this.buildJobUi();
     this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
@@ -620,7 +643,9 @@ export class LifeScene extends Phaser.Scene {
     this.pending = [];
     this.setEventActive(false);
     this.setResultActive(false);
-    this.turnText.setText('エラー');
+    this.setJobActive(false);
+    // The banner may still wear the choosing line's smaller type.
+    this.turnText.setFontSize(20).setText('エラー');
     this.cancelTumble();
     this.setSpinMode('disabled');
   }
@@ -657,7 +682,11 @@ export class LifeScene extends Phaser.Scene {
     this.halted = true;
     this.pending = [];
     this.setEventActive(false);
-    this.turnText.setText('せつぞくできません');
+    // Unlike the event popup, the modal cannot outlive its listener usefully:
+    // its tap is a network write aimed at a room this device can no longer
+    // see updates to.
+    this.setJobActive(false);
+    this.turnText.setFontSize(20).setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
   }
@@ -680,8 +709,10 @@ export class LifeScene extends Phaser.Scene {
       // finishTurn's refreshSpin ran while `animating` was still true (the
       // drain callback is the last link of the chain it belongs to), so the
       // button re-arms here — unless drain() just started the next replay,
-      // in which case refreshSpin sees `animating` and stays disabled.
+      // in which case refreshSpin sees `animating` and stays disabled. The
+      // job modal re-opens on exactly the same schedule.
       this.refreshSpin();
+      this.refreshJobChoice();
     });
   }
 
@@ -748,6 +779,14 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(true);
       }
       done();
+      return;
+    }
+
+    // A job choice: no die, no walk — the splash is the whole beat. After
+    // isSameTurn on purpose, so a coalesced redelivery of the same choose
+    // log does not replay the splash.
+    if (log.job != null) {
+      this.playJobChosen(log, state, done);
       return;
     }
 
@@ -860,6 +899,9 @@ export class LifeScene extends Phaser.Scene {
       this.setResultActive(false);
       this.refreshSpin();
     }
+    // After the panels above have settled: a reload mid-choice reopens the
+    // modal here, and a finished or corrupt render closes it.
+    this.refreshJobChoice();
   }
 
   /** Your own six stats. A spectator watches whoever is acting instead. */
@@ -907,6 +949,7 @@ export class LifeScene extends Phaser.Scene {
       if (player === undefined) {
         row.pawn.setVisible(false);
         row.name.setText('').setVisible(false);
+        row.job.setText('').setVisible(false);
         for (const line of row.lines) line.setText('').setVisible(false);
         return;
       }
@@ -920,6 +963,7 @@ export class LifeScene extends Phaser.Scene {
       repaintText(row.name, `${turn}${player.name}${you}`);
       row.name.setColor(PLAYER_COLORS_CSS[seat]).setVisible(true);
       row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
+      row.job.setText(jobById(player.job)?.label ?? '').setVisible(true);
 
       row.lines.forEach((line, half) => {
         const keys = STAT_KEYS.slice(half * STAT_COLUMNS, half * STAT_COLUMNS + STAT_COLUMNS);
@@ -933,7 +977,12 @@ export class LifeScene extends Phaser.Scene {
   /** The board and its heading match state.stage; a no-op when they already do. */
   private renderStage(state: LifeState): void {
     this.paintStage(state.stage);
-    this.stageText.setText(STAGE_NAMES[state.stage]);
+    const mine = this.myPlayerIndex();
+    const job =
+      mine !== null && mine < state.players.length ? jobById(state.players[mine].job) : null;
+    this.stageText.setText(
+      job ? `${STAGE_NAMES[state.stage]}・${job.label}` : STAGE_NAMES[state.stage],
+    );
   }
 
   private renderTurn(): void {
@@ -944,6 +993,21 @@ export class LifeScene extends Phaser.Scene {
       this.turnText.setText('かんせん中');
       return;
     }
+    // Someone else's pending 就職: name what the table is waiting on. The
+    // chooser's own device keeps あなたのばん under the modal. Smaller type
+    // than the banner's usual: name + suffix can run 24 characters.
+    const chooser = state.players[state.turn];
+    if (
+      !state.finished &&
+      state.stage === JOB_STAGE &&
+      chooser?.job == null &&
+      playerIndexOf(this.room, this.clientId) !== state.turn
+    ) {
+      this.turnText.setFontSize(15);
+      repaintText(this.turnText, `${chooser.name}${CHOOSING_SUFFIX}`);
+      return;
+    }
+    this.turnText.setFontSize(20);
     // The turn index comes from `state`, the trailing snapshot this render
     // is catching up to, not from `this.room`, the newest one — because the
     // name below is drawn from that same trailing `state`. Reading the flag
@@ -1486,6 +1550,62 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * 「◯◯は(職業)になった！」 over the board, then back to the turn
+   * machinery. Driven off `last` like every other beat, so the chooser and
+   * every watcher play the same splash; on the chooser's own device it also
+   * takes the modal down.
+   */
+  private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
+    this.setJobActive(false);
+    this.state = state;
+    this.renderStage(state);
+    this.syncTokens(state);
+
+    const player = state.players[log.player];
+    const label = jobById(log.job)?.label ?? '';
+    const splash = this.add
+      .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
+        ...TEXT_STYLE,
+        fontSize: '30px',
+        color: ACCENT_CSS,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setAlpha(0)
+      .setDepth(19);
+
+    this.tweens.add({
+      targets: splash,
+      alpha: { from: 0, to: 1 },
+      scale: { from: 0.6, to: 1 },
+      duration: 350,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
+          // Same latch-mid-hold contract as playStageAdvance: an error
+          // banner set while the splash held must not be painted over, but
+          // done() still runs so the queue drains.
+          if (this.halted) {
+            splash.destroy();
+            done();
+            return;
+          }
+          this.tweens.add({
+            targets: splash,
+            alpha: 0,
+            duration: 300,
+            onComplete: () => {
+              splash.destroy();
+              this.finishTurn();
+              done();
+            },
+          });
+        });
+      },
+    });
+  }
+
+  /**
    * The popup's header: whose event this is.
    *
    * The popup covers the turn banner, so without this line a player watching
@@ -1590,8 +1710,12 @@ export class LifeScene extends Phaser.Scene {
       this.showResult();
       return;
     }
+    // The heading carries this player's own job, which the turn that just
+    // finished may have granted.
+    if (this.state !== null) this.renderStage(this.state);
     // Still queued turns to replay: the button comes back when they are done.
     this.refreshSpin();
+    this.refreshJobChoice();
   }
 
   private showResult(): void {
@@ -1642,7 +1766,13 @@ export class LifeScene extends Phaser.Scene {
    * be folded together.
    */
   private refreshSpin(): void {
-    if (this.halted || this.eventUi.visible || this.resultUi.visible || this.statusUi.visible) {
+    if (
+      this.halted ||
+      this.eventUi.visible ||
+      this.resultUi.visible ||
+      this.statusUi.visible ||
+      this.jobUi.visible
+    ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
       // outlive the turn it belonged to.
@@ -1828,6 +1958,12 @@ export class LifeScene extends Phaser.Scene {
           .setScale(0.8)
           .setVisible(false),
         name: this.add.text(0, top, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
+        // Under the pawn, in its own column, so the longest job label never
+        // crowds the name row.
+        job: this.add
+          .text(-150, top + 48, '', { ...TEXT_STYLE, fontSize: '11px', color: DIM })
+          .setOrigin(0.5)
+          .setVisible(false),
         lines: [0, 1].map((line) =>
           this.add
             .text(0, top + 26 + line * 22, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
@@ -1843,7 +1979,7 @@ export class LifeScene extends Phaser.Scene {
     this.statusInner = this.add.container(cx, cy, [
       panel,
       title,
-      ...this.statusRows.flatMap((row) => [row.pawn, row.name, ...row.lines]),
+      ...this.statusRows.flatMap((row) => [row.pawn, row.name, row.job, ...row.lines]),
       close.image,
       close.label,
     ]);
@@ -1851,6 +1987,119 @@ export class LifeScene extends Phaser.Scene {
       .container(0, 0, [this.statusDim, this.statusInner])
       .setDepth(20)
       .setVisible(false);
+  }
+
+  /**
+   * The 就職 modal: one row per job, its requirement beside it. Built once
+   * like every panel here; renderJobChoice paints rows live or locked per
+   * open. Only the choosing player's device ever shows it.
+   */
+  private buildJobUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 470, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
+    const title = this.add
+      .text(0, -200, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
+      .setOrigin(0.5);
+
+    this.jobRows = JOBS.map((job, index) => {
+      const y = -145 + index * 62;
+      const row = makeButton(this, 0, y, 340, 52, job.label, 'ghost', 20);
+      // The label hugs the left edge so the requirement can hug the right;
+      // makeButton centres it by default.
+      row.label.setX(-150).setOrigin(0, 0.5);
+      row.image.on('pointerdown', () => this.onJobPressed(job.id));
+      addPressEffect(this, row);
+      return {
+        button: row.image,
+        label: row.label,
+        requirement: this.add
+          .text(150, y, requirementText(job), { ...TEXT_STYLE, fontSize: '13px', color: DIM })
+          .setOrigin(1, 0.5),
+      };
+    });
+
+    this.jobInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      ...this.jobRows.flatMap((row) => [row.button, row.label, row.requirement]),
+    ]);
+    this.jobUi = this.add
+      .container(0, 0, [this.jobDim, this.jobInner])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /** Paints each row live or locked from the choosing player's stats. */
+  private renderJobChoice(): void {
+    const state = this.state;
+    const mine = this.myPlayerIndex();
+    if (state === null || mine === null || mine >= state.players.length) return;
+
+    const stats = state.players[mine].stats;
+    this.jobRows.forEach((row, index) => {
+      const live = canChoose(JOBS[index], stats);
+      row.button.setAlpha(live ? 1 : 0.35);
+      row.label.setAlpha(live ? 1 : 0.5);
+      if (live) row.button.setInteractive({ useHandCursor: true });
+      else row.button.disableInteractive();
+    });
+  }
+
+  private setJobActive(active: boolean): void {
+    if (active) this.renderJobChoice();
+    if (active && !this.jobUi.visible) popIn(this, this.jobDim, this.jobInner);
+    if (!active) {
+      restOverlay(this, this.jobDim, this.jobInner);
+      // Hidden containers still hit-test — see setEventActive.
+      for (const row of this.jobRows) row.button.disableInteractive();
+    }
+    this.jobUi.setVisible(active);
+    this.closeCoveredStatus(active);
+    // After the visibility flip, which is what both of these read.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+  }
+
+  /**
+   * Opens or closes the modal from the current room and queue — the job
+   * half of refreshSpin, run beside it at every point that can re-arm the
+   * board, with the same guards: nothing opens over an animation, a queued
+   * replay, another overlay, or a room this device no longer trusts.
+   */
+  private refreshJobChoice(): void {
+    const open =
+      !this.halted &&
+      !this.animating &&
+      this.pending.length === 0 &&
+      !this.eventUi.visible &&
+      !this.resultUi.visible &&
+      mustChooseJob(this.room, this.clientId);
+    if (open !== this.jobUi.visible) this.setJobActive(open);
+    else if (open) this.renderJobChoice();
+  }
+
+  /**
+   * Commits the choice. The rows go dead while the write is in flight so a
+   * double tap cannot write twice; the snapshot the write produces closes
+   * the modal, and the restore re-arms the rows if it never lands.
+   */
+  private onJobPressed(job: string): void {
+    if (this.halted) return;
+    if (!mustChooseJob(this.room, this.clientId)) return;
+
+    for (const row of this.jobRows) row.button.disableInteractive();
+    this.commitOrRestore(applyChoose(this.room, job), () => this.renderJobChoice(), 'choose');
   }
 
   private buildResultUi(): void {
@@ -1952,6 +2201,8 @@ export class LifeScene extends Phaser.Scene {
     // Set after the visibility flip, which is what refreshSpin reads.
     this.refreshSpin();
     this.refreshBoardButtons();
+    // A closing status panel may be uncovering a pending job choice.
+    if (!active) this.refreshJobChoice();
   }
 
   /**
@@ -1965,7 +2216,7 @@ export class LifeScene extends Phaser.Scene {
       event: this.eventUi.visible,
       result: this.resultUi.visible,
       status: this.statusUi.visible,
-      job: false,
+      job: this.jobUi.visible,
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
