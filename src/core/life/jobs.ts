@@ -41,7 +41,7 @@ export const JOBS: Job[] = [
   {
     id: 'doctor',
     label: '医者',
-    requirement: { stat: 'smart', min: 300 },
+    requirement: { stat: 'smart', min: 350 },
     events: {
       great: [
         { label: '難手術を成功させる', effects: { smart: 350, money: 200, stress: -50 } },
@@ -68,7 +68,7 @@ export const JOBS: Job[] = [
   {
     id: 'athlete',
     label: 'スポーツ選手',
-    requirement: { stat: 'sport', min: 200 },
+    requirement: { stat: 'sport', min: 140 },
     events: {
       great: [
         { label: '世界大会で金メダル', effects: { sport: 400, money: 150, stress: -50 } },
@@ -95,7 +95,7 @@ export const JOBS: Job[] = [
   {
     id: 'artist',
     label: 'アーティスト',
-    requirement: { stat: 'art', min: 200 },
+    requirement: { stat: 'art', min: 180 },
     events: {
       great: [
         { label: '作品が世界でバズる', effects: { art: 400, money: 200 } },
@@ -122,7 +122,7 @@ export const JOBS: Job[] = [
   {
     id: 'model',
     label: 'モデル',
-    requirement: { stat: 'beauty', min: 200 },
+    requirement: { stat: 'beauty', min: 140 },
     events: {
       great: [
         { label: 'パリコレに出演する', effects: { beauty: 400, money: 200 } },

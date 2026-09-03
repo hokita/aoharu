@@ -39,16 +39,17 @@ stages of accumulated stats give the thresholds something real to gate on.
 
   | id | label | requirement |
   |---|---|---|
-  | doctor | 医者 | 賢さ ≥ 300 |
-  | athlete | スポーツ選手 | 運動 ≥ 200 |
-  | artist | アーティスト | 芸術 ≥ 200 |
-  | model | モデル | 美容 ≥ 200 |
+  | doctor | 医者 | 賢さ ≥ 350 |
+  | athlete | スポーツ選手 | 運動 ≥ 140 |
+  | artist | アーティスト | 芸術 ≥ 180 |
+  | model | モデル | 美容 ≥ 140 |
   | president | 社長 | お金 ≥ 500 |
   | freeter | フリーター | none — always choosable |
 
-  Thresholds are sanity-checked with a Monte Carlo of the three school
-  stages before shipping: most players should qualify for at least one
-  themed job, and 医者/社長 should be rare.
+  Thresholds were tuned with a 10,000-run Monte Carlo of the three school
+  stages (throwaway script): ~58% of players qualify for at least one
+  themed job, athlete/artist/model each land ~17-21%, and 医者 (~14%) and
+  社長 (~7%) stay premium.
 - **After choosing**, every 社会人 landing draws from the player's job
   pools: `Record<Tier, LifeEvent[]>`, 3 events per tier per job. Job pools
   obey the same invariants as the stage pools — great/good events strictly

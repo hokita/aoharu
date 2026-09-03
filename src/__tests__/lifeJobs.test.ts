@@ -113,7 +113,7 @@ describe('jobById', () => {
 
 describe('requirementText', () => {
   it('names the stat and threshold', () => {
-    expect(requirementText(jobById('doctor') as Job)).toBe('賢さ300以上');
+    expect(requirementText(jobById('doctor') as Job)).toBe('賢さ350以上');
   });
 
   it('marks フリーター as unconditional', () => {
