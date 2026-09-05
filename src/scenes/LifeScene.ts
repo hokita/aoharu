@@ -2049,9 +2049,9 @@ export class LifeScene extends Phaser.Scene {
     const mine = this.myPlayerIndex();
     if (state === null || mine === null || mine >= state.players.length) return;
 
-    const stats = state.players[mine].stats;
+    const player = state.players[mine];
     this.jobRows.forEach((row, index) => {
-      const live = canChoose(JOBS[index], stats);
+      const live = canChoose(JOBS[index], player.stats, player.graduated ?? null);
       row.button.setAlpha(live ? 1 : 0.35);
       row.label.setAlpha(live ? 1 : 0.5);
       if (live) row.button.setInteractive({ useHandCursor: true });

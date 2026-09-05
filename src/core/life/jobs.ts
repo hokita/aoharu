@@ -29,6 +29,15 @@ export interface Job {
   label: string;
   /** The stat floor to qualify; null is フリーター — always choosable. */
   requirement: { stat: StatKey; min: number } | null;
+  /**
+   * Whether 就職 also requires the degree from 大学.
+   *
+   * Its own field rather than a key inside `requirement`, because a degree is
+   * not a stat floor and フリーター's `requirement` is null while its
+   * `degree` is a plain false. One place still answers "may I take this job"
+   * and one still prints it.
+   */
+  degree: boolean;
   events: Record<Tier, LifeEvent[]>;
 }
 
@@ -38,14 +47,15 @@ export interface Job {
  * The invariants the tests hold these pools to are the stage pools' own:
  * great/good events strictly improve the score and bad/terrible strictly
  * worsen it, no event moves more than three stats — plus one more, because
- * these pools replace 社会人's: each job outswings 高校3年 at both extremes,
- * so choosing a career never de-escalates the endgame.
+ * these pools replace 社会人's: each job outswings the stage before it (大学)
+ * at both extremes, so choosing a career never de-escalates the endgame.
  */
 export const JOBS: Job[] = [
   {
     id: 'doctor',
     label: '医者',
     requirement: { stat: 'smart', min: 350 },
+    degree: true,
     events: {
       great: [
         { label: '難手術を成功させる', effects: { smart: 350, money: 200, stress: -50 } },
@@ -70,9 +80,66 @@ export const JOBS: Job[] = [
     },
   },
   {
+    id: 'lawyer',
+    label: '弁護士',
+    requirement: { stat: 'smart', min: 300 },
+    degree: true,
+    events: {
+      great: [
+        { label: '大きな裁判に勝つ', effects: { smart: 350, money: 250 } },
+        { label: '冤罪を晴らす', effects: { beauty: 300, smart: 200, stress: -50 } },
+        { label: '法律事務所をひらく', effects: { money: 400, smart: 150 } },
+      ],
+      good: [
+        { label: '依頼人に感謝される', effects: { beauty: 80, stress: -30 } },
+        { label: '大きな契約をまとめる', effects: { smart: 90, money: 40 } },
+        { label: '顧問先がふえる', effects: { money: 120, stress: 20 } },
+      ],
+      bad: [
+        { label: '徹夜で書面を書く', effects: { beauty: -30, stress: 90 } },
+        { label: '裁判に負ける', effects: { smart: -60, stress: 70 } },
+        { label: '事務所の家賃が上がる', effects: { money: -130 } },
+      ],
+      terrible: [
+        { label: '大事件で敗訴する', effects: { money: -300, smart: -150, stress: 150 } },
+        { label: '依頼人にうらぎられる', effects: { money: -400, beauty: -100, stress: 100 } },
+        { label: '資格をうしないかける', effects: { smart: -400, stress: 180 } },
+      ],
+    },
+  },
+  {
+    id: 'researcher',
+    label: '研究者',
+    requirement: { stat: 'smart', min: 200 },
+    degree: true,
+    events: {
+      great: [
+        { label: '世紀の大発見をする', effects: { smart: 450, money: 150 } },
+        { label: '論文が世界にひろまる', effects: { smart: 400, beauty: 150 } },
+        { label: '大きな研究費をとる', effects: { money: 400, smart: 180 } },
+      ],
+      good: [
+        { label: '実験がうまくいく', effects: { smart: 110, stress: -20 } },
+        { label: '国際学会によばれる', effects: { smart: 90, beauty: 30 } },
+        { label: '後輩がなついてくる', effects: { beauty: 70, stress: -40 } },
+      ],
+      bad: [
+        { label: '実験が失敗つづき', effects: { smart: -70, stress: 60 } },
+        { label: '研究費がたりない', effects: { money: -140 } },
+        { label: '論文をつきかえされる', effects: { smart: -50, stress: 80 } },
+      ],
+      terrible: [
+        { label: '研究がふりだしにもどる', effects: { smart: -350, stress: 200 } },
+        { label: '予算を打ち切られる', effects: { money: -450, smart: -100, stress: 100 } },
+        { label: 'データをうしなう', effects: { smart: -300, art: -100, stress: 180 } },
+      ],
+    },
+  },
+  {
     id: 'athlete',
     label: 'スポーツ選手',
     requirement: { stat: 'sport', min: 140 },
+    degree: false,
     events: {
       great: [
         { label: '世界大会で金メダル', effects: { sport: 400, money: 150, stress: -50 } },
@@ -100,6 +167,7 @@ export const JOBS: Job[] = [
     id: 'artist',
     label: 'アーティスト',
     requirement: { stat: 'art', min: 180 },
+    degree: false,
     events: {
       great: [
         { label: '作品が世界でバズる', effects: { art: 400, money: 200 } },
@@ -127,6 +195,7 @@ export const JOBS: Job[] = [
     id: 'model',
     label: 'モデル',
     requirement: { stat: 'beauty', min: 140 },
+    degree: false,
     events: {
       great: [
         { label: 'パリコレに出演する', effects: { beauty: 400, money: 200 } },
@@ -154,6 +223,7 @@ export const JOBS: Job[] = [
     id: 'president',
     label: '社長',
     requirement: { stat: 'money', min: 500 },
+    degree: false,
     events: {
       great: [
         { label: '会社が大成長する', effects: { money: 500, smart: 100 } },
@@ -181,6 +251,7 @@ export const JOBS: Job[] = [
     id: 'freeter',
     label: 'フリーター',
     requirement: null,
+    degree: false,
     events: {
       great: [
         { label: '宝くじで大当たり', effects: { money: 500, stress: -100 } },
@@ -218,15 +289,19 @@ export function jobById(id: unknown): Job | null {
   return JOBS.find((job) => job.id === id) ?? null;
 }
 
-/** Whether `stats` clear the job's floor. The reducer holds this gate. */
-export function canChoose(job: Job, stats: Stats): boolean {
+/** Whether `stats` and the degree clear the job's bar. The reducer holds this. */
+export function canChoose(job: Job, stats: Stats, graduated: boolean | null): boolean {
+  // `!== true` rather than `=== false`: a legacy document's absent flag reads
+  // as "no degree", not as a free pass.
+  if (job.degree && graduated !== true) return false;
   return job.requirement === null || stats[job.requirement.stat] >= job.requirement.min;
 }
 
 /** The requirement as the modal prints it under the job's name. */
 export function requirementText(job: Job): string {
-  if (job.requirement === null) return 'じょうけんなし';
-  return `${STAT_LABELS[job.requirement.stat]}${job.requirement.min}以上`;
+  const degree = job.degree ? '・学士' : '';
+  if (job.requirement === null) return `じょうけんなし${degree}`;
+  return `${STAT_LABELS[job.requirement.stat]}${job.requirement.min}以上${degree}`;
 }
 
 /**

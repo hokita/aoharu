@@ -152,7 +152,7 @@ function chooseJob(state: LifeState, id: string): LifeState {
   const index = state.turn;
   const player = state.players[index];
   const job = jobById(id);
-  if (job === null || !canChoose(job, player.stats)) return state;
+  if (job === null || !canChoose(job, player.stats, player.graduated ?? null)) return state;
 
   const players = state.players.map((p, i) => (i === index ? { ...p, job: job.id } : p));
   return {
