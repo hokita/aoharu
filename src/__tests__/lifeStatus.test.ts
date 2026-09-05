@@ -437,6 +437,7 @@ function fakePanelScene() {
     resultUi: panel(),
     statusUi: panel(),
     jobUi: panel(),
+    examUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -459,6 +460,9 @@ function fakePanelScene() {
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
     refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
+    // Stubbed: these tests exercise the job/status handover, not the exam
+    // modal's own schedule — mustExamNow is false at stage 0 regardless.
+    refreshExam() {},
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
@@ -682,6 +686,7 @@ function fakeAdvanceScene(clientId: string) {
     resultUi: panel(),
     statusUi: panel(),
     jobUi: panel(),
+    examUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -997,9 +1002,10 @@ function fakeErrorScene(clientId: string) {
     commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
-    // Stubbed: onError retires the job modal, but its mechanics are not what
-    // these tests exercise.
+    // Stubbed: onError retires the job and exam modals, but their mechanics
+    // are not what these tests exercise.
     setJobActive(_active: boolean) {},
+    setExamActive(_active: boolean) {},
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],
@@ -1285,6 +1291,7 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     eventUi: { visible: false },
     resultUi: { visible: false },
     jobUi: { visible: false },
+    examUi: { visible: false },
     activated: [] as boolean[],
     rendered: 0,
     setJobActive(active: boolean) {
