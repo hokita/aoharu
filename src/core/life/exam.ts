@@ -68,8 +68,14 @@ export function examBarText(smart: number): string {
 
 /**
  * Every character 大学受験 adds to the drawable set, appended to LIFE_GLYPHS
- * wherever it is preloaded — derived from the strings so it cannot rot, same
- * as JOB_GLYPHS. The digits cover every bar examBarText can print.
+ * wherever it is preloaded. Derived by calling examBarText across the
+ * reachable 賢さ range: a copy change to the suffix or a change to EXAM_FACES
+ * carries automatically, same as JOB_GLYPHS maps its live data.
  */
 export const EXAM_GLYPHS =
-  EXAM_TITLE + EXAM_THROW_LABEL + EXAM_SUFFIX + PASSED_TEXT + FAILED_TEXT + 'いじょうで合格123456';
+  EXAM_TITLE +
+  EXAM_THROW_LABEL +
+  EXAM_SUFFIX +
+  PASSED_TEXT +
+  FAILED_TEXT +
+  Array.from({ length: EXAM_FACES }, (_, face) => examBarText(face * SMART_PER_FACE)).join('');

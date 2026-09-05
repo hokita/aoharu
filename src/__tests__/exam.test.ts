@@ -50,7 +50,7 @@ describe('examRequiredRoll', () => {
     expect(examRequiredRoll(smart)).toBe(required);
   });
 
-  it('clamps into the die"s range at both ends', () => {
+  it("clamps into the die's range at both ends", () => {
     expect(examRequiredRoll(-1000)).toBe(6);
     expect(examRequiredRoll(1e9)).toBe(1);
   });
