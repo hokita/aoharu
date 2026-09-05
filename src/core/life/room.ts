@@ -14,6 +14,8 @@ import {
   type LifeAction,
   type LifeState,
   mustChoose,
+  mustExam,
+  ROULETTE_MAX,
   reduce,
   revealStep,
 } from './state';
@@ -249,6 +251,15 @@ export function mustChooseJob(room: Room, clientId: string): boolean {
 }
 
 /**
+ * Whether `clientId` owes the room an exam right now — what opens the modal.
+ * `isMyTurn` already covers phase, state, finished, and ownership.
+ */
+export function mustExamNow(room: Room, clientId: string): boolean {
+  if (!isMyTurn(room, clientId)) return false;
+  return mustExam(room.state as LifeState);
+}
+
+/**
  * Walks the open event popup one step forward for everyone.
  *
  * `names` is normalized here for the same reason as in `applySpin`: a match
@@ -416,6 +427,14 @@ export function isRenderable(room: Room): boolean {
     // and the reducer draws from its pools. jobById is total over garbage.
     const job = (p as { job?: unknown }).job;
     if (job !== undefined && job !== null && jobById(job) === null) return false;
+
+    // Absent is legal — a document from before 大学 existed — and null is
+    // "has not sat the exam". Anything else must be a plain boolean: the
+    // job modal gates three careers on it.
+    const graduated = (p as { graduated?: unknown }).graduated;
+    if (graduated !== undefined && graduated !== null && typeof graduated !== 'boolean') {
+      return false;
+    }
   }
 
   const turn = (state as { turn?: unknown }).turn;
@@ -525,6 +544,17 @@ export function isRenderable(room: Room): boolean {
     // label, so it gets the same scrutiny as player.job above.
     const logJob = (l as { job?: unknown }).job;
     if (logJob !== undefined && logJob !== null && jobById(logJob) === null) return false;
+
+    // An exam log names the throw the splash draws — roll and required go
+    // straight into text — so it gets the same scrutiny as `last.job`.
+    const logExam = (l as { exam?: unknown }).exam;
+    if (logExam !== undefined && logExam !== null) {
+      if (typeof logExam !== 'object') return false;
+      const face = (value: unknown): boolean =>
+        typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= ROULETTE_MAX;
+      const ex = logExam as { roll?: unknown; required?: unknown; passed?: unknown };
+      if (!face(ex.roll) || !face(ex.required) || typeof ex.passed !== 'boolean') return false;
+    }
   }
 
   return true;

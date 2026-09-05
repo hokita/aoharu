@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GOAL_INDEX, STAGES } from '../core/life/board';
+import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import {
   applyAdvance,
@@ -15,6 +16,7 @@ import {
   isMyTurn,
   isRenderable,
   mustChooseJob,
+  mustExamNow,
   nameAt,
   playerIndexOf,
   type Room,
@@ -27,7 +29,7 @@ import {
   seatOfPlayer,
   startMatch,
 } from '../core/life/room';
-import type { LifeState, Player } from '../core/life/state';
+import type { LifeState, Player, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
@@ -1218,5 +1220,116 @@ describe('isRenderable and jobs', () => {
 
     const badLog = lastLike({ roll: 0, step: 2, job: 'ninja' });
     expect(isRenderable({ ...room, state: { ...state, last: badLog } })).toBe(false);
+  });
+});
+
+/** A playing room whose state sits at 大学, every exam still pending. */
+function atUniversity(...claims: [number, string, string?][]): Room {
+  const room = playing(...claims);
+  return { ...room, state: { ...(room.state as LifeState), stage: UNIVERSITY_STAGE } };
+}
+
+describe('mustExamNow', () => {
+  it('asks only the turn player', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    expect(mustExamNow(room, 'cid-a')).toBe(true);
+    expect(mustExamNow(room, 'cid-b')).toBe(false);
+    expect(mustExamNow(room, 'cid-z')).toBe(false); // spectator
+  });
+
+  it('stops asking once the throw lands', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    const thrown = applyExam(room, 6);
+    expect(mustExamNow(thrown, 'cid-a')).toBe(false);
+    expect(mustExamNow(thrown, 'cid-b')).toBe(true);
+  });
+
+  it('asks nobody in a lobby or in school', () => {
+    expect(mustExamNow(lobbyWith([0, 'cid-a']), 'cid-a')).toBe(false);
+    expect(mustExamNow(playing([0, 'cid-a']), 'cid-a')).toBe(false);
+  });
+});
+
+describe('applyExam', () => {
+  it('folds the throw into the state', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    const thrown = applyExam(room, 6);
+    expect(thrown.state?.players[0].graduated).toBe(true);
+    expect(thrown.state?.last?.exam?.roll).toBe(6);
+  });
+
+  it('changes nothing in a lobby', () => {
+    const room = lobbyWith([0, 'cid-a']);
+    expect(applyExam(room, 6)).toBe(room);
+  });
+
+  it('changes nothing outside 大学', () => {
+    const room = playing([0, 'cid-a']);
+    expect(applyExam(room, 6).state).toEqual(room.state);
+  });
+});
+
+describe('isRenderable with a degree', () => {
+  const withPlayer = (patch: object): Room => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: { ...state, players: [{ ...state.players[0], ...patch }] },
+    };
+  };
+
+  it.each([[undefined], [null], [true], [false]])('accepts a graduated of %p', (graduated) => {
+    expect(isRenderable(withPlayer({ graduated }))).toBe(true);
+  });
+
+  it.each([['yes'], [1], [{}], [[]]])('rejects a graduated of %p', (graduated) => {
+    expect(isRenderable(withPlayer({ graduated }))).toBe(false);
+  });
+});
+
+describe('isRenderable with an exam log', () => {
+  const withLog = (exam: unknown): Room => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: {
+        ...state,
+        last: {
+          player: 0,
+          roll: 0,
+          from: 0,
+          to: 0,
+          event: null,
+          advancedFrom: null,
+          step: 2,
+          exam,
+        } as unknown as TurnLog,
+      },
+    };
+  };
+
+  it('accepts a well-formed throw', () => {
+    expect(isRenderable(withLog({ roll: 4, required: 3, passed: true }))).toBe(true);
+  });
+
+  it.each([[undefined], [null]])('accepts an absent exam of %p', (exam) => {
+    expect(isRenderable(withLog(exam))).toBe(true);
+  });
+
+  it.each([
+    [{ roll: 0, required: 3, passed: true }],
+    [{ roll: 7, required: 3, passed: true }],
+    [{ roll: 1.5, required: 3, passed: true }],
+    [{ roll: 4, required: 0, passed: true }],
+    [{ roll: 4, required: 7, passed: true }],
+    [{ roll: 4, required: 3, passed: 'yes' }],
+    [{ roll: 4, required: 3 }],
+    [{ required: 3, passed: true }],
+    ['exam'],
+    [42],
+  ])('rejects a malformed exam of %p', (exam) => {
+    expect(isRenderable(withLog(exam))).toBe(false);
   });
 });
