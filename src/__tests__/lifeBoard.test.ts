@@ -29,7 +29,7 @@ const best = (stage: Stage, tier: Tier): number => swing(stage, tier, (v) => Mat
 const worst = (stage: Stage, tier: Tier): number => swing(stage, tier, (v) => Math.min(...v));
 
 describe('STAGES', () => {
-  it('is the four stages of a life, in order', () => {
+  it('is the stages of a life, in order', () => {
     expect(STAGES.map((stage) => stage.name)).toEqual([...STAGE_NAMES]);
     expect(STAGE_NAMES).toEqual(['高校1年', '高校2年', '高校3年', '大学', '社会人']);
   });

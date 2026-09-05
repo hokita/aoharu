@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
-import { JOB_STAGE } from '../core/life/jobs';
+import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
@@ -1532,7 +1532,7 @@ describe('onJobPressed', () => {
     const scene = {
       ...fakeErrorScene('cid-c'),
       jobUi: { visible: true },
-      jobRows: Array.from({ length: 6 }, fakeJobRow),
+      jobRows: Array.from({ length: JOBS.length }, fakeJobRow),
       activated: [] as boolean[],
       setJobActive(active: boolean) {
         this.activated.push(active);

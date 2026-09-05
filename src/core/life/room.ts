@@ -88,7 +88,7 @@ export function seatOfPlayer(room: Room, playerIndex: number): number | null {
 /**
  * The longest free-text string `nameAt` and `isRenderable` accept: a player's
  * name (ten code points out of the modal) or an event's label (the longest
- * across the four stages' pools is now ten code points too, e.g.
+ * across every stage's pools is now ten code points too, e.g.
  * スポーツ推薦をつかむ). Bounded so neither can be used to blow up the
  * centred banner or the event popup, which has no wordWrap on its label.
  */
@@ -441,7 +441,7 @@ export function isRenderable(room: Room): boolean {
   if (typeof turn !== 'number' || !Number.isInteger(turn)) return false;
   if (turn < 0 || turn >= players.length) return false;
 
-  // Which of the four boards the room is walking. Bounded like `position`:
+  // Which of the stage boards the room is walking. Bounded like `position`:
   // the scene indexes STAGES with it on every paint, and a document written
   // before stages existed has no such field at all — that room lands on the
   // error state, where リセット recovers it.

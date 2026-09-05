@@ -67,7 +67,7 @@ export interface LifeState {
   players: Player[];
   /** Index into `players` of whoever acts next. */
   turn: number;
-  /** Index into STAGES: which of the four boards is being walked. */
+  /** Index into STAGES: which of the stage boards is being walked. */
   stage: number;
   last: TurnLog | null;
   finished: boolean;

@@ -439,13 +439,17 @@ describe('the exam action', () => {
   });
 
   it('fails a player who does not, without moving a stat', () => {
-    const state = atUniversity();
-    const smart = state.players[0].stats.smart;
+    const base = atUniversity();
+    // Pinned rather than walked: a board rebalance could push the smart this
+    // path deals past the automatic bar, and a skip on required === 1 would
+    // turn this into a silent pass. 80 keeps the bar comfortably above 1
+    // (required 4) regardless of what the events above happened to deal.
+    const smart = 80;
+    const state: LifeState = {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, stats: { ...p.stats, smart } } : p)),
+    };
     const required = examRequiredRoll(smart);
-    // Only meaningful when the bar is above the floor; 賢さ at 大学 varies
-    // with the draws above, so skip the automatic case rather than assert a
-    // failure the rule cannot produce.
-    if (required === 1) return;
 
     const next = reduce(state, { type: 'exam', roll: required - 1 });
     expect(next.players[0].graduated).toBe(false);
