@@ -230,8 +230,8 @@ describe('stages', () => {
   });
 
   it('finishes only after 社会人, not before', () => {
-    expect(throughStages(3).finished).toBe(false);
-    expect(throughStages(3).stage).toBe(3);
+    expect(throughStages(JOB_STAGE).finished).toBe(false);
+    expect(throughStages(JOB_STAGE).stage).toBe(JOB_STAGE);
 
     const done = throughStages(STAGES.length);
     expect(done.finished).toBe(true);
