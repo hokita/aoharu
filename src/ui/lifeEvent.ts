@@ -71,6 +71,7 @@ export interface OpenPanels {
   result: boolean;
   status: boolean;
   job: boolean;
+  exam: boolean;
 }
 
 /**
@@ -80,22 +81,22 @@ export interface OpenPanels {
  * either place otherwise reaches straight through whatever covers it — and in
  * リセット's case resets the match for all four players.
  *
- * The event popup is the one exception for リセット. Only the player who
- * threw the dice can advance that popup, so if they close the tab it stays up
- * on every other device with no local way out — and メニューへ does not
- * substitute, because the room is still `phase: 'playing'` and re-entering
- * 人生ゲーム routes straight back to the frozen board. The exposure is small:
- * on a 420x912 board the panel spans y 286..626 while リセット sits at y=150,
- * so this is a small target at the top of the screen staying hot while a
- * player reads, not a tap reaching through the panel. The result and status
- * panels are both dismissible locally, so neither can strand anyone and both
- * keep the stricter rule.
+ * The event, job, and exam popups are リセット's exceptions. Only the player
+ * with the popup up — the thrower, the chooser, the examinee — can advance
+ * it, so if they close the tab it stays up on every other device with no
+ * local way out — and メニューへ does not substitute, because the room is
+ * still `phase: 'playing'` and re-entering 人生ゲーム routes straight back to
+ * the frozen board. The exposure is small: on a 420x912 board the panel spans
+ * y 286..626 while リセット sits at y=150, so this is a small target at the
+ * top of the screen staying hot while a player reads, not a tap reaching
+ * through the panel. The result and status panels are both dismissible
+ * locally, so neither can strand anyone and both keep the stricter rule.
  */
 export function boardButtons(open: OpenPanels): { reset: boolean; status: boolean } {
   if (open.result || open.status) return { reset: false, status: false };
 
-  // The job modal keeps リセット for the same reason the event popup does:
-  // only the choosing player can act, and if they close the tab the other
-  // three need a way out.
-  return { reset: true, status: !open.event && !open.job };
+  // The job and exam modals keep リセット for the same reason the event
+  // popup does: only the player at the modal can act, and if they close the
+  // tab the other three need a way out.
+  return { reset: true, status: !open.event && !open.job && !open.exam };
 }

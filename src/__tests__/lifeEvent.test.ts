@@ -72,7 +72,9 @@ describe('eventPanel', () => {
 
 describe('boardButtons', () => {
   it('leaves both live on an open board', () => {
-    expect(boardButtons({ event: false, result: false, status: false, job: false })).toEqual({
+    expect(
+      boardButtons({ event: false, result: false, status: false, job: false, exam: false }),
+    ).toEqual({
       reset: true,
       status: true,
     });
@@ -81,21 +83,27 @@ describe('boardButtons', () => {
   // The event popup is the exception: only its thrower can close it, so
   // リセット has to stay reachable or a vanished thrower strands the table.
   it('keeps リセット live under the event popup', () => {
-    expect(boardButtons({ event: true, result: false, status: false, job: false })).toEqual({
+    expect(
+      boardButtons({ event: true, result: false, status: false, job: false, exam: false }),
+    ).toEqual({
       reset: true,
       status: false,
     });
   });
 
   it('disables both under the result panel', () => {
-    expect(boardButtons({ event: false, result: true, status: false, job: false })).toEqual({
+    expect(
+      boardButtons({ event: false, result: true, status: false, job: false, exam: false }),
+    ).toEqual({
       reset: false,
       status: false,
     });
   });
 
   it('disables both under the status panel', () => {
-    expect(boardButtons({ event: false, result: false, status: true, job: false })).toEqual({
+    expect(
+      boardButtons({ event: false, result: false, status: true, job: false, exam: false }),
+    ).toEqual({
       reset: false,
       status: false,
     });
@@ -104,7 +112,21 @@ describe('boardButtons', () => {
   // Same stranding argument as the event popup: only the choosing player can
   // act, and if they close the tab the other three need a way out.
   it('keeps リセット live under the job modal', () => {
-    expect(boardButtons({ event: false, result: false, status: false, job: true })).toEqual({
+    expect(
+      boardButtons({ event: false, result: false, status: false, job: true, exam: false }),
+    ).toEqual({
+      reset: true,
+      status: false,
+    });
+  });
+
+  // Same stranding argument again: only the examinee can act, and if they
+  // close the tab the other three need a way out. Distinct from the job
+  // modal's own case only in which flag drives it — the rule is identical.
+  it('keeps リセット live under the exam modal, and drops ステータス', () => {
+    expect(
+      boardButtons({ event: false, result: false, status: false, job: false, exam: true }),
+    ).toEqual({
       reset: true,
       status: false,
     });

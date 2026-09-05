@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
@@ -224,6 +225,7 @@ function fakeSpinScene(overlays: {
   result?: boolean;
   status?: boolean;
   job?: boolean;
+  exam?: boolean;
 }) {
   const playing = room([
     [0, 'cid-a'],
@@ -242,6 +244,7 @@ function fakeSpinScene(overlays: {
     resultUi: { visible: overlays.result ?? false },
     statusUi: { visible: overlays.status ?? false },
     jobUi: { visible: overlays.job ?? false },
+    examUi: { visible: overlays.exam ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -291,6 +294,21 @@ describe('refreshSpin', () => {
   // would outlive the turn it belonged to.
   it('takes a tumbling die down when a panel opens over it', () => {
     const scene = fakeSpinScene({ status: true });
+    scene.tumbling = true;
+
+    scene.refreshSpin();
+
+    expect(scene.cancelled).toBe(true);
+    expect(scene.mode).toBe('disabled');
+  });
+
+  // Regression pin: the exam modal's own guard was missing here, so
+  // ルーレット stayed armed and interactive underneath it — live at y≈830,
+  // outside the panel's band, under only a dim rectangle that is never
+  // interactive. A tap there could commit a spin the reducer would reject,
+  // but the write still bumps the room version and flickers the modal.
+  it('leaves it disabled and cancels a tumbling die under the exam modal', () => {
+    const scene = fakeSpinScene({ exam: true });
     scene.tumbling = true;
 
     scene.refreshSpin();
@@ -1340,6 +1358,137 @@ describe('refreshJobChoice', () => {
     scene.refreshJobChoice();
 
     expect(scene.activated).toEqual([false]);
+  });
+
+  // The two modals are mutually exclusive both ways: refreshExam already
+  // excludes jobUi.visible, and this is its twin on refreshJobChoice's side.
+  it('stays closed while the exam modal is up', () => {
+    const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
+    scene.examUi.visible = true;
+
+    scene.refreshJobChoice();
+
+    expect(scene.activated).toEqual([]);
+  });
+});
+
+/** As much of the exam button as renderExam/setExamActive drive. */
+function fakeExamButton() {
+  return {
+    interactive: false,
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  };
+}
+
+/**
+ * A stand-in for the parts of LifeScene that refreshExam reads: the guards,
+ * the overlays, and the room whose turn drives mustExamNow — the exam twin
+ * of fakeJobChoiceScene.
+ *
+ * Unlike that fixture, `renderExam` is the *real* prototype method here, not
+ * a stub: it is the method that re-arms `examButton` on the
+ * repaint-while-open path, and a stub covering it would hide a regression
+ * there — which is exactly what shipped uncaught the first time.
+ */
+function fakeExamScene(clientId: string, stage: number) {
+  const base = room([
+    [0, 'cid-a'],
+    [2, 'cid-c'],
+  ]);
+  const roomState = { ...stateOf(player('ひろ'), player('さくら')), stage };
+  return {
+    room: { ...base, state: roomState },
+    clientId,
+    // renderExam reads `this.state`, the scene's own rendered snapshot, not
+    // `this.room.state` — same split as everywhere else in the scene.
+    state: roomState as LifeState,
+    pending: [] as LifeState[],
+    halted: false,
+    animating: false,
+    eventUi: { visible: false },
+    resultUi: { visible: false },
+    jobUi: { visible: false },
+    examUi: { visible: false },
+    examBar: fakeText(),
+    examButton: fakeExamButton(),
+    activated: [] as boolean[],
+    setExamActive(active: boolean) {
+      this.activated.push(active);
+      this.examUi.visible = active;
+    },
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    renderExam: LifeScene.prototype['renderExam'],
+    refreshExam: LifeScene.prototype['refreshExam'],
+  };
+}
+
+describe('refreshExam', () => {
+  it('opens for the turn owner with a pending exam', () => {
+    const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
+
+    scene.refreshExam();
+
+    expect(scene.activated).toEqual([true]);
+  });
+
+  it('repaints the bar when already open, without reopening', () => {
+    const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
+    scene.examUi.visible = true;
+
+    scene.refreshExam();
+
+    expect(scene.activated).toEqual([]);
+    expect(scene.examBar.text).toBe(examBarText(START_STATS.smart));
+  });
+
+  // Regression pin: renderExam used to only repaint the bar and never
+  // re-arm the button, so a restore that found the room unchanged — a
+  // rejected write, a stalled commit, or !landed — took this exact arm
+  // (`refreshExam`'s `else if (open)`) and left じゅけんする permanently
+  // dead, wedging the whole table. This is what would have caught that.
+  it('leaves the exam button interactive after a repaint-while-open', () => {
+    const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
+    scene.examUi.visible = true;
+    scene.examButton.disableInteractive();
+
+    scene.refreshExam();
+
+    expect(scene.examButton.interactive).toBe(true);
+  });
+
+  it('does nothing when the modal is closed and nothing is pending', () => {
+    const scene = fakeExamScene('cid-a', 0); // school: no exam pending
+
+    scene.refreshExam();
+
+    expect(scene.activated).toEqual([]);
+  });
+
+  it('closes a modal the room has moved past', () => {
+    const scene = fakeExamScene('cid-c', UNIVERSITY_STAGE); // not the turn owner
+    scene.examUi.visible = true;
+
+    scene.refreshExam();
+
+    expect(scene.activated).toEqual([false]);
+  });
+
+  // The two modals are mutually exclusive both ways: this is refreshExam's
+  // side of the guard `refreshJobChoice` carries as `!this.examUi.visible`.
+  it('stays closed under the job modal', () => {
+    const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
+    scene.jobUi.visible = true;
+
+    scene.refreshExam();
+
+    expect(scene.activated).toEqual([]);
   });
 });
 

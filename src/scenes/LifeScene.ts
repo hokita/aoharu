@@ -1869,7 +1869,7 @@ export class LifeScene extends Phaser.Scene {
    * the way.
    *
    * No overlay's dim rectangle is interactive, and ルーレット sits outside
-   * all three panels, so a tap in that area reaches straight through and
+   * all five panels, so a tap in that area reaches straight through and
    * commits a turn behind whatever is open. That is the same hazard
    * `refreshBoardButtons` exists for; this is its half for the one button
    * whose enabled state is also turn-dependent, which is why the two cannot
@@ -1881,7 +1881,8 @@ export class LifeScene extends Phaser.Scene {
       this.eventUi.visible ||
       this.resultUi.visible ||
       this.statusUi.visible ||
-      this.jobUi.visible
+      this.jobUi.visible ||
+      this.examUi.visible
     ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
@@ -2269,13 +2270,24 @@ export class LifeScene extends Phaser.Scene {
       .setVisible(false);
   }
 
-  /** Repaints the bar from the examinee's 賢さ at the moment it opens. */
+  /**
+   * Repaints the bar from the examinee's 賢さ at the moment it opens, and
+   * re-arms the button.
+   *
+   * The button matters here, not just at open: `refreshExam`'s
+   * repaint-while-open arm calls only this, never `setExamActive`, on every
+   * restore that finds the room unchanged — a rejected write, a stalled
+   * commit, `!landed`. Without this, that restore would leave じゅけんする
+   * dead and the examinee's only control gone, wedging every player behind
+   * them: `reduce` rejects every spin while an exam is pending.
+   */
   private renderExam(): void {
     const state = this.state;
     const mine = this.myPlayerIndex();
     if (state === null || mine === null || mine >= state.players.length) return;
 
     repaintText(this.examBar, examBarText(state.players[mine].stats.smart));
+    this.examButton.setInteractive({ useHandCursor: true });
   }
 
   private setExamActive(active: boolean): void {
@@ -2440,7 +2452,7 @@ export class LifeScene extends Phaser.Scene {
    * Applies `boardButtons` to what is currently open. Both of these sit
    * outside every popup and no dim layer is interactive, so without this a
    * stray tap reaches straight through whatever covers them; see the helper
-   * for why the event popup is リセット's one exception.
+   * for why the event, job, and exam popups are リセット's exceptions.
    */
   private refreshBoardButtons(): void {
     const live = boardButtons({
@@ -2448,6 +2460,7 @@ export class LifeScene extends Phaser.Scene {
       result: this.resultUi.visible,
       status: this.statusUi.visible,
       job: this.jobUi.visible,
+      exam: this.examUi.visible,
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
