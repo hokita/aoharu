@@ -11,7 +11,7 @@ import type { LifeEvent, Tier } from './board';
 import { STAT_LABELS, type StatKey, type Stats } from './stats';
 
 /** Index into STAGES of the stage a job is chosen for: 社会人. */
-export const JOB_STAGE = 3;
+export const JOB_STAGE = 4;
 
 /** The job modal's title. */
 export const CHOOSE_TITLE = 'しょくぎょうをえらぶ';
