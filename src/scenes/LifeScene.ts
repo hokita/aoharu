@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { GOAL_INDEX, STAGE_LENGTH, STAGE_NAMES, STAGES, type Tier } from '../core/life/board';
+import { EXAM_SUFFIX, UNIVERSITY_STAGE } from '../core/life/exam';
 import {
   BECAME_SUFFIX,
   CHOOSE_TITLE,
@@ -993,6 +994,20 @@ export class LifeScene extends Phaser.Scene {
 
     if (this.myPlayerIndex() === null) {
       this.turnText.setText('かんせん中');
+      return;
+    }
+    // Someone else's pending 大学受験: name what the table is waiting on, the
+    // same way a pending 就職 is named. The examinee's own device keeps
+    // あなたのばん under the modal.
+    const examinee = state.players[state.turn];
+    if (
+      !state.finished &&
+      state.stage === UNIVERSITY_STAGE &&
+      examinee?.graduated == null &&
+      playerIndexOf(this.room, this.clientId) !== state.turn
+    ) {
+      this.turnText.setFontSize(14);
+      repaintText(this.turnText, `${examinee.name}${EXAM_SUFFIX}`);
       return;
     }
     // Someone else's pending 就職: name what the table is waiting on. The
@@ -2005,18 +2020,18 @@ export class LifeScene extends Phaser.Scene {
     const panel = this.add.image(
       0,
       0,
-      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 470, 20, {
+      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
         fill: PANEL_FILL,
         stroke: ACCENT,
         raised: false,
       }),
     );
     const title = this.add
-      .text(0, -200, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
+      .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
 
     this.jobRows = JOBS.map((job, index) => {
-      const y = -145 + index * 62;
+      const y = -190 + index * 54;
       const row = makeButton(this, 0, y, 340, 52, job.label, 'ghost', 20);
       // The label hugs the left edge so the requirement can hug the right;
       // makeButton centres it by default.

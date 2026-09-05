@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 
 import { isDebug } from './core/debug';
 import { LIFE_GLYPHS } from './core/life/board';
+import { EXAM_GLYPHS } from './core/life/exam';
 import { JOB_GLYPHS } from './core/life/jobs';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
@@ -106,7 +107,7 @@ Promise.race([
         // that risk is exactly what this preload-before-boot race exists to
         // avoid. Only a debug load — the one path that can actually see the
         // board — pays for them.
-        (isDebug(window.location.search) ? LIFE_GLYPHS + JOB_GLYPHS : ''),
+        (isDebug(window.location.search) ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS : ''),
     )
     // A rejected load (stylesheet reachable, font files blocked) must not
     // win the race with a rejection — that would leave the app blank, the
