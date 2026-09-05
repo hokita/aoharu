@@ -5,6 +5,7 @@ import { JOB_STAGE } from '../core/life/jobs';
 import {
   applyAdvance,
   applyChoose,
+  applyExam,
   applySpin,
   canAdvance,
   canStart,
@@ -31,7 +32,7 @@ import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
-  return { id: name, name, position: 0, stats, goal: false, job: null };
+  return { id: name, name, position: 0, stats, goal: false, job: null, graduated: null };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
@@ -362,9 +363,15 @@ describe('isMyTurn', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
       const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
-      // 社会人 refuses the spin until the turn player has a job — the state
-      // reference is the tell, since applySpin rewraps the room either way.
-      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
+      if (spun.state !== room.state) {
+        room = spun;
+        continue;
+      }
+      // The spin was refused. Two gates can do that: 大学 wants an exam
+      // thrown, 社会人 wants a job chosen. The state reference is the tell,
+      // since every apply* rewraps the room either way.
+      const examined = applyExam(room, 6);
+      room = examined.state !== room.state ? examined : applyChoose(room, 'freeter');
     }
 
     expect(room.state?.players[0].position).toBe(GOAL_INDEX);
@@ -406,9 +413,15 @@ describe('isRenderable', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
       const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
-      // 社会人 refuses the spin until the turn player has a job — the state
-      // reference is the tell, since applySpin rewraps the room either way.
-      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
+      if (spun.state !== room.state) {
+        room = spun;
+        continue;
+      }
+      // The spin was refused. Two gates can do that: 大学 wants an exam
+      // thrown, 社会人 wants a job chosen. The state reference is the tell,
+      // since every apply* rewraps the room either way.
+      const examined = applyExam(room, 6);
+      room = examined.state !== room.state ? examined : applyChoose(room, 'freeter');
     }
 
     expect(isRenderable(room)).toBe(true);

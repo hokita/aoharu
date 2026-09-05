@@ -229,6 +229,17 @@ export function applyChoose(room: Room, job: string): Room {
 }
 
 /**
+ * Throws for the turn player's degree; names normalized as in `applySpin`,
+ * for the same reason. Whether the throw is legal — the stage, the flag, the
+ * face — is the reducer's own check, so an illegal one folds to the same room.
+ */
+export function applyExam(room: Room, roll: number): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'exam', roll }) };
+}
+
+/**
  * Whether `clientId` owes the room a job choice right now — what opens the
  * modal. `isMyTurn` already covers phase, state, finished, and ownership.
  */

@@ -6,6 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
+import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
@@ -18,6 +19,8 @@ export interface Player {
   goal: boolean;
   /** The job chosen at 就職, or null through school. */
   job: string | null;
+  /** Set by the exam at 大学; nullish until then, and on a legacy document. */
+  graduated: boolean | null;
 }
 
 /**
@@ -44,6 +47,13 @@ export interface TurnLog {
    * other kind (never `undefined`-valued: Firestore rejects that).
    */
   job?: string;
+  /**
+   * The throw the exam at 大学 turned on — present only on an exam log,
+   * absent on every other kind (never `undefined`-valued: Firestore rejects
+   * that). `required` is stored rather than recomputed because the splash
+   * prints it, and 賢さ can move before another client renders this log.
+   */
+  exam?: { roll: number; required: number; passed: boolean };
   /**
    * The stage this spin closed out, or null. Positions are already reset by
    * the time the scene reads this log, so without it the advance is
@@ -78,7 +88,8 @@ export interface LifeState {
 export type LifeAction =
   | { type: 'spin'; roll: number; draw: number }
   | { type: 'advance' }
-  | { type: 'choose'; job: string };
+  | { type: 'choose'; job: string }
+  | { type: 'exam'; roll: number };
 
 export const ROULETTE_MAX = 6;
 
@@ -91,6 +102,7 @@ export function createLife(names: string[]): LifeState {
       stats: START_STATS,
       goal: false,
       job: null,
+      graduated: null,
     })),
     turn: 0,
     stage: 0,
@@ -161,9 +173,60 @@ function chooseJob(state: LifeState, id: string): LifeState {
   };
 }
 
+/**
+ * Whether the game is waiting on an exam: 大学, and the turn player has not
+ * thrown. `== null` on purpose, exactly as `mustChoose` reads an absent
+ * `job` — a document from before 大学 existed has no `graduated` key at all,
+ * and its holder should sit the exam too.
+ */
+export function mustExam(state: LifeState): boolean {
+  if (state.finished) return false;
+  if (state.stage !== UNIVERSITY_STAGE) return false;
+
+  const player = state.players[state.turn];
+  return player != null && player.graduated == null;
+}
+
+/**
+ * Throws for the turn player's degree. Total: a bad roll or a state not
+ * waiting on an exam changes nothing.
+ *
+ * Whether the roll clears the bar is computed here, never carried in the
+ * action — the same contract `chooseJob` holds over the stat gate, so a
+ * stale or hand-built action cannot buy a degree the die did not pay for.
+ */
+function takeExam(state: LifeState, roll: number): LifeState {
+  if (!mustExam(state)) return state;
+  if (!Number.isInteger(roll) || roll < 1 || roll > ROULETTE_MAX) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const required = examRequiredRoll(player.stats.smart);
+  const passed = examPasses(player.stats.smart, roll);
+
+  const players = state.players.map((p, i) => (i === index ? { ...p, graduated: passed } : p));
+  return {
+    ...state,
+    players,
+    turn: nextTurn(players, index),
+    // Born closed: the result has its own splash, not the event popup.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      exam: { roll, required, passed },
+    },
+  };
+}
+
 export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
+  if (action.type === 'exam') return takeExam(state, action.roll);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board
@@ -176,6 +239,9 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // 社会人 opens with a job choice; until the turn player makes one, their
   // spin is as rejected as a late or duplicate action.
   if (mustChoose(state)) return state;
+  // 大学 opens with an exam; until the turn player throws, their spin is as
+  // rejected as a late or duplicate action.
+  if (mustExam(state)) return state;
 
   const index = state.turn;
   const player = state.players[index];

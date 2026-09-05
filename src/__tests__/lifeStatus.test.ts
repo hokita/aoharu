@@ -18,7 +18,15 @@ vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) =>
 const { LifeScene } = await import('../scenes/LifeScene');
 
 function player(name: string): Player {
-  return { id: name, name, position: 0, stats: START_STATS, goal: false, job: null };
+  return {
+    id: name,
+    name,
+    position: 0,
+    stats: START_STATS,
+    goal: false,
+    job: null,
+    graduated: null,
+  };
 }
 
 /** A room mid-match, with `owners` seated in the given seats. */
