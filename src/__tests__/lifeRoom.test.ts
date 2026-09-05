@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GOAL_INDEX } from '../core/life/board';
+import { GOAL_INDEX, STAGES } from '../core/life/board';
 import { JOB_STAGE } from '../core/life/jobs';
 import {
   applyAdvance,
@@ -599,7 +599,7 @@ describe('isRenderable', () => {
     ['a string', '2'],
     ['fractional', 1.5],
     ['negative', -1],
-    ['past the last stage', 4],
+    ['past the last stage', STAGES.length],
   ])('rejects a state whose stage is %s', (_what, stage) => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), stage } as unknown as LifeState;
@@ -609,7 +609,7 @@ describe('isRenderable', () => {
 
   it('accepts every real stage index', () => {
     const room = playing([0, 'cid-a']);
-    for (let stage = 0; stage < 4; stage++) {
+    for (let stage = 0; stage < STAGES.length; stage++) {
       const state = { ...(room.state as LifeState), stage };
 
       expect(isRenderable({ ...room, state })).toBe(true);
@@ -621,7 +621,7 @@ describe('isRenderable', () => {
     ['a string', '0'],
     ['fractional', 0.5],
     ['negative', -1],
-    ['past the last stage', 4],
+    ['past the last stage', STAGES.length],
   ])('rejects a last whose advancedFrom is %s', (_what, advancedFrom) => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), last: lastLike({ advancedFrom }) };

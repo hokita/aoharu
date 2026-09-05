@@ -174,8 +174,8 @@ describe('reduce', () => {
 /**
  * Walks a fresh single-player game to the end of `stages` stages (4 spins of
  * 6 each), choosing フリーター wherever 社会人 demands it — except after the
- * final spin, so `throughStages(3)` hands back the un-chosen state the job
- * tests are about.
+ * final spin, so `throughStages(JOB_STAGE)` hands back the un-chosen state
+ * the job tests are about.
  */
 function throughStages(stages: number): LifeState {
   let state = createLife(['あなた']);
@@ -233,9 +233,9 @@ describe('stages', () => {
     expect(throughStages(3).finished).toBe(false);
     expect(throughStages(3).stage).toBe(3);
 
-    const done = throughStages(4);
+    const done = throughStages(STAGES.length);
     expect(done.finished).toBe(true);
-    expect(done.stage).toBe(3);
+    expect(done.stage).toBe(STAGES.length - 1);
     expect(done.players[0].goal).toBe(true);
   });
 });
@@ -246,14 +246,14 @@ describe('jobs', () => {
   });
 
   it('refuses a spin while the turn player must choose', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
 
     expect(atJobStage.stage).toBe(JOB_STAGE);
     expect(spin(atJobStage, 3)).toBe(atJobStage);
   });
 
   it('choosing sets the job, passes the turn, and logs it born closed', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
 
     expect(chosen.players[0].job).toBe('freeter');
     expect(chosen.last).toEqual({
@@ -275,7 +275,7 @@ describe('jobs', () => {
   });
 
   it('refuses an unknown job and an unmet requirement', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     expect(choose(atJobStage, 'ninja')).toBe(atJobStage);
 
     // A run of lucky squares may or may not reach 医者's floor, so pin the
@@ -288,7 +288,7 @@ describe('jobs', () => {
   });
 
   it('refuses a second job', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
 
     expect(choose(chosen, 'freeter')).toBe(chosen);
   });
@@ -308,7 +308,7 @@ describe('jobs', () => {
   });
 
   it('draws 社会人 events from the job pool, not the stage pool', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
     const landed = spin(chosen, 2, 0.9);
     const tier = STAGES[JOB_STAGE].board[2].tier;
     if (!tier) throw new Error('社会人 square 2 is expected to have a tier');
@@ -331,7 +331,7 @@ describe('mustChoose', () => {
   it('is false through school, true at 社会人 until the turn player chose', () => {
     expect(mustChoose(createLife(['あなた']))).toBe(false);
 
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     expect(mustChoose(atJobStage)).toBe(true);
     expect(mustChoose(choose(atJobStage, 'freeter'))).toBe(false);
   });
@@ -339,7 +339,7 @@ describe('mustChoose', () => {
   // A document from before jobs existed has no `job` key at all; its holder
   // (on a new bundle) should still be asked to choose.
   it('reads an absent job as unchosen', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     const legacy: LifeState = {
       ...atJobStage,
       players: atJobStage.players.map((p) => {
@@ -353,7 +353,7 @@ describe('mustChoose', () => {
   });
 
   it('is false once the match is finished', () => {
-    expect(mustChoose({ ...throughStages(3), finished: true })).toBe(false);
+    expect(mustChoose({ ...throughStages(JOB_STAGE), finished: true })).toBe(false);
   });
 });
 
@@ -361,7 +361,7 @@ describe('state transitions', () => {
   // A double tap, or later a duplicate message off the network, must not
   // move anyone after the game is over.
   it('ignores a spin once everyone has finished', () => {
-    const finished = throughStages(4);
+    const finished = throughStages(STAGES.length);
 
     expect(spin(finished, 6)).toBe(finished);
   });
@@ -480,7 +480,7 @@ describe('reveal step', () => {
   });
 
   it('still refuses a spin once the match is finished', () => {
-    const walked = throughStages(4);
+    const walked = throughStages(STAGES.length);
 
     expect(spin(walked, 3)).toBe(walked);
   });
