@@ -464,9 +464,21 @@ export function isRenderable(room: Room): boolean {
   // recovery this document has. A legacy room that had *just* reached 社会人
   // with nobody employed yet is indistinguishable from a genuine 大学 room
   // and is let through: its players simply gain a stage, which is coherent.
+  // The job alone is not enough to condemn the room, and this is the whole
+  // subtlety: a client still running the bundle from before 大学 reads a real
+  // 大学 room as 社会人, and its `mustChoose` will happily write a job into
+  // it. Rejecting on the job alone would let that one stale tab strand every
+  // up-to-date client on the error screen — a worse failure than the one this
+  // guard exists to catch, and triggered by a third party.
+  //
+  // `graduated` separates them. Every room this bundle creates carries the
+  // key from `createLife` (as null), and the old bundle's `chooseJob` spreads
+  // `...p`, so the key survives its write. Only a document written before
+  // 大学 existed lacks it entirely.
   if (stage === UNIVERSITY_STAGE) {
     for (const player of players) {
-      if ((player as { job?: unknown }).job != null) return false;
+      const p = player as { job?: unknown; graduated?: unknown };
+      if (p.job != null && p.graduated === undefined) return false;
     }
   }
 

@@ -1246,8 +1246,26 @@ describe('isRenderable across the 大学 insertion', () => {
     expect(isRenderable(atUniversityHolding(null))).toBe(true);
   });
 
-  it('rejects 大学 once someone holds a job, so リセット can recover it', () => {
-    expect(isRenderable(atUniversityHolding('freeter'))).toBe(false);
+  it('rejects 大学 held by a job with no graduated key — a pre-大学 社会人 room', () => {
+    const legacy = atUniversityHolding('freeter');
+    const state = legacy.state as LifeState;
+    const stripped = {
+      ...legacy,
+      state: {
+        ...state,
+        players: state.players.map(({ graduated: _drop, ...rest }) => rest),
+      },
+    } as Room;
+
+    expect(isRenderable(stripped)).toBe(false);
+  });
+
+  // A client running the bundle from before 大学 sees a real 大学 room as
+  // 社会人 and may write a job into it. That must not brick the room for
+  // everyone else: its `chooseJob` spreads `...p`, so `graduated` survives as
+  // a present null, which is what tells it apart from a genuine legacy room.
+  it('accepts 大学 whose job came from an out-of-date client, keeping the match alive', () => {
+    expect(isRenderable(atUniversityHolding('freeter'))).toBe(true);
   });
 
   // The same job at 社会人 is ordinary, not a legacy marker.

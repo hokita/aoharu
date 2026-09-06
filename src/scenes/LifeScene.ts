@@ -2514,7 +2514,13 @@ export class LifeScene extends Phaser.Scene {
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
     else this.boardResetButton.disableInteractive();
 
-    if (live.status) this.statusButton.setInteractive({ useHandCursor: true });
+    // `boardButtons` reads only what is *open*, so it cannot see that a beat
+    // is mid-flight — and the splashes draw at depth 19, under the status
+    // panel's 20. Without this, closing a panel at the head of a splash
+    // re-arms ステータス through this very call, and a tap during the throw
+    // or the hold covers the result again. `animating` is the queue's own
+    // "a turn is playing" flag, which is exactly the window to hold it shut.
+    if (live.status && !this.animating) this.statusButton.setInteractive({ useHandCursor: true });
     else this.statusButton.disableInteractive();
   }
 
