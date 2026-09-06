@@ -1670,6 +1670,21 @@ export class LifeScene extends Phaser.Scene {
     }
 
     this.throwDie(exam.roll, () => {
+      // The room can go untrusted *during* the throw — a window playJobChosen
+      // does not have, because its splash is built synchronously. Neither
+      // guard downstream closes it: `showRoomError`'s `cancelTumble` is a
+      // no-op here, since `throwDie` clears `tumbling` before the die ever
+      // leaves the hand, and the latch below only runs once the splash has
+      // already held for its full interval. Without this, 合格！ and its
+      // particles would paint over the エラー banner for well over a second.
+      // The die needs no cleanup: `throwDie` starts its fade before calling
+      // back, and that tween retires it. `done()` still runs so the queue
+      // drains.
+      if (this.halted) {
+        done();
+        return;
+      }
+
       const splash = this.add
         .text(WIDTH / 2, HEIGHT / 2 - 60, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
