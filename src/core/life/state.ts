@@ -252,7 +252,11 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // job's pools instead of the stage's; only 社会人 hands jobs out, so the
   // stage needs no separate check here.
   const square = STAGES[state.stage].board[to];
-  const job = jobById(player.job);
+  // A job only means anything at 社会人. One held earlier can only have come
+  // from a client predating 大学 — which reads this stage index as 社会人 and
+  // will write a choice into it — and honouring it here would deal career
+  // events on a student's board.
+  const job = state.stage === JOB_STAGE ? jobById(player.job) : null;
   const event = square.tier
     ? job
       ? drawJobEvent(job, square.tier, action.draw)
@@ -272,7 +276,17 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   const allGoal = players.every((p) => p.goal);
   const advancing = allGoal && state.stage < STAGES.length - 1;
   if (advancing) {
-    players = players.map((p) => ({ ...p, position: 0, goal: false }));
+    // Nobody can legitimately hold a job before 社会人, so entering it clears
+    // any that a pre-大学 client wrote early. Without this, `mustChoose` sees
+    // a job already set and skips 就職 for that player permanently — they
+    // would never be asked, and never draw from a career they chose.
+    const arriving = state.stage + 1;
+    players = players.map((p) => ({
+      ...p,
+      position: 0,
+      goal: false,
+      job: arriving === JOB_STAGE ? null : p.job,
+    }));
   }
 
   return {

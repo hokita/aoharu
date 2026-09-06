@@ -738,6 +738,11 @@ export class LifeScene extends Phaser.Scene {
       this.refreshSpin();
       this.refreshJobChoice();
       this.refreshExam();
+      // ステータス is held shut for the length of a replay (see
+      // refreshBoardButtons), and `animating` only clears here — so without
+      // this the button would stay dead until some modal happened to open on
+      // this device, which on a watcher's screen may be never.
+      this.refreshBoardButtons();
     });
   }
 

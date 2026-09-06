@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
-import { drawJobEvent, JOB_STAGE, jobById } from '../core/life/jobs';
+import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import {
   createLife,
   type LifeState,
@@ -371,6 +371,38 @@ describe('mustChoose', () => {
 
   it('is false once the match is finished', () => {
     expect(mustChoose({ ...throughStages(JOB_STAGE), finished: true })).toBe(false);
+  });
+});
+
+describe('a job carried into 大学 by an out-of-date client', () => {
+  // Only a client predating 大学 can do this: it reads stage 3 as 社会人 and
+  // writes a job there. The room stays playable, but the job must not act.
+  const atUniversityHoldingAJob = (): LifeState => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = enrolled(spin(state, 6));
+    return {
+      ...state,
+      players: state.players.map((p) => ({ ...p, job: 'doctor' })),
+    };
+  };
+
+  it('draws 大学 events, not the career pool, while still at 大学', () => {
+    const state = enrolled(atUniversityHoldingAJob());
+    const next = spin(state, 2, 0.9);
+    const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+
+    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+    expect(next.last?.event).not.toBe(drawJobEvent(jobById('doctor') as Job, tier, 0.9));
+  });
+
+  it('is cleared on the way into 社会人, so 就職 still asks', () => {
+    let state = enrolled(atUniversityHoldingAJob());
+    while (state.stage === UNIVERSITY_STAGE) state = spin(state, 6);
+
+    expect(state.stage).toBe(JOB_STAGE);
+    expect(state.players[0].job).toBeNull();
+    expect(mustChoose(state)).toBe(true);
   });
 });
 
