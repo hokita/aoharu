@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { type LifeEvent, STAGES, TIERS, type Tier } from '../core/life/board';
 import {
+  drawRoninEvent,
   EXAM_FACES,
   EXAM_GLYPHS,
   EXAM_SUFFIX,
@@ -13,10 +15,16 @@ import {
   examRollText,
   FAILED_TEXT,
   PASSED_TEXT,
+  RONIN_EVENTS,
   UNIVERSITY_STAGE,
 } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import { ROULETTE_MAX } from '../core/life/state';
+import { applyEffects, START_STATS, score } from '../core/life/stats';
+
+/** What one event does to the score, from the starting stats. */
+const swing = (event: LifeEvent): number =>
+  score(applyEffects(START_STATS, event.effects)) - score(START_STATS);
 
 describe('UNIVERSITY_STAGE', () => {
   // 大学 is the stage immediately before 社会人, where 就職 happens.
@@ -129,9 +137,92 @@ describe('EXAM_GLYPHS', () => {
       [0, 40, 80, 120, 160, 200].map(examBarText).join('') +
       // The result splash draws both of these off the log.
       [1, 2, 3, 4, 5, 6].map(examBarLine).join('') +
-      [1, 2, 3, 4, 5, 6].map(examRollText).join('');
+      [1, 2, 3, 4, 5, 6].map(examRollText).join('') +
+      // The pool a failed exam sends the player into, drawn on the 大学 board.
+      TIERS.flatMap((tier) => RONIN_EVENTS[tier].map((event) => event.label)).join('');
     const missing = [...new Set(drawn)].filter((char) => !EXAM_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
+  });
+});
+
+describe('RONIN_EVENTS', () => {
+  const best = (tier: Tier): number => Math.max(...RONIN_EVENTS[tier].map((event) => swing(event)));
+  const worst = (tier: Tier): number =>
+    Math.min(...RONIN_EVENTS[tier].map((event) => swing(event)));
+
+  it.each(TIERS.map((tier) => [tier]))('gives %s several events to draw from', (tier) => {
+    expect(RONIN_EVENTS[tier].length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(TIERS.map((tier) => [tier]))(
+    'labels every %s event and has it change something',
+    (tier) => {
+      for (const event of RONIN_EVENTS[tier]) {
+        expect(event.label.length).toBeGreaterThan(0);
+        expect(Object.keys(event.effects).length).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  // The tier icon is the board's only signal, and a 浪人 walks the same
+  // squares as a 大学生: a star that costs the run would make it a lie.
+  it.each([['great'], ['good']] as const)('only helps on a %s square', (tier) => {
+    for (const event of RONIN_EVENTS[tier]) expect(swing(event)).toBeGreaterThan(0);
+  });
+
+  it.each([['bad'], ['terrible']] as const)('only hurts on a %s square', (tier) => {
+    for (const event of RONIN_EVENTS[tier]) expect(swing(event)).toBeLessThan(0);
+  });
+
+  it.each(TIERS.map((tier) => [tier]))('keeps every %s event to three effects', (tier) => {
+    for (const event of RONIN_EVENTS[tier]) {
+      expect(Object.keys(event.effects).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('swings harder at the extremes than in the middle', () => {
+    expect(best('great')).toBeGreaterThan(best('good'));
+    expect(worst('terrible')).toBeLessThan(worst('bad'));
+  });
+
+  // The year the exam cost is a smaller life than the one it bought: 浪人
+  // reaches less far than 大学 at both ends, and still further than the
+  // 高校3年 it follows, so failing sets a player back without stranding them
+  // on a board the rest of the game has outgrown.
+  it('sits between 高校3年 and 大学 at both extremes', () => {
+    const stageBest = (stage: number): number =>
+      Math.max(...STAGES[stage].events.great.map((event) => swing(event)));
+    const stageWorst = (stage: number): number =>
+      Math.min(...STAGES[stage].events.terrible.map((event) => swing(event)));
+
+    expect(best('great')).toBeLessThan(stageBest(UNIVERSITY_STAGE));
+    expect(best('great')).toBeGreaterThan(stageBest(UNIVERSITY_STAGE - 1));
+    expect(worst('terrible')).toBeGreaterThan(stageWorst(UNIVERSITY_STAGE));
+    expect(worst('terrible')).toBeLessThan(stageWorst(UNIVERSITY_STAGE - 1));
+  });
+});
+
+describe('drawRoninEvent', () => {
+  it('picks the first event at the bottom of the range', () => {
+    expect(drawRoninEvent('good', 0)).toBe(RONIN_EVENTS.good[0]);
+  });
+
+  it('picks the last event at the top of the range', () => {
+    const pool = RONIN_EVENTS.good;
+    expect(drawRoninEvent('good', 0.999999)).toBe(pool[pool.length - 1]);
+  });
+
+  // Math.random() never returns 1, but a draw off the network might.
+  it('stays inside the pool for a draw of exactly 1', () => {
+    const pool = RONIN_EVENTS.terrible;
+    expect(drawRoninEvent('terrible', 1)).toBe(pool[pool.length - 1]);
+  });
+
+  it('reaches every event in the pool', () => {
+    const pool = RONIN_EVENTS.great;
+    const drawn = new Set(pool.map((_, i) => drawRoninEvent('great', (i + 0.5) / pool.length)));
+
+    expect(drawn.size).toBe(pool.length);
   });
 });

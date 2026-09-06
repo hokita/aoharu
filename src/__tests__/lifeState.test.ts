@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
-import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
+import { drawRoninEvent, examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import {
   createLife,
@@ -403,6 +403,64 @@ describe('a job carried into 大学 by an out-of-date client', () => {
     expect(state.stage).toBe(JOB_STAGE);
     expect(state.players[0].job).toBeNull();
     expect(mustChoose(state)).toBe(true);
+  });
+});
+
+describe('a failed 大学受験', () => {
+  // Pinned smart rather than walked: a board rebalance could push what the
+  // school years deal past the automatic bar, and the exam would silently
+  // pass. 80 keeps the bar at 4 whatever the events above dealt.
+  const FAILING_SMART = 80;
+
+  /** One player at the head of 大学, having sat the exam and missed the bar. */
+  const rejected = (): LifeState => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const pinned: LifeState = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, stats: { ...p.stats, smart: FAILING_SMART } })),
+    };
+    return reduce(pinned, { type: 'exam', roll: examRequiredRoll(FAILING_SMART) - 1 });
+  };
+
+  it('draws 浪人 events on the 大学 board, not the stage pool', () => {
+    const state = rejected();
+    expect(state.players[0].graduated).toBe(false);
+
+    const next = spin(state, 2, 0.9);
+    const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+
+    expect(next.last?.event).toBe(drawRoninEvent(tier, 0.9));
+    expect(next.last?.event).not.toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+  });
+
+  it('leaves a player who cleared the bar on the 大学 pool', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const passed = reduce(state, { type: 'exam', roll: 6 });
+    expect(passed.players[0].graduated).toBe(true);
+
+    const next = spin(passed, 2, 0.9);
+    const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+
+    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+  });
+
+  // The pool belongs to 大学, not to the player: 社会人 hands everyone a job,
+  // and a 浪人 who took one draws from that career like anyone else.
+  it('is over once 社会人 begins', () => {
+    let state = rejected();
+    while (state.stage === UNIVERSITY_STAGE) state = spin(state, 6);
+    const chosen = choose(state, 'freeter');
+    const next = spin(chosen, 2, 0.9);
+    const tier = STAGES[JOB_STAGE].board[2].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+    const freeter = jobById('freeter');
+    if (!freeter) throw new Error('freeter must exist');
+
+    expect(next.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
   });
 });
 
