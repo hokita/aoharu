@@ -25,7 +25,7 @@ export interface LifeEvent {
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
-export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '社会人'] as const;
+export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
 /** Every stage board is exactly this long; lifeLayout's geometry assumes it. */
 export const STAGE_LENGTH = 24;
@@ -238,6 +238,67 @@ export const STAGES: Stage[] = [
   },
   {
     name: STAGE_NAMES[3],
+    board: ends([
+      tile('good'),
+      tile('bad'),
+      tile('great'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('bad'),
+      tile('great'),
+      tile('good'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+      tile('good'),
+      tile('terrible'),
+      tile('good'),
+      tile('great'),
+      tile('bad'),
+    ]),
+    events: {
+      great: [
+        { label: '首席で表彰される', effects: { smart: 400, money: 120 } },
+        { label: '海外留学に選ばれる', effects: { smart: 300, beauty: 150 } },
+        { label: 'サークルの伝説になる', effects: { beauty: 250, sport: 150 } },
+        { label: '研究が学会で絶賛される', effects: { smart: 350, stress: -100 } },
+        { label: '学園祭で主役をやる', effects: { art: 300, beauty: 130 } },
+        { label: '起業して当てる', effects: { money: 400, smart: 80 } },
+      ],
+      good: [
+        { label: 'バイト代が入る', effects: { money: 90 } },
+        { label: 'ゼミで評価される', effects: { smart: 100, stress: 10 } },
+        { label: 'サークルで汗を流す', effects: { sport: 90, stress: -20 } },
+        { label: '作品を展示する', effects: { art: 95, money: -10 } },
+        { label: '自炊がうまくなる', effects: { beauty: 70, money: 20 } },
+        { label: '友だちと旅行する', effects: { stress: -100, money: -30 } },
+      ],
+      bad: [
+        { label: '単位を落とす', effects: { smart: -90, stress: 40 } },
+        { label: '課題に追われる', effects: { stress: 110 } },
+        { label: '昼夜が逆転する', effects: { sport: -80, beauty: -50 } },
+        { label: '仕送りが減る', effects: { money: -140 } },
+        { label: 'サークルでもめる', effects: { beauty: -40, stress: 90 } },
+        { label: 'スランプで描けない', effects: { art: -100, stress: 30 } },
+      ],
+      terrible: [
+        { label: '留年してしまう', effects: { smart: -200, money: -200, stress: 100 } },
+        { label: '学費が足りない', effects: { money: -400, stress: 80 } },
+        { label: '大失恋する', effects: { beauty: -250, stress: 200 } },
+        { label: '事故でけがをする', effects: { sport: -280, money: -150, stress: 60 } },
+        { label: '詐欺にひっかかる', effects: { money: -350, stress: 130 } },
+        { label: '燃えつきる', effects: { art: -200, smart: -150, stress: 130 } },
+      ],
+    },
+  },
+  {
+    name: STAGE_NAMES[4],
     board: ends([
       tile('good'),
       tile('great'),

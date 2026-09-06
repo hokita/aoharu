@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { GOAL_INDEX } from '../core/life/board';
+import { GOAL_INDEX, STAGES } from '../core/life/board';
+import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import {
   applyAdvance,
   applyChoose,
+  applyExam,
   applySpin,
   canAdvance,
   canStart,
@@ -14,6 +16,7 @@ import {
   isMyTurn,
   isRenderable,
   mustChooseJob,
+  mustExamNow,
   nameAt,
   playerIndexOf,
   type Room,
@@ -26,12 +29,12 @@ import {
   seatOfPlayer,
   startMatch,
 } from '../core/life/room';
-import type { LifeState, Player } from '../core/life/state';
+import type { LifeState, Player, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
-  return { id: name, name, position: 0, stats, goal: false, job: null };
+  return { id: name, name, position: 0, stats, goal: false, job: null, graduated: null };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
@@ -362,9 +365,15 @@ describe('isMyTurn', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
       const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
-      // 社会人 refuses the spin until the turn player has a job — the state
-      // reference is the tell, since applySpin rewraps the room either way.
-      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
+      if (spun.state !== room.state) {
+        room = spun;
+        continue;
+      }
+      // The spin was refused. Two gates can do that: 大学 wants an exam
+      // thrown, 社会人 wants a job chosen. The state reference is the tell,
+      // since every apply* rewraps the room either way.
+      const examined = applyExam(room, 6);
+      room = examined.state !== room.state ? examined : applyChoose(room, 'freeter');
     }
 
     expect(room.state?.players[0].position).toBe(GOAL_INDEX);
@@ -406,9 +415,15 @@ describe('isRenderable', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
       const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
-      // 社会人 refuses the spin until the turn player has a job — the state
-      // reference is the tell, since applySpin rewraps the room either way.
-      room = spun.state === room.state ? applySpin(room, { type: 'choose', job: 'freeter' }) : spun;
+      if (spun.state !== room.state) {
+        room = spun;
+        continue;
+      }
+      // The spin was refused. Two gates can do that: 大学 wants an exam
+      // thrown, 社会人 wants a job chosen. The state reference is the tell,
+      // since every apply* rewraps the room either way.
+      const examined = applyExam(room, 6);
+      room = examined.state !== room.state ? examined : applyChoose(room, 'freeter');
     }
 
     expect(isRenderable(room)).toBe(true);
@@ -599,7 +614,7 @@ describe('isRenderable', () => {
     ['a string', '2'],
     ['fractional', 1.5],
     ['negative', -1],
-    ['past the last stage', 4],
+    ['past the last stage', STAGES.length],
   ])('rejects a state whose stage is %s', (_what, stage) => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), stage } as unknown as LifeState;
@@ -609,7 +624,7 @@ describe('isRenderable', () => {
 
   it('accepts every real stage index', () => {
     const room = playing([0, 'cid-a']);
-    for (let stage = 0; stage < 4; stage++) {
+    for (let stage = 0; stage < STAGES.length; stage++) {
       const state = { ...(room.state as LifeState), stage };
 
       expect(isRenderable({ ...room, state })).toBe(true);
@@ -621,7 +636,7 @@ describe('isRenderable', () => {
     ['a string', '0'],
     ['fractional', 0.5],
     ['negative', -1],
-    ['past the last stage', 4],
+    ['past the last stage', STAGES.length],
   ])('rejects a last whose advancedFrom is %s', (_what, advancedFrom) => {
     const room = playing([0, 'cid-a']);
     const state = { ...(room.state as LifeState), last: lastLike({ advancedFrom }) };
@@ -1205,5 +1220,168 @@ describe('isRenderable and jobs', () => {
 
     const badLog = lastLike({ roll: 0, step: 2, job: 'ninja' });
     expect(isRenderable({ ...room, state: { ...state, last: badLog } })).toBe(false);
+  });
+});
+
+/** A playing room whose state sits at 大学, every exam still pending. */
+function atUniversity(...claims: [number, string, string?][]): Room {
+  const room = playing(...claims);
+  return { ...room, state: { ...(room.state as LifeState), stage: UNIVERSITY_STAGE } };
+}
+
+describe('isRenderable across the 大学 insertion', () => {
+  // 就職 only ever deals a job at JOB_STAGE, so a room standing on 大学 with
+  // one already dealt must predate 大学's insertion — back when this same
+  // stage index meant 社会人.
+  const atUniversityHolding = (job: string | null): Room => {
+    const room = atUniversity([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: { ...state, players: state.players.map((p) => ({ ...p, job })) },
+    };
+  };
+
+  it('accepts 大学 while nobody holds a job', () => {
+    expect(isRenderable(atUniversityHolding(null))).toBe(true);
+  });
+
+  it('rejects 大学 held by a job with no graduated key — a pre-大学 社会人 room', () => {
+    const legacy = atUniversityHolding('freeter');
+    const state = legacy.state as LifeState;
+    const stripped = {
+      ...legacy,
+      state: {
+        ...state,
+        players: state.players.map(({ graduated: _drop, ...rest }) => rest),
+      },
+    } as Room;
+
+    expect(isRenderable(stripped)).toBe(false);
+  });
+
+  // A client running the bundle from before 大学 sees a real 大学 room as
+  // 社会人 and may write a job into it. That must not brick the room for
+  // everyone else: its `chooseJob` spreads `...p`, so `graduated` survives as
+  // a present null, which is what tells it apart from a genuine legacy room.
+  it('accepts 大学 whose job came from an out-of-date client, keeping the match alive', () => {
+    expect(isRenderable(atUniversityHolding('freeter'))).toBe(true);
+  });
+
+  // The same job at 社会人 is ordinary, not a legacy marker.
+  it('still accepts a job at 社会人', () => {
+    const room = atJobStage([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const employed = {
+      ...room,
+      state: { ...state, players: state.players.map((p) => ({ ...p, job: 'freeter' })) },
+    };
+
+    expect(isRenderable(employed)).toBe(true);
+  });
+});
+
+describe('mustExamNow', () => {
+  it('asks only the turn player', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    expect(mustExamNow(room, 'cid-a')).toBe(true);
+    expect(mustExamNow(room, 'cid-b')).toBe(false);
+    expect(mustExamNow(room, 'cid-z')).toBe(false); // spectator
+  });
+
+  it('stops asking once the throw lands', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    const thrown = applyExam(room, 6);
+    expect(mustExamNow(thrown, 'cid-a')).toBe(false);
+    expect(mustExamNow(thrown, 'cid-b')).toBe(true);
+  });
+
+  it('asks nobody in a lobby or in school', () => {
+    expect(mustExamNow(lobbyWith([0, 'cid-a']), 'cid-a')).toBe(false);
+    expect(mustExamNow(playing([0, 'cid-a']), 'cid-a')).toBe(false);
+  });
+});
+
+describe('applyExam', () => {
+  it('folds the throw into the state', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    const thrown = applyExam(room, 6);
+    expect(thrown.state?.players[0].graduated).toBe(true);
+    expect(thrown.state?.last?.exam?.roll).toBe(6);
+  });
+
+  it('changes nothing in a lobby', () => {
+    const room = lobbyWith([0, 'cid-a']);
+    expect(applyExam(room, 6)).toBe(room);
+  });
+
+  it('changes nothing outside 大学', () => {
+    const room = playing([0, 'cid-a']);
+    expect(applyExam(room, 6).state).toEqual(room.state);
+  });
+});
+
+describe('isRenderable with a degree', () => {
+  const withPlayer = (patch: object): Room => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: { ...state, players: [{ ...state.players[0], ...patch }] },
+    };
+  };
+
+  it.each([[undefined], [null], [true], [false]])('accepts a graduated of %p', (graduated) => {
+    expect(isRenderable(withPlayer({ graduated }))).toBe(true);
+  });
+
+  it.each([['yes'], [1], [{}], [[]]])('rejects a graduated of %p', (graduated) => {
+    expect(isRenderable(withPlayer({ graduated }))).toBe(false);
+  });
+});
+
+describe('isRenderable with an exam log', () => {
+  const withLog = (exam: unknown): Room => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: {
+        ...state,
+        last: {
+          player: 0,
+          roll: 0,
+          from: 0,
+          to: 0,
+          event: null,
+          advancedFrom: null,
+          step: 2,
+          exam,
+        } as unknown as TurnLog,
+      },
+    };
+  };
+
+  it('accepts a well-formed throw', () => {
+    expect(isRenderable(withLog({ roll: 4, required: 3, passed: true }))).toBe(true);
+  });
+
+  it.each([[undefined], [null]])('accepts an absent exam of %p', (exam) => {
+    expect(isRenderable(withLog(exam))).toBe(true);
+  });
+
+  it.each([
+    [{ roll: 0, required: 3, passed: true }],
+    [{ roll: 7, required: 3, passed: true }],
+    [{ roll: 1.5, required: 3, passed: true }],
+    [{ roll: 4, required: 0, passed: true }],
+    [{ roll: 4, required: 7, passed: true }],
+    [{ roll: 4, required: 3, passed: 'yes' }],
+    [{ roll: 4, required: 3 }],
+    [{ required: 3, passed: true }],
+    ['exam'],
+    [42],
+  ])('rejects a malformed exam of %p', (exam) => {
+    expect(isRenderable(withLog(exam))).toBe(false);
   });
 });

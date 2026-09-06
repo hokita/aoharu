@@ -4,6 +4,17 @@ import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { GOAL_INDEX, STAGE_LENGTH, STAGE_NAMES, STAGES, type Tier } from '../core/life/board';
 import {
+  EXAM_SUFFIX,
+  EXAM_THROW_LABEL,
+  EXAM_TITLE,
+  examBarLine,
+  examBarText,
+  examRollText,
+  FAILED_TEXT,
+  PASSED_TEXT,
+  UNIVERSITY_STAGE,
+} from '../core/life/exam';
+import {
   BECAME_SUFFIX,
   CHOOSE_TITLE,
   CHOOSING_SUFFIX,
@@ -16,12 +27,14 @@ import {
 import {
   applyAdvance,
   applyChoose,
+  applyExam,
   applySpin,
   canAdvance,
   createRoom,
   isMyTurn,
   isRenderable,
   mustChooseJob,
+  mustExamNow,
   playerIndexOf,
   type Room,
   rankPlayers,
@@ -299,6 +312,12 @@ export class LifeScene extends Phaser.Scene {
     requirement: Phaser.GameObjects.Text;
   }[];
 
+  private examUi!: Phaser.GameObjects.Container;
+  private examInner!: Phaser.GameObjects.Container;
+  private examDim!: Phaser.GameObjects.Rectangle;
+  private examBar!: Phaser.GameObjects.Text;
+  private examButton!: Phaser.GameObjects.Image;
+
   private resultUi!: Phaser.GameObjects.Container;
   private resultInner!: Phaser.GameObjects.Container;
   private resultDim!: Phaser.GameObjects.Rectangle;
@@ -435,6 +454,7 @@ export class LifeScene extends Phaser.Scene {
     // Before anything can call refreshBoardButtons, which reads statusUi.
     this.buildStatusUi();
     this.buildJobUi();
+    this.buildExamUi();
     this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
@@ -646,6 +666,7 @@ export class LifeScene extends Phaser.Scene {
     this.setEventActive(false);
     this.setResultActive(false);
     this.setJobActive(false);
+    this.setExamActive(false);
     // The banner may still wear the choosing line's smaller type.
     this.turnText.setFontSize(20).setText('エラー');
     this.cancelTumble();
@@ -688,6 +709,7 @@ export class LifeScene extends Phaser.Scene {
     // its tap is a network write aimed at a room this device can no longer
     // see updates to.
     this.setJobActive(false);
+    this.setExamActive(false);
     this.turnText.setFontSize(20).setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
@@ -715,6 +737,12 @@ export class LifeScene extends Phaser.Scene {
       // job modal re-opens on exactly the same schedule.
       this.refreshSpin();
       this.refreshJobChoice();
+      this.refreshExam();
+      // ステータス is held shut for the length of a replay (see
+      // refreshBoardButtons), and `animating` only clears here — so without
+      // this the button would stay dead until some modal happened to open on
+      // this device, which on a watcher's screen may be never.
+      this.refreshBoardButtons();
     });
   }
 
@@ -789,6 +817,12 @@ export class LifeScene extends Phaser.Scene {
     // log does not replay the splash.
     if (log.job != null) {
       this.playJobChosen(log, state, done);
+      return;
+    }
+
+    // An exam: no walk — the die throw and the verdict are the whole beat.
+    if (log.exam != null) {
+      this.playExamResult(log, state, done);
       return;
     }
 
@@ -904,6 +938,7 @@ export class LifeScene extends Phaser.Scene {
     // After the panels above have settled: a reload mid-choice reopens the
     // modal here, and a finished or corrupt render closes it.
     this.refreshJobChoice();
+    this.refreshExam();
   }
 
   /** Your own six stats. A spectator watches whoever is acting instead. */
@@ -993,6 +1028,20 @@ export class LifeScene extends Phaser.Scene {
 
     if (this.myPlayerIndex() === null) {
       this.turnText.setText('かんせん中');
+      return;
+    }
+    // Someone else's pending 大学受験: name what the table is waiting on, the
+    // same way a pending 就職 is named. The examinee's own device keeps
+    // あなたのばん under the modal.
+    const examinee = state.players[state.turn];
+    if (
+      !state.finished &&
+      state.stage === UNIVERSITY_STAGE &&
+      examinee?.graduated == null &&
+      playerIndexOf(this.room, this.clientId) !== state.turn
+    ) {
+      this.turnText.setFontSize(14);
+      repaintText(this.turnText, `${examinee.name}${EXAM_SUFFIX}`);
       return;
     }
     // Someone else's pending 就職: name what the table is waiting on. The
@@ -1560,6 +1609,13 @@ export class LifeScene extends Phaser.Scene {
    */
   private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
     this.setJobActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19 — so without this the whole
+    // beat would play and retire underneath it, unseen. `closeCoveredStatus`
+    // cannot do it: that only fires when a modal *opens*. Guarded because
+    // `setStatusActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.statusUi.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1605,6 +1661,125 @@ export class LifeScene extends Phaser.Scene {
           });
         });
       },
+    });
+  }
+
+  /**
+   * Throws the board's die at the face the exam turned on, then 合格！ or
+   * 不合格… over the board. Driven off `last` like every other beat, so the
+   * examinee and every watcher play the same throw; on the examinee's own
+   * device it also takes the modal down.
+   */
+  private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
+    this.setExamActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19 — so without this the whole
+    // beat would play and retire underneath it, unseen. `closeCoveredStatus`
+    // cannot do it: that only fires when a modal *opens*. Guarded because
+    // `setStatusActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.statusUi.visible) this.setStatusActive(false);
+    this.state = state;
+    this.renderStage(state);
+    this.syncTokens(state);
+
+    const exam = log.exam;
+    if (exam === undefined) {
+      this.finishTurn();
+      done();
+      return;
+    }
+
+    this.throwDie(exam.roll, () => {
+      // The room can go untrusted *during* the throw — a window playJobChosen
+      // does not have, because its splash is built synchronously. Neither
+      // guard downstream closes it: `showRoomError`'s `cancelTumble` is a
+      // no-op here, since `throwDie` clears `tumbling` before the die ever
+      // leaves the hand, and the latch below only runs once the splash has
+      // already held for its full interval. Without this, 合格！ and its
+      // particles would paint over the エラー banner for well over a second.
+      // The die needs no cleanup: `throwDie` starts its fade before calling
+      // back, and that tween retires it. `done()` still runs so the queue
+      // drains.
+      if (this.halted) {
+        done();
+        return;
+      }
+
+      const verdict = this.add
+        .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
+          ...TEXT_STYLE,
+          fontSize: '38px',
+          color: exam.passed ? ACCENT_CSS : DIM,
+          align: 'center',
+        })
+        .setOrigin(0.5);
+      // The bar and the throw, drawn from the log rather than recomputed:
+      // every client but the examinee's own skipped the modal, so without
+      // these two lines a watcher reads 合格！ with nothing saying what had
+      // to be cleared — and the die has begun its fade by the time this
+      // shows. This is what `last.exam.required` is carried for.
+      const detail = this.add
+        .text(0, 26, `${examBarLine(exam.required)}\n${examRollText(exam.roll)}`, {
+          ...TEXT_STYLE,
+          fontSize: '18px',
+          color: DIM,
+          align: 'center',
+        })
+        .setOrigin(0.5)
+        .setLineSpacing(4);
+      // Grouped so one tween drives both lines, and one destroy retires them.
+      const splash = this.add
+        .container(WIDTH / 2, HEIGHT / 2 - 60, [verdict, detail])
+        .setAlpha(0)
+        .setDepth(19);
+
+      // Its own emitter, not `starBurst`: that one lives inside `eventInner`,
+      // and `eventUi` is hidden throughout this beat — a hidden container's
+      // children never draw, so firing it here would emit nothing at all.
+      // Parented to the splash instead, so it inherits the fade and one
+      // `destroy()` takes any straggling grains with it.
+      if (exam.passed) {
+        const burst = this.add.particles(0, -20, STAR_TEXTURE, {
+          speed: { min: 70, max: 240 },
+          angle: { min: 0, max: 360 },
+          scale: { start: 1, end: 0 },
+          lifespan: 700,
+          gravityY: 140,
+          emitting: false,
+        });
+        splash.add(burst);
+        burst.explode(26);
+      }
+      this.tweens.add({
+        targets: splash,
+        alpha: { from: 0, to: 1 },
+        scale: { from: 0.6, to: 1 },
+        duration: 350,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
+            // Same latch-mid-hold contract as playJobChosen: an error banner
+            // set while the splash held must not be painted over, but done()
+            // still runs so the queue drains.
+            if (this.halted) {
+              splash.destroy();
+              done();
+              return;
+            }
+            this.tweens.add({
+              targets: splash,
+              alpha: 0,
+              duration: 300,
+              onComplete: () => {
+                splash.destroy();
+                this.finishTurn();
+                done();
+              },
+            });
+          });
+        },
+      });
     });
   }
 
@@ -1719,6 +1894,7 @@ export class LifeScene extends Phaser.Scene {
     // Still queued turns to replay: the button comes back when they are done.
     this.refreshSpin();
     this.refreshJobChoice();
+    this.refreshExam();
   }
 
   private showResult(): void {
@@ -1762,7 +1938,7 @@ export class LifeScene extends Phaser.Scene {
    * the way.
    *
    * No overlay's dim rectangle is interactive, and ルーレット sits outside
-   * all three panels, so a tap in that area reaches straight through and
+   * all five panels, so a tap in that area reaches straight through and
    * commits a turn behind whatever is open. That is the same hazard
    * `refreshBoardButtons` exists for; this is its half for the one button
    * whose enabled state is also turn-dependent, which is why the two cannot
@@ -1774,7 +1950,8 @@ export class LifeScene extends Phaser.Scene {
       this.eventUi.visible ||
       this.resultUi.visible ||
       this.statusUi.visible ||
-      this.jobUi.visible
+      this.jobUi.visible ||
+      this.examUi.visible
     ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
@@ -2005,18 +2182,18 @@ export class LifeScene extends Phaser.Scene {
     const panel = this.add.image(
       0,
       0,
-      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 470, 20, {
+      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
         fill: PANEL_FILL,
         stroke: ACCENT,
         raised: false,
       }),
     );
     const title = this.add
-      .text(0, -200, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
+      .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
 
     this.jobRows = JOBS.map((job, index) => {
-      const y = -145 + index * 62;
+      const y = -190 + index * 54;
       const row = makeButton(this, 0, y, 340, 52, job.label, 'ghost', 20);
       // The label hugs the left edge so the requirement can hug the right;
       // makeButton centres it by default.
@@ -2049,9 +2226,9 @@ export class LifeScene extends Phaser.Scene {
     const mine = this.myPlayerIndex();
     if (state === null || mine === null || mine >= state.players.length) return;
 
-    const stats = state.players[mine].stats;
+    const player = state.players[mine];
     this.jobRows.forEach((row, index) => {
-      const live = canChoose(JOBS[index], stats);
+      const live = canChoose(JOBS[index], player.stats, player.graduated ?? null);
       row.button.setAlpha(live ? 1 : 0.35);
       row.label.setAlpha(live ? 1 : 0.5);
       if (live) row.button.setInteractive({ useHandCursor: true });
@@ -2087,6 +2264,7 @@ export class LifeScene extends Phaser.Scene {
       this.pending.length === 0 &&
       !this.eventUi.visible &&
       !this.resultUi.visible &&
+      !this.examUi.visible &&
       mustChooseJob(this.room, this.clientId);
     if (open !== this.jobUi.visible) this.setJobActive(open);
     else if (open) this.renderJobChoice();
@@ -2111,6 +2289,128 @@ export class LifeScene extends Phaser.Scene {
 
     for (const row of this.jobRows) row.button.disableInteractive();
     this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice(), 'choose');
+  }
+
+  /**
+   * The 大学受験 modal: the bar this player has to clear, and the button that
+   * throws for it. Built once like every panel here; renderExam repaints the
+   * bar per open, because 賢さ moves right up to the turn the exam opens on.
+   *
+   * The throw itself is not here — it is the board's own die, replayed off
+   * the log by playExamResult, so the examinee and every watcher see the
+   * same faces. This modal only briefs and commits.
+   */
+  private buildExamUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
+    const title = this.add
+      .text(0, -75, EXAM_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
+      .setOrigin(0.5);
+    this.examBar = this.add
+      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_CSS })
+      .setOrigin(0.5);
+
+    const button = makeButton(this, 0, 55, 240, 56, EXAM_THROW_LABEL, 'primary', 22);
+    button.image.on('pointerdown', () => this.onExamPressed());
+    addPressEffect(this, button);
+    this.examButton = button.image;
+
+    this.examInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      this.examBar,
+      button.image,
+      button.label,
+    ]);
+    this.examUi = this.add
+      .container(0, 0, [this.examDim, this.examInner])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /**
+   * Repaints the bar from the examinee's 賢さ at the moment it opens, and
+   * re-arms the button.
+   *
+   * The button matters here, not just at open: `refreshExam`'s
+   * repaint-while-open arm calls only this, never `setExamActive`, on every
+   * restore that finds the room unchanged — a rejected write, a stalled
+   * commit, `!landed`. Without this, that restore would leave じゅけんする
+   * dead and the examinee's only control gone, wedging every player behind
+   * them: `reduce` rejects every spin while an exam is pending.
+   */
+  private renderExam(): void {
+    const state = this.state;
+    const mine = this.myPlayerIndex();
+    if (state === null || mine === null || mine >= state.players.length) return;
+
+    repaintText(this.examBar, examBarText(state.players[mine].stats.smart));
+    this.examButton.setInteractive({ useHandCursor: true });
+  }
+
+  private setExamActive(active: boolean): void {
+    if (active) this.renderExam();
+    if (active && !this.examUi.visible) popIn(this, this.examDim, this.examInner);
+    if (!active) {
+      restOverlay(this, this.examDim, this.examInner);
+      // Hidden containers still hit-test — see setEventActive.
+      this.examButton.disableInteractive();
+    } else {
+      this.examButton.setInteractive({ useHandCursor: true });
+    }
+    this.examUi.setVisible(active);
+    this.closeCoveredStatus(active);
+    // After the visibility flip, which is what both of these read.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+  }
+
+  /**
+   * Opens or closes the modal from the current room and queue — the exam
+   * twin of refreshJobChoice, run beside it at every point that can re-arm
+   * the board, with the same guards: nothing opens over an animation, a
+   * queued replay, another overlay, or a room this device no longer trusts.
+   */
+  private refreshExam(): void {
+    const open =
+      !this.halted &&
+      !this.animating &&
+      this.pending.length === 0 &&
+      !this.eventUi.visible &&
+      !this.resultUi.visible &&
+      !this.jobUi.visible &&
+      mustExamNow(this.room, this.clientId);
+    if (open !== this.examUi.visible) this.setExamActive(open);
+    else if (open) this.renderExam();
+  }
+
+  /**
+   * Commits the throw. The button goes dead while the write is in flight so
+   * a double tap cannot write twice; the snapshot the write produces closes
+   * the modal and plays the result.
+   *
+   * The restore goes through refreshExam, never straight to renderExam, for
+   * the reason onJobPressed documents: repainting alone would re-arm a
+   * button under a hidden container, which still hit-tests.
+   */
+  private onExamPressed(): void {
+    if (this.halted) return;
+    if (!mustExamNow(this.room, this.clientId)) return;
+
+    this.examButton.disableInteractive();
+    const roll = rollRoulette(Math.random);
+    this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam(), 'exam');
   }
 
   private buildResultUi(): void {
@@ -2214,13 +2514,14 @@ export class LifeScene extends Phaser.Scene {
     this.refreshBoardButtons();
     // A closing status panel may be uncovering a pending job choice.
     if (!active) this.refreshJobChoice();
+    if (!active) this.refreshExam();
   }
 
   /**
    * Applies `boardButtons` to what is currently open. Both of these sit
    * outside every popup and no dim layer is interactive, so without this a
    * stray tap reaches straight through whatever covers them; see the helper
-   * for why the event popup is リセット's one exception.
+   * for why the event, job, and exam popups are リセット's exceptions.
    */
   private refreshBoardButtons(): void {
     const live = boardButtons({
@@ -2228,12 +2529,19 @@ export class LifeScene extends Phaser.Scene {
       result: this.resultUi.visible,
       status: this.statusUi.visible,
       job: this.jobUi.visible,
+      exam: this.examUi.visible,
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
     else this.boardResetButton.disableInteractive();
 
-    if (live.status) this.statusButton.setInteractive({ useHandCursor: true });
+    // `boardButtons` reads only what is *open*, so it cannot see that a beat
+    // is mid-flight — and the splashes draw at depth 19, under the status
+    // panel's 20. Without this, closing a panel at the head of a splash
+    // re-arms ステータス through this very call, and a tap during the throw
+    // or the hold covers the result again. `animating` is the queue's own
+    // "a turn is playing" flag, which is exactly the window to hold it shut.
+    if (live.status && !this.animating) this.statusButton.setInteractive({ useHandCursor: true });
     else this.statusButton.disableInteractive();
   }
 

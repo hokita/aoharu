@@ -20,9 +20,11 @@ const swing = (pool: { effects: object }[], pick: (values: number[]) => number):
   pick(pool.map((event) => score(applyEffects(START_STATS, event.effects)) - score(START_STATS)));
 
 describe('JOBS', () => {
-  it('is the six jobs, フリーター last and free', () => {
+  it('is the eight jobs, フリーター last and free', () => {
     expect(JOBS.map((job) => job.id)).toEqual([
       'doctor',
+      'lawyer',
+      'researcher',
       'athlete',
       'artist',
       'model',
@@ -30,6 +32,15 @@ describe('JOBS', () => {
       'freeter',
     ]);
     expect(JOBS[JOBS.length - 1].requirement).toBeNull();
+    expect(JOBS[JOBS.length - 1].degree).toBe(false);
+  });
+
+  it('asks a degree of exactly the 賢さ careers', () => {
+    expect(JOBS.filter((job) => job.degree).map((job) => job.id)).toEqual([
+      'doctor',
+      'lawyer',
+      'researcher',
+    ]);
   });
 
   it('gates every other job on a stat threshold', () => {
@@ -69,14 +80,14 @@ describe('JOBS', () => {
 
     // 社会人 is the last stage and jobs replace its pools, so each job must
     // keep the stage-escalation promise the shared pools make: harder swings
-    // than 高校3年 at both extremes.
-    it('outswings 高校3年 at both extremes', () => {
-      const school = STAGES[2].events;
+    // than the stage before it (大学) at both extremes.
+    it('outswings the stage before it at both extremes', () => {
+      const before = STAGES[JOB_STAGE - 1].events;
       expect(swing(job.events.great, (v) => Math.max(...v))).toBeGreaterThan(
-        swing(school.great, (v) => Math.max(...v)),
+        swing(before.great, (v) => Math.max(...v)),
       );
       expect(swing(job.events.terrible, (v) => Math.min(...v))).toBeLessThan(
-        swing(school.terrible, (v) => Math.min(...v)),
+        swing(before.terrible, (v) => Math.min(...v)),
       );
     });
   });
@@ -84,15 +95,43 @@ describe('JOBS', () => {
 
 describe('canChoose', () => {
   it('always allows フリーター', () => {
-    expect(canChoose(jobById('freeter') as Job, START_STATS)).toBe(true);
+    expect(canChoose(jobById('freeter') as Job, START_STATS, true)).toBe(true);
   });
 
   it('gates a job on its threshold, inclusive', () => {
     const doctor = jobById('doctor') as Job;
     const min = doctor.requirement?.min ?? 0;
 
-    expect(canChoose(doctor, { ...START_STATS, smart: min })).toBe(true);
-    expect(canChoose(doctor, { ...START_STATS, smart: min - 1 })).toBe(false);
+    expect(canChoose(doctor, { ...START_STATS, smart: min }, true)).toBe(true);
+    expect(canChoose(doctor, { ...START_STATS, smart: min - 1 }, true)).toBe(false);
+  });
+});
+
+describe('canChoose with a degree', () => {
+  const doctor = jobById('doctor') as Job;
+  const cleared = { ...START_STATS, smart: 350 };
+
+  it('refuses a degree job to a player without one', () => {
+    expect(canChoose(doctor, cleared, false)).toBe(false);
+  });
+
+  // A legacy document has no flag at all; absent is not a free pass.
+  it('refuses one to a player whose flag was never written', () => {
+    expect(canChoose(doctor, cleared, null)).toBe(false);
+  });
+
+  it('allows one to a graduate who also clears the stat', () => {
+    expect(canChoose(doctor, cleared, true)).toBe(true);
+  });
+
+  it('still refuses a graduate who does not clear the stat', () => {
+    expect(canChoose(doctor, { ...START_STATS, smart: 349 }, true)).toBe(false);
+  });
+
+  it('leaves the talent careers open to everyone', () => {
+    const athlete = jobById('athlete') as Job;
+    expect(canChoose(athlete, { ...START_STATS, sport: 140 }, false)).toBe(true);
+    expect(canChoose(jobById('freeter') as Job, START_STATS, null)).toBe(true);
   });
 });
 
@@ -113,11 +152,21 @@ describe('jobById', () => {
 
 describe('requirementText', () => {
   it('names the stat and threshold', () => {
-    expect(requirementText(jobById('doctor') as Job)).toBe('賢さ350以上');
+    expect(requirementText(jobById('president') as Job)).toBe('お金500以上');
   });
 
   it('marks フリーター as unconditional', () => {
     expect(requirementText(jobById('freeter') as Job)).toBe('じょうけんなし');
+  });
+});
+
+describe('requirementText with a degree', () => {
+  it('names both halves', () => {
+    expect(requirementText(jobById('doctor') as Job)).toBe('賢さ350以上・学士');
+  });
+
+  it('leaves a talent career alone', () => {
+    expect(requirementText(jobById('athlete') as Job)).toBe('運動140以上');
   });
 });
 

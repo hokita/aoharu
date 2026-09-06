@@ -8,12 +8,15 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES } from './board';
+import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import {
   createLife,
   type LifeAction,
   type LifeState,
   mustChoose,
+  mustExam,
+  ROULETTE_MAX,
   reduce,
   revealStep,
 } from './state';
@@ -86,7 +89,7 @@ export function seatOfPlayer(room: Room, playerIndex: number): number | null {
 /**
  * The longest free-text string `nameAt` and `isRenderable` accept: a player's
  * name (ten code points out of the modal) or an event's label (the longest
- * across the four stages' pools is now ten code points too, e.g.
+ * across every stage's pools is now ten code points too, e.g.
  * スポーツ推薦をつかむ). Bounded so neither can be used to blow up the
  * centred banner or the event popup, which has no wordWrap on its label.
  */
@@ -229,12 +232,32 @@ export function applyChoose(room: Room, job: string): Room {
 }
 
 /**
+ * Throws for the turn player's degree; names normalized as in `applySpin`,
+ * for the same reason. Whether the throw is legal — the stage, the flag, the
+ * face — is the reducer's own check, so an illegal one folds to the same room.
+ */
+export function applyExam(room: Room, roll: number): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'exam', roll }) };
+}
+
+/**
  * Whether `clientId` owes the room a job choice right now — what opens the
  * modal. `isMyTurn` already covers phase, state, finished, and ownership.
  */
 export function mustChooseJob(room: Room, clientId: string): boolean {
   if (!isMyTurn(room, clientId)) return false;
   return mustChoose(room.state as LifeState);
+}
+
+/**
+ * Whether `clientId` owes the room an exam right now — what opens the modal.
+ * `isMyTurn` already covers phase, state, finished, and ownership.
+ */
+export function mustExamNow(room: Room, clientId: string): boolean {
+  if (!isMyTurn(room, clientId)) return false;
+  return mustExam(room.state as LifeState);
 }
 
 /**
@@ -405,19 +428,59 @@ export function isRenderable(room: Room): boolean {
     // and the reducer draws from its pools. jobById is total over garbage.
     const job = (p as { job?: unknown }).job;
     if (job !== undefined && job !== null && jobById(job) === null) return false;
+
+    // Absent is legal — a document from before 大学 existed — and null is
+    // "has not sat the exam". Anything else must be a plain boolean: the
+    // job modal gates three careers on it.
+    const graduated = (p as { graduated?: unknown }).graduated;
+    if (graduated !== undefined && graduated !== null && typeof graduated !== 'boolean') {
+      return false;
+    }
   }
 
   const turn = (state as { turn?: unknown }).turn;
   if (typeof turn !== 'number' || !Number.isInteger(turn)) return false;
   if (turn < 0 || turn >= players.length) return false;
 
-  // Which of the four boards the room is walking. Bounded like `position`:
+  // Which of the stage boards the room is walking. Bounded like `position`:
   // the scene indexes STAGES with it on every paint, and a document written
   // before stages existed has no such field at all — that room lands on the
   // error state, where リセット recovers it.
   const stage = (state as { stage?: unknown }).stage;
   if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
   if (stage < 0 || stage >= STAGES.length) return false;
+
+  // 就職 deals a job only at JOB_STAGE, and a stage never runs backwards — so
+  // a room standing on 大学 with a job already dealt cannot have been written
+  // by this bundle. It is a 社会人 room from before 大学 was inserted, when
+  // this same stored index meant the stage after this one.
+  //
+  // Following it would be silent rather than loud: `graduated` is absent on
+  // such a document, which `mustExam` reads as "has not sat the exam", so
+  // players years into a career would sit an entrance exam, draw their
+  // profession's events on a student's board, and then walk 社会人 a second
+  // time — with nothing on screen to say anything was wrong. Refusing it
+  // routes them to the error banner and リセット instead, which is the only
+  // recovery this document has. A legacy room that had *just* reached 社会人
+  // with nobody employed yet is indistinguishable from a genuine 大学 room
+  // and is let through: its players simply gain a stage, which is coherent.
+  // The job alone is not enough to condemn the room, and this is the whole
+  // subtlety: a client still running the bundle from before 大学 reads a real
+  // 大学 room as 社会人, and its `mustChoose` will happily write a job into
+  // it. Rejecting on the job alone would let that one stale tab strand every
+  // up-to-date client on the error screen — a worse failure than the one this
+  // guard exists to catch, and triggered by a third party.
+  //
+  // `graduated` separates them. Every room this bundle creates carries the
+  // key from `createLife` (as null), and the old bundle's `chooseJob` spreads
+  // `...p`, so the key survives its write. Only a document written before
+  // 大学 existed lacks it entirely.
+  if (stage === UNIVERSITY_STAGE) {
+    for (const player of players) {
+      const p = player as { job?: unknown; graduated?: unknown };
+      if (p.job != null && p.graduated === undefined) return false;
+    }
+  }
 
   // `last` drives the whole animation path — LifeScene reads it for whom to
   // move, where from/to, and what popped up — so it needs the same scrutiny
@@ -514,6 +577,17 @@ export function isRenderable(room: Room): boolean {
     // label, so it gets the same scrutiny as player.job above.
     const logJob = (l as { job?: unknown }).job;
     if (logJob !== undefined && logJob !== null && jobById(logJob) === null) return false;
+
+    // An exam log names the throw the splash draws — roll and required go
+    // straight into text — so it gets the same scrutiny as `last.job`.
+    const logExam = (l as { exam?: unknown }).exam;
+    if (logExam !== undefined && logExam !== null) {
+      if (typeof logExam !== 'object') return false;
+      const face = (value: unknown): boolean =>
+        typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= ROULETTE_MAX;
+      const ex = logExam as { roll?: unknown; required?: unknown; passed?: unknown };
+      if (!face(ex.roll) || !face(ex.required) || typeof ex.passed !== 'boolean') return false;
+    }
   }
 
   return true;

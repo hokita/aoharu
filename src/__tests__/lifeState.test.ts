@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
-import { drawJobEvent, JOB_STAGE, jobById } from '../core/life/jobs';
+import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
+import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import {
   createLife,
   type LifeState,
   mustChoose,
+  mustExam,
   type RevealStep,
   ROULETTE_MAX,
   reduce,
@@ -43,12 +45,27 @@ function employed(state: LifeState): LifeState {
   return next;
 }
 
+/** Sits whatever exam 大学 is waiting on, so spins keep working. */
+function enrolled(state: LifeState): LifeState {
+  let next = state;
+  while (mustExam(next)) next = reduce(next, { type: 'exam', roll: 6 });
+  return next;
+}
+
 describe('createLife', () => {
   it('starts everyone on the first square with the starting stats', () => {
     const state = createLife(['あなた']);
 
     expect(state.players).toEqual([
-      { id: 'p0', name: 'あなた', position: 0, stats: START_STATS, goal: false, job: null },
+      {
+        id: 'p0',
+        name: 'あなた',
+        position: 0,
+        stats: START_STATS,
+        goal: false,
+        job: null,
+        graduated: null,
+      },
     ]);
     expect(state.turn).toBe(0);
     expect(state.stage).toBe(0);
@@ -174,14 +191,14 @@ describe('reduce', () => {
 /**
  * Walks a fresh single-player game to the end of `stages` stages (4 spins of
  * 6 each), choosing フリーター wherever 社会人 demands it — except after the
- * final spin, so `throughStages(3)` hands back the un-chosen state the job
- * tests are about.
+ * final spin, so `throughStages(JOB_STAGE)` hands back the un-chosen state
+ * the job tests are about.
  */
 function throughStages(stages: number): LifeState {
   let state = createLife(['あなた']);
   for (let i = 0; i < 4 * stages; i++) {
     state = spin(state, 6);
-    if (i < 4 * stages - 1) state = employed(state);
+    if (i < 4 * stages - 1) state = enrolled(employed(state));
   }
   return state;
 }
@@ -230,12 +247,12 @@ describe('stages', () => {
   });
 
   it('finishes only after 社会人, not before', () => {
-    expect(throughStages(3).finished).toBe(false);
-    expect(throughStages(3).stage).toBe(3);
+    expect(throughStages(JOB_STAGE).finished).toBe(false);
+    expect(throughStages(JOB_STAGE).stage).toBe(JOB_STAGE);
 
-    const done = throughStages(4);
+    const done = throughStages(STAGES.length);
     expect(done.finished).toBe(true);
-    expect(done.stage).toBe(3);
+    expect(done.stage).toBe(STAGES.length - 1);
     expect(done.players[0].goal).toBe(true);
   });
 });
@@ -246,14 +263,14 @@ describe('jobs', () => {
   });
 
   it('refuses a spin while the turn player must choose', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
 
     expect(atJobStage.stage).toBe(JOB_STAGE);
     expect(spin(atJobStage, 3)).toBe(atJobStage);
   });
 
   it('choosing sets the job, passes the turn, and logs it born closed', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
 
     expect(chosen.players[0].job).toBe('freeter');
     expect(chosen.last).toEqual({
@@ -275,7 +292,7 @@ describe('jobs', () => {
   });
 
   it('refuses an unknown job and an unmet requirement', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     expect(choose(atJobStage, 'ninja')).toBe(atJobStage);
 
     // A run of lucky squares may or may not reach 医者's floor, so pin the
@@ -288,14 +305,14 @@ describe('jobs', () => {
   });
 
   it('refuses a second job', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
 
     expect(choose(chosen, 'freeter')).toBe(chosen);
   });
 
   it('makes every player choose, in turn order, before any 社会人 spin', () => {
     let state = createLife(['a', 'b']);
-    while (state.stage < JOB_STAGE) state = spin(state, 6);
+    while (state.stage < JOB_STAGE) state = enrolled(spin(state, 6));
 
     expect(state.turn).toBe(0);
     expect(spin(state, 3)).toBe(state); // a must choose first
@@ -308,7 +325,7 @@ describe('jobs', () => {
   });
 
   it('draws 社会人 events from the job pool, not the stage pool', () => {
-    const chosen = choose(throughStages(3), 'freeter');
+    const chosen = choose(throughStages(JOB_STAGE), 'freeter');
     const landed = spin(chosen, 2, 0.9);
     const tier = STAGES[JOB_STAGE].board[2].tier;
     if (!tier) throw new Error('社会人 square 2 is expected to have a tier');
@@ -331,7 +348,7 @@ describe('mustChoose', () => {
   it('is false through school, true at 社会人 until the turn player chose', () => {
     expect(mustChoose(createLife(['あなた']))).toBe(false);
 
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     expect(mustChoose(atJobStage)).toBe(true);
     expect(mustChoose(choose(atJobStage, 'freeter'))).toBe(false);
   });
@@ -339,7 +356,7 @@ describe('mustChoose', () => {
   // A document from before jobs existed has no `job` key at all; its holder
   // (on a new bundle) should still be asked to choose.
   it('reads an absent job as unchosen', () => {
-    const atJobStage = throughStages(3);
+    const atJobStage = throughStages(JOB_STAGE);
     const legacy: LifeState = {
       ...atJobStage,
       players: atJobStage.players.map((p) => {
@@ -353,7 +370,149 @@ describe('mustChoose', () => {
   });
 
   it('is false once the match is finished', () => {
-    expect(mustChoose({ ...throughStages(3), finished: true })).toBe(false);
+    expect(mustChoose({ ...throughStages(JOB_STAGE), finished: true })).toBe(false);
+  });
+});
+
+describe('a job carried into 大学 by an out-of-date client', () => {
+  // Only a client predating 大学 can do this: it reads stage 3 as 社会人 and
+  // writes a job there. The room stays playable, but the job must not act.
+  const atUniversityHoldingAJob = (): LifeState => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = enrolled(spin(state, 6));
+    return {
+      ...state,
+      players: state.players.map((p) => ({ ...p, job: 'doctor' })),
+    };
+  };
+
+  it('draws 大学 events, not the career pool, while still at 大学', () => {
+    const state = enrolled(atUniversityHoldingAJob());
+    const next = spin(state, 2, 0.9);
+    const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+
+    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+    expect(next.last?.event).not.toBe(drawJobEvent(jobById('doctor') as Job, tier, 0.9));
+  });
+
+  it('is cleared on the way into 社会人, so 就職 still asks', () => {
+    let state = enrolled(atUniversityHoldingAJob());
+    while (state.stage === UNIVERSITY_STAGE) state = spin(state, 6);
+
+    expect(state.stage).toBe(JOB_STAGE);
+    expect(state.players[0].job).toBeNull();
+    expect(mustChoose(state)).toBe(true);
+  });
+});
+
+describe('mustExam', () => {
+  // Single player: with two, taking the exam passes the turn on to the next
+  // ungraduated player (same as chooseJob), which would keep mustExam true
+  // and confound the "stops asking" case below. One player isolates the
+  // flag itself, exactly as throughStages does for the analogous mustChoose
+  // test.
+  const atUniversity = (): LifeState => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) {
+      state = reduce(state, { type: 'spin', roll: 6, draw: 0 });
+    }
+    return state;
+  };
+
+  it('asks nobody through school', () => {
+    expect(mustExam(createLife(['あなた']))).toBe(false);
+  });
+
+  it('asks the turn player at the head of 大学', () => {
+    expect(mustExam(atUniversity())).toBe(true);
+  });
+
+  it('stops asking once they have thrown', () => {
+    const done = reduce(atUniversity(), { type: 'exam', roll: 6 });
+    expect(mustExam(done)).toBe(false);
+  });
+
+  // A document written before this feature has no `graduated` key at all;
+  // its holder should sit the exam like anyone else — same reading
+  // `mustChoose` gives an absent `job`.
+  it('asks a player whose flag was never written', () => {
+    const state = atUniversity();
+    const legacy = {
+      ...state,
+      players: state.players.map(({ graduated: _drop, ...rest }) => rest),
+    } as LifeState;
+
+    expect(mustExam(legacy)).toBe(true);
+  });
+});
+
+describe('the exam action', () => {
+  const atUniversity = (): LifeState => {
+    let state = createLife(['あなた', 'あいて']);
+    while (state.stage < UNIVERSITY_STAGE) {
+      state = reduce(state, { type: 'spin', roll: 6, draw: 0 });
+    }
+    return state;
+  };
+
+  it('blocks a spin until it is answered', () => {
+    const state = atUniversity();
+    expect(reduce(state, { type: 'spin', roll: 3, draw: 0 })).toBe(state);
+  });
+
+  it('graduates a player who clears the bar and passes the turn on', () => {
+    const state = atUniversity();
+    const smart = state.players[0].stats.smart;
+    const next = reduce(state, { type: 'exam', roll: examRequiredRoll(smart) });
+
+    expect(next.players[0].graduated).toBe(true);
+    expect(next.turn).toBe(1);
+  });
+
+  it('fails a player who does not, without moving a stat', () => {
+    const base = atUniversity();
+    // Pinned rather than walked: a board rebalance could push the smart this
+    // path deals past the automatic bar, and a skip on required === 1 would
+    // turn this into a silent pass. 80 keeps the bar comfortably above 1
+    // (required 4) regardless of what the events above happened to deal.
+    const smart = 80;
+    const state: LifeState = {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, stats: { ...p.stats, smart } } : p)),
+    };
+    const required = examRequiredRoll(smart);
+
+    const next = reduce(state, { type: 'exam', roll: required - 1 });
+    expect(next.players[0].graduated).toBe(false);
+    expect(next.players[0].stats).toEqual(state.players[0].stats);
+  });
+
+  it('mints a closed log carrying the throw', () => {
+    const state = atUniversity();
+    const next = reduce(state, { type: 'exam', roll: 6 });
+
+    expect(next.last?.exam).toEqual({
+      roll: 6,
+      required: examRequiredRoll(state.players[0].stats.smart),
+      passed: true,
+    });
+    // Born closed: the result has its own splash, not the event popup.
+    expect(next.last?.step).toBe(2);
+    expect(next.last?.player).toBe(0);
+    expect(next.last?.event).toBeNull();
+  });
+
+  it('refuses a roll outside the die', () => {
+    const state = atUniversity();
+    for (const roll of [0, 7, 1.5, Number.NaN]) {
+      expect(reduce(state, { type: 'exam', roll })).toBe(state);
+    }
+  });
+
+  it('refuses an exam taken outside 大学', () => {
+    const state = createLife(['あなた']);
+    expect(reduce(state, { type: 'exam', roll: 6 })).toBe(state);
   });
 });
 
@@ -361,7 +520,7 @@ describe('state transitions', () => {
   // A double tap, or later a duplicate message off the network, must not
   // move anyone after the game is over.
   it('ignores a spin once everyone has finished', () => {
-    const finished = throughStages(4);
+    const finished = throughStages(STAGES.length);
 
     expect(spin(finished, 6)).toBe(finished);
   });
@@ -480,7 +639,7 @@ describe('reveal step', () => {
   });
 
   it('still refuses a spin once the match is finished', () => {
-    const walked = throughStages(4);
+    const walked = throughStages(STAGES.length);
 
     expect(spin(walked, 3)).toBe(walked);
   });
