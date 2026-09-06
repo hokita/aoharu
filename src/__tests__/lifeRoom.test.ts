@@ -1174,6 +1174,25 @@ describe('mustChooseJob', () => {
     expect(mustChooseJob(lobbyWith([0, 'cid-a']), 'cid-a')).toBe(false);
     expect(mustChooseJob(playing([0, 'cid-a']), 'cid-a')).toBe(false);
   });
+
+  // 就職 also opens a stage early, for whoever 大学受験 turned away — the
+  // same modal on the same gate, so the room-level check has to see it too.
+  it('opens at 大学 for a player the exam failed, and for nobody else', () => {
+    const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);
+    const state = room.state as LifeState;
+    const withFlag = (graduated: boolean | null): Room => ({
+      ...room,
+      state: {
+        ...state,
+        players: state.players.map((p, i) => (i === 0 ? { ...p, graduated } : p)),
+      },
+    });
+
+    expect(mustChooseJob(withFlag(false), 'cid-a')).toBe(true);
+    expect(mustChooseJob(withFlag(false), 'cid-b')).toBe(false); // not their turn
+    expect(mustChooseJob(withFlag(true), 'cid-a')).toBe(false); // graduated
+    expect(mustChooseJob(withFlag(null), 'cid-a')).toBe(false); // owes the exam
+  });
 });
 
 describe('isRenderable and jobs', () => {
@@ -1230,9 +1249,10 @@ function atUniversity(...claims: [number, string, string?][]): Room {
 }
 
 describe('isRenderable across the 大学 insertion', () => {
-  // 就職 only ever deals a job at JOB_STAGE, so a room standing on 大学 with
-  // one already dealt must predate 大学's insertion — back when this same
-  // stage index meant 社会人.
+  // 大学 deals a job only to a player the exam turned away, and no spin is
+  // allowed until the exam writes `graduated` — so a room standing on 大学
+  // whose employed player has no such key must predate 大学's insertion,
+  // back when this same stage index meant 社会人.
   const atUniversityHolding = (job: string | null): Room => {
     const room = atUniversity([0, 'cid-a']);
     const state = room.state as LifeState;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
-import { drawRoninEvent, examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
+import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import {
   createLife,
@@ -423,16 +423,55 @@ describe('a failed 大学受験', () => {
     return reduce(pinned, { type: 'exam', roll: examRequiredRoll(FAILING_SMART) - 1 });
   };
 
-  it('draws 浪人 events on the 大学 board, not the stage pool', () => {
-    const state = rejected();
-    expect(state.players[0].graduated).toBe(false);
+  /** The same player, having taken the one job that asks for nothing. */
+  const working = (): LifeState => choose(rejected(), 'freeter');
 
-    const next = spin(state, 2, 0.9);
+  it('asks for a job instead of sending them onto the 大学 board', () => {
+    const state = rejected();
+
+    expect(state.players[0].graduated).toBe(false);
+    expect(mustChoose(state)).toBe(true);
+  });
+
+  it('blocks their spin until they have chosen', () => {
+    const state = rejected();
+
+    expect(spin(state, 3)).toBe(state);
+    expect(spin(working(), 3)).not.toBe(working());
+  });
+
+  // The degree is exactly what they just failed to get; 就職's own gate
+  // already says so, and the reducer holds it here rather than trusting the
+  // modal to have drawn the row locked.
+  it('refuses the three jobs that need the degree', () => {
+    const state = rejected();
+
+    for (const id of ['doctor', 'lawyer', 'researcher']) {
+      expect(reduce(state, { type: 'choose', job: id })).toBe(state);
+    }
+    expect(mustChoose(state)).toBe(true);
+  });
+
+  it('draws that career on the 大学 board, not the stage pool', () => {
+    const next = spin(working(), 2, 0.9);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
+    const freeter = jobById('freeter');
+    if (!freeter) throw new Error('freeter must exist');
 
-    expect(next.last?.event).toBe(drawRoninEvent(tier, 0.9));
+    expect(next.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
     expect(next.last?.event).not.toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+  });
+
+  // The year early is the whole point of the choice: 社会人 must not clear
+  // the job and ask again, the way it clears one a pre-大学 client wrote.
+  it('keeps the job into 社会人, where 就職 no longer asks', () => {
+    let state = working();
+    while (state.stage === UNIVERSITY_STAGE) state = spin(state, 6);
+
+    expect(state.stage).toBe(JOB_STAGE);
+    expect(state.players[0].job).toBe('freeter');
+    expect(mustChoose(state)).toBe(false);
   });
 
   it('leaves a player who cleared the bar on the 大学 pool', () => {
@@ -440,6 +479,7 @@ describe('a failed 大学受験', () => {
     while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
     const passed = reduce(state, { type: 'exam', roll: 6 });
     expect(passed.players[0].graduated).toBe(true);
+    expect(mustChoose(passed)).toBe(false);
 
     const next = spin(passed, 2, 0.9);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
@@ -448,19 +488,25 @@ describe('a failed 大学受験', () => {
     expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
   });
 
-  // The pool belongs to 大学, not to the player: 社会人 hands everyone a job,
-  // and a 浪人 who took one draws from that career like anyone else.
-  it('is over once 社会人 begins', () => {
-    let state = rejected();
-    while (state.stage === UNIVERSITY_STAGE) state = spin(state, 6);
-    const chosen = choose(state, 'freeter');
-    const next = spin(chosen, 2, 0.9);
-    const tier = STAGES[JOB_STAGE].board[2].tier;
-    if (tier === null) throw new Error('fixture square deals no event');
-    const freeter = jobById('freeter');
-    if (!freeter) throw new Error('freeter must exist');
+  // Two players: the failed one is held at the modal while the other is
+  // still owed their exam, so neither gate can swallow the other's turn.
+  it('passes the turn on, and holds the table on whoever owes something', () => {
+    let state = createLife(['あなた', 'あいて']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    state = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, stats: { ...p.stats, smart: FAILING_SMART } })),
+    };
 
-    expect(next.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
+    state = reduce(state, { type: 'exam', roll: examRequiredRoll(FAILING_SMART) - 1 });
+    expect(state.turn).toBe(1);
+    expect(mustExam(state)).toBe(true); // あいて has not thrown yet
+    expect(mustChoose(state)).toBe(false);
+
+    state = reduce(state, { type: 'exam', roll: 6 });
+    expect(state.players[1].graduated).toBe(true);
+    expect(state.turn).toBe(0);
+    expect(mustChoose(state)).toBe(true); // back to あなた, who owes a job
   });
 });
 

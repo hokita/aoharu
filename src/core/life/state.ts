@@ -6,7 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
-import { drawRoninEvent, examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
+import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
@@ -133,16 +133,40 @@ function nextTurn(players: Player[], from: number): number {
 }
 
 /**
- * Whether the game is waiting on a job choice: 社会人, and the turn player
- * has none. `== null` on purpose — a document from before jobs existed has
- * no `job` key at all, and its holder (on a new bundle) should choose too.
+ * Whether a player draws from their job's pools rather than the stage's.
+ *
+ * True at 社会人, where everyone is employed — and at 大学 for a player the
+ * exam turned away, who is working the year the others are studying.
+ * `=== false` rather than `!== true`: only a thrown exam writes the flag,
+ * and `mustExam` rejects every spin until it is written, so a nullish one
+ * at 大学 means a legacy document, not a rejection. That is what keeps a
+ * job written into 大学 by a pre-大学 client from dealing career events on
+ * a student's board.
+ */
+function employed(state: LifeState, player: Player): boolean {
+  if (state.stage === JOB_STAGE) return true;
+  return state.stage === UNIVERSITY_STAGE && player.graduated === false;
+}
+
+/**
+ * Whether the game is waiting on a job choice: the turn player is somewhere
+ * a job is dealt and has none.
+ *
+ * 社会人 asks everyone. 大学 asks only whoever the exam turned away — the
+ * degree they just missed is what 就職's own gate holds the three careers
+ * behind, so what they are offered is the rest. Being asked a stage early
+ * is the whole of what failing now costs and buys: the year is spent
+ * working rather than studying, and 社会人 does not ask again.
+ *
+ * `== null` on purpose — a document from before jobs existed has no `job`
+ * key at all, and its holder (on a new bundle) should choose too.
  */
 export function mustChoose(state: LifeState): boolean {
   if (state.finished) return false;
-  if (state.stage !== JOB_STAGE) return false;
 
   const player = state.players[state.turn];
-  return player != null && player.job == null;
+  if (player == null) return false;
+  return employed(state, player) && player.job == null;
 }
 
 /** Employs the turn player. Total: a bad id or an unmet gate changes nothing. */
@@ -256,19 +280,11 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
   // events on a student's board.
-  const job = state.stage === JOB_STAGE ? jobById(player.job) : null;
-  // 不合格 is not just a missing degree — the year itself is a different one,
-  // so it deals from 浪人's pools on 大学's board, the way a job's pools
-  // replace 社会人's. `=== false` rather than `!== true`: only a thrown exam
-  // writes the flag, and `mustExam` rejects every spin until it is written,
-  // so a nullish one here means a legacy document, not a failure.
-  const ronin = state.stage === UNIVERSITY_STAGE && player.graduated === false;
+  const job = employed(state, player) ? jobById(player.job) : null;
   const event = square.tier
     ? job
       ? drawJobEvent(job, square.tier, action.draw)
-      : ronin
-        ? drawRoninEvent(square.tier, action.draw)
-        : drawEvent(state.stage, square.tier, action.draw)
+      : drawEvent(state.stage, square.tier, action.draw)
     : null;
   const moved: Player = {
     ...player,
@@ -284,16 +300,22 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   const allGoal = players.every((p) => p.goal);
   const advancing = allGoal && state.stage < STAGES.length - 1;
   if (advancing) {
-    // Nobody can legitimately hold a job before 社会人, so entering it clears
-    // any that a pre-大学 client wrote early. Without this, `mustChoose` sees
-    // a job already set and skips 就職 for that player permanently — they
-    // would never be asked, and never draw from a career they chose.
+    // Entering 社会人 clears a job that cannot have been chosen — one a
+    // pre-大学 client wrote early, reading this stage index as 社会人.
+    // Without this, `mustChoose` sees a job already set and skips 就職 for
+    // that player permanently: never asked, never drawing from a career
+    // they picked.
+    //
+    // A player the exam turned away is the exception, and the reason this
+    // reads `graduated` rather than clearing outright: they chose at 大学,
+    // from the same modal, gated the same way. Their job is the year they
+    // have already been working, and 就職 has nothing left to ask them.
     const arriving = state.stage + 1;
     players = players.map((p) => ({
       ...p,
       position: 0,
       goal: false,
-      job: arriving === JOB_STAGE ? null : p.job,
+      job: arriving === JOB_STAGE && p.graduated !== false ? null : p.job,
     }));
   }
 

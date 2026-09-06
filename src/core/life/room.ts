@@ -450,10 +450,12 @@ export function isRenderable(room: Room): boolean {
   if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
   if (stage < 0 || stage >= STAGES.length) return false;
 
-  // 就職 deals a job only at JOB_STAGE, and a stage never runs backwards — so
-  // a room standing on 大学 with a job already dealt cannot have been written
-  // by this bundle. It is a 社会人 room from before 大学 was inserted, when
-  // this same stored index meant the stage after this one.
+  // 大学 does deal jobs — to whoever the exam turned away — but never to a
+  // player whose `graduated` was never written, because `mustExam` holds
+  // every spin until it is. So a room standing on 大学 whose employed player
+  // has no such key cannot have been written by this bundle. It is a 社会人
+  // room from before 大学 was inserted, when this same stored index meant
+  // the stage after this one.
   //
   // Following it would be silent rather than loud: `graduated` is absent on
   // such a document, which `mustExam` reads as "has not sat the exam", so
@@ -469,7 +471,9 @@ export function isRenderable(room: Room): boolean {
   // 大学 room as 社会人, and its `mustChoose` will happily write a job into
   // it. Rejecting on the job alone would let that one stale tab strand every
   // up-to-date client on the error screen — a worse failure than the one this
-  // guard exists to catch, and triggered by a third party.
+  // guard exists to catch, and triggered by a third party. It would now also
+  // condemn every legitimate room holding a player who failed the exam and
+  // took a job on the spot.
   //
   // `graduated` separates them. Every room this bundle creates carries the
   // key from `createLife` (as null), and the old bundle's `chooseJob` spreads

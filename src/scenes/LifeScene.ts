@@ -19,7 +19,6 @@ import {
   CHOOSE_TITLE,
   CHOOSING_SUFFIX,
   canChoose,
-  JOB_STAGE,
   JOBS,
   jobById,
   requirementText,
@@ -42,7 +41,13 @@ import {
   SEAT_COUNT,
   seatOfPlayer,
 } from '../core/life/room';
-import { type LifeState, revealStep, rollRoulette, type TurnLog } from '../core/life/state';
+import {
+  type LifeState,
+  mustChoose,
+  revealStep,
+  rollRoulette,
+  type TurnLog,
+} from '../core/life/state';
 import {
   type Effects,
   isGain,
@@ -1048,11 +1053,14 @@ export class LifeScene extends Phaser.Scene {
     // chooser's own device keeps あなたのばん under the modal. Smaller type
     // than the banner's usual, and CHOOSING_SUFFIX carries its own line
     // break — see that constant for why.
+    //
+    // `mustChoose` rather than a stage check of its own: 就職 opens at 大学
+    // too, for whoever the exam turned away, and the banner has to name the
+    // same wait the modal is holding. One rule, read from one place.
     const chooser = state.players[state.turn];
     if (
-      !state.finished &&
-      state.stage === JOB_STAGE &&
-      chooser?.job == null &&
+      mustChoose(state) &&
+      chooser != null &&
       playerIndexOf(this.room, this.clientId) !== state.turn
     ) {
       this.turnText.setFontSize(14);
