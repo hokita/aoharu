@@ -19,7 +19,6 @@ import {
   CHOOSE_TITLE,
   CHOOSING_SUFFIX,
   canChoose,
-  JOB_STAGE,
   JOBS,
   jobById,
   requirementText,
@@ -42,7 +41,13 @@ import {
   SEAT_COUNT,
   seatOfPlayer,
 } from '../core/life/room';
-import { type LifeState, revealStep, rollRoulette, type TurnLog } from '../core/life/state';
+import {
+  type LifeState,
+  mustChoose,
+  revealStep,
+  rollRoulette,
+  type TurnLog,
+} from '../core/life/state';
 import {
   type Effects,
   isGain,
@@ -66,7 +71,7 @@ import {
   restOverlay,
 } from '../ui/lifeChrome';
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
-import { boardButtons, eventPanel, type TapPhase } from '../ui/lifeEvent';
+import { boardButtons, eventPanel, type TapPhase, turnKind } from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -763,6 +768,12 @@ export class LifeScene extends Phaser.Scene {
    * is each log's own walked stage, immune to that mismatch. Two snapshots
    * of one turn always agree on both fields (same `advancedFrom`, same
    * `state.stage`), so a genuine reveal step still compares equal.
+   *
+   * The movement fields alone do not identify a turn: neither an exam nor a
+   * choice moves a token, so a solo player's failed 大学受験 and the career
+   * they pick from the modal it opens agree on every one of them. `turnKind`
+   * is what separates those two beats — see it for why the job's id is part
+   * of the answer.
    */
   private isSameTurn(log: TurnLog, stage: number): boolean {
     const drawn = this.state?.last;
@@ -770,6 +781,7 @@ export class LifeScene extends Phaser.Scene {
 
     return (
       (drawn.advancedFrom ?? this.state?.stage) === (log.advancedFrom ?? stage) &&
+      turnKind(drawn) === turnKind(log) &&
       drawn.player === log.player &&
       drawn.from === log.from &&
       drawn.to === log.to &&
@@ -1048,11 +1060,14 @@ export class LifeScene extends Phaser.Scene {
     // chooser's own device keeps あなたのばん under the modal. Smaller type
     // than the banner's usual, and CHOOSING_SUFFIX carries its own line
     // break — see that constant for why.
+    //
+    // `mustChoose` rather than a stage check of its own: 就職 opens at 大学
+    // too, for whoever the exam turned away, and the banner has to name the
+    // same wait the modal is holding. One rule, read from one place.
     const chooser = state.players[state.turn];
     if (
-      !state.finished &&
-      state.stage === JOB_STAGE &&
-      chooser?.job == null &&
+      mustChoose(state) &&
+      chooser != null &&
       playerIndexOf(this.room, this.clientId) !== state.turn
     ) {
       this.turnText.setFontSize(14);

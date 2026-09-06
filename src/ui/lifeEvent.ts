@@ -2,7 +2,7 @@
 // like lifeDice and lifeLayout: the scene asks what to draw and draws it, and
 // the answer is worth testing without a Phaser canvas in the room.
 
-import type { RevealStep } from '../core/life/state';
+import type { RevealStep, TurnLog } from '../core/life/state';
 
 export interface EventButton {
   /** The word on the button, or null while the spinner has its place. */
@@ -99,4 +99,34 @@ export function boardButtons(open: OpenPanels): { reset: boolean; status: boolea
   // popup does: only the player at the modal can act, and if they close the
   // tab the other three need a way out.
   return { reset: true, status: !open.event && !open.job && !open.exam };
+}
+
+/**
+ * Which kind of beat a turn log is: a career chosen, an exam thrown, or an
+ * ordinary spin.
+ *
+ * Part of a turn's identity, alongside whom it moved and from where. Those
+ * alone do not separate an exam from the choice it opens: a player who fails
+ * 大学受験 mints an exam log and then, from the modal it opens, a choose log
+ * — same player, same square, roll 0 on both, because neither beat moves a
+ * token. Without this the scene reads the choice as a redelivery of the exam
+ * and swallows its splash.
+ *
+ * The job's id is part of the answer, not just the fact of one: two careers
+ * are two beats. Two snapshots of a single turn always agree here — only
+ * `step` moves between them — so a genuine reveal step still compares equal,
+ * and a redelivered choose log still does not replay its splash.
+ *
+ * Total over whatever the network held, exactly as `revealStep` is: this is
+ * read straight off a snapshot, and a malformed log must answer rather than
+ * throw. Anything unrecognizable reads as a spin — the kind with no splash
+ * of its own to miss.
+ */
+export function turnKind(log: TurnLog): string {
+  if (log === null || typeof log !== 'object') return 'spin';
+
+  const { job, exam } = log as { job?: unknown; exam?: unknown };
+  if (typeof job === 'string') return `choose:${job}`;
+  if (exam !== null && typeof exam === 'object') return 'exam';
+  return 'spin';
 }
