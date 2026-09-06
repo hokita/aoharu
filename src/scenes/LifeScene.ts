@@ -1734,7 +1734,23 @@ export class LifeScene extends Phaser.Scene {
         .setAlpha(0)
         .setDepth(19);
 
-      if (exam.passed) this.starBurst.explode(26);
+      // Its own emitter, not `starBurst`: that one lives inside `eventInner`,
+      // and `eventUi` is hidden throughout this beat — a hidden container's
+      // children never draw, so firing it here would emit nothing at all.
+      // Parented to the splash instead, so it inherits the fade and one
+      // `destroy()` takes any straggling grains with it.
+      if (exam.passed) {
+        const burst = this.add.particles(0, -20, STAR_TEXTURE, {
+          speed: { min: 70, max: 240 },
+          angle: { min: 0, max: 360 },
+          scale: { start: 1, end: 0 },
+          lifespan: 700,
+          gravityY: 140,
+          emitting: false,
+        });
+        splash.add(burst);
+        burst.explode(26);
+      }
       this.tweens.add({
         targets: splash,
         alpha: { from: 0, to: 1 },
