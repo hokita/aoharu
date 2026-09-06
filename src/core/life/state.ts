@@ -228,7 +228,18 @@ function takeExam(state: LifeState, roll: number): LifeState {
   const required = examRequiredRoll(player.stats.smart);
   const passed = examPasses(player.stats.smart, roll);
 
-  const players = state.players.map((p, i) => (i === index ? { ...p, graduated: passed } : p));
+  // `job: null` unconditionally: 就職 opens *from* this throw, so no job can
+  // legitimately precede it. One already set can only have come from a
+  // client predating 大学 — which reads this stage index as 社会人 and writes
+  // a choice into it — and honouring it would be worse now than it was
+  // before 大学 dealt jobs at all: on a failure `employed` would read the
+  // player as already hired, skip the modal, deal that career's events on a
+  // student's board, and carry a job they never chose into 社会人, degree
+  // gate and all. `isRenderable` lets such a room through deliberately, so
+  // the clearing has to happen here.
+  const players = state.players.map((p, i) =>
+    i === index ? { ...p, graduated: passed, job: null } : p,
+  );
   return {
     ...state,
     players,

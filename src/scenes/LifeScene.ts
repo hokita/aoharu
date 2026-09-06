@@ -71,7 +71,7 @@ import {
   restOverlay,
 } from '../ui/lifeChrome';
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
-import { boardButtons, eventPanel, type TapPhase } from '../ui/lifeEvent';
+import { boardButtons, eventPanel, type TapPhase, turnKind } from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -768,6 +768,12 @@ export class LifeScene extends Phaser.Scene {
    * is each log's own walked stage, immune to that mismatch. Two snapshots
    * of one turn always agree on both fields (same `advancedFrom`, same
    * `state.stage`), so a genuine reveal step still compares equal.
+   *
+   * The movement fields alone do not identify a turn: neither an exam nor a
+   * choice moves a token, so a solo player's failed 大学受験 and the career
+   * they pick from the modal it opens agree on every one of them. `turnKind`
+   * is what separates those two beats — see it for why the job's id is part
+   * of the answer.
    */
   private isSameTurn(log: TurnLog, stage: number): boolean {
     const drawn = this.state?.last;
@@ -775,6 +781,7 @@ export class LifeScene extends Phaser.Scene {
 
     return (
       (drawn.advancedFrom ?? this.state?.stage) === (log.advancedFrom ?? stage) &&
+      turnKind(drawn) === turnKind(log) &&
       drawn.player === log.player &&
       drawn.from === log.from &&
       drawn.to === log.to &&

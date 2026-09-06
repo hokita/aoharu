@@ -474,6 +474,46 @@ describe('a failed 大学受験', () => {
     expect(mustChoose(state)).toBe(false);
   });
 
+  // Only a client predating 大学 can put a job on a player before the exam:
+  // it reads this stage index as 社会人 and writes one there. `isRenderable`
+  // lets that room through on purpose — rejecting it would strand every
+  // up-to-date client on the error screen over one stale tab — so the exam
+  // has to be what clears it. Otherwise 不合格 would hand the player the very
+  // career the degree gates, deal 医者's events on a student's board, and
+  // carry it into 社会人 unchosen.
+  it('clears a job written before the exam, and asks properly instead', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const stale: LifeState = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        job: 'doctor',
+        stats: { ...p.stats, smart: FAILING_SMART },
+      })),
+    };
+
+    const failed = reduce(stale, { type: 'exam', roll: examRequiredRoll(FAILING_SMART) - 1 });
+    expect(failed.players[0].job).toBeNull();
+    expect(mustChoose(failed)).toBe(true);
+    expect(reduce(failed, { type: 'choose', job: 'doctor' })).toBe(failed);
+  });
+
+  it('clears one written before a passed exam too, so 就職 still asks', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const stale: LifeState = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, job: 'doctor' })),
+    };
+
+    let passed = reduce(stale, { type: 'exam', roll: 6 });
+    expect(passed.players[0].job).toBeNull();
+
+    while (passed.stage === UNIVERSITY_STAGE) passed = spin(passed, 6);
+    expect(mustChoose(passed)).toBe(true);
+  });
+
   it('leaves a player who cleared the bar on the 大学 pool', () => {
     let state = createLife(['あなた']);
     while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);

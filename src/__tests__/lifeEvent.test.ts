@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { boardButtons, eventPanel, RETRY_LABEL } from '../ui/lifeEvent';
+import type { TurnLog } from '../core/life/state';
+import { boardButtons, eventPanel, RETRY_LABEL, turnKind } from '../ui/lifeEvent';
 
 describe('eventPanel', () => {
   it('shows the card alone first, offering to go on', () => {
@@ -130,5 +131,54 @@ describe('boardButtons', () => {
       reset: true,
       status: false,
     });
+  });
+});
+
+describe('turnKind', () => {
+  /** A log with the movement fields every kind shares. */
+  const base: TurnLog = {
+    player: 0,
+    roll: 0,
+    from: 0,
+    to: 0,
+    event: null,
+    advancedFrom: null,
+    step: 2,
+  };
+
+  // The reason this exists. A solo player who fails 大学受験 mints an exam
+  // log, then a choose log — same player, same square, roll 0 on both — and
+  // the scene's isSameTurn compares only stage, player, from, to and roll.
+  // Without a kind, the choice reads as a redelivery of the exam and its
+  // splash never plays.
+  it('separates the exam from the choice it opens', () => {
+    const exam: TurnLog = { ...base, exam: { roll: 3, required: 4, passed: false } };
+    const choose: TurnLog = { ...base, job: 'freeter' };
+
+    expect(turnKind(exam)).not.toBe(turnKind(choose));
+  });
+
+  it('is the same for two snapshots of one turn', () => {
+    const log: TurnLog = { ...base, roll: 4, to: 4, step: 0 };
+
+    expect(turnKind(log)).toBe(turnKind({ ...log, step: 1 }));
+    expect(turnKind({ ...base, job: 'model' })).toBe(turnKind({ ...base, job: 'model' }));
+  });
+
+  // Two different careers are two different beats, each with its own splash.
+  it('separates one job from another', () => {
+    expect(turnKind({ ...base, job: 'model' })).not.toBe(turnKind({ ...base, job: 'artist' }));
+  });
+
+  it('reads an ordinary spin as neither', () => {
+    expect(turnKind({ ...base, roll: 4, to: 4 })).toBe(turnKind({ ...base, roll: 2, to: 2 }));
+  });
+
+  // It is handed whatever the network held, exactly as revealStep is.
+  it('answers for garbage rather than throwing', () => {
+    for (const log of [null, undefined, 42, 'exam', {}, { job: 7 }, { exam: 'yes' }]) {
+      expect(() => turnKind(log as unknown as TurnLog)).not.toThrow();
+    }
+    expect(turnKind({} as TurnLog)).toBe(turnKind({ ...base }));
   });
 });
