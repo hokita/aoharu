@@ -1229,6 +1229,40 @@ function atUniversity(...claims: [number, string, string?][]): Room {
   return { ...room, state: { ...(room.state as LifeState), stage: UNIVERSITY_STAGE } };
 }
 
+describe('isRenderable across the 大学 insertion', () => {
+  // 就職 only ever deals a job at JOB_STAGE, so a room standing on 大学 with
+  // one already dealt must predate 大学's insertion — back when this same
+  // stage index meant 社会人.
+  const atUniversityHolding = (job: string | null): Room => {
+    const room = atUniversity([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: { ...state, players: state.players.map((p) => ({ ...p, job })) },
+    };
+  };
+
+  it('accepts 大学 while nobody holds a job', () => {
+    expect(isRenderable(atUniversityHolding(null))).toBe(true);
+  });
+
+  it('rejects 大学 once someone holds a job, so リセット can recover it', () => {
+    expect(isRenderable(atUniversityHolding('freeter'))).toBe(false);
+  });
+
+  // The same job at 社会人 is ordinary, not a legacy marker.
+  it('still accepts a job at 社会人', () => {
+    const room = atJobStage([0, 'cid-a']);
+    const state = room.state as LifeState;
+    const employed = {
+      ...room,
+      state: { ...state, players: state.players.map((p) => ({ ...p, job: 'freeter' })) },
+    };
+
+    expect(isRenderable(employed)).toBe(true);
+  });
+});
+
 describe('mustExamNow', () => {
   it('asks only the turn player', () => {
     const room = atUniversity([0, 'cid-a'], [1, 'cid-b']);

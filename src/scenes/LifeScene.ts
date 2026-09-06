@@ -1604,6 +1604,13 @@ export class LifeScene extends Phaser.Scene {
    */
   private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
     this.setJobActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19 — so without this the whole
+    // beat would play and retire underneath it, unseen. `closeCoveredStatus`
+    // cannot do it: that only fires when a modal *opens*. Guarded because
+    // `setStatusActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.statusUi.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1660,6 +1667,13 @@ export class LifeScene extends Phaser.Scene {
    */
   private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
     this.setExamActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19 — so without this the whole
+    // beat would play and retire underneath it, unseen. `closeCoveredStatus`
+    // cannot do it: that only fires when a modal *opens*. Guarded because
+    // `setStatusActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.statusUi.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);

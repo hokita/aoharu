@@ -8,6 +8,7 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES } from './board';
+import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import {
   createLife,
@@ -448,6 +449,26 @@ export function isRenderable(room: Room): boolean {
   const stage = (state as { stage?: unknown }).stage;
   if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
   if (stage < 0 || stage >= STAGES.length) return false;
+
+  // 就職 deals a job only at JOB_STAGE, and a stage never runs backwards — so
+  // a room standing on 大学 with a job already dealt cannot have been written
+  // by this bundle. It is a 社会人 room from before 大学 was inserted, when
+  // this same stored index meant the stage after this one.
+  //
+  // Following it would be silent rather than loud: `graduated` is absent on
+  // such a document, which `mustExam` reads as "has not sat the exam", so
+  // players years into a career would sit an entrance exam, draw their
+  // profession's events on a student's board, and then walk 社会人 a second
+  // time — with nothing on screen to say anything was wrong. Refusing it
+  // routes them to the error banner and リセット instead, which is the only
+  // recovery this document has. A legacy room that had *just* reached 社会人
+  // with nobody employed yet is indistinguishable from a genuine 大学 room
+  // and is let through: its players simply gain a stage, which is coherent.
+  if (stage === UNIVERSITY_STAGE) {
+    for (const player of players) {
+      if ((player as { job?: unknown }).job != null) return false;
+    }
+  }
 
   // `last` drives the whole animation path — LifeScene reads it for whom to
   // move, where from/to, and what popped up — so it needs the same scrutiny
