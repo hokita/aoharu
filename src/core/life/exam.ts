@@ -2,8 +2,14 @@
 //
 // 大学 is a stage, not a square: every player throws for it once at the head
 // of the board, and passing sets the degree that 就職 gates three careers on.
+// Failing sets no degree and sends the player down 浪人 instead — the same
+// 24 squares, drawn from the pools at the bottom of this file. Both outcomes
+// of one throw, so both live here.
 // Data-and-arithmetic only, like jobs.ts — nothing here imports board.ts at
-// runtime, so the module tree stays a tree.
+// runtime, so the module tree stays a tree: the type-only import below costs
+// nothing at runtime, exactly as jobs.ts's does.
+
+import type { LifeEvent, Tier } from './board';
 
 /** Index into STAGES of the stage the exam opens: 大学. */
 export const UNIVERSITY_STAGE = 3;
@@ -90,6 +96,64 @@ export function examBarText(smart: number): string {
 }
 
 /**
+ * The year a failed 大学受験 buys instead: 予備校, 模試, and the retake.
+ *
+ * Structured as a job's pools are, and substituted the same way — the
+ * reducer draws from these rather than 大学's for a player whose `graduated`
+ * came back false. Kept here rather than in board.ts because it is the
+ * exam's other outcome, not a sixth stage: it has no board of its own, and
+ * walks 大学's.
+ *
+ * Balanced deliberately under 大学 at both ends and over 高校3年: the lost
+ * year sets a player back without stranding them on a board the rest of the
+ * game has outgrown. `exam.test.ts` holds that band.
+ */
+export const RONIN_EVENTS: Record<Tier, LifeEvent[]> = {
+  great: [
+    { label: '予備校で全国1位', effects: { smart: 400, stress: -70 } },
+    { label: '独学で才能がひらく', effects: { smart: 350, art: 100 } },
+    { label: 'バイト先で頼られる', effects: { money: 350, beauty: 100 } },
+    { label: '模試でA判定がつづく', effects: { smart: 380, stress: -50 } },
+    { label: '同じ夢の仲間ができる', effects: { beauty: 250, stress: -200 } },
+    { label: '好きなことに打ちこむ', effects: { art: 300, sport: 150 } },
+  ],
+  good: [
+    { label: '自習室が居心地いい', effects: { smart: 80, stress: -10 } },
+    { label: '過去問がすらすら解ける', effects: { smart: 90, stress: 10 } },
+    { label: '夜のジョギングが日課', effects: { sport: 70, stress: -20 } },
+    { label: 'バイトでかせぐ', effects: { money: 85, stress: 10 } },
+    { label: '好きな小説に出会う', effects: { art: 80, stress: -15 } },
+    { label: '生活リズムがととのう', effects: { beauty: 60, sport: 30 } },
+  ],
+  bad: [
+    { label: '同級生の合格をきく', effects: { stress: 110 } },
+    { label: '模試の判定が下がる', effects: { smart: -80, stress: 40 } },
+    { label: '参考書を買いこむ', effects: { money: -130 } },
+    { label: '外に出ない日がつづく', effects: { sport: -90, beauty: -40 } },
+    { label: '親に気をつかわれる', effects: { beauty: -30, stress: 90 } },
+    { label: '勉強に身が入らない', effects: { smart: -70, stress: 50 } },
+  ],
+  terrible: [
+    { label: '二浪がきまる', effects: { smart: -250, money: -150, stress: 70 } },
+    { label: '受験料をむだにする', effects: { money: -300, stress: 150 } },
+    { label: '予備校をやめる', effects: { smart: -300, money: -100, stress: 60 } },
+    { label: '体調をくずして寝こむ', effects: { sport: -250, smart: -100, stress: 110 } },
+    { label: '親と大げんかする', effects: { beauty: -200, stress: 250 } },
+    { label: 'スマホに逃げつづける', effects: { smart: -280, art: -100, stress: 80 } },
+  ],
+};
+
+/**
+ * The event a 浪人 landing deals, given a draw in [0, 1). Clamped like
+ * `drawEvent` and `drawJobEvent`, and for the same reason: a draw of exactly
+ * 1 off the network would otherwise index past the pool.
+ */
+export function drawRoninEvent(tier: Tier, draw: number): LifeEvent {
+  const pool = RONIN_EVENTS[tier];
+  return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
+}
+
+/**
  * Every character 大学受験 adds to the drawable set, appended to LIFE_GLYPHS
  * wherever it is preloaded. Derived by walking every face the die has, which
  * is every bar and every roll either line can ever print: a copy change to
@@ -105,4 +169,8 @@ export const EXAM_GLYPHS =
   Array.from(
     { length: EXAM_FACES },
     (_, face) => examBarLine(face + 1) + examRollText(face + 1),
-  ).join('');
+  ).join('') +
+  Object.values(RONIN_EVENTS)
+    .flat()
+    .map((event) => event.label)
+    .join('');

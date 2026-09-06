@@ -6,7 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
-import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
+import { drawRoninEvent, examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
@@ -257,10 +257,18 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // will write a choice into it — and honouring it here would deal career
   // events on a student's board.
   const job = state.stage === JOB_STAGE ? jobById(player.job) : null;
+  // 不合格 is not just a missing degree — the year itself is a different one,
+  // so it deals from 浪人's pools on 大学's board, the way a job's pools
+  // replace 社会人's. `=== false` rather than `!== true`: only a thrown exam
+  // writes the flag, and `mustExam` rejects every spin until it is written,
+  // so a nullish one here means a legacy document, not a failure.
+  const ronin = state.stage === UNIVERSITY_STAGE && player.graduated === false;
   const event = square.tier
     ? job
       ? drawJobEvent(job, square.tier, action.draw)
-      : drawEvent(state.stage, square.tier, action.draw)
+      : ronin
+        ? drawRoninEvent(square.tier, action.draw)
+        : drawEvent(state.stage, square.tier, action.draw)
     : null;
   const moved: Player = {
     ...player,
