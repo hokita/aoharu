@@ -7,7 +7,9 @@ import {
   EXAM_SUFFIX,
   EXAM_THROW_LABEL,
   EXAM_TITLE,
+  examBarLine,
   examBarText,
+  examRollText,
   FAILED_TEXT,
   PASSED_TEXT,
   UNIVERSITY_STAGE,
@@ -1685,14 +1687,31 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
 
-      const splash = this.add
-        .text(WIDTH / 2, HEIGHT / 2 - 60, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
+      const verdict = this.add
+        .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
           fontSize: '38px',
           color: exam.passed ? ACCENT_CSS : DIM,
           align: 'center',
         })
+        .setOrigin(0.5);
+      // The bar and the throw, drawn from the log rather than recomputed:
+      // every client but the examinee's own skipped the modal, so without
+      // these two lines a watcher reads 合格！ with nothing saying what had
+      // to be cleared — and the die has begun its fade by the time this
+      // shows. This is what `last.exam.required` is carried for.
+      const detail = this.add
+        .text(0, 26, `${examBarLine(exam.required)}\n${examRollText(exam.roll)}`, {
+          ...TEXT_STYLE,
+          fontSize: '18px',
+          color: DIM,
+          align: 'center',
+        })
         .setOrigin(0.5)
+        .setLineSpacing(4);
+      // Grouped so one tween drives both lines, and one destroy retires them.
+      const splash = this.add
+        .container(WIDTH / 2, HEIGHT / 2 - 60, [verdict, detail])
         .setAlpha(0)
         .setDepth(19);
 

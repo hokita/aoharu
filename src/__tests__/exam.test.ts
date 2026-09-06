@@ -6,9 +6,11 @@ import {
   EXAM_SUFFIX,
   EXAM_THROW_LABEL,
   EXAM_TITLE,
+  examBarLine,
   examBarText,
   examPasses,
   examRequiredRoll,
+  examRollText,
   FAILED_TEXT,
   PASSED_TEXT,
   UNIVERSITY_STAGE,
@@ -95,6 +97,24 @@ describe('examBarText', () => {
   });
 });
 
+describe('examBarLine', () => {
+  it('names the face that has to be cleared', () => {
+    expect(examBarLine(3)).toBe('3いじょうで合格');
+  });
+
+  // The modal prints it from 賢さ, the result splash from the log's stored
+  // `required` — one wording, two callers.
+  it('is the wording examBarText prints', () => {
+    expect(examBarText(120)).toBe(examBarLine(examRequiredRoll(120)));
+  });
+});
+
+describe('examRollText', () => {
+  it('names the face the die showed', () => {
+    expect(examRollText(5)).toBe('5がでた');
+  });
+});
+
 describe('EXAM_GLYPHS', () => {
   // Canvas text never reflows, so a character missing from the preload
   // sample renders in the fallback font for the whole session.
@@ -106,7 +126,10 @@ describe('EXAM_GLYPHS', () => {
       PASSED_TEXT +
       FAILED_TEXT +
       // Every bar the rule can print, so the digits and the connective are in.
-      [0, 40, 80, 120, 160, 200].map(examBarText).join('');
+      [0, 40, 80, 120, 160, 200].map(examBarText).join('') +
+      // The result splash draws both of these off the log.
+      [1, 2, 3, 4, 5, 6].map(examBarLine).join('') +
+      [1, 2, 3, 4, 5, 6].map(examRollText).join('');
     const missing = [...new Set(drawn)].filter((char) => !EXAM_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);

@@ -61,16 +61,40 @@ export function examPasses(smart: number, roll: number): boolean {
   return roll >= examRequiredRoll(smart);
 }
 
+/**
+ * The bar, worded once for both places that draw it.
+ *
+ * The modal reaches it through `examBarText` from live 賢さ; the result
+ * splash passes the log's stored `required` straight in — which is why the
+ * log carries that field at all, since 賢さ can move before another client
+ * renders the beat.
+ */
+export function examBarLine(required: number): string {
+  return `${required}いじょうで合格`;
+}
+
+/**
+ * What the die showed, for the result splash.
+ *
+ * Every client but the examinee's own skips the modal, so the verdict alone
+ * would say nothing about why it went that way — a watcher sees 合格！ with
+ * no idea what had to be cleared, or what was thrown.
+ */
+export function examRollText(roll: number): string {
+  return `${roll}がでた`;
+}
+
 /** The bar as the modal prints it, above the button. */
 export function examBarText(smart: number): string {
-  return `${examRequiredRoll(smart)}いじょうで合格`;
+  return examBarLine(examRequiredRoll(smart));
 }
 
 /**
  * Every character 大学受験 adds to the drawable set, appended to LIFE_GLYPHS
- * wherever it is preloaded. Derived by calling examBarText across the
- * reachable 賢さ range: a copy change to the suffix or a change to EXAM_FACES
- * carries automatically, same as JOB_GLYPHS maps its live data.
+ * wherever it is preloaded. Derived by walking every face the die has, which
+ * is every bar and every roll either line can ever print: a copy change to
+ * the wording or a change to EXAM_FACES carries automatically, same as
+ * JOB_GLYPHS maps its live data.
  */
 export const EXAM_GLYPHS =
   EXAM_TITLE +
@@ -78,4 +102,7 @@ export const EXAM_GLYPHS =
   EXAM_SUFFIX +
   PASSED_TEXT +
   FAILED_TEXT +
-  Array.from({ length: EXAM_FACES }, (_, face) => examBarText(face * SMART_PER_FACE)).join('');
+  Array.from(
+    { length: EXAM_FACES },
+    (_, face) => examBarLine(face + 1) + examRollText(face + 1),
+  ).join('');
