@@ -1318,17 +1318,29 @@ export class LifeScene extends Phaser.Scene {
    *
    * A write that does not land re-arms ルーレット through `refreshSpin`,
    * which re-reads whose turn it is: if the room moved on under a slow write,
-   * the button correctly stays down.
+   * the button correctly stays down. カード is re-armed beside it through
+   * `refreshCardsButton`, which re-reads the same room the same way.
+   *
+   * Both buttons go down here, not just the die. The card window closes the
+   * moment this write is minted — `canUseCards` is the pre-spin window, and
+   * the spin has been thrown — but that is only *read* at the next
+   * `refreshBoardButtons`, which nothing on this path runs until the snapshot
+   * lands. Left live, カード would open a panel over the very turn this
+   * commits, stacked at depth 20 beside the popup it opens.
    */
   private takeTurn(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinMode('disabled');
+    this.cardsButton.disableInteractive();
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
     this.commitOrRestore(
       applySpin(this.room, { type: 'spin', roll, draw }),
-      () => this.refreshSpin(),
+      () => {
+        this.refreshSpin();
+        this.refreshCardsButton();
+      },
       'spin',
     );
   }
@@ -1574,6 +1586,12 @@ export class LifeScene extends Phaser.Scene {
       // Same stale-popup hazard as the two returns below: an earlier turn's
       // card may still be up, and finishTurn's refreshSpin reads it.
       this.setEventActive(false);
+      // A watcher may have opened ステータス while waiting on this turn, and
+      // it sits at depth 20 against the splash's 19 — so without this the
+      // whole beat would play and retire underneath it, unseen. The same
+      // guard, in the same shape, as playJobChosen, playExamResult and
+      // playCardUsed; playJobChosen spells the reasoning out in full.
+      if (this.statusUi.visible) this.setStatusActive(false);
       this.playSplash(SHIELD_SPLASH, done);
       return;
     }
@@ -3239,6 +3257,7 @@ export class LifeScene extends Phaser.Scene {
       this.setSpinnerActive(false);
     }
     this.closeCoveredStatus(active);
+    this.closeCoveredHand(active);
     this.refreshBoardButtons();
   }
 
@@ -3260,6 +3279,7 @@ export class LifeScene extends Phaser.Scene {
       this.toMenuButton.disableInteractive();
     }
     this.closeCoveredStatus(active);
+    this.closeCoveredHand(active);
     this.refreshBoardButtons();
   }
 
@@ -3278,5 +3298,30 @@ export class LifeScene extends Phaser.Scene {
    */
   private closeCoveredStatus(active: boolean): void {
     if (active && this.statusUi.visible) this.setStatusActive(false);
+  }
+
+  /**
+   * The カード panel's half of the rule above, and it needs its own method
+   * rather than a second line inside `closeCoveredStatus`.
+   *
+   * `setHandActive` calls that helper *after* its own `setVisible`, exactly
+   * as the status panel does — so a `closeCoveredStatus` taught to close the
+   * hand panel too would close the very panel that call had just opened.
+   * Only the two panels that can genuinely arrive over an open hand call this
+   * one: an event popup and the result. Neither the job modal nor the exam
+   * can, because `refreshJobChoice` and `refreshExam` both refuse to open
+   * while `handUi` is visible.
+   *
+   * The window this closes is real, not theoretical: `takeTurn` takes
+   * ルーレット away but the カード button only goes down at the next
+   * `refreshBoardButtons`, so between なげる！ and the snapshot it produces
+   * the panel can still be opened — and it would then be sitting at depth 20
+   * beside the popup that turn opens, with its rows taking taps over つぎへ
+   * and, at the end of a match, over the result's リセット. (`takeTurn` now
+   * disables the button as well, so this is belt and braces for every other
+   * path a popup can arrive on.)
+   */
+  private closeCoveredHand(active: boolean): void {
+    if (active && this.handUi.visible) this.setHandActive(false);
   }
 }

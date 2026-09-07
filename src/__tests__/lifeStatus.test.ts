@@ -491,6 +491,11 @@ function fakePanelScene() {
     closeStatusButton: button(),
     boardResetButton: button(),
     statusButton: button(),
+    // closeCoveredHand retires the panel a popup or the result arrives over.
+    cardsButton: button(),
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
     renderStatus: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -508,6 +513,7 @@ function fakePanelScene() {
     // button's rules are exercised where the panel is, not here.
     refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
@@ -562,6 +568,32 @@ describe('panels that cover each other', () => {
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.statusButton.interactive).toBe(true);
+  });
+
+  // The カード panel sits at depth 20 beside the popup, so it is the same
+  // hazard as the status panel: its rows would go on taking taps over つぎへ.
+  // Reachable because `takeTurn` mints the spin without re-reading the board
+  // buttons, so カード can still be opened between なげる！ and the snapshot
+  // the popup arrives on.
+  it('closes the カード panel when an event popup opens', () => {
+    const scene = fakePanelScene();
+    scene.handUi.setVisible(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+
+  // And the sharper half: the result's リセット clears the match for all four
+  // players, and it would be taking taps from underneath the hand.
+  it('closes the カード panel when the result panel opens', () => {
+    const scene = fakePanelScene();
+    scene.handUi.setVisible(true);
+
+    scene.setResultActive(true);
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.resetButton.interactive).toBe(true);
   });
 });
 
@@ -769,6 +801,12 @@ function fakeAdvanceScene(clientId: string) {
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
     statusButton: eventButton(),
+    // takeTurn takes カード down with the die, and closeCoveredHand retires
+    // the panel a popup arrives over.
+    cardsButton: eventButton(),
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
     finishTurn: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -786,6 +824,7 @@ function fakeAdvanceScene(clientId: string) {
     // button's rules are exercised where the panel is, not here.
     refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
     playTurn: LifeScene.prototype['playTurn'],
@@ -1352,6 +1391,22 @@ describe('advanceEvent, when the write never lands', () => {
     await settle();
 
     expect(scene.spinMode).toBe('roll');
+  });
+
+  // カード goes down with the die, and for a sharper reason than tidiness:
+  // the pre-spin window is over the moment this write is minted, but nothing
+  // on this path re-reads the board buttons until the snapshot lands — so a
+  // live カード would open a panel over the very turn being committed.
+  it('takes カード down with the die when a spin is minted', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
+    scene.state = { ...stateAt(2), turn: 0 };
+    scene.cardsButton.interactive = true;
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.takeTurn();
+
+    expect(scene.cardsButton.interactive).toBe(false);
   });
 });
 
