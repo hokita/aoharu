@@ -69,6 +69,10 @@ describe('createLife', () => {
         graduated: null,
         partner: 'none',
         children: 0,
+        cards: [],
+        rollDelta: 0,
+        forcedRoll: null,
+        shield: false,
       },
     ]);
     expect(state.turn).toBe(0);

@@ -26,6 +26,14 @@ export interface Player {
   partner: Partner;
   /** How many 👶 the family has. Absent on a legacy document; read via childrenOf. */
   children: number;
+  /** Card ids in hand, ≤ HAND_CAP. Absent on a legacy document; read via handOf. */
+  cards: string[];
+  /** Pending spin bonus from スピードくつ. Absent on a legacy document; read via rollDeltaOf. */
+  rollDelta: number;
+  /** Pending forced face from ねらいうち/いじわる. Absent on a legacy document; read via forcedRollOf. */
+  forcedRoll: number | null;
+  /** おまもり armed. Absent on a legacy document; read via shieldOf. */
+  shield: boolean;
 }
 
 /**
@@ -110,6 +118,10 @@ export function createLife(names: string[]): LifeState {
       graduated: null,
       partner: 'none',
       children: 0,
+      cards: [],
+      rollDelta: 0,
+      forcedRoll: null,
+      shield: false,
     })),
     turn: 0,
     stage: 0,
