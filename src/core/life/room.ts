@@ -8,10 +8,13 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES } from './board';
+import { cardById, HAND_CAP } from './cards';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import { CHILD_BONUS, childrenOf } from './romance';
 import {
+  canBuy,
+  canPlay,
   createLife,
   type LifeAction,
   type LifeState,
@@ -232,6 +235,36 @@ export function applyChoose(room: Room, job: string): Room {
   return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'choose', job }) };
 }
 
+/** Buys for the turn player; names normalized as in `applySpin`. */
+export function applyBuy(room: Room, draw: number): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'buy', draw }) };
+}
+
+/** Plays a card for the turn player; names normalized as in `applySpin`. */
+export function applyPlay(
+  room: Room,
+  play: { card: string; target?: number; face?: number },
+): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'play', ...play }) };
+}
+
+/**
+ * Whether `clientId` may open the カード panel: their own pre-spin window —
+ * the same conditions that arm ルーレット — with a card to play or the
+ * price of one. UI gating only: the reducer re-checks everything.
+ */
+export function canUseCards(room: Room, clientId: string): boolean {
+  if (!isRenderable(room) || room.state === null) return false;
+  if (room.owners[room.state.turn] !== clientId) return false;
+  const last = room.state.last;
+  if (last !== null && revealStep(last) < 2) return false;
+  return canPlay(room.state) || canBuy(room.state);
+}
+
 /**
  * Throws for the turn player's degree; names normalized as in `applySpin`,
  * for the same reason. Whether the throw is legal — the stage, the flag, the
@@ -444,6 +477,37 @@ export function isRenderable(room: Room): boolean {
       return false;
     }
 
+    // Card fields: absent is legal (a pre-cards document); present must be
+    // well-shaped — the hand is drawn as buttons and the modifiers feed
+    // straight into movement arithmetic.
+    const cards = (p as { cards?: unknown }).cards;
+    if (cards !== undefined) {
+      if (!Array.isArray(cards) || cards.length > HAND_CAP) return false;
+      if (!cards.every((id) => cardById(id) !== null)) return false;
+    }
+    const rollDelta = (p as { rollDelta?: unknown }).rollDelta;
+    if (
+      rollDelta !== undefined &&
+      (typeof rollDelta !== 'number' ||
+        !Number.isFinite(rollDelta) ||
+        Math.abs(rollDelta) > MAX_STAT_MAGNITUDE)
+    ) {
+      return false;
+    }
+    const forcedRoll = (p as { forcedRoll?: unknown }).forcedRoll;
+    if (
+      forcedRoll !== undefined &&
+      forcedRoll !== null &&
+      (typeof forcedRoll !== 'number' ||
+        !Number.isInteger(forcedRoll) ||
+        forcedRoll < 1 ||
+        forcedRoll > ROULETTE_MAX)
+    ) {
+      return false;
+    }
+    const shield = (p as { shield?: unknown }).shield;
+    if (shield !== undefined && typeof shield !== 'boolean') return false;
+
     // Absent is legal — a document from before romance existed — but a
     // present standing must be one the reducer writes: `romancePool` keys
     // eligibility off it, and a garbage value would silently offer nothing.
@@ -640,6 +704,36 @@ export function isRenderable(room: Room): boolean {
       const ex = logExam as { roll?: unknown; required?: unknown; passed?: unknown };
       if (!face(ex.roll) || !face(ex.required) || typeof ex.passed !== 'boolean') return false;
     }
+
+    // A play log names the card and victim the splash draws; a buy (or a
+    // カードマス landing) names what joined the hand. Bounded like `job`.
+    const logCard = (l as { card?: unknown }).card;
+    if (logCard !== undefined && logCard !== null) {
+      if (typeof logCard !== 'object') return false;
+      const c = logCard as { id?: unknown; target?: unknown; left?: unknown };
+      if (cardById(c.id) === null) return false;
+      if (
+        typeof c.left !== 'number' ||
+        !Number.isInteger(c.left) ||
+        c.left < 0 ||
+        c.left >= HAND_CAP
+      ) {
+        return false;
+      }
+      if (
+        c.target !== undefined &&
+        (typeof c.target !== 'number' ||
+          !Number.isInteger(c.target) ||
+          c.target < 0 ||
+          c.target >= players.length)
+      ) {
+        return false;
+      }
+    }
+    const bought = (l as { bought?: unknown }).bought;
+    if (bought !== undefined && cardById(bought) === null) return false;
+    const logShielded = (l as { shielded?: unknown }).shielded;
+    if (logShielded !== undefined && logShielded !== true) return false;
   }
 
   return true;

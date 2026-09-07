@@ -6,11 +6,14 @@ import { JOB_STAGE } from '../core/life/jobs';
 import { CHILD_BONUS } from '../core/life/romance';
 import {
   applyAdvance,
+  applyBuy,
   applyChoose,
   applyExam,
+  applyPlay,
   applySpin,
   canAdvance,
   canStart,
+  canUseCards,
   claimSeat,
   createRoom,
   isMatchLive,
@@ -1497,5 +1500,127 @@ describe('isRenderable with an exam log', () => {
     [42],
   ])('rejects a malformed exam of %p', (exam) => {
     expect(isRenderable(withLog(exam))).toBe(false);
+  });
+});
+
+describe('card actions through the room', () => {
+  it('applyBuy folds a buy for the turn player', () => {
+    const room = applyBuy(playing([0, 'cid-a']), 0);
+
+    expect(room.state?.players[0].cards).toHaveLength(1);
+  });
+
+  it('applyPlay folds a play', () => {
+    const base = playing([0, 'cid-a']);
+    const armed: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        players: base.state.players.map((p) => ({ ...p, cards: ['charm'] })),
+      },
+    };
+    const room = applyPlay(armed, { card: 'charm' });
+
+    expect(room.state?.players[0].shield).toBe(true);
+  });
+
+  it('both no-op outside a live match', () => {
+    const lobby = createRoom();
+    expect(applyBuy(lobby, 0)).toBe(lobby);
+    expect(applyPlay(lobby, { card: 'charm' })).toBe(lobby);
+  });
+});
+
+describe('canUseCards', () => {
+  it('is true for the turn player with a card or the price, in a closed window', () => {
+    const base = playing([0, 'cid-a'], [1, 'cid-b']);
+    expect(canUseCards(base, 'cid-a')).toBe(true); // START_STATS covers stage 0's price
+    expect(canUseCards(base, 'cid-b')).toBe(false); // not their turn
+    expect(canUseCards(base, 'cid-nobody')).toBe(false);
+  });
+
+  it('is false while a popup is open', () => {
+    const base = playing([0, 'cid-a']);
+    const open: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        last: {
+          player: 0,
+          roll: 1,
+          from: 0,
+          to: 1,
+          event: { label: 'x', effects: { money: 1 } },
+          advancedFrom: null,
+          step: 0,
+        },
+      },
+    };
+
+    expect(canUseCards(open, 'cid-a')).toBe(false);
+  });
+
+  it('is false for a broke, cardless player', () => {
+    const base = playing([0, 'cid-a']);
+    const broke: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        players: base.state.players.map((p) => ({ ...p, stats: { ...p.stats, money: 0 } })),
+      },
+    };
+
+    expect(canUseCards(broke, 'cid-a')).toBe(false);
+  });
+});
+
+describe('isRenderable over card fields', () => {
+  const withPlayer = (fields: Record<string, unknown>): Room => {
+    const room = playing([0, 'cid-a']);
+    return {
+      ...room,
+      state: room.state && {
+        ...room.state,
+        players: room.state.players.map((p) => ({ ...p, ...fields })),
+      },
+    } as Room;
+  };
+
+  it('accepts absence (legacy) and well-shaped card fields', () => {
+    expect(isRenderable(playing([0, 'cid-a']))).toBe(true);
+    expect(isRenderable(withPlayer({ cards: ['boots', 'charm'] }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: 3, forcedRoll: 1, shield: true }))).toBe(true);
+  });
+
+  it('rejects malformed hands', () => {
+    expect(isRenderable(withPlayer({ cards: 'nope' }))).toBe(false);
+    expect(isRenderable(withPlayer({ cards: ['ninja'] }))).toBe(false);
+    expect(isRenderable(withPlayer({ cards: ['boots', 'boots', 'boots', 'boots'] }))).toBe(false);
+  });
+
+  it('rejects malformed modifiers', () => {
+    expect(isRenderable(withPlayer({ rollDelta: Number.NaN }))).toBe(false);
+    expect(isRenderable(withPlayer({ forcedRoll: 9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ shield: 'yes' }))).toBe(false);
+  });
+
+  it('bounds the play and buy log keys', () => {
+    const room = playing([0, 'cid-a']);
+    const withLast = (overrides: Record<string, unknown>): Room =>
+      ({
+        ...room,
+        state: room.state && { ...room.state, last: lastLike(overrides) },
+      }) as Room;
+
+    expect(isRenderable(withLast({ card: { id: 'boots', left: 1 } }))).toBe(true);
+    expect(isRenderable(withLast({ card: { id: 'mischief', target: 0, left: 0 } }))).toBe(true);
+    expect(isRenderable(withLast({ bought: 'charm' }))).toBe(true);
+    expect(isRenderable(withLast({ shielded: true }))).toBe(true);
+
+    expect(isRenderable(withLast({ card: { id: 'ninja', left: 0 } }))).toBe(false);
+    expect(isRenderable(withLast({ card: { id: 'boots', left: 99 } }))).toBe(false);
+    expect(isRenderable(withLast({ card: { id: 'mischief', target: 5, left: 0 } }))).toBe(false);
+    expect(isRenderable(withLast({ bought: 'ninja' }))).toBe(false);
+    expect(isRenderable(withLast({ shielded: 'yes' }))).toBe(false);
   });
 });
