@@ -103,6 +103,7 @@ export interface OpenPanels {
   status: boolean;
   job: boolean;
   exam: boolean;
+  hand: boolean;
 }
 
 /**
@@ -120,11 +121,12 @@ export interface OpenPanels {
  * the frozen board. The exposure is small: on a 420x912 board the panel spans
  * y 286..626 while リセット sits at y=150, so this is a small target at the
  * top of the screen staying hot while a player reads, not a tap reaching
- * through the panel. The result and status panels are both dismissible
- * locally, so neither can strand anyone and both keep the stricter rule.
+ * through the panel. The result, status, and hand panels are all dismissible
+ * locally, so none of them can strand anyone and all three keep the
+ * stricter rule.
  */
 export function boardButtons(open: OpenPanels): { reset: boolean; status: boolean } {
-  if (open.result || open.status) return { reset: false, status: false };
+  if (open.result || open.status || open.hand) return { reset: false, status: false };
 
   // The job and exam modals keep リセット for the same reason the event
   // popup does: only the player at the modal can act, and if they close the
@@ -152,6 +154,13 @@ export function boardButtons(open: OpenPanels): { reset: boolean; status: boolea
  * read straight off a snapshot, and a malformed log must answer rather than
  * throw. Anything unrecognizable reads as a spin — the kind with no splash
  * of its own to miss.
+ *
+ * A played card and a bought one are beats of their own too, each with a
+ * splash the scene must not swallow as a redelivered spin. `bought` is not
+ * enough by itself, though: a カードマス landing also mints it, on a log that
+ * moved the token — `roll === 0` is what tells a real buy (the turn
+ * player's own pre-spin window) from that landing, so the walk still
+ * animates instead of reading as a buy with nothing to show for it.
  */
 export function turnKind(log: TurnLog): string {
   if (log === null || typeof log !== 'object') return 'spin';
@@ -159,5 +168,14 @@ export function turnKind(log: TurnLog): string {
   const { job, exam } = log as { job?: unknown; exam?: unknown };
   if (typeof job === 'string') return `choose:${job}`;
   if (exam !== null && typeof exam === 'object') return 'exam';
+
+  const { card, bought } = log as { card?: unknown; bought?: unknown };
+  if (card !== null && typeof card === 'object') {
+    const c = card as { id?: unknown; target?: unknown; left?: unknown };
+    return `play:${String(c.id)}:${c.target ?? ''}:${c.left ?? ''}`;
+  }
+  if (typeof bought === 'string' && (log as { roll?: unknown }).roll === 0) {
+    return `buy:${bought}`;
+  }
   return 'spin';
 }

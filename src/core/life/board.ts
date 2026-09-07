@@ -429,6 +429,8 @@ const UI_TEXT =
   'みんな' +
   // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
+  // The カード button, hand panel and pickers.
+  'カードつかうかうまいえらんでだれにどの目？もどる' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 

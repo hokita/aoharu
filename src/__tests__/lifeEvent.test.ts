@@ -119,7 +119,14 @@ describe('eventPanel', () => {
 describe('boardButtons', () => {
   it('leaves both live on an open board', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: true,
@@ -130,7 +137,14 @@ describe('boardButtons', () => {
   // リセット has to stay reachable or a vanished thrower strands the table.
   it('keeps リセット live under the event popup', () => {
     expect(
-      boardButtons({ event: true, result: false, status: false, job: false, exam: false }),
+      boardButtons({
+        event: true,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -139,7 +153,14 @@ describe('boardButtons', () => {
 
   it('disables both under the result panel', () => {
     expect(
-      boardButtons({ event: false, result: true, status: false, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: true,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: false,
       status: false,
@@ -148,18 +169,40 @@ describe('boardButtons', () => {
 
   it('disables both under the status panel', () => {
     expect(
-      boardButtons({ event: false, result: false, status: true, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: true,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: false,
       status: false,
     });
   });
 
+  // Locally dismissible, like the status panel: it strands nobody, so both
+  // buttons drop the same way.
+  it('disables both under the hand panel, like the status panel', () => {
+    expect(
+      boardButtons({ event: false, result: false, status: false, job: false, exam: false, hand: true }),
+    ).toEqual({ reset: false, status: false });
+  });
+
   // Same stranding argument as the event popup: only the choosing player can
   // act, and if they close the tab the other three need a way out.
   it('keeps リセット live under the job modal', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: true, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: true,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -171,7 +214,14 @@ describe('boardButtons', () => {
   // modal's own case only in which flag drives it — the rule is identical.
   it('keeps リセット live under the exam modal, and drops ステータス', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: false, exam: true }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: true,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -225,5 +275,34 @@ describe('turnKind', () => {
       expect(() => turnKind(log as unknown as TurnLog)).not.toThrow();
     }
     expect(turnKind({} as TurnLog)).toBe(turnKind({ ...base }));
+  });
+
+  it('separates plays, buys, and the spins around them', () => {
+    const play: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
+    const buy: TurnLog = { ...base, bought: 'boots' };
+
+    expect(turnKind(play)).not.toBe(turnKind(buy));
+    expect(turnKind(play)).not.toBe('spin');
+    expect(turnKind(buy)).not.toBe('spin');
+  });
+
+  it('two identical back-to-back plays are distinct via left', () => {
+    const first: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
+    const second: TurnLog = { ...base, card: { id: 'boots', left: 0 } };
+
+    expect(turnKind(first)).not.toBe(turnKind(second));
+  });
+
+  it('same play, two snapshots, same kind', () => {
+    const log: TurnLog = { ...base, card: { id: 'bill', target: 1, left: 0 } };
+
+    expect(turnKind(log)).toBe(turnKind({ ...log, card: { id: 'bill', target: 1, left: 0 } }));
+  });
+
+  // A カードマス landing also mints `bought`, but it moved the token — it
+  // must read as a spin so the walk still animates, not as a buy.
+  it('a カードマス landing is still a spin, not a buy', () => {
+    const landing: TurnLog = { ...base, roll: 3, to: 3, bought: 'boots' };
+    expect(turnKind(landing)).toBe('spin');
   });
 });

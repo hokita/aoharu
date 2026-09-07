@@ -13,6 +13,8 @@ import {
   shieldOf,
   stressAmount,
 } from '../core/life/cards';
+import { createLife, type LifeState } from '../core/life/state';
+import { handPanel, targetOptions } from '../ui/lifeCards';
 
 describe('CARDS', () => {
   it('is the six cards of v1, self and attack', () => {
@@ -91,5 +93,50 @@ describe('total readers', () => {
     expect(shieldOf({})).toBe(false);
     expect(shieldOf({ shield: true })).toBe(true);
     expect(shieldOf({ shield: 'yes' })).toBe(false);
+  });
+});
+
+describe('handPanel', () => {
+  const withHand = (...hand: string[]): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand } : p)),
+    };
+  };
+
+  it('lists the turn player’s hand with labels and kinds', () => {
+    expect(handPanel(withHand('boots', 'bill')).rows).toEqual([
+      { id: 'boots', label: 'スピードくつ', kind: 'self' },
+      { id: 'bill', label: 'せいきゅう書', kind: 'attack' },
+    ]);
+  });
+
+  it('prices the shop by stage and knows when buying is possible', () => {
+    const panel = handPanel(withHand());
+    expect(panel.price).toBe(100);
+    expect(panel.canBuyNow).toBe(true);
+
+    const broke = withHand();
+    const poor: LifeState = {
+      ...broke,
+      players: broke.players.map((p) => ({ ...p, stats: { ...p.stats, money: 0 } })),
+    };
+    expect(handPanel(poor).canBuyNow).toBe(false);
+  });
+
+  it('skips junk hand entries rather than crashing', () => {
+    const state = withHand('boots', 'ninja');
+    expect(handPanel(state).rows.map((row) => row.id)).toEqual(['boots']);
+  });
+});
+
+describe('targetOptions', () => {
+  it('offers every player but the turn player', () => {
+    const state = createLife(['あなた', 'あいて', 'だれか']);
+    expect(targetOptions(state)).toEqual([
+      { index: 1, name: 'あいて' },
+      { index: 2, name: 'だれか' },
+    ]);
   });
 });

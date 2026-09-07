@@ -2575,6 +2575,7 @@ export class LifeScene extends Phaser.Scene {
       status: this.statusUi.visible,
       job: this.jobUi.visible,
       exam: this.examUi.visible,
+      hand: false, // Task 10 wires the real hand panel state.
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
