@@ -20,7 +20,7 @@ import {
   type TurnLog,
 } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
-import { buyPrice, drawCard, HAND_CAP } from '../core/life/cards';
+import { billAmount, buyPrice, drawCard, HAND_CAP, stressAmount } from '../core/life/cards';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {
@@ -1153,5 +1153,54 @@ describe('playing self cards', () => {
     expect(canPlay(armed)).toBe(false);
     expect(canPlay(holding('boots'))).toBe(true);
     expect(canPlay(holding())).toBe(false);
+  });
+});
+
+describe('playing attack cards', () => {
+  const armed = (card: string): LifeState => {
+    const base = createLife(['あなた', 'あいて', 'だれか']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: [card] } : p)),
+    };
+  };
+  const play = (state: LifeState, card: string, target?: number) =>
+    reduce(state, { type: 'play', card, target });
+
+  it('いじわる forces the target to a 1', () => {
+    const state = play(armed('mischief'), 'mischief', 1);
+
+    expect(state.players[1].forcedRoll).toBe(1);
+    expect(state.players[0].forcedRoll).toBeNull();
+    expect(state.players[0].cards).toEqual([]);
+    expect(state.turn).toBe(0);
+  });
+
+  it('せいきゅう書 moves the stage price from target to player', () => {
+    const state = play(armed('bill'), 'bill', 2);
+
+    expect(state.players[0].stats.money).toBe(START_STATS.money + billAmount(0));
+    expect(state.players[2].stats.money).toBe(START_STATS.money - billAmount(0));
+    expect(state.players[1].stats.money).toBe(START_STATS.money);
+  });
+
+  it('ストレスだま lands stage-scaled stress on the target alone', () => {
+    const state = play(armed('stressball'), 'stressball', 1);
+
+    expect(state.players[1].stats.stress).toBe(stressAmount(0));
+    expect(state.players[0].stats.stress).toBe(0);
+  });
+
+  it('names the victim in the log', () => {
+    const state = play(armed('mischief'), 'mischief', 1);
+
+    expect(state.last?.card).toEqual({ id: 'mischief', target: 1, left: 0 });
+  });
+
+  it('refuses a missing, self, or out-of-range target', () => {
+    for (const target of [undefined, 0, 3, -1, 1.5] as const) {
+      const state = armed('bill');
+      expect(play(state, 'bill', target)).toBe(state);
+    }
   });
 });

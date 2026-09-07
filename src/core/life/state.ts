@@ -6,7 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { GOAL_INDEX, type LifeEvent, STAGES } from './board';
-import { buyPrice, cardById, drawCard, handOf, HAND_CAP, rollDeltaOf } from './cards';
+import { billAmount, buyPrice, cardById, drawCard, handOf, HAND_CAP, rollDeltaOf, stressAmount } from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
 import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
@@ -361,11 +361,35 @@ function playCard(state: LifeState, action: { card: string; target?: number; fac
   const at = handOf(player).indexOf(action.card);
   if (card === null || at === -1) return state;
 
-  // Each card resolves to a per-player patch; attack cards fill `hits` for
+  // Each card resolves to a per-player patch; attack cards fill `hit` for
   // the target too. Task 6 adds the attack branch — until then attack
   // cards fall through to `return state`.
-  let self: Partial<Player>;
-  if (card.id === 'boots') {
+  let self: Partial<Player> = {};
+  let hit: Partial<Player> | null = null;
+  let target: number | undefined;
+  if (card.kind === 'attack') {
+    target = action.target;
+    if (
+      typeof target !== 'number' ||
+      !Number.isInteger(target) ||
+      target < 0 ||
+      target >= state.players.length ||
+      target === index
+    ) {
+      return state;
+    }
+    const victim = state.players[target];
+    if (card.id === 'mischief') {
+      hit = { forcedRoll: 1 };
+    } else if (card.id === 'bill') {
+      const amount = billAmount(state.stage);
+      self = { stats: { ...player.stats, money: player.stats.money + amount } };
+      hit = { stats: { ...victim.stats, money: victim.stats.money - amount } };
+    } else {
+      // stressball — the deck has no other attack ids; cardById vetted it.
+      hit = { stats: { ...victim.stats, stress: victim.stats.stress + stressAmount(state.stage) } };
+    }
+  } else if (card.id === 'boots') {
     self = { rollDelta: rollDeltaOf(player) + 3 };
   } else if (card.id === 'charm') {
     self = { shield: true };
@@ -381,7 +405,11 @@ function playCard(state: LifeState, action: { card: string; target?: number; fac
 
   const hand = handOf(player);
   const cards = [...hand.slice(0, at), ...hand.slice(at + 1)];
-  const players = state.players.map((p, i) => (i === index ? { ...p, ...self, cards } : p));
+  const players = state.players.map((p, i) => {
+    if (i === index) return { ...p, ...self, cards };
+    if (hit !== null && i === target) return { ...p, ...hit };
+    return p;
+  });
   return {
     ...state,
     players,
@@ -394,7 +422,7 @@ function playCard(state: LifeState, action: { card: string; target?: number; fac
       event: null,
       advancedFrom: null,
       step: 2,
-      card: { id: card.id, left: cards.length },
+      card: { id: card.id, left: cards.length, ...(target === undefined ? {} : { target }) },
     },
   };
 }
