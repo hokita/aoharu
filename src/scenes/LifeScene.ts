@@ -93,6 +93,7 @@ import {
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
+  badgeTexture,
   CONFETTI_TEXTURE,
   ensureLifeTextures,
   ensureRoundedRect,
@@ -495,22 +496,29 @@ export class LifeScene extends Phaser.Scene {
   private drawBoardChrome(): void {
     // The path ribbon first, under everything: the snake is the board's
     // shape, and drawing it makes the walking order legible at a glance.
+    // Two passes — a dark casing under a lighter fill — so it reads as a
+    // road rather than a stroke; the circles round the joints of each pass.
     const ribbon = this.add.graphics();
-    ribbon.lineStyle(16, 0x1b2848, 1);
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      const a = tileCenter(index);
-      const b = tileCenter(index + 1);
-      ribbon.lineBetween(a.x, a.y, b.x, b.y);
-    }
-    // Round the corners the line caps leave square.
-    ribbon.fillStyle(0x1b2848, 1);
-    for (let index = 0; index < STAGE_LENGTH; index++) {
-      const { x, y } = tileCenter(index);
-      ribbon.fillCircle(x, y, 8);
+    const passes = [
+      { width: 20, radius: 10, color: 0x101a34 },
+      { width: 12, radius: 6, color: 0x2b3c6b },
+    ];
+    for (const pass of passes) {
+      ribbon.lineStyle(pass.width, pass.color, 1);
+      for (let index = 0; index < STAGE_LENGTH - 1; index++) {
+        const a = tileCenter(index);
+        const b = tileCenter(index + 1);
+        ribbon.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      ribbon.fillStyle(pass.color, 1);
+      for (let index = 0; index < STAGE_LENGTH; index++) {
+        const { x, y } = tileCenter(index);
+        ribbon.fillCircle(x, y, pass.radius);
+      }
     }
     for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const { x, y } = connectorCenter(index);
-      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.85);
+      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.95);
     }
 
     // ゴール breathes: the one square worth walking toward.
@@ -545,7 +553,7 @@ export class LifeScene extends Phaser.Scene {
         this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal'))),
       );
       if (square.tier) {
-        this.boardLayer.add(this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1));
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier)));
         this.boardLayer.add(
           this.add
             .image(x, y, TIER_THEME[square.tier].icon)
