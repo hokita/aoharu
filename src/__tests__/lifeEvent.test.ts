@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-
+import type { Square } from '../core/life/board';
 import type { TurnLog } from '../core/life/state';
-import { boardButtons, eventPanel, RETRY_LABEL, turnKind } from '../ui/lifeEvent';
+import {
+  boardButtons,
+  dealtTier,
+  eventPanel,
+  luckDowngraded,
+  RETRY_LABEL,
+  turnKind,
+} from '../ui/lifeEvent';
 
 describe('eventPanel', () => {
   it('shows the card alone first, offering to go on', () => {
@@ -180,5 +187,37 @@ describe('turnKind', () => {
       expect(() => turnKind(log as unknown as TurnLog)).not.toThrow();
     }
     expect(turnKind({} as TurnLog)).toBe(turnKind({ ...base }));
+  });
+});
+
+describe('dealtTier / luckDowngraded', () => {
+  const log = (tier?: 'great' | 'good' | 'bad' | 'terrible'): TurnLog => ({
+    player: 0,
+    roll: 2,
+    from: 0,
+    to: 2,
+    event: { label: 'x', effects: {} },
+    ...(tier ? { tier } : {}),
+    advancedFrom: null,
+    step: 0,
+  });
+  const square = (tier: Square['tier']): Square => ({ label: '', tier });
+
+  it('colors the popup by the tier that was dealt, not the one promised', () => {
+    expect(dealtTier(log('bad'), square('good'))).toBe('bad');
+  });
+
+  // A log written before tiers were stored has no tier key at all; the
+  // square is the only witness left, and before the downgrade existed it
+  // was always right.
+  it('falls back to the square on a legacy log', () => {
+    expect(dealtTier(log(), square('good'))).toBe('good');
+    expect(dealtTier(log(), square(null))).toBeNull();
+  });
+
+  it('knows when stress took the luck, and when nothing moved', () => {
+    expect(luckDowngraded(log('bad'), square('good'))).toBe(true);
+    expect(luckDowngraded(log('good'), square('good'))).toBe(false);
+    expect(luckDowngraded(log(), square('good'))).toBe(false);
   });
 });

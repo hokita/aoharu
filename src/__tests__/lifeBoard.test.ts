@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  downgradeTier,
   drawEvent,
   GOAL_INDEX,
   LIFE_GLYPHS,
@@ -12,6 +13,7 @@ import {
 } from '../core/life/board';
 import { applyEffects, START_STATS, STAT_KEYS, STAT_LABELS, score } from '../core/life/stats';
 import { spinControl } from '../ui/lifeDice';
+import { STRESS_NOTE } from '../ui/lifeEvent';
 
 const stageCases = STAGES.map((stage, index) => [stage.name, stage, index] as const);
 
@@ -192,6 +194,12 @@ describe('LIFE_GLYPHS', () => {
     expect(missing).toEqual([]);
   });
 
+  it("covers the event popup's stress note", () => {
+    const missing = [...new Set(STRESS_NOTE)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+
   it('covers the lobby and multiplayer copy', () => {
     const copy =
       'プレイヤーをえらぶスタートリセット空あなた使用中' +
@@ -201,5 +209,14 @@ describe('LIFE_GLYPHS', () => {
     const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
+  });
+});
+
+describe('downgradeTier', () => {
+  it('drops each tier one step, and terrible has nowhere lower to go', () => {
+    expect(downgradeTier('great')).toBe('good');
+    expect(downgradeTier('good')).toBe('bad');
+    expect(downgradeTier('bad')).toBe('terrible');
+    expect(downgradeTier('terrible')).toBe('terrible');
   });
 });

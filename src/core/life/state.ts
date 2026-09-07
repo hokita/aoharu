@@ -5,7 +5,15 @@
 // game needs. The sample runs with one player; `players` is a list because
 // that is the only difference between this and the multiplayer version.
 
-import { drawEvent, GOAL_INDEX, type LifeEvent, STAGES } from './board';
+import {
+  downgradeTier,
+  drawEvent,
+  GOAL_INDEX,
+  type LifeEvent,
+  STAGES,
+  STRESS_LIMIT,
+  type Tier,
+} from './board';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
 import { applyEffects, START_STATS, type Stats } from './stats';
@@ -42,6 +50,14 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  /**
+   * The tier `event` was drawn from — present exactly when `event` is
+   * (never `undefined`-valued: Firestore rejects that). Stored rather than
+   * recomputed from the square because stress can downgrade it (see the
+   * spin branch), and the scene must color the popup by what was dealt,
+   * not by what the board promised.
+   */
+  tier?: Tier;
   /**
    * The job just chosen — present only on a choose log, absent on every
    * other kind (never `undefined`-valued: Firestore rejects that).
@@ -287,15 +303,23 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // job's pools instead of the stage's; only 社会人 hands jobs out, so the
   // stage needs no separate check here.
   const square = STAGES[state.stage].board[to];
+  // A stressed landing is unluckier than the square promises: carrying
+  // STRESS_LIMIT or more onto a square drops its tier one step. Measured on
+  // the stress carried *in* — the event about to apply cannot sour its own
+  // draw, only the next landing's.
+  const tier =
+    square.tier !== null && player.stats.stress >= STRESS_LIMIT
+      ? downgradeTier(square.tier)
+      : square.tier;
   // A job only means anything at 社会人. One held earlier can only have come
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
   // events on a student's board.
   const job = employed(state, player) ? jobById(player.job) : null;
-  const event = square.tier
+  const event = tier
     ? job
-      ? drawJobEvent(job, square.tier, action.draw)
-      : drawEvent(state.stage, square.tier, action.draw)
+      ? drawJobEvent(job, tier, action.draw)
+      : drawEvent(state.stage, tier, action.draw)
     : null;
   const moved: Player = {
     ...player,
@@ -341,6 +365,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       from: player.position,
       to,
       event,
+      ...(event && tier ? { tier } : {}),
       advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,

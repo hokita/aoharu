@@ -11,6 +11,17 @@ export const TIERS = ['great', 'good', 'bad', 'terrible'] as const;
 
 export type Tier = (typeof TIERS)[number];
 
+/** Stress at or above this makes luck worse: see `downgradeTier`. */
+export const STRESS_LIMIT = 100;
+
+/**
+ * One step down the TIERS ladder — what landing while stressed does to a
+ * square. terrible is already the floor.
+ */
+export function downgradeTier(tier: Tier): Tier {
+  return TIERS[Math.min(TIERS.length - 1, TIERS.indexOf(tier) + 1)];
+}
+
 export interface Square {
   /** Drawn on the tile. Only the two endpoints have one. */
   label: string;
@@ -387,6 +398,8 @@ const UI_TEXT =
   'ステータスとじる▶' +
   // The event popup's whose-event header.
   'のイベント' +
+  // The popup's stress note, ui/lifeEvent's STRESS_NOTE.
+  'ストレスで運がにげた…' +
   // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
