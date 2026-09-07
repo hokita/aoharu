@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
+import { romancePool } from '../core/life/romance';
 import {
   createLife,
   type LifeState,
@@ -99,9 +100,10 @@ describe('reduce', () => {
     const tier = STAGES[0].board[2].tier;
     if (!tier) throw new Error('square 2 is expected to have a tier');
 
-    // 0.5, not a draw near 1: square 2's merged pool ends in a romance event
-    // for a single player, which the romance suite covers on its own.
-    expect(spin(createLife(['あなた']), 2, 0.5).last?.event).toBe(drawEvent(0, tier, 0.5));
+    // Draw 0 lands the pool's first event under any pool size: the romance
+    // events ride behind the base pool, which the romance suite covers on
+    // its own.
+    expect(spin(createLife(['あなた']), 2, 0).last?.event).toBe(drawEvent(0, tier, 0));
   });
 
   it('is deterministic: the same action folds to the same state', () => {
@@ -359,11 +361,15 @@ describe('interaction events', () => {
       if (!tier) continue;
       const pool = STAGES[0].events[tier];
       const index = pool.findIndex((event) => event.others !== undefined);
-      if (index !== -1) return { square, index, pool, event: pool[index] };
+      if (index !== -1) return { square, index, tier, pool, event: pool[index] };
     }
     return null;
   })();
-  const draw = found ? (found.index + 0.5) / found.pool.length : 0;
+  // The reducer appends the romance events a single player qualifies for
+  // behind the base pool, so the draw has to divide by the *merged* length
+  // to land the base index it aims at.
+  const poolLength = found ? found.pool.length + romancePool(0, found.tier, 'none').length : 1;
+  const draw = found ? (found.index + 0.5) / poolLength : 0;
 
   it('ships at least one within a spin of スタート, so the mechanic exists', () => {
     expect(found).not.toBeNull();
@@ -405,7 +411,7 @@ describe('interaction events', () => {
     if (!found) throw new Error('no interaction event in reach');
     const plain = found.pool.findIndex((event) => event.others === undefined);
     if (plain === -1) throw new Error('the pool has only interaction events');
-    const state = spin(createLife(['a', 'b']), found.square, (plain + 0.5) / found.pool.length);
+    const state = spin(createLife(['a', 'b']), found.square, (plain + 0.5) / poolLength);
 
     expect(state.players[1].stats).toEqual(START_STATS);
   });
