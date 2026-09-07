@@ -10,6 +10,7 @@ import {
   TIERS,
   type Tier,
 } from '../core/life/board';
+import { CARDS } from '../core/life/cards';
 import { applyEffects, START_STATS, STAT_KEYS, STAT_LABELS, score } from '../core/life/stats';
 import { spinControl } from '../ui/lifeDice';
 
@@ -44,14 +45,14 @@ describe('STAGES', () => {
     // The two endpoints are where a stage begins and ends; drawing an event
     // on either would fire a popup nobody asked for, before the first spin
     // or over the stage advance.
-    it('leaves the endpoints eventless and gives every other square a tier', () => {
+    it('leaves the endpoints and card squares eventless, tiers on the rest', () => {
       expect(stage.board[0].tier).toBeNull();
       expect(stage.board[GOAL_INDEX].tier).toBeNull();
-      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 2);
+      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 4);
     });
 
-    it('labels only the endpoints — the rest are read from their tier icon', () => {
-      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(2);
+    it('labels only the endpoints and the card squares', () => {
+      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(4);
     });
 
     it('uses all four tiers', () => {
@@ -65,6 +66,25 @@ describe('STAGES', () => {
       const good = tiers.filter((tier) => tier === 'great' || tier === 'good').length;
 
       expect(good).toBeGreaterThan(tiers.length - good);
+    });
+  });
+
+  // カードマス deal a card, not an event: tier stays null and the label is
+  // drawn on the tile the way the endpoints' labels are.
+  describe.each(stageCases)('%s card squares', (_name, stage) => {
+    const cardSquares = stage.board.filter((square) => square.card === true);
+
+    it('has exactly two, neither at an endpoint', () => {
+      expect(cardSquares).toHaveLength(2);
+      expect(stage.board[0].card).toBeUndefined();
+      expect(stage.board[GOAL_INDEX].card).toBeUndefined();
+    });
+
+    it('labels them カード with no tier', () => {
+      for (const square of cardSquares) {
+        expect(square.label).toBe('カード');
+        expect(square.tier).toBeNull();
+      }
     });
   });
 
@@ -241,6 +261,13 @@ describe('LIFE_GLYPHS', () => {
       'まえのゲームをリセットしてください' +
       'エラー';
     const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+
+  it('covers every card label', () => {
+    const labels = CARDS.map((card) => card.label).join('');
+    const missing = [...new Set(labels)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
   });

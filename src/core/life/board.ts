@@ -5,6 +5,7 @@
 // as one emoji. Landing on it draws a random event from that tier's pool, so
 // the board tells you how lucky you are about to be and nothing more.
 
+import { CARDS } from './cards';
 import { type Effects, STAT_KEYS, STAT_LABELS } from './stats';
 
 export const TIERS = ['great', 'good', 'bad', 'terrible'] as const;
@@ -12,10 +13,12 @@ export const TIERS = ['great', 'good', 'bad', 'terrible'] as const;
 export type Tier = (typeof TIERS)[number];
 
 export interface Square {
-  /** Drawn on the tile. Only the two endpoints have one. */
+  /** Drawn on the tile. The endpoints and カードマス have one. */
   label: string;
-  /** Which pool this square draws from; null on the endpoints, which deal nothing. */
+  /** Which pool this square draws from; null on the endpoints and カードマス. */
   tier: Tier | null;
+  /** Landing here deals a card instead of an event. */
+  card?: true;
 }
 
 export interface LifeEvent {
@@ -31,6 +34,8 @@ export interface LifeEvent {
 }
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
+
+const cardTile = (): Square => ({ label: 'カード', tier: null, card: true });
 
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
@@ -66,7 +71,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('good'),
       tile('terrible'),
       tile('good'),
@@ -78,7 +83,7 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('good'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('terrible'),
       tile('good'),
       tile('bad'),
@@ -132,7 +137,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('terrible'),
       tile('good'),
       tile('great'),
@@ -142,7 +147,7 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('good'),
       tile('terrible'),
-      tile('good'),
+      cardTile(),
       tile('bad'),
       tile('great'),
       tile('bad'),
@@ -202,7 +207,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('terrible'),
       tile('good'),
       tile('great'),
@@ -212,7 +217,7 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('good'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -267,7 +272,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('bad'),
       tile('great'),
-      tile('good'),
+      cardTile(),
       tile('terrible'),
       tile('good'),
       tile('bad'),
@@ -278,7 +283,7 @@ export const STAGES: Stage[] = [
       tile('terrible'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      cardTile(),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -338,7 +343,7 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('bad'),
       tile('terrible'),
-      tile('good'),
+      cardTile(),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -351,7 +356,7 @@ export const STAGES: Stage[] = [
       tile('terrible'),
       tile('good'),
       tile('great'),
-      tile('bad'),
+      cardTile(),
       tile('good'),
       tile('terrible'),
       tile('great'),
@@ -445,4 +450,6 @@ export const LIFE_GLYPHS =
       stage.name +
       stage.board.map((square) => square.label).join('') +
       TIERS.flatMap((tier) => stage.events[tier].map((event) => event.label)).join(''),
-  ).join('') + UI_TEXT;
+  ).join('') +
+  CARDS.map((card) => card.label).join('') +
+  UI_TEXT;
