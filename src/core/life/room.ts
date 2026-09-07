@@ -566,6 +566,25 @@ export function isRenderable(room: Room): boolean {
       ) {
         return false;
       }
+
+      // `others` is drawn on every client exactly as `effects` is — the
+      // popup's みんな line — so its values carry the same bounds. Optional
+      // on purpose: most events, and every event written before interaction
+      // events existed, have no such key.
+      const others = (e as { others?: unknown }).others;
+      if (others !== undefined) {
+        if (typeof others !== 'object' || others === null || Array.isArray(others)) return false;
+        if (
+          !Object.values(others).every(
+            (value) =>
+              typeof value === 'number' &&
+              Number.isFinite(value) &&
+              Math.abs(value) <= MAX_STAT_MAGNITUDE,
+          )
+        ) {
+          return false;
+        }
+      }
     }
 
     // Absent is legal: a match already in progress when the step shipped has

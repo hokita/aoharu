@@ -303,7 +303,14 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
   };
-  let players = state.players.map((p, i) => (i === index ? moved : p));
+  // An interaction event reaches the whole table: `others` lands on every
+  // player but the mover — including one parked on ゴール, who is still at
+  // the table even when nextTurn skips them. Position and goal never move;
+  // only the lander walks.
+  const others = event?.others;
+  let players = state.players.map((p, i) =>
+    i === index ? moved : others ? { ...p, stats: applyEffects(p.stats, others) } : p,
+  );
 
   // The stage turns over only when the *last* player reaches ゴール — early
   // finishers park there and get skipped by nextTurn until then. On the

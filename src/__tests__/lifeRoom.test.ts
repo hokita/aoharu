@@ -793,6 +793,31 @@ describe('isRenderable', () => {
     expect(isRenderable({ ...room, state })).toBe(false);
   });
 
+  // `others` is drawn on every client exactly as `effects` is — the popup's
+  // みんな line — so it carries the same bounds, but stays optional: every
+  // event written before interaction events existed has no such key.
+  it('is true when last.event carries a well-shaped others object', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ event: { label: 'x', effects: { money: 10 }, others: { money: -5 } } }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it('is false when last.event.others is malformed', () => {
+    const room = playing([0, 'cid-a']);
+    for (const others of ['nope', [], { money: 'no' }, { money: 1.7e308 }]) {
+      const state = {
+        ...(room.state as LifeState),
+        last: lastLike({ event: { label: 'x', effects: { money: 10 }, others } }),
+      };
+
+      expect(isRenderable({ ...room, state })).toBe(false);
+    }
+  });
+
   // The other `true` fixtures above build a synthetic `last.event` by hand.
   // This one carries a real entry from a stage's own event pool, drawn the
   // same way LifeScene's own reduce() draws one — the assertion a future
