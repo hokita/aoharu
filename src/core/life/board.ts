@@ -117,7 +117,6 @@ export const STAGES: Stage[] = [
         { label: '赤点で追試', effects: { smart: -80, stress: 40 } },
         { label: 'インフルエンザ', effects: { sport: -50, smart: -30, stress: 40 } },
         { label: 'スマホをこわす', effects: { money: -120, stress: 40 } },
-        { label: '初恋やぶれる', effects: { beauty: -40, stress: 60 } },
         { label: '部活で大ケガ', effects: { sport: -100, stress: 80 } },
         {
           label: 'ジュースをおごらされる',
@@ -157,7 +156,6 @@ export const STAGES: Stage[] = [
       great: [
         { label: '宝くじ当選', effects: { money: 280, stress: -20 } },
         { label: '天才とよばれる', effects: { smart: 70, beauty: 10 } },
-        { label: '運命の出会い', effects: { beauty: 50, stress: -30 } },
         { label: '県大会で優勝', effects: { sport: 90, stress: -20 } },
         { label: '個展が大成功', effects: { art: 65, money: 40 } },
         { label: '生徒会長に当選', effects: { smart: 50, beauty: 30, stress: 10 } },
@@ -186,7 +184,6 @@ export const STAGES: Stage[] = [
       terrible: [
         { label: '全財産をなくす', effects: { money: -250, stress: 50 } },
         { label: '大病をわずらう', effects: { money: -120, sport: -40, stress: 30 } },
-        { label: '大失恋', effects: { beauty: -40, stress: 60 } },
         { label: '作品を酷評される', effects: { art: -55, stress: 35 } },
         { label: '停学処分', effects: { smart: -60, beauty: -40, stress: 60 } },
         { label: '大事故にあう', effects: { money: -80, sport: -60, stress: 40 } },
@@ -230,7 +227,6 @@ export const STAGES: Stage[] = [
         { label: 'スポーツ推薦をつかむ', effects: { sport: 200, stress: -80 } },
         { label: '芸術コンクール大賞', effects: { art: 250, money: 60 } },
         { label: '模試で全国1位', effects: { smart: 250, stress: 20 } },
-        { label: '卒業式で告白される', effects: { beauty: 150, stress: -80 } },
         { label: '奨学金を勝ちとる', effects: { money: 200, smart: 60 } },
         { label: '合格祝いをもらう', effects: { money: 180, stress: -40 }, others: { money: -45 } },
       ],
@@ -324,7 +320,6 @@ export const STAGES: Stage[] = [
       terrible: [
         { label: '留年してしまう', effects: { smart: -200, money: -200, stress: 100 } },
         { label: '学費が足りない', effects: { money: -400, stress: 80 } },
-        { label: '大失恋する', effects: { beauty: -250, stress: 200 } },
         { label: '事故でけがをする', effects: { sport: -280, money: -150, stress: 60 } },
         { label: '詐欺にひっかかる', effects: { money: -350, stress: 130 } },
         { label: '燃えつきる', effects: { art: -200, smart: -150, stress: 130 } },
@@ -367,7 +362,6 @@ export const STAGES: Stage[] = [
         { label: '宝くじで一等', effects: { money: 600, stress: -50 } },
         { label: '大ヒット作を生む', effects: { art: 400, money: 150 } },
         { label: '異例のスピード出世', effects: { money: 300, smart: 150, stress: 50 } },
-        { label: '運命の人と結婚', effects: { beauty: 300, stress: -150 } },
         { label: 'マラソン完走', effects: { sport: 250, stress: -100 } },
         { label: '資格試験に一発合格', effects: { smart: 300, money: 100 } },
       ],
@@ -391,7 +385,7 @@ export const STAGES: Stage[] = [
         { label: 'リストラされる', effects: { money: -400, stress: 200 } },
         { label: '投資で大損', effects: { money: -500, stress: 150 } },
         { label: '過労で入院', effects: { sport: -250, money: -200, stress: 150 } },
-        { label: '大切な人と別れる', effects: { beauty: -250, stress: 300 } },
+        { label: '孤独におちいる', effects: { beauty: -250, stress: 300 } },
         { label: '転職に大失敗', effects: { money: -300, smart: -150, stress: 100 } },
         { label: '詐欺にあう', effects: { money: -450, stress: 180 } },
       ],

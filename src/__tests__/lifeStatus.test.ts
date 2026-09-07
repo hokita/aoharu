@@ -27,6 +27,8 @@ function player(name: string): Player {
     goal: false,
     job: null,
     graduated: null,
+    partner: 'none',
+    children: 0,
   };
 }
 
@@ -208,6 +210,19 @@ describe('renderStatus', () => {
     // The row's pawn wears the same seat's colour as the name.
     expect(scene.statusRows[0].pawn.texture).toBe('life-pawn-0');
     expect(scene.statusRows[1].pawn.texture).toBe('life-pawn-2');
+  });
+
+  // The badge is the one place the board says a life found love: 💕 while
+  // dating, 💍 once married, and a 👶 per child, right after the name.
+  it('hangs the family badge off the name', () => {
+    const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
+    const dating = { ...player('ひろ'), partner: 'dating' as const };
+    const scene = fakeStatusScene(stateOf(dating, married), 'cid-c');
+
+    scene.renderStatus();
+
+    expect(scene.statusRows[0].name.text).toBe('▶ ひろ💕');
+    expect(scene.statusRows[1].name.text).toBe('さくら💍👶👶（あなた）');
   });
 
   it('marks nobody as あなた for a spectator', () => {
