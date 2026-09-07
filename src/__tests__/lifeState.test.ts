@@ -1204,3 +1204,93 @@ describe('playing attack cards', () => {
     }
   });
 });
+
+describe('spins consuming card effects', () => {
+  /** Player 0 with the given pending fields, fresh board. */
+  const pending = (fields: Partial<Player>): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, ...fields } : p)),
+    };
+  };
+
+  it('adds rollDelta to the throw and clears it', () => {
+    const state = spin(pending({ rollDelta: 3 }), 2);
+
+    expect(state.players[0].position).toBe(5);
+    expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  it('a forced roll wins over the thrown face and the delta, then clears', () => {
+    const state = spin(pending({ forcedRoll: 1, rollDelta: 3 }), 6);
+
+    expect(state.players[0].position).toBe(1);
+    expect(state.players[0].forcedRoll).toBeNull();
+    expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  it('records the effective roll in the log, so the die animates what happened', () => {
+    const state = spin(pending({ forcedRoll: 1 }), 6);
+
+    expect(state.last?.roll).toBe(1);
+    expect(state.last?.to).toBe(1);
+  });
+
+  it('おまもり eats the event on a bad square and is consumed', () => {
+    // Find a bad-or-terrible square within one enhanced spin of スタート.
+    const square = STAGES[0].board.findIndex(
+      (s, i) => i >= 1 && i <= 6 && (s.tier === 'bad' || s.tier === 'terrible'),
+    );
+    if (square === -1) throw new Error('no bad square in reach');
+
+    const state = spin(pending({ shield: true }), square, 0.5);
+
+    expect(state.players[0].shield).toBe(false);
+    expect(state.players[0].stats).toEqual(START_STATS);
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.shielded).toBe(true);
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('おまもり ignores good squares and stays armed', () => {
+    const square = STAGES[0].board.findIndex(
+      (s, i) => i >= 1 && i <= 6 && (s.tier === 'good' || s.tier === 'great'),
+    );
+    if (square === -1) throw new Error('no good square in reach');
+
+    const state = spin(pending({ shield: true }), square, 0);
+
+    expect(state.players[0].shield).toBe(true);
+    expect(state.last?.event).not.toBeNull();
+    expect(state.last !== null && 'shielded' in state.last).toBe(false);
+  });
+});
+
+describe('カードマス', () => {
+  const cardSquare = (stage = 0): number =>
+    STAGES[stage].board.findIndex((square) => square.card === true);
+
+  it('deals the drawn card and no event', () => {
+    const square = cardSquare();
+    const state = spin(createLife(['あなた']), square, 0.99);
+
+    expect(state.players[0].cards).toEqual([drawCard(0.99).id]);
+    expect(state.players[0].stats).toEqual(START_STATS); // free, unlike buying
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.bought).toBe(drawCard(0.99).id);
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('deals nothing over a full hand', () => {
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'charm', 'aim'] })),
+    };
+    const state = spin(full, cardSquare(), 0.5);
+
+    expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
+    expect(state.last !== null && 'bought' in state.last).toBe(false);
+  });
+});

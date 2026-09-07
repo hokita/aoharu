@@ -6,7 +6,18 @@
 // that is the only difference between this and the multiplayer version.
 
 import { GOAL_INDEX, type LifeEvent, STAGES } from './board';
-import { billAmount, buyPrice, cardById, drawCard, handOf, HAND_CAP, rollDeltaOf, stressAmount } from './cards';
+import {
+  billAmount,
+  buyPrice,
+  cardById,
+  drawCard,
+  forcedRollOf,
+  handOf,
+  HAND_CAP,
+  rollDeltaOf,
+  shieldOf,
+  stressAmount,
+} from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
 import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
@@ -88,6 +99,8 @@ export interface TurnLog {
    */
   advancedFrom: number | null;
   step: RevealStep;
+  /** おまもり fired on this landing: the square's event was never drawn. */
+  shielded?: true;
 }
 
 export interface LifeState {
@@ -451,13 +464,19 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
 
   const index = state.turn;
   const player = state.players[index];
-  const to = Math.min(player.position + action.roll, GOAL_INDEX);
+  const forced = forcedRollOf(player);
+  const roll = forced ?? Math.max(1, action.roll + rollDeltaOf(player));
+  const to = Math.min(player.position + roll, GOAL_INDEX);
   // The event comes off the square landed *on*, so it cannot be drawn before
   // the move is resolved — which is why the action carries a raw draw rather
   // than an event the caller picked. A player with a job draws from that
   // job's pools instead of the stage's; only 社会人 hands jobs out, so the
   // stage needs no separate check here.
   const square = STAGES[state.stage].board[to];
+  // カードマス deal a card, not an event — free, unlike the shop, which is
+  // what the tile's promise is. A full hand walks away with nothing.
+  const dealt =
+    square.card === true && handOf(player).length < HAND_CAP ? drawCard(action.draw) : null;
   // A job only means anything at 社会人. One held earlier can only have come
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
@@ -469,7 +488,11 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // standing, so the merged pool is as deterministic as the base one.
   let romance: RomanceEvent | null = null;
   let event: LifeEvent | null = null;
-  if (square.tier) {
+  // おまもり blocks the square's own tier, not the event it would have
+  // drawn: a bad-or-terrible landing is turned away before anything is
+  // drawn from the pool, and is consumed doing it.
+  const shielded = shieldOf(player) && (square.tier === 'bad' || square.tier === 'terrible');
+  if (square.tier && !shielded) {
     const base: LifeEvent[] = job
       ? job.events[square.tier]
       : STAGES[state.stage].events[square.tier];
@@ -490,6 +513,10 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     position: to,
     stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: shielded ? false : shieldOf(player),
+    ...(dealt ? { cards: [...handOf(player), dealt.id] } : {}),
     ...(romance ? { partner: romance.sets, children: childrenOf(player) + romance.babies } : {}),
   };
   // An interaction event reaches the whole table: `others` lands on every
@@ -533,13 +560,15 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     turn: advancing ? 0 : nextTurn(players, index),
     last: {
       player: index,
-      roll: action.roll,
+      roll,
       from: player.position,
       to,
       event,
       advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,
+      ...(shielded ? { shielded: true as const } : {}),
+      ...(dealt ? { bought: dealt.id } : {}),
     },
     finished: allGoal && state.stage === STAGES.length - 1,
   };
