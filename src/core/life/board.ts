@@ -431,6 +431,9 @@ const UI_TEXT =
   'エラー' +
   // The カード button, hand panel and pickers.
   'カードつかうかうまいえらんでだれにどの目？もどる' +
+  // The two card splashes: 「◯◯が(カード)をつかった」→(だれ), and the one
+  // a spent おまもり draws instead of the landing's event.
+  'がっをつかった→おまもりはつどう' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 

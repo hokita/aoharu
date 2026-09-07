@@ -12,8 +12,8 @@ import {
   cardById,
   drawCard,
   forcedRollOf,
-  handOf,
   HAND_CAP,
+  handOf,
   rollDeltaOf,
   shieldOf,
   stressAmount,
@@ -365,7 +365,10 @@ export function canPlay(state: LifeState): boolean {
 }
 
 /** Plays one card from the turn player's hand. Total: illegal → unchanged. */
-function playCard(state: LifeState, action: { card: string; target?: number; face?: number }): LifeState {
+function playCard(
+  state: LifeState,
+  action: { card: string; target?: number; face?: number },
+): LifeState {
   if (!canPlay(state)) return state;
 
   const index = state.turn;

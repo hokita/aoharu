@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
+import { billAmount, buyPrice, drawCard, HAND_CAP, stressAmount } from '../core/life/cards';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
@@ -20,7 +21,6 @@ import {
   type TurnLog,
 } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
-import { billAmount, buyPrice, drawCard, HAND_CAP, stressAmount } from '../core/life/cards';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {

@@ -245,6 +245,7 @@ function fakeSpinScene(overlays: {
   status?: boolean;
   job?: boolean;
   exam?: boolean;
+  hand?: boolean;
 }) {
   const playing = room([
     [0, 'cid-a'],
@@ -264,6 +265,7 @@ function fakeSpinScene(overlays: {
     statusUi: { visible: overlays.status ?? false },
     jobUi: { visible: overlays.job ?? false },
     examUi: { visible: overlays.exam ?? false },
+    handUi: { visible: overlays.hand ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -475,6 +477,7 @@ function fakePanelScene() {
     statusUi: panel(),
     jobUi: panel(),
     examUi: panel(),
+    handUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -501,6 +504,9 @@ function fakePanelScene() {
     // modal's own schedule — mustExamNow is false at stage 0 regardless.
     refreshExam() {},
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    // Stubbed: refreshBoardButtons hands カード its own refresh, and that
+    // button's rules are exercised where the panel is, not here.
+    refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
@@ -758,6 +764,7 @@ function fakeAdvanceScene(clientId: string) {
     statusUi: panel(),
     jobUi: panel(),
     examUi: panel(),
+    handUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -775,6 +782,9 @@ function fakeAdvanceScene(clientId: string) {
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    // Stubbed: refreshBoardButtons hands カード its own refresh, and that
+    // button's rules are exercised where the panel is, not here.
+    refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
@@ -1073,10 +1083,11 @@ function fakeErrorScene(clientId: string) {
     commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
-    // Stubbed: onError retires the job and exam modals, but their mechanics
-    // are not what these tests exercise.
+    // Stubbed: onError retires the job and exam modals and the カード panel,
+    // but their mechanics are not what these tests exercise.
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
+    setHandActive(_active: boolean) {},
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],
@@ -1363,6 +1374,7 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     resultUi: { visible: false },
     jobUi: { visible: false },
     examUi: { visible: false },
+    handUi: { visible: false },
     activated: [] as boolean[],
     rendered: 0,
     setJobActive(active: boolean) {
@@ -1469,6 +1481,7 @@ function fakeExamScene(clientId: string, stage: number) {
     resultUi: { visible: false },
     jobUi: { visible: false },
     examUi: { visible: false },
+    handUi: { visible: false },
     examBar: fakeText(),
     examButton: fakeExamButton(),
     activated: [] as boolean[],

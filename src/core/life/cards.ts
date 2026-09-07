@@ -69,9 +69,7 @@ export function rollDeltaOf(player: { rollDelta?: unknown }): number {
 /** Pending forced face; only a real face 1..6 counts. */
 export function forcedRollOf(player: { forcedRoll?: unknown }): number | null {
   const face = player?.forcedRoll;
-  return typeof face === 'number' && Number.isInteger(face) && face >= 1 && face <= 6
-    ? face
-    : null;
+  return typeof face === 'number' && Number.isInteger(face) && face >= 1 && face <= 6 ? face : null;
 }
 
 /** Whether おまもり is armed; absent or garbage reads as unarmed. */

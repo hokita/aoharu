@@ -271,4 +271,12 @@ describe('LIFE_GLYPHS', () => {
 
     expect(missing).toEqual([]);
   });
+
+  it('covers the カード panel, its pickers and both card splashes', () => {
+    const copy =
+      'カードつかうかうまいえらんでだれに？どの目？もどるとじる' + 'がをつかった→おまもりはつどう';
+    const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
 });

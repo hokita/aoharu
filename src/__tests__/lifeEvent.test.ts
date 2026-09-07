@@ -187,7 +187,14 @@ describe('boardButtons', () => {
   // buttons drop the same way.
   it('disables both under the hand panel, like the status panel', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: false, exam: false, hand: true }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: true,
+      }),
     ).toEqual({ reset: false, status: false });
   });
 
