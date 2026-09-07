@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GOAL_INDEX, STAGES } from '../core/life/board';
+import { GOAL_INDEX, STAGES, TIERS } from '../core/life/board';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import {
@@ -945,6 +945,34 @@ describe('isRenderable and the reveal step', () => {
 
     expect((advanced.state as LifeState).last?.step).toBeUndefined();
     expect(isRenderable(advanced)).toBe(true);
+  });
+});
+
+describe('isRenderable and the log tier', () => {
+  function withTier(tier: unknown): Room {
+    const room = spun();
+    const state = room.state as LifeState;
+    return { ...room, state: { ...state, last: lastLike({ tier }) } };
+  }
+
+  it.each(TIERS)('accepts tier %s', (tier) => {
+    expect(isRenderable(withTier(tier))).toBe(true);
+  });
+
+  // Absent is legal: every log written before stress downgrades existed has
+  // no tier key at all, and the scene falls back to the square's own.
+  it('accepts a log written before the tier existed', () => {
+    const room = spun();
+    const state = room.state as LifeState;
+
+    expect(isRenderable({ ...room, state: { ...state, last: lastLike({}) } })).toBe(true);
+  });
+
+  // A rule-legal write can put anything here, and the scene indexes
+  // TIER_THEME with it on every paint — a bogus value would throw inside
+  // the render path and freeze every client on this room.
+  it.each(['bogus', 7, {}, null, ''])('rejects tier %p', (tier) => {
+    expect(isRenderable(withTier(tier))).toBe(false);
   });
 });
 
