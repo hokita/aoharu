@@ -344,6 +344,76 @@ describe('jobs', () => {
   });
 });
 
+describe('interaction events', () => {
+  // Found rather than hard-coded: rebalancing board.ts may move the event to
+  // another square or pool slot, and these tests are about the reducer, not
+  // the content. One spin from スタート keeps the fixture a single reduce.
+  const found = (() => {
+    for (let square = 1; square <= ROULETTE_MAX; square++) {
+      const tier = STAGES[0].board[square].tier;
+      if (!tier) continue;
+      const pool = STAGES[0].events[tier];
+      const index = pool.findIndex((event) => event.others !== undefined);
+      if (index !== -1) return { square, index, pool, event: pool[index] };
+    }
+    return null;
+  })();
+  const draw = found ? (found.index + 0.5) / found.pool.length : 0;
+
+  it('ships at least one within a spin of スタート, so the mechanic exists', () => {
+    expect(found).not.toBeNull();
+  });
+
+  it('applies others to every other player, and effects to the lander', () => {
+    if (!found?.event.others) throw new Error('no interaction event in reach');
+    const state = spin(createLife(['a', 'b', 'c']), found.square, draw);
+
+    expect(state.last?.event).toBe(found.event);
+    expect(state.players[0].stats).toEqual(applyEffects(START_STATS, found.event.effects));
+    expect(state.players[1].stats).toEqual(applyEffects(START_STATS, found.event.others));
+    expect(state.players[2].stats).toEqual(applyEffects(START_STATS, found.event.others));
+  });
+
+  it('moves nobody but the lander', () => {
+    if (!found) throw new Error('no interaction event in reach');
+    const state = spin(createLife(['a', 'b']), found.square, draw);
+
+    expect(state.players[1].position).toBe(0);
+    expect(state.players[1].goal).toBe(false);
+  });
+
+  it('reaches a player already parked on ゴール', () => {
+    if (!found?.event.others) throw new Error('no interaction event in reach');
+    const base = createLife(['a', 'b']);
+    const parked: LifeState = {
+      ...base,
+      players: base.players.map((p, i) =>
+        i === 1 ? { ...p, position: GOAL_INDEX, goal: true } : p,
+      ),
+    };
+    const state = spin(parked, found.square, draw);
+
+    expect(state.players[1].stats).toEqual(applyEffects(START_STATS, found.event.others));
+  });
+
+  it('does nothing extra when the drawn event has no others', () => {
+    if (!found) throw new Error('no interaction event in reach');
+    const plain = found.pool.findIndex((event) => event.others === undefined);
+    if (plain === -1) throw new Error('the pool has only interaction events');
+    const state = spin(createLife(['a', 'b']), found.square, (plain + 0.5) / found.pool.length);
+
+    expect(state.players[1].stats).toEqual(START_STATS);
+  });
+
+  it('is a no-op crowd with a single player', () => {
+    if (!found?.event.others) throw new Error('no interaction event in reach');
+    const state = spin(createLife(['あなた']), found.square, draw);
+
+    expect(state.players).toHaveLength(1);
+    expect(state.players[0].stats).toEqual(applyEffects(START_STATS, found.event.effects));
+  });
+});
+
 describe('mustChoose', () => {
   it('is false through school, true at 社会人 until the turn player chose', () => {
     expect(mustChoose(createLife(['あなた']))).toBe(false);

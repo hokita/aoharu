@@ -544,6 +544,7 @@ describe('panels that cover each other', () => {
 function fakeEventScene() {
   return {
     statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    eventOthers: fakeText(),
     renderEventStats: LifeScene.prototype['renderEventStats'],
   };
 }
@@ -554,7 +555,10 @@ describe('renderEventStats', () => {
   it('draws all six stats, not only the ones the event touched', () => {
     const scene = fakeEventScene();
 
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
+      label: 'x',
+      effects: { money: 300 },
+    });
 
     expect(scene.statCells.map((cell) => cell.value.text)).toEqual([
       'お金 400',
@@ -570,8 +574,8 @@ describe('renderEventStats', () => {
     const scene = fakeEventScene();
 
     scene.renderEventStats(applyEffects(START_STATS, { money: 300, stress: -10 }), {
-      money: 300,
-      stress: -10,
+      label: 'x',
+      effects: { money: 300, stress: -10 },
     });
 
     expect(scene.statCells[0].delta.text).toBe('+300');
@@ -587,8 +591,8 @@ describe('renderEventStats', () => {
     const scene = fakeEventScene();
 
     scene.renderEventStats(applyEffects(START_STATS, { money: -40, stress: -10 }), {
-      money: -40,
-      stress: -10,
+      label: 'x',
+      effects: { money: -40, stress: -10 },
     });
 
     expect(scene.statCells[0].delta.color).toBe('#ff8a8a');
@@ -599,7 +603,10 @@ describe('renderEventStats', () => {
   it('dims the stats the event left alone', () => {
     const scene = fakeEventScene();
 
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
+      label: 'x',
+      effects: { money: 300 },
+    });
 
     expect(scene.statCells[0].value.color).toBe('#e8f4ff');
     expect(scene.statCells[1].value.color).toBe('#9fb4d8');
@@ -609,8 +616,14 @@ describe('renderEventStats', () => {
   it('rewrites every cell on a second event', () => {
     const scene = fakeEventScene();
 
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), { money: 300 });
-    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), { smart: 25 });
+    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
+      label: 'x',
+      effects: { money: 300 },
+    });
+    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), {
+      label: 'x',
+      effects: { smart: 25 },
+    });
 
     expect(scene.statCells[0].delta.visible).toBe(false);
     // Cleared, not merely hidden — the same belt-and-braces every other hide
@@ -618,6 +631,26 @@ describe('renderEventStats', () => {
     // number by turning a cell back on.
     expect(scene.statCells[0].delta.text).toBe('');
     expect(scene.statCells[1].delta.text).toBe('+25');
+  });
+
+  // The crowd line follows the same clear-or-write rule as the cells: an
+  // interaction event fills it, anything else blanks it, so a previous
+  // event's line can never resurface under a new card.
+  it('writes the crowd line for an interaction event, and blanks it otherwise', () => {
+    const scene = fakeEventScene();
+
+    scene.renderEventStats(applyEffects(START_STATS, { money: 60 }), {
+      label: 'x',
+      effects: { money: 60 },
+      others: { money: -20 },
+    });
+    expect(scene.eventOthers.text).toBe('みんな お金 -20');
+
+    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), {
+      label: 'x',
+      effects: { smart: 25 },
+    });
+    expect(scene.eventOthers.text).toBe('');
   });
 });
 
@@ -697,6 +730,7 @@ function fakeAdvanceScene(clientId: string) {
     spinMode: null as SpinMode | null,
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },
     statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    eventOthers: fakeText(),
     nextButton: eventButton(),
     nextLabel: fakeText(),
     eventSpinner: fakeSpinner(),

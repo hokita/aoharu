@@ -2,7 +2,14 @@ import Phaser from 'phaser';
 
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
-import { GOAL_INDEX, STAGE_LENGTH, STAGE_NAMES, STAGES, type Tier } from '../core/life/board';
+import {
+  GOAL_INDEX,
+  type LifeEvent,
+  STAGE_LENGTH,
+  STAGE_NAMES,
+  STAGES,
+  type Tier,
+} from '../core/life/board';
 import {
   EXAM_SUFFIX,
   EXAM_THROW_LABEL,
@@ -49,7 +56,6 @@ import {
   type TurnLog,
 } from '../core/life/state';
 import {
-  type Effects,
   isGain,
   STAT_KEYS,
   STAT_LABELS,
@@ -71,7 +77,14 @@ import {
   restOverlay,
 } from '../ui/lifeChrome';
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
-import { boardButtons, eventPanel, type TapPhase, turnKind } from '../ui/lifeEvent';
+import {
+  boardButtons,
+  eventPanel,
+  othersLine,
+  signed,
+  type TapPhase,
+  turnKind,
+} from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
@@ -199,11 +212,6 @@ const GRID_LABEL_X = [-150, 10];
 const GRID_DELTA_X = [-10, 150];
 const GRID_ROW_Y = [-16, 14, 44];
 
-/** A delta as the popup writes it: signed, so +0 never appears unsigned. */
-function signed(delta: number): string {
-  return delta > 0 ? `+${delta}` : String(delta);
-}
-
 export class LifeScene extends Phaser.Scene {
   private room: Room = createRoom();
   private clientId = '';
@@ -288,6 +296,7 @@ export class LifeScene extends Phaser.Scene {
   private eventIcon!: Phaser.GameObjects.Image;
   private eventLabel!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
+  private eventOthers!: Phaser.GameObjects.Text;
   private nextButton!: Phaser.GameObjects.Image;
   /** The waiting ring, up in the button's place while a write is in flight. */
   private eventSpinner!: Phaser.GameObjects.Image;
@@ -805,7 +814,7 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(false);
         this.finishTurn();
       } else {
-        this.renderEventStats(state.players[log.player].stats, log.event?.effects ?? {});
+        this.renderEventStats(state.players[log.player].stats, log.event ?? null);
         this.renderEventPanel(log);
         // Opened, not merely repainted: the popup can be hidden here even
         // though the turn is mid-reveal — showRoomError closes it, and the
@@ -1477,7 +1486,7 @@ export class LifeScene extends Phaser.Scene {
     // Both callers reach here only with an event to draw; the fallbacks keep
     // this total rather than asserting a shape off the network.
     this.eventLabel.setText(log.event?.label ?? '');
-    this.renderEventStats(state.players[log.player].stats, log.event?.effects ?? {});
+    this.renderEventStats(state.players[log.player].stats, log.event ?? null);
     this.renderEventPanel(log);
   }
 
@@ -1503,6 +1512,7 @@ export class LifeScene extends Phaser.Scene {
       cell.value.setVisible(panel.showStats);
       cell.delta.setVisible(panel.showStats && cell.delta.text.length > 0);
     }
+    this.eventOthers.setVisible(panel.showStats && this.eventOthers.text.length > 0);
 
     if (panel.button === null) {
       this.nextButton.setVisible(false).disableInteractive();
@@ -1822,8 +1832,8 @@ export class LifeScene extends Phaser.Scene {
    * An untouched stat is drawn dim with no delta, which is what makes the
    * changed ones read at a glance.
    */
-  private renderEventStats(stats: Stats, effects: Effects): void {
-    statLines(stats, effects).forEach((line, index) => {
+  private renderEventStats(stats: Stats, event: LifeEvent | null): void {
+    statLines(stats, event?.effects ?? {}).forEach((line, index) => {
       const cell = this.statCells[index];
       cell.value
         .setText(`${STAT_LABELS[line.key]} ${line.value}`)
@@ -1838,6 +1848,9 @@ export class LifeScene extends Phaser.Scene {
         .setColor(isGain(line.key, line.delta) ? GAIN : LOSS)
         .setVisible(true);
     });
+    // The crowd's line, or blank: most events touch only the mover, and
+    // renderEventPanel only shows the line when it has something to say.
+    this.eventOthers.setText(othersLine(event) ?? '');
   }
 
   /**
@@ -2071,6 +2084,15 @@ export class LifeScene extends Phaser.Scene {
       };
     });
 
+    // One line for the whole crowd, under the grid: an interaction event
+    // touches every other player the same way, so it reads as a sentence
+    // rather than six more cells. Dim like an untouched stat — it is about
+    // everyone else, and the mover's own numbers keep the stage.
+    this.eventOthers = this.add
+      .text(0, 78, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
+      .setOrigin(0.5)
+      .setVisible(false);
+
     const next = makeButton(this, 0, 118, 220, 52, 'つぎへ', 'primary', 24);
     this.nextButton = next.image.on('pointerdown', () => this.advanceEvent());
     this.nextLabel = next.label;
@@ -2106,6 +2128,7 @@ export class LifeScene extends Phaser.Scene {
       this.eventIcon,
       this.eventLabel,
       ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
+      this.eventOthers,
       next.image,
       next.label,
       this.eventSpinner,

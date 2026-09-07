@@ -21,6 +21,13 @@ export interface Square {
 export interface LifeEvent {
   label: string;
   effects: Effects;
+  /**
+   * What the same landing does to every *other* player at the table, or
+   * absent on the (many) events that touch only whoever landed. Kept in the
+   * tier's direction — a lucky square takes from the crowd, an unlucky one
+   * pays it back — so the board icon keeps its promise for everyone.
+   */
+  others?: Effects;
 }
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
@@ -87,6 +94,7 @@ export const STAGES: Stage[] = [
         { label: '文化祭で大かっさい', effects: { art: 60, money: 10 } },
         { label: 'テストで学年1位', effects: { smart: 80, stress: 10 } },
         { label: 'お年玉が大当たり', effects: { money: 150, stress: -30 } },
+        { label: '誕生日会をひらく', effects: { money: 80, stress: -20 }, others: { money: -20 } },
       ],
       good: [
         { label: 'おこづかい', effects: { money: 30 } },
@@ -111,6 +119,11 @@ export const STAGES: Stage[] = [
         { label: 'スマホをこわす', effects: { money: -120, stress: 40 } },
         { label: '初恋やぶれる', effects: { beauty: -40, stress: 60 } },
         { label: '部活で大ケガ', effects: { sport: -100, stress: 80 } },
+        {
+          label: 'ジュースをおごらされる',
+          effects: { money: -60, stress: 20 },
+          others: { money: 15, stress: -5 },
+        },
       ],
     },
   },
@@ -148,6 +161,11 @@ export const STAGES: Stage[] = [
         { label: '県大会で優勝', effects: { sport: 90, stress: -20 } },
         { label: '個展が大成功', effects: { art: 65, money: 40 } },
         { label: '生徒会長に当選', effects: { smart: 50, beauty: 30, stress: 10 } },
+        {
+          label: 'お祝い会をひらいてもらう',
+          effects: { money: 120, stress: -30 },
+          others: { money: -30 },
+        },
       ],
       good: [
         { label: 'アルバイト代', effects: { money: 45, stress: 5 } },
@@ -172,6 +190,11 @@ export const STAGES: Stage[] = [
         { label: '作品を酷評される', effects: { art: -55, stress: 35 } },
         { label: '停学処分', effects: { smart: -60, beauty: -40, stress: 60 } },
         { label: '大事故にあう', effects: { money: -80, sport: -60, stress: 40 } },
+        {
+          label: '打ち上げでおごらされる',
+          effects: { money: -150, stress: 30 },
+          others: { money: 40, stress: -10 },
+        },
       ],
     },
   },
@@ -209,6 +232,7 @@ export const STAGES: Stage[] = [
         { label: '模試で全国1位', effects: { smart: 250, stress: 20 } },
         { label: '卒業式で告白される', effects: { beauty: 150, stress: -80 } },
         { label: '奨学金を勝ちとる', effects: { money: 200, smart: 60 } },
+        { label: '合格祝いをもらう', effects: { money: 180, stress: -40 }, others: { money: -45 } },
       ],
       good: [
         { label: '予備校が楽しい', effects: { smart: 60, stress: 10 } },
@@ -233,6 +257,11 @@ export const STAGES: Stage[] = [
         { label: '学費が払えない', effects: { money: -350, stress: 100 } },
         { label: '燃えつき症候群', effects: { sport: -150, art: -100, stress: 130 } },
         { label: '卒業旅行で大散財', effects: { money: -280, stress: 60 } },
+        {
+          label: 'カラオケでおごらされる',
+          effects: { money: -200, stress: 40 },
+          others: { money: 50, stress: -10 },
+        },
       ],
     },
   },
@@ -270,6 +299,11 @@ export const STAGES: Stage[] = [
         { label: '研究が学会で絶賛される', effects: { smart: 350, stress: -100 } },
         { label: '学園祭で主役をやる', effects: { art: 300, beauty: 130 } },
         { label: '起業して当てる', effects: { money: 400, smart: 80 } },
+        {
+          label: '誕生日を祝ってもらう',
+          effects: { money: 220, stress: -60 },
+          others: { money: -55 },
+        },
       ],
       good: [
         { label: 'バイト代が入る', effects: { money: 90 } },
@@ -294,6 +328,11 @@ export const STAGES: Stage[] = [
         { label: '事故でけがをする', effects: { sport: -280, money: -150, stress: 60 } },
         { label: '詐欺にひっかかる', effects: { money: -350, stress: 130 } },
         { label: '燃えつきる', effects: { art: -200, smart: -150, stress: 130 } },
+        {
+          label: '新歓でおごらされる',
+          effects: { money: -300, stress: 50 },
+          others: { money: 75, stress: -15 },
+        },
       ],
     },
   },
@@ -387,6 +426,8 @@ const UI_TEXT =
   'ステータスとじる▶' +
   // The event popup's whose-event header.
   'のイベント' +
+  // The event popup's crowd line, for an event that touches everyone else.
+  'みんな' +
   // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
