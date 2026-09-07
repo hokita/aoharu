@@ -5,6 +5,7 @@ import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
 import {
+  canBuy,
   createLife,
   type LifeState,
   mustChoose,
@@ -18,6 +19,7 @@ import {
   type TurnLog,
 } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
+import { buyPrice, CARDS, drawCard, HAND_CAP } from '../core/life/cards';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {
@@ -994,5 +996,78 @@ describe('romance', () => {
     const start = socialite('dating');
 
     expect(spin(start, 2, 0.99)).toEqual(spin(start, 2, 0.99));
+  });
+});
+
+describe('the buy action', () => {
+  const buy = (state: LifeState, draw = 0): LifeState => reduce(state, { type: 'buy', draw });
+
+  it('sells the drawn card, charges the stage price, and keeps the turn', () => {
+    const state = buy(createLife(['あなた', 'あいて']), 0.99);
+
+    expect(state.players[0].cards).toEqual([drawCard(0.99).id]);
+    expect(state.players[0].stats.money).toBe(START_STATS.money - buyPrice(0));
+    expect(state.turn).toBe(0); // still the buyer's turn — they haven't thrown
+  });
+
+  it('mints a closed log naming the card, moving nobody', () => {
+    const state = buy(createLife(['あなた']), 0);
+
+    expect(state.last).toEqual({
+      player: 0,
+      roll: 0,
+      from: 0,
+      to: 0,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      bought: drawCard(0).id,
+    });
+  });
+
+  it('refuses a buyer who cannot pay', () => {
+    const base = createLife(['あなた']);
+    const broke: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, stats: { ...p.stats, money: buyPrice(0) - 1 } })),
+    };
+
+    expect(buy(broke)).toBe(broke);
+    expect(canBuy(broke)).toBe(false);
+  });
+
+  it('refuses a full hand', () => {
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'boots', 'boots'] })),
+    };
+
+    expect(full.players[0].cards).toHaveLength(HAND_CAP);
+    expect(buy(full)).toBe(full);
+  });
+
+  it('refuses a bad draw and a finished match', () => {
+    const fresh = createLife(['あなた']);
+    for (const draw of [-0.1, 1.1, Number.NaN]) {
+      expect(reduce(fresh, { type: 'buy', draw })).toBe(fresh);
+    }
+    const done: LifeState = { ...fresh, finished: true };
+    expect(buy(done)).toBe(done);
+  });
+
+  it('waits its turn behind 入試 and 就職', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+
+    expect(mustExam(state)).toBe(true);
+    expect(buy(state)).toBe(state);
+    expect(canBuy(state)).toBe(false);
+  });
+
+  it('a spin log carries no bought key at all', () => {
+    const landed = spin(createLife(['あなた']), 3, 0);
+
+    expect(landed.last !== null && 'bought' in landed.last).toBe(false);
   });
 });

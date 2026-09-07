@@ -6,6 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { GOAL_INDEX, type LifeEvent, STAGES } from './board';
+import { buyPrice, drawCard, handOf, HAND_CAP } from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
 import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
@@ -68,6 +69,12 @@ export interface TurnLog {
    */
   exam?: { roll: number; required: number; passed: boolean };
   /**
+   * The card just bought (or drawn from a カードマス, on a spin log) —
+   * present only when a card changed hands; absent on every other kind
+   * (never `undefined`-valued: Firestore rejects that).
+   */
+  bought?: string;
+  /**
    * The stage this spin closed out, or null. Positions are already reset by
    * the time the scene reads this log, so without it the advance is
    * indistinguishable from an ordinary landing on ゴール.
@@ -102,7 +109,8 @@ export type LifeAction =
   | { type: 'spin'; roll: number; draw: number }
   | { type: 'advance' }
   | { type: 'choose'; job: string }
-  | { type: 'exam'; roll: number };
+  | { type: 'exam'; roll: number }
+  | { type: 'buy'; draw: number };
 
 export const ROULETTE_MAX = 6;
 
@@ -277,10 +285,58 @@ function takeExam(state: LifeState, roll: number): LifeState {
   };
 }
 
+/**
+ * Whether the turn player may buy a card right now: their own pre-spin
+ * window, with room in the hand and money for the stage price. The same
+ * gates that block a spin (入試, 就職, finished) block the shop.
+ */
+export function canBuy(state: LifeState): boolean {
+  if (state.finished || mustChoose(state) || mustExam(state)) return false;
+
+  const player = state.players[state.turn];
+  if (player == null) return false;
+  return handOf(player).length < HAND_CAP && player.stats.money >= buyPrice(state.stage);
+}
+
+/** Sells the turn player a card. Total: an illegal buy changes nothing. */
+function buyCard(state: LifeState, draw: number): LifeState {
+  if (!canBuy(state)) return state;
+  if (typeof draw !== 'number' || !(draw >= 0 && draw <= 1)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const card = drawCard(draw);
+  const players = state.players.map((p, i) =>
+    i === index
+      ? {
+          ...p,
+          cards: [...handOf(p), card.id],
+          stats: { ...p.stats, money: p.stats.money - buyPrice(state.stage) },
+        }
+      : p,
+  );
+  return {
+    ...state,
+    players,
+    // The turn does NOT pass: buying happens before the buyer's own throw.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      bought: card.id,
+    },
+  };
+}
+
 export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
   if (action.type === 'exam') return takeExam(state, action.roll);
+  if (action.type === 'buy') return buyCard(state, action.draw);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board
