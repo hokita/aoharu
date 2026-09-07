@@ -8,6 +8,7 @@ import {
   type LifeState,
   mustChoose,
   mustExam,
+  type Player,
   type RevealStep,
   ROULETTE_MAX,
   reduce,
@@ -65,6 +66,8 @@ describe('createLife', () => {
         goal: false,
         job: null,
         graduated: null,
+        partner: 'none',
+        children: 0,
       },
     ]);
     expect(state.turn).toBe(0);
@@ -96,7 +99,9 @@ describe('reduce', () => {
     const tier = STAGES[0].board[2].tier;
     if (!tier) throw new Error('square 2 is expected to have a tier');
 
-    expect(spin(createLife(['あなた']), 2, 0.9).last?.event).toBe(drawEvent(0, tier, 0.9));
+    // 0.5, not a draw near 1: square 2's merged pool ends in a romance event
+    // for a single player, which the romance suite covers on its own.
+    expect(spin(createLife(['あなた']), 2, 0.5).last?.event).toBe(drawEvent(0, tier, 0.5));
   });
 
   it('is deterministic: the same action folds to the same state', () => {
@@ -239,11 +244,11 @@ describe('stages', () => {
   });
 
   it("draws events from the current stage's pools", () => {
-    const inStageTwo = spin(throughStages(1), 2, 0.9);
+    const inStageTwo = spin(throughStages(1), 2, 0.1);
     const tier = STAGES[1].board[2].tier;
     if (!tier) throw new Error('stage 1 square 2 is expected to have a tier');
 
-    expect(inStageTwo.last?.event).toBe(drawEvent(1, tier, 0.9));
+    expect(inStageTwo.last?.event).toBe(drawEvent(1, tier, 0.1));
   });
 
   it('finishes only after 社会人, not before', () => {
@@ -326,13 +331,13 @@ describe('jobs', () => {
 
   it('draws 社会人 events from the job pool, not the stage pool', () => {
     const chosen = choose(throughStages(JOB_STAGE), 'freeter');
-    const landed = spin(chosen, 2, 0.9);
+    const landed = spin(chosen, 2, 0.2);
     const tier = STAGES[JOB_STAGE].board[2].tier;
     if (!tier) throw new Error('社会人 square 2 is expected to have a tier');
     const freeter = jobById('freeter');
     if (!freeter) throw new Error('freeter must exist');
 
-    expect(landed.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
+    expect(landed.last?.event).toBe(drawJobEvent(freeter, tier, 0.2));
   });
 
   // Firestore rejects a document with an undefined-valued field, so a spin
@@ -458,12 +463,12 @@ describe('a job carried into 大学 by an out-of-date client', () => {
 
   it('draws 大学 events, not the career pool, while still at 大学', () => {
     const state = enrolled(atUniversityHoldingAJob());
-    const next = spin(state, 2, 0.9);
+    const next = spin(state, 2, 0.5);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
 
-    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
-    expect(next.last?.event).not.toBe(drawJobEvent(jobById('doctor') as Job, tier, 0.9));
+    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.5));
+    expect(next.last?.event).not.toBe(drawJobEvent(jobById('doctor') as Job, tier, 0.5));
   });
 
   it('is cleared on the way into 社会人, so 就職 still asks', () => {
@@ -523,14 +528,14 @@ describe('a failed 大学受験', () => {
   });
 
   it('draws that career on the 大学 board, not the stage pool', () => {
-    const next = spin(working(), 2, 0.9);
+    const next = spin(working(), 2, 0.2);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
     const freeter = jobById('freeter');
     if (!freeter) throw new Error('freeter must exist');
 
-    expect(next.last?.event).toBe(drawJobEvent(freeter, tier, 0.9));
-    expect(next.last?.event).not.toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+    expect(next.last?.event).toBe(drawJobEvent(freeter, tier, 0.2));
+    expect(next.last?.event).not.toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.2));
   });
 
   // The year early is the whole point of the choice: 社会人 must not clear
@@ -591,11 +596,11 @@ describe('a failed 大学受験', () => {
     expect(passed.players[0].graduated).toBe(true);
     expect(mustChoose(passed)).toBe(false);
 
-    const next = spin(passed, 2, 0.9);
+    const next = spin(passed, 2, 0.5);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
 
-    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.9));
+    expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.5));
   });
 
   // Two players: the failed one is held at the modal while the other is
@@ -886,5 +891,98 @@ describe('revealStep', () => {
     expect(revealStep(logWith(3))).toBe(2);
     expect(revealStep(logWith(-1))).toBe(2);
     expect(revealStep(logWith('1'))).toBe(2);
+  });
+});
+
+describe('romance', () => {
+  // Stage 0 square 2 is great, so a single player's pool there is the six
+  // stage events with 初めての恋人 appended — a draw near 1 reaches it.
+  const inLove = (): LifeState => spin(createLife(['あなた']), 2, 0.99);
+
+  it('deals the appended romance event and moves the heart', () => {
+    const state = inLove();
+
+    expect(state.last?.event?.label).toBe('初めての恋人');
+    expect(state.players[0].partner).toBe('dating');
+    expect(state.players[0].stats).toEqual(applyEffects(START_STATS, { beauty: 40, stress: -30 }));
+  });
+
+  // requires/sets/babies are pool bookkeeping, not something every client
+  // needs shipped through Firestore on each turn.
+  it('logs a romance event as label and effects alone', () => {
+    expect(inLove().last?.event).toEqual({
+      label: '初めての恋人',
+      effects: { beauty: 40, stress: -30 },
+    });
+  });
+
+  it('offers no romance the player does not qualify for', () => {
+    // Square 8 is great too; a dating player's pool there is the bare six,
+    // so the same high draw lands the last stage event instead.
+    const state = spin(inLove(), 6, 0.99);
+
+    expect(state.last?.event).toBe(drawEvent(0, 'great', 0.99));
+    expect(state.players[0].partner).toBe('dating');
+  });
+
+  it('breaks a dating heart on a terrible square', () => {
+    // Square 6 is terrible; the merged pool ends in 初恋やぶれる.
+    const state = spin(inLove(), 4, 0.99);
+
+    expect(state.last?.event?.label).toBe('初恋やぶれる');
+    expect(state.players[0].partner).toBe('none');
+  });
+
+  it('treats a document from before romance existed as single', () => {
+    const base = createLife(['あなた']);
+    const legacy: LifeState = {
+      ...base,
+      players: base.players.map((p) => {
+        const { partner: _partner, children: _children, ...rest } = p;
+        return rest as unknown as typeof p;
+      }),
+    };
+
+    const state = spin(legacy, 2, 0.99);
+    expect(state.last?.event?.label).toBe('初めての恋人');
+    expect(state.players[0].partner).toBe('dating');
+  });
+
+  /** One 社会人 (freeter) at the start square, with the heart pinned. */
+  const socialite = (partner: Player['partner'], children = 0): LifeState => {
+    const base = createLife(['あなた']);
+    return {
+      ...base,
+      stage: JOB_STAGE,
+      players: base.players.map((p) => ({
+        ...p,
+        job: 'freeter',
+        graduated: true,
+        partner,
+        children,
+      })),
+    };
+  };
+
+  it('marries a dating 社会人 off a great square', () => {
+    // 社会人 square 2 is great: freeter's three events plus プロポーズ.
+    const state = spin(socialite('dating'), 2, 0.99);
+
+    expect(state.last?.event?.label).toBe('プロポーズ成功、結婚！');
+    expect(state.players[0].partner).toBe('married');
+  });
+
+  it('delivers a baby to a married 社会人, and counts it', () => {
+    const state = spin(socialite('married', 1), 2, 0.99);
+
+    expect(state.last?.event?.label).toBe('赤ちゃんが生まれる');
+    expect(state.players[0].partner).toBe('married');
+    expect(state.players[0].children).toBe(2);
+  });
+
+  it('keeps the merged pool inside the deterministic contract', () => {
+    const start = socialite('dating');
+
+    expect(spin(start, 2, 0.99)).toEqual(spin(start, 2, 0.99));
   });
 });

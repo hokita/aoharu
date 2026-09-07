@@ -1,0 +1,226 @@
+// The love a life finds along the way: 恋人, 結婚, and the children after.
+// Rebalancing the romances is edits to this file and nothing else.
+//
+// Unlike board.ts's pools, these events carry *state*: each names the standing
+// it requires and the standing it leaves behind, so a single player can fall
+// in love, a dating one can be proposed to, and only the married are dealt a
+// birth. The reducer merges whichever of these the turn player qualifies for
+// into the landed square's pool — data-and-arithmetic only, like jobs.ts, and
+// importing board.ts by type alone, so the module tree stays a tree.
+
+import type { Tier } from './board';
+import type { Effects } from './stats';
+
+/** Where a heart stands. Every player starts at 'none'. */
+export const PARTNERS = ['none', 'dating', 'married'] as const;
+
+export type Partner = (typeof PARTNERS)[number];
+
+export interface RomanceEvent {
+  label: string;
+  effects: Effects;
+  /** The standing a player must hold to be dealt this. */
+  requires: Partner;
+  /** The standing it leaves them in. */
+  sets: Partner;
+  /** Children delivered. Only a married player's events ever carry any. */
+  babies: number;
+}
+
+/** What one child is worth at the final ranking, on top of the six stats. */
+export const CHILD_BONUS = 100;
+
+/**
+ * One stage's romance events, keyed by the tier of the square that deals
+ * them. Parallel to STAGES, which `lifeRomance.test.ts` holds as an
+ * invariant — a stage added to board.ts without a chapter here would
+ * silently offer no romance at all.
+ *
+ * The pools obey board.ts's own tier promises, children counted: a great
+ * square's romance is good news, a terrible square's is heartbreak. Weddings
+ * and births belong to 社会人 alone; school deals only 恋人 and 失恋.
+ */
+type RomanceStage = Record<Tier, RomanceEvent[]>;
+
+const quiet: Pick<RomanceStage, 'bad' | 'terrible'> = { bad: [], terrible: [] };
+
+export const ROMANCE_STAGES: RomanceStage[] = [
+  {
+    ...quiet,
+    great: [
+      {
+        label: '初めての恋人',
+        effects: { beauty: 40, stress: -30 },
+        requires: 'none',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
+    good: [],
+    terrible: [
+      {
+        label: '初恋やぶれる',
+        effects: { beauty: -40, stress: 60 },
+        requires: 'dating',
+        sets: 'none',
+        babies: 0,
+      },
+    ],
+  },
+  {
+    ...quiet,
+    great: [
+      {
+        label: '運命の出会い',
+        effects: { beauty: 50, stress: -30 },
+        requires: 'none',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
+    good: [],
+    terrible: [
+      {
+        label: '大失恋',
+        effects: { beauty: -40, stress: 60 },
+        requires: 'dating',
+        sets: 'none',
+        babies: 0,
+      },
+    ],
+  },
+  {
+    ...quiet,
+    great: [
+      {
+        label: '卒業式で告白される',
+        effects: { beauty: 150, stress: -80 },
+        requires: 'none',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
+    good: [],
+    terrible: [
+      {
+        label: '受験前に破局',
+        effects: { beauty: -100, stress: 120 },
+        requires: 'dating',
+        sets: 'none',
+        babies: 0,
+      },
+    ],
+  },
+  {
+    ...quiet,
+    great: [
+      {
+        label: 'キャンパスで恋におちる',
+        effects: { beauty: 180, stress: -100 },
+        requires: 'none',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
+    good: [],
+    terrible: [
+      {
+        label: '大失恋する',
+        effects: { beauty: -250, stress: 200 },
+        requires: 'dating',
+        sets: 'none',
+        babies: 0,
+      },
+    ],
+  },
+  {
+    ...quiet,
+    great: [
+      {
+        label: '運命の人に出会う',
+        effects: { beauty: 200, stress: -100 },
+        requires: 'none',
+        sets: 'dating',
+        babies: 0,
+      },
+      {
+        label: 'プロポーズ成功、結婚！',
+        effects: { beauty: 250, money: -100, stress: -150 },
+        requires: 'dating',
+        sets: 'married',
+        babies: 0,
+      },
+      {
+        label: '赤ちゃんが生まれる',
+        effects: { beauty: 150, money: -100, stress: -50 },
+        requires: 'married',
+        sets: 'married',
+        babies: 1,
+      },
+    ],
+    good: [],
+    terrible: [
+      {
+        label: '破局してしまう',
+        effects: { beauty: -200, stress: 250 },
+        requires: 'dating',
+        sets: 'none',
+        babies: 0,
+      },
+    ],
+  },
+];
+
+/** The romance events `partner` qualifies for on this stage and tier. */
+export function romancePool(stage: number, tier: Tier, partner: Partner): RomanceEvent[] {
+  const chapter = ROMANCE_STAGES[stage];
+  if (chapter === undefined) return [];
+  return chapter[tier].filter((event) => event.requires === partner);
+}
+
+/**
+ * Where a player's heart stands, however the document spells it.
+ *
+ * Total over garbage like `jobById`: a document from before romance existed
+ * has no `partner` key at all, and its holder is simply single.
+ */
+export function partnerOf(player: { partner?: unknown }): Partner {
+  const value = player.partner;
+  return value === 'dating' || value === 'married' ? value : 'none';
+}
+
+/**
+ * How many children a player has, however the document spells it. Total for
+ * the same reason as `partnerOf` — absent reads as none, garbage reads as
+ * none rather than propagating into arithmetic or a repeat().
+ */
+export function childrenOf(player: { children?: unknown }): number {
+  const value = player.children;
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/**
+ * The largest family the badge will draw. The count comes off a network
+ * document, and `'👶'.repeat` of an absurd value would build an absurd
+ * string for every connected client to paint.
+ */
+const BADGE_CHILD_CAP = 8;
+
+/** The 💕/💍 and 👶s after a name. OS emoji, so no glyph preload needed. */
+export function familyBadge(partner: Partner, children: number): string {
+  const heart = partner === 'married' ? '💍' : partner === 'dating' ? '💕' : '';
+  return heart + '👶'.repeat(Math.min(childrenOf({ children }), BADGE_CHILD_CAP));
+}
+
+/**
+ * Every character romance adds to the drawable set, appended to LIFE_GLYPHS
+ * wherever it is preloaded — derived from the pools so it cannot rot, same as
+ * JOB_GLYPHS. The badges are deliberately absent: emoji come from the OS
+ * emoji font, which DotGothic16 has nothing to say about.
+ */
+export const ROMANCE_GLYPHS = ROMANCE_STAGES.map((stage) =>
+  Object.values(stage)
+    .flat()
+    .map((event) => event.label)
+    .join(''),
+).join('');

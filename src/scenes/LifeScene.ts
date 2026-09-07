@@ -30,6 +30,7 @@ import {
   jobById,
   requirementText,
 } from '../core/life/jobs';
+import { childrenOf, familyBadge, partnerOf } from '../core/life/romance';
 import {
   applyAdvance,
   applyChoose,
@@ -1015,10 +1016,13 @@ export class LifeScene extends Phaser.Scene {
       const seat = seatOfPlayer(this.room, index) ?? index;
       const turn = index === state.turn ? '▶ ' : '';
       const you = index === mine ? '（あなた）' : '';
+      // The one place the board says a life found love. OS emoji, so the
+      // DotGothic16 preload owes it nothing.
+      const family = familyBadge(partnerOf(player), childrenOf(player));
       // repaintText: this render is also how an open panel picks up a name's
       // font subset once it lands, and setText alone would paint nothing when
       // the string has not changed.
-      repaintText(row.name, `${turn}${player.name}${you}`);
+      repaintText(row.name, `${turn}${player.name}${family}${you}`);
       row.name.setColor(PLAYER_COLORS_CSS[seat]).setVisible(true);
       row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
       row.job.setText(jobById(player.job)?.label ?? '').setVisible(true);
@@ -1945,11 +1949,14 @@ export class LifeScene extends Phaser.Scene {
       const tint = RANK_MEDAL_TINTS[row];
       if (tint === null || tint === undefined) medal.setVisible(false);
       else medal.setTint(tint).setVisible(true);
+      // The family the run built, worth CHILD_BONUS a head in the total.
+      const rankedPlayer = state.players[entry.index];
+      const family = familyBadge(partnerOf(rankedPlayer), childrenOf(rankedPlayer));
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
       repaintText(
         text,
-        `${row + 1}位  ${entry.name}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+        `${row + 1}位  ${entry.name}${family}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])

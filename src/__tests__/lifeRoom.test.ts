@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GOAL_INDEX, STAGES } from '../core/life/board';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
+import { CHILD_BONUS } from '../core/life/romance';
 import {
   applyAdvance,
   applyChoose,
@@ -34,7 +35,17 @@ import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
-  return { id: name, name, position: 0, stats, goal: false, job: null, graduated: null };
+  return {
+    id: name,
+    name,
+    position: 0,
+    stats,
+    goal: false,
+    job: null,
+    graduated: null,
+    partner: 'none',
+    children: 0,
+  };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
@@ -992,6 +1003,26 @@ describe('rankPlayers', () => {
 
     expect(rankPlayers(state).map((entry) => entry.index)).toEqual([0, 1, 2]);
   });
+
+  // The family the run built is worth something at the line, like the real
+  // 人生ゲーム's pegs: CHILD_BONUS per child, on top of the six stats.
+  it('credits each child on top of the stats', () => {
+    const parent = { ...player('P1'), partner: 'married' as const, children: 2 };
+    const state = stateWith(parent, player('P2', { ...START_STATS, money: 150 }));
+
+    expect(rankPlayers(state)).toEqual([
+      { name: 'P1', index: 0, total: START_STATS.money + 2 * CHILD_BONUS },
+      { name: 'P2', index: 1, total: 150 },
+    ]);
+  });
+
+  // A document from before romance existed has no `children` key at all.
+  it('ranks a legacy player as childless rather than throwing', () => {
+    const { partner: _partner, children: _children, ...legacy } = player('P1');
+    const state = stateWith(legacy as unknown as Player);
+
+    expect(rankPlayers(state)).toEqual([{ name: 'P1', index: 0, total: START_STATS.money }]);
+  });
 });
 
 describe('nameAt', () => {
@@ -1382,6 +1413,40 @@ describe('isRenderable with a degree', () => {
 
   it.each([['yes'], [1], [{}], [[]]])('rejects a graduated of %p', (graduated) => {
     expect(isRenderable(withPlayer({ graduated }))).toBe(false);
+  });
+});
+
+describe('isRenderable and the family', () => {
+  const withPlayer = (patch: object): Room => {
+    const room = playing([0, 'cid-a']);
+    const state = room.state as LifeState;
+    return {
+      ...room,
+      state: { ...state, players: [{ ...state.players[0], ...patch }] },
+    };
+  };
+
+  // Absent is a document from before romance existed; the rest are the three
+  // standings the reducer writes.
+  it.each([[undefined], ['none'], ['dating'], ['married']])(
+    'accepts a partner of %p',
+    (partner) => {
+      expect(isRenderable(withPlayer({ partner }))).toBe(true);
+    },
+  );
+
+  it.each([['sweetheart'], [7], [null], [{}]])('rejects a partner of %p', (partner) => {
+    expect(isRenderable(withPlayer({ partner }))).toBe(false);
+  });
+
+  it.each([[undefined], [0], [3]])('accepts a children of %p', (children) => {
+    expect(isRenderable(withPlayer({ children }))).toBe(true);
+  });
+
+  // The scene repeats a 👶 per child and rankPlayers multiplies the count,
+  // so a rule-legal write must not smuggle in an absurd or non-integer one.
+  it.each([[-1], [1.5], ['twins'], [null], [1e6]])('rejects a children of %p', (children) => {
+    expect(isRenderable(withPlayer({ children }))).toBe(false);
   });
 });
 
