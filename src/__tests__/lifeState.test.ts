@@ -19,7 +19,7 @@ import {
   type TurnLog,
 } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
-import { buyPrice, CARDS, drawCard, HAND_CAP } from '../core/life/cards';
+import { buyPrice, drawCard, HAND_CAP } from '../core/life/cards';
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {
