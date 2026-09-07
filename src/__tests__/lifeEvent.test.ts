@@ -1,14 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import type { Square } from '../core/life/board';
+import type { LifeEvent, Square } from '../core/life/board';
 import type { TurnLog } from '../core/life/state';
 import {
   boardButtons,
   dealtTier,
   eventPanel,
   luckDowngraded,
+  othersLine,
   RETRY_LABEL,
   turnKind,
 } from '../ui/lifeEvent';
+
+describe('othersLine', () => {
+  it('is null for no event, and for an event that touches nobody else', () => {
+    expect(othersLine(null)).toBeNull();
+    expect(othersLine({ label: 'x', effects: { money: 10 } })).toBeNull();
+  });
+
+  it('names what the crowd gains or loses, signed like the stat cells', () => {
+    expect(othersLine({ label: 'x', effects: { money: 60 }, others: { money: -20 } })).toBe(
+      'みんな お金 -20',
+    );
+    expect(othersLine({ label: 'x', effects: { money: -60 }, others: { money: 15 } })).toBe(
+      'みんな お金 +15',
+    );
+  });
+
+  it('lists several stats in STAT_KEYS order', () => {
+    const event: LifeEvent = {
+      label: 'x',
+      effects: { money: -60 },
+      others: { stress: -5, money: 15 },
+    };
+
+    expect(othersLine(event)).toBe('みんな お金 +15  ストレス -5');
+  });
+
+  // Read straight off a network snapshot via `last.event`, so it must answer
+  // over garbage rather than throw — same contract as revealStep/turnKind.
+  it('is total: skips junk values and answers null over garbage shapes', () => {
+    for (const garbage of [undefined, 'nope', 3, [], { others: 'nope' }, { others: [] }]) {
+      expect(othersLine(garbage as unknown as LifeEvent)).toBeNull();
+    }
+    expect(
+      othersLine({ label: 'x', effects: {}, others: { money: 'no' } } as unknown as LifeEvent),
+    ).toBeNull();
+    expect(
+      othersLine({
+        label: 'x',
+        effects: {},
+        others: { money: Number.NaN, stress: 5 },
+      } as LifeEvent),
+    ).toBe('みんな ストレス +5');
+  });
+});
 
 describe('eventPanel', () => {
   it('shows the card alone first, offering to go on', () => {

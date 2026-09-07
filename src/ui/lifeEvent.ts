@@ -2,8 +2,38 @@
 // like lifeDice and lifeLayout: the scene asks what to draw and draws it, and
 // the answer is worth testing without a Phaser canvas in the room.
 
-import type { Square, Tier } from '../core/life/board';
+import type { LifeEvent, Square, Tier } from '../core/life/board';
 import type { RevealStep, TurnLog } from '../core/life/state';
+import { STAT_KEYS, STAT_LABELS } from '../core/life/stats';
+
+/** A delta as the popup writes it: signed, so +0 never appears unsigned. */
+export function signed(delta: number): string {
+  return delta > 0 ? `+${delta}` : String(delta);
+}
+
+/**
+ * The popup's one line about everyone else, or null when the event touches
+ * only whoever landed — which is when the line is not drawn at all.
+ *
+ * In STAT_KEYS order, like the stat grid above it. Total over whatever the
+ * network held, exactly as `revealStep` and `turnKind` are: this is read
+ * straight off `last.event`, so junk shapes answer null and junk values are
+ * skipped rather than drawn.
+ */
+export function othersLine(event: LifeEvent | null): string | null {
+  if (event === null || typeof event !== 'object') return null;
+
+  const { others } = event as { others?: unknown };
+  if (others === null || typeof others !== 'object' || Array.isArray(others)) return null;
+
+  const deltas = others as Record<string, unknown>;
+  const parts = STAT_KEYS.flatMap((key) => {
+    const delta = deltas[key];
+    if (typeof delta !== 'number' || !Number.isFinite(delta)) return [];
+    return [`${STAT_LABELS[key]} ${signed(delta)}`];
+  });
+  return parts.length === 0 ? null : `みんな ${parts.join('  ')}`;
+}
 
 export interface EventButton {
   /** The word on the button, or null while the spinner has its place. */

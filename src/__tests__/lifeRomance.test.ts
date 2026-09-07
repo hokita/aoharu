@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+
+import { STAGES, TIERS } from '../core/life/board';
+import {
+  CHILD_BONUS,
+  childrenOf,
+  familyBadge,
+  partnerOf,
+  ROMANCE_GLYPHS,
+  ROMANCE_STAGES,
+  type RomanceEvent,
+  romancePool,
+} from '../core/life/romance';
+import { applyEffects, START_STATS, score } from '../core/life/stats';
+
+const allEvents: RomanceEvent[] = ROMANCE_STAGES.flatMap((stage) =>
+  TIERS.flatMap((tier) => stage[tier]),
+);
+
+/** What an event is worth, counting the children it delivers. */
+const worth = (event: RomanceEvent): number =>
+  score(applyEffects(START_STATS, event.effects)) - score(START_STATS) + event.babies * CHILD_BONUS;
+
+describe('ROMANCE_STAGES', () => {
+  it('walks in step with STAGES — one entry per stage', () => {
+    expect(ROMANCE_STAGES).toHaveLength(STAGES.length);
+  });
+
+  it('labels every event and has it change something', () => {
+    for (const event of allEvents) {
+      expect(event.label.length).toBeGreaterThan(0);
+      expect(Object.keys(event.effects).length).toBeGreaterThan(0);
+    }
+  });
+
+  // The same balance guard board.ts's pools live under.
+  it('keeps every event to three effects', () => {
+    for (const event of allEvents) {
+      expect(Object.keys(event.effects).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  // The tier icon's promise must hold on the merged pool too: a romance event
+  // dealt off a great square has to be good news, children counted.
+  it('only helps on a great or good square, only hurts on a bad or terrible one', () => {
+    for (const stage of ROMANCE_STAGES) {
+      for (const event of [...stage.great, ...stage.good]) {
+        expect(worth(event)).toBeGreaterThan(0);
+      }
+      for (const event of [...stage.bad, ...stage.terrible]) {
+        expect(worth(event)).toBeLessThan(0);
+      }
+    }
+  });
+
+  it('moves the heart or delivers a baby — never neither', () => {
+    for (const event of allEvents) {
+      expect(event.sets !== event.requires || event.babies > 0).toBe(true);
+    }
+  });
+
+  it('deals babies only to the married, and whole ones', () => {
+    for (const event of allEvents) {
+      expect(Number.isInteger(event.babies)).toBe(true);
+      expect(event.babies).toBeGreaterThanOrEqual(0);
+      if (event.babies > 0) expect(event.requires).toBe('married');
+    }
+  });
+
+  // The arc the feature promises: meet someone, marry them, raise a family —
+  // and a breakup that can knock the first step back.
+  it('offers the whole arc somewhere on the board', () => {
+    const has = (test: (event: RomanceEvent) => boolean): boolean => allEvents.some(test);
+
+    expect(has((e) => e.requires === 'none' && e.sets === 'dating')).toBe(true);
+    expect(has((e) => e.requires === 'dating' && e.sets === 'married')).toBe(true);
+    expect(has((e) => e.requires === 'married' && e.babies > 0)).toBe(true);
+    expect(has((e) => e.requires === 'dating' && e.sets === 'none')).toBe(true);
+  });
+
+  // 人生ゲーム's marriage is a milestone, not a phase: nothing undoes it.
+  it('never breaks a marriage', () => {
+    for (const event of allEvents) {
+      if (event.requires === 'married') expect(event.sets).toBe('married');
+    }
+  });
+
+  // Marriage and babies are 社会人's to deal: school romances stay romances.
+  it('keeps weddings and births out of school', () => {
+    ROMANCE_STAGES.slice(0, -1).forEach((stage) => {
+      for (const tier of TIERS) {
+        for (const event of stage[tier]) {
+          expect(event.sets).not.toBe('married');
+          expect(event.babies).toBe(0);
+        }
+      }
+    });
+  });
+});
+
+// A romance the tracker owns must not also float free in board.ts's pools:
+// the flat copy would marry nobody and break up no one, making the badge lie.
+it('owns its stories — no romance label doubles as a flat stage event', () => {
+  const flat = STAGES.flatMap((stage) =>
+    TIERS.flatMap((tier) => stage.events[tier].map((event) => event.label)),
+  );
+  const tracked = new Set(allEvents.map((event) => event.label));
+
+  expect(flat.filter((label) => tracked.has(label))).toEqual([]);
+});
+
+describe('romancePool', () => {
+  it('offers only what the player qualifies for', () => {
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      for (const tier of TIERS) {
+        for (const partner of ['none', 'dating', 'married'] as const) {
+          for (const event of romancePool(stage, tier, partner)) {
+            expect(event.requires).toBe(partner);
+          }
+        }
+      }
+    }
+  });
+
+  it('lets a single player find love on 高校1年 but not marry', () => {
+    const pools = TIERS.flatMap((tier) => romancePool(0, tier, 'none'));
+
+    expect(pools.some((event) => event.sets === 'dating')).toBe(true);
+    expect(pools.some((event) => event.sets === 'married')).toBe(false);
+  });
+
+  it('lets a dating 社会人 marry and a married one have a baby', () => {
+    const last = ROMANCE_STAGES.length - 1;
+    const dating = TIERS.flatMap((tier) => romancePool(last, tier, 'dating'));
+    const married = TIERS.flatMap((tier) => romancePool(last, tier, 'married'));
+
+    expect(dating.some((event) => event.sets === 'married')).toBe(true);
+    expect(married.some((event) => event.babies > 0)).toBe(true);
+  });
+});
+
+describe('partnerOf', () => {
+  it('reads a written value through', () => {
+    expect(partnerOf({ partner: 'dating' })).toBe('dating');
+    expect(partnerOf({ partner: 'married' })).toBe('married');
+  });
+
+  // A document from before romance existed has no key at all.
+  it('reads an absent or garbage value as single', () => {
+    expect(partnerOf({})).toBe('none');
+    expect(partnerOf({ partner: 'sweetheart' })).toBe('none');
+    expect(partnerOf({ partner: 7 })).toBe('none');
+  });
+});
+
+describe('childrenOf', () => {
+  it('reads a written count through', () => {
+    expect(childrenOf({ children: 2 })).toBe(2);
+  });
+
+  it('reads absent or garbage as childless', () => {
+    expect(childrenOf({})).toBe(0);
+    expect(childrenOf({ children: -1 })).toBe(0);
+    expect(childrenOf({ children: 1.5 })).toBe(0);
+    expect(childrenOf({ children: 'twins' })).toBe(0);
+  });
+});
+
+describe('familyBadge', () => {
+  it('shows nothing for a single, childless life', () => {
+    expect(familyBadge('none', 0)).toBe('');
+  });
+
+  it('shows the heart while dating and the ring once married', () => {
+    expect(familyBadge('dating', 0)).toBe('💕');
+    expect(familyBadge('married', 0)).toBe('💍');
+  });
+
+  it('adds one baby per child', () => {
+    expect(familyBadge('married', 2)).toBe('💍👶👶');
+  });
+
+  // The count comes off a network document; an absurd one must not build an
+  // absurd string for every client to draw.
+  it('caps the line a runaway count could draw', () => {
+    expect(familyBadge('married', 9999).length).toBeLessThan(30);
+  });
+});
+
+describe('ROMANCE_GLYPHS', () => {
+  // Canvas text never reflows, so a character missing from the preload sample
+  // renders in the fallback font for the whole session.
+  it('covers every character of every romance label', () => {
+    const labels = allEvents.map((event) => event.label).join('');
+    const missing = [...new Set(labels)].filter((char) => !ROMANCE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+});

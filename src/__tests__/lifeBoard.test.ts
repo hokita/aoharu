@@ -113,6 +113,48 @@ describe('STAGES', () => {
     });
   });
 
+  // Interaction events touch every other player at the table. They live in
+  // the *stage* pools only — 社会人 draws from the job pools, so one written
+  // into its stage pool would be dead content.
+  describe('interaction events', () => {
+    const school = STAGES.slice(0, 4);
+    const interactions = (stage: Stage) =>
+      TIERS.flatMap((tier) =>
+        stage.events[tier].flatMap((event) => (event.others ? [{ tier, event }] : [])),
+      );
+
+    it.each(school.map((stage) => [stage.name, stage] as const))(
+      '%s deals at least one',
+      (_name, stage) => {
+        expect(interactions(stage).length).toBeGreaterThan(0);
+      },
+    );
+
+    // The board icon's promise extends to the crowd: a lucky square takes
+    // from the table, an unlucky one pays it back. Same-direction swings
+    // would make the tier signal a lie for everyone not landing on it.
+    it('moves the crowd against the lander, in the direction the tier promises', () => {
+      for (const stage of school) {
+        for (const { tier, event } of interactions(stage)) {
+          if (!event.others) continue;
+          const delta = score(applyEffects(START_STATS, event.others)) - score(START_STATS);
+          if (tier === 'great' || tier === 'good') expect(delta).toBeLessThan(0);
+          else expect(delta).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    // Six cells already fill the popup; the crowd gets one line, so what it
+    // says has to stay short enough to read at a glance.
+    it('keeps every others block to two stats', () => {
+      for (const stage of STAGES) {
+        for (const { event } of interactions(stage)) {
+          expect(Object.keys(event.others ?? {}).length).toBeLessThanOrEqual(2);
+        }
+      }
+    });
+  });
+
   // The stakes of a life go up as it goes on: 社会人's board must be able to
   // out-pay and out-punish 高校1年's, or the late game stops mattering.
   it('escalates the stakes stage by stage', () => {

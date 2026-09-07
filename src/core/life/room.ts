@@ -10,6 +10,7 @@ import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES, TIERS } from './board';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
+import { CHILD_BONUS, childrenOf } from './romance';
 import {
   createLife,
   type LifeAction,
@@ -358,6 +359,12 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
 const MAX_STAT_MAGNITUDE = 1e9;
 
 /**
+ * The largest family isRenderable accepts. A match runs a few dozen spins
+ * per player, so a count anywhere near this can only be a fabricated write.
+ */
+const MAX_CHILDREN = 99;
+
+/**
  * Whether `room` carries a state the board can actually draw.
  *
  * Firestore rules bound the document's shape but cannot iterate `state.players`
@@ -435,6 +442,28 @@ export function isRenderable(room: Room): boolean {
     const graduated = (p as { graduated?: unknown }).graduated;
     if (graduated !== undefined && graduated !== null && typeof graduated !== 'boolean') {
       return false;
+    }
+
+    // Absent is legal — a document from before romance existed — but a
+    // present standing must be one the reducer writes: `romancePool` keys
+    // eligibility off it, and a garbage value would silently offer nothing.
+    const partner = (p as { partner?: unknown }).partner;
+    if (
+      partner !== undefined &&
+      partner !== 'none' &&
+      partner !== 'dating' &&
+      partner !== 'married'
+    ) {
+      return false;
+    }
+
+    // Bounded like `stats`: the scene repeats a 👶 per child and rankPlayers
+    // multiplies the count, so a rule-legal write must not smuggle in an
+    // absurd or non-integer one. No real match approaches the bound.
+    const children = (p as { children?: unknown }).children;
+    if (children !== undefined) {
+      if (typeof children !== 'number' || !Number.isInteger(children)) return false;
+      if (children < 0 || children > MAX_CHILDREN) return false;
     }
   }
 
@@ -566,6 +595,25 @@ export function isRenderable(room: Room): boolean {
       ) {
         return false;
       }
+
+      // `others` is drawn on every client exactly as `effects` is — the
+      // popup's みんな line — so its values carry the same bounds. Optional
+      // on purpose: most events, and every event written before interaction
+      // events existed, have no such key.
+      const others = (e as { others?: unknown }).others;
+      if (others !== undefined) {
+        if (typeof others !== 'object' || others === null || Array.isArray(others)) return false;
+        if (
+          !Object.values(others).every(
+            (value) =>
+              typeof value === 'number' &&
+              Number.isFinite(value) &&
+              Math.abs(value) <= MAX_STAT_MAGNITUDE,
+          )
+        ) {
+          return false;
+        }
+      }
     }
 
     // Absent is legal — every log from before stress downgrades existed —
@@ -604,9 +652,18 @@ export function isRenderable(room: Room): boolean {
   return true;
 }
 
-/** Final standings: descending by score, ties broken by ascending player index. */
+/**
+ * Final standings: descending by score, ties broken by ascending player index.
+ * The family counts: each child is CHILD_BONUS on top of the six stats, like
+ * the real 人生ゲーム's pegs. `childrenOf` reads a legacy document as
+ * childless rather than throwing.
+ */
 export function rankPlayers(state: LifeState): { name: string; index: number; total: number }[] {
   return state.players
-    .map((player, index) => ({ name: player.name, index, total: score(player.stats) }))
+    .map((player, index) => ({
+      name: player.name,
+      index,
+      total: score(player.stats) + CHILD_BONUS * childrenOf(player),
+    }))
     .sort((a, b) => b.total - a.total || a.index - b.index);
 }

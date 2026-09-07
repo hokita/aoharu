@@ -7,7 +7,6 @@
 
 import {
   downgradeTier,
-  drawEvent,
   GOAL_INDEX,
   type LifeEvent,
   STAGES,
@@ -15,7 +14,8 @@ import {
   type Tier,
 } from './board';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
-import { canChoose, drawJobEvent, JOB_STAGE, jobById } from './jobs';
+import { canChoose, JOB_STAGE, jobById } from './jobs';
+import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
 export interface Player {
@@ -29,6 +29,10 @@ export interface Player {
   job: string | null;
   /** Set by the exam at 大学; nullish until then, and on a legacy document. */
   graduated: boolean | null;
+  /** Where the heart stands. Absent on a legacy document; read via partnerOf. */
+  partner: Partner;
+  /** How many 👶 the family has. Absent on a legacy document; read via childrenOf. */
+  children: number;
 }
 
 /**
@@ -119,6 +123,8 @@ export function createLife(names: string[]): LifeState {
       goal: false,
       job: null,
       graduated: null,
+      partner: 'none',
+      children: 0,
     })),
     turn: 0,
     stage: 0,
@@ -316,18 +322,43 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // will write a choice into it — and honouring it here would deal career
   // events on a student's board.
   const job = employed(state, player) ? jobById(player.job) : null;
-  const event = tier
-    ? job
-      ? drawJobEvent(job, tier, action.draw)
-      : drawEvent(state.stage, tier, action.draw)
-    : null;
+  // The eligible romance events ride *behind* the base pool, so a draw that
+  // used to land a base event still lands the same one — only the top of the
+  // range reaches romance. Which events are eligible reads the player's own
+  // standing, so the merged pool is as deterministic as the base one. The
+  // whole draw reads `tier`, not `square.tier`: a stressed landing deals its
+  // downgraded pools — romance eligibility included.
+  let romance: RomanceEvent | null = null;
+  let event: LifeEvent | null = null;
+  if (tier) {
+    const base: LifeEvent[] = job ? job.events[tier] : STAGES[state.stage].events[tier];
+    const pool: (LifeEvent | RomanceEvent)[] = [
+      ...base,
+      ...romancePool(state.stage, tier, partnerOf(player)),
+    ];
+    // Clamped like drawEvent, and for the same reason: a draw of exactly 1
+    // off the network would otherwise index past the pool.
+    const drawn = pool[Math.min(pool.length - 1, Math.floor(action.draw * pool.length))];
+    romance = 'sets' in drawn ? drawn : null;
+    // requires/sets/babies are pool bookkeeping; the log — and so the
+    // Firestore document — carries only what the popup draws.
+    event = romance ? { label: romance.label, effects: romance.effects } : (drawn as LifeEvent);
+  }
   const moved: Player = {
     ...player,
     position: to,
     stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
+    ...(romance ? { partner: romance.sets, children: childrenOf(player) + romance.babies } : {}),
   };
-  let players = state.players.map((p, i) => (i === index ? moved : p));
+  // An interaction event reaches the whole table: `others` lands on every
+  // player but the mover — including one parked on ゴール, who is still at
+  // the table even when nextTurn skips them. Position and goal never move;
+  // only the lander walks.
+  const others = event?.others;
+  let players = state.players.map((p, i) =>
+    i === index ? moved : others ? { ...p, stats: applyEffects(p.stats, others) } : p,
+  );
 
   // The stage turns over only when the *last* player reaches ゴール — early
   // finishers park there and get skipped by nextTurn until then. On the
