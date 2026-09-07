@@ -2,7 +2,7 @@
 // like lifeDice and lifeLayout: the scene asks what to draw and draws it, and
 // the answer is worth testing without a Phaser canvas in the room.
 
-import type { LifeEvent } from '../core/life/board';
+import type { LifeEvent, Square, Tier } from '../core/life/board';
 import type { RevealStep, TurnLog } from '../core/life/state';
 import { STAT_KEYS, STAT_LABELS } from '../core/life/stats';
 
@@ -161,3 +161,23 @@ export function turnKind(log: TurnLog): string {
   if (exam !== null && typeof exam === 'object') return 'exam';
   return 'spin';
 }
+
+/**
+ * The tier the popup (and the landing burst) should color by.
+ *
+ * The log's own tier when it has one — stress can downgrade a landing, so
+ * what was dealt outranks what the board promised. A log written before
+ * tiers were stored has no tier key at all; the square is the only witness
+ * left, and before the downgrade existed it was always right.
+ */
+export function dealtTier(log: TurnLog, square: Square): Tier | null {
+  return log.tier ?? square.tier;
+}
+
+/** Whether stress soured this landing — the popup's cue to say so. */
+export function luckDowngraded(log: TurnLog, square: Square): boolean {
+  return log.tier != null && log.tier !== square.tier;
+}
+
+/** The popup's one-line why, under a card stress made worse than its square. */
+export const STRESS_NOTE = 'ストレスで運がにげた…';

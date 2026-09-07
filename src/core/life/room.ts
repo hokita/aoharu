@@ -7,7 +7,7 @@
 // because two devices can tap the same button at the same moment.
 
 import { trimToCodePoints } from '../leaderboard';
-import { GOAL_INDEX, STAGES } from './board';
+import { GOAL_INDEX, STAGES, TIERS } from './board';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import { CHILD_BONUS, childrenOf } from './romance';
@@ -615,6 +615,13 @@ export function isRenderable(room: Room): boolean {
         }
       }
     }
+
+    // Absent is legal — every log from before stress downgrades existed —
+    // but a present tier must be one the theme knows: the scene indexes
+    // TIER_THEME with it on every paint, so a rule-legal `tier: "bogus"`
+    // would throw inside the render path and freeze every client.
+    const tier = (l as { tier?: unknown }).tier;
+    if (tier !== undefined && !(TIERS as readonly unknown[]).includes(tier)) return false;
 
     // Absent is legal: a match already in progress when the step shipped has
     // no `step`, and rejecting it would freeze every client on the error

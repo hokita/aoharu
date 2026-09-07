@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
+import { downgradeTier, drawEvent, GOAL_INDEX, STAGES, STRESS_LIMIT } from '../core/life/board';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
@@ -52,6 +52,18 @@ function enrolled(state: LifeState): LifeState {
   let next = state;
   while (mustExam(next)) next = reduce(next, { type: 'exam', roll: 6 });
   return next;
+}
+
+/**
+ * Pins every player's stress to zero. A fixture walked here on real spins
+ * has picked up enough stress to trip the downgrade, and a test about which
+ * *pool* deals should not quietly become a test about which *tier* does.
+ */
+function calm(state: LifeState): LifeState {
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, stats: { ...p.stats, stress: 0 } })),
+  };
 }
 
 describe('createLife', () => {
@@ -130,6 +142,7 @@ describe('reduce', () => {
       from: 0,
       to: 2,
       event: drawEvent(0, tier, 0.1),
+      tier,
       advancedFrom: null,
       step: 0,
     });
@@ -333,7 +346,7 @@ describe('jobs', () => {
 
   it('draws 社会人 events from the job pool, not the stage pool', () => {
     const chosen = choose(throughStages(JOB_STAGE), 'freeter');
-    const landed = spin(chosen, 2, 0.2);
+    const landed = spin(calm(chosen), 2, 0.2);
     const tier = STAGES[JOB_STAGE].board[2].tier;
     if (!tier) throw new Error('社会人 square 2 is expected to have a tier');
     const freeter = jobById('freeter');
@@ -469,7 +482,7 @@ describe('a job carried into 大学 by an out-of-date client', () => {
 
   it('draws 大学 events, not the career pool, while still at 大学', () => {
     const state = enrolled(atUniversityHoldingAJob());
-    const next = spin(state, 2, 0.5);
+    const next = spin(calm(state), 2, 0.5);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
 
@@ -534,7 +547,7 @@ describe('a failed 大学受験', () => {
   });
 
   it('draws that career on the 大学 board, not the stage pool', () => {
-    const next = spin(working(), 2, 0.2);
+    const next = spin(calm(working()), 2, 0.2);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
     const freeter = jobById('freeter');
@@ -602,7 +615,7 @@ describe('a failed 大学受験', () => {
     expect(passed.players[0].graduated).toBe(true);
     expect(mustChoose(passed)).toBe(false);
 
-    const next = spin(passed, 2, 0.5);
+    const next = spin(calm(passed), 2, 0.5);
     const tier = STAGES[UNIVERSITY_STAGE].board[2].tier;
     if (tier === null) throw new Error('fixture square deals no event');
 
@@ -897,6 +910,82 @@ describe('revealStep', () => {
     expect(revealStep(logWith(3))).toBe(2);
     expect(revealStep(logWith(-1))).toBe(2);
     expect(revealStep(logWith('1'))).toBe(2);
+  });
+});
+
+describe('stress downgrades the landed tier', () => {
+  /** Player 0 pinned to the given stress; nothing else touched. */
+  const withStress = (state: LifeState, stress: number): LifeState => ({
+    ...state,
+    players: state.players.map((p, i) => (i === 0 ? { ...p, stats: { ...p.stats, stress } } : p)),
+  });
+
+  const tierAt = (stage: number, square: number) => {
+    const tier = STAGES[stage].board[square].tier;
+    if (tier === null) throw new Error('fixture square deals no event');
+    return tier;
+  };
+
+  it('at STRESS_LIMIT the square deals one tier down, and the log says so', () => {
+    const tier = tierAt(0, 2);
+    const next = spin(withStress(createLife(['あなた']), STRESS_LIMIT), 2, 0.9);
+
+    expect(next.last?.event).toBe(drawEvent(0, downgradeTier(tier), 0.9));
+    expect(next.last?.tier).toBe(downgradeTier(tier));
+  });
+
+  // Draw 0.2, not 0.9: the merged pool appends 初めての恋人 behind great's
+  // seven, and a high draw would land romance rather than the stage event
+  // the assertion names. 0.2 indexes the same event in both pool lengths.
+  it('below the limit the square deals its own tier', () => {
+    const tier = tierAt(0, 2);
+    const next = spin(withStress(createLife(['あなた']), STRESS_LIMIT - 1), 2, 0.2);
+
+    expect(next.last?.event).toBe(drawEvent(0, tier, 0.2));
+    expect(next.last?.tier).toBe(tier);
+  });
+
+  // The stress that matters is the stress carried *onto* the square: an
+  // event that itself pushes the player over the limit is dealt from the
+  // square's own tier, and only the next landing pays for it.
+  it('measures stress before the event applies, not after', () => {
+    const tier = tierAt(0, 2);
+    // 0.6 lands 'テストで学年1位' (+10 stress, enough to cross from 99) at
+    // the same index whether the romance event rides behind the pool or not.
+    const draw = 0.6;
+    const next = spin(withStress(createLife(['あなた']), STRESS_LIMIT - 1), 2, draw);
+
+    expect(next.players[0].stats.stress).toBeGreaterThanOrEqual(STRESS_LIMIT);
+    expect(next.last?.event).toBe(drawEvent(0, tier, draw));
+  });
+
+  it('terrible has nowhere lower to go', () => {
+    const tier = tierAt(0, 6);
+    expect(tier).toBe('terrible');
+
+    const next = spin(withStress(createLife(['あなた']), STRESS_LIMIT), 6, 0.9);
+
+    expect(next.last?.event).toBe(drawEvent(0, tier, 0.9));
+    expect(next.last?.tier).toBe(tier);
+  });
+
+  it('downgrades a job pool the same way it downgrades a stage pool', () => {
+    const hired = choose(throughStages(JOB_STAGE), 'freeter');
+    const freeter = jobById('freeter');
+    if (!freeter) throw new Error('freeter must exist');
+    const tier = tierAt(JOB_STAGE, 2);
+    const next = spin(withStress(hired, STRESS_LIMIT), 2, 0.9);
+
+    expect(next.last?.event).toBe(drawJobEvent(freeter, downgradeTier(tier), 0.9));
+  });
+
+  // Firestore rejects undefined-valued keys: a landing that deals no event
+  // must leave the key off entirely, not write tier: undefined.
+  it('writes no tier at all on a square that deals nothing', () => {
+    const next = spin(createLife(['あなた']), 6 * 4 + 100, 0.5); // clamped onto ゴール
+
+    expect(next.last?.event).toBeNull();
+    expect(next.last).not.toHaveProperty('tier');
   });
 });
 
