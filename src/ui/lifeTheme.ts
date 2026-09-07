@@ -79,9 +79,22 @@ export const RANK_MEDAL_TINTS: readonly [number, number, number, null] = [
   null,
 ];
 
-/** The die face for a roll of 1..6, replacing any printed digit. */
+/**
+ * The die face for a roll of 1..6, replacing any printed digit.
+ *
+ * Anything else draws the blank face rather than a key nobody registered.
+ * The die has six pictures; the *roll* has no such ceiling — スピードくつ
+ * adds 3 and stacks to the hand cap, so 15 is reachable — and the token is
+ * meant to move that far, so the number is bounded only here, where it is
+ * drawn. Phaser answers an unregistered key with its missing-texture
+ * checkerboard instead of throwing, which would put a broken image on
+ * every client at the exact moment the card paid off. Total for the same
+ * reason `revealStep` is: the roll comes off a turn log, which is network
+ * data.
+ */
 export function dieIcon(roll: number): string {
-  return `life-icon-die-${roll}`;
+  const face = Number.isInteger(roll) && roll >= 1 && roll <= 6;
+  return face ? `life-icon-die-${roll}` : 'life-icon-die-blank';
 }
 
 /**
