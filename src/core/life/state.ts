@@ -6,7 +6,7 @@
 // that is the only difference between this and the multiplayer version.
 
 import { GOAL_INDEX, type LifeEvent, STAGES } from './board';
-import { buyPrice, drawCard, handOf, HAND_CAP } from './cards';
+import { buyPrice, cardById, drawCard, handOf, HAND_CAP, rollDeltaOf } from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
 import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
@@ -75,6 +75,13 @@ export interface TurnLog {
    */
   bought?: string;
   /**
+   * The card just played — present only on a play log. `left` is how many
+   * cards remain in that hand, which makes two identical back-to-back
+   * plays distinct turns for `turnKind`; `target` names the victim of an
+   * attack card and is absent on a self card.
+   */
+  card?: { id: string; target?: number; left: number };
+  /**
    * The stage this spin closed out, or null. Positions are already reset by
    * the time the scene reads this log, so without it the advance is
    * indistinguishable from an ordinary landing on ゴール.
@@ -110,7 +117,8 @@ export type LifeAction =
   | { type: 'advance' }
   | { type: 'choose'; job: string }
   | { type: 'exam'; roll: number }
-  | { type: 'buy'; draw: number };
+  | { type: 'buy'; draw: number }
+  | { type: 'play'; card: string; target?: number; face?: number };
 
 export const ROULETTE_MAX = 6;
 
@@ -332,11 +340,71 @@ function buyCard(state: LifeState, draw: number): LifeState {
   };
 }
 
+/**
+ * Whether the turn player may play a card right now: their own pre-spin
+ * window with anything in hand. The gates are `canBuy`'s, minus money.
+ */
+export function canPlay(state: LifeState): boolean {
+  if (state.finished || mustChoose(state) || mustExam(state)) return false;
+
+  const player = state.players[state.turn];
+  return player != null && handOf(player).length > 0;
+}
+
+/** Plays one card from the turn player's hand. Total: illegal → unchanged. */
+function playCard(state: LifeState, action: { card: string; target?: number; face?: number }): LifeState {
+  if (!canPlay(state)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const card = cardById(action.card);
+  const at = handOf(player).indexOf(action.card);
+  if (card === null || at === -1) return state;
+
+  // Each card resolves to a per-player patch; attack cards fill `hits` for
+  // the target too. Task 6 adds the attack branch — until then attack
+  // cards fall through to `return state`.
+  let self: Partial<Player>;
+  if (card.id === 'boots') {
+    self = { rollDelta: rollDeltaOf(player) + 3 };
+  } else if (card.id === 'charm') {
+    self = { shield: true };
+  } else if (card.id === 'aim') {
+    const face = action.face;
+    if (typeof face !== 'number' || !Number.isInteger(face) || face < 1 || face > ROULETTE_MAX) {
+      return state;
+    }
+    self = { forcedRoll: face };
+  } else {
+    return state;
+  }
+
+  const hand = handOf(player);
+  const cards = [...hand.slice(0, at), ...hand.slice(at + 1)];
+  const players = state.players.map((p, i) => (i === index ? { ...p, ...self, cards } : p));
+  return {
+    ...state,
+    players,
+    // The turn does NOT pass: cards are played before the player's own throw.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      card: { id: card.id, left: cards.length },
+    },
+  };
+}
+
 export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
   if (action.type === 'exam') return takeExam(state, action.roll);
   if (action.type === 'buy') return buyCard(state, action.draw);
+  if (action.type === 'play') return playCard(state, action);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board

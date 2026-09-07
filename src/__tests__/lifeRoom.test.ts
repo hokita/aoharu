@@ -45,6 +45,10 @@ function player(name: string, stats = START_STATS): Player {
     graduated: null,
     partner: 'none',
     children: 0,
+    cards: [],
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: false,
   };
 }
 

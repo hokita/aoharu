@@ -6,6 +6,7 @@ import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
 import {
   canBuy,
+  canPlay,
   createLife,
   type LifeState,
   mustChoose,
@@ -1069,5 +1070,88 @@ describe('the buy action', () => {
     const landed = spin(createLife(['あなた']), 3, 0);
 
     expect(landed.last !== null && 'bought' in landed.last).toBe(false);
+  });
+});
+
+describe('playing self cards', () => {
+  /** A fresh two-player game with `hand` in player 0's hand. */
+  const holding = (...hand: string[]): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand } : p)),
+    };
+  };
+  const play = (state: LifeState, card: string, extra?: { target?: number; face?: number }) =>
+    reduce(state, { type: 'play', card, ...extra });
+
+  it('スピードくつ banks +3 for the next spin and stacks', () => {
+    const once = play(holding('boots', 'boots'), 'boots');
+    expect(once.players[0].rollDelta).toBe(3);
+    expect(once.players[0].cards).toEqual(['boots']);
+    expect(once.turn).toBe(0); // playing does not pass the turn
+
+    const twice = play(once, 'boots');
+    expect(twice.players[0].rollDelta).toBe(6);
+    expect(twice.players[0].cards).toEqual([]);
+  });
+
+  it('おまもり arms the shield', () => {
+    const state = play(holding('charm'), 'charm');
+    expect(state.players[0].shield).toBe(true);
+    expect(state.players[0].cards).toEqual([]);
+  });
+
+  it('ねらいうち forces the chosen face', () => {
+    const state = play(holding('aim'), 'aim', { face: 5 });
+    expect(state.players[0].forcedRoll).toBe(5);
+  });
+
+  it('refuses ねらいうち without a real face', () => {
+    for (const face of [undefined, 0, 7, 2.5, Number.NaN] as const) {
+      const state = holding('aim');
+      expect(play(state, 'aim', { face })).toBe(state);
+    }
+  });
+
+  it('mints a closed log naming the card and what is left', () => {
+    const state = play(holding('charm', 'boots'), 'charm');
+
+    expect(state.last).toEqual({
+      player: 0,
+      roll: 0,
+      from: 0,
+      to: 0,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      card: { id: 'charm', left: 1 },
+    });
+  });
+
+  it('refuses a card not in hand, and an unknown card', () => {
+    const empty = holding();
+    expect(play(empty, 'boots')).toBe(empty);
+    const state = holding('boots');
+    expect(play(state, 'ninja')).toBe(state);
+  });
+
+  it('removes one copy, not every copy', () => {
+    const state = play(holding('boots', 'boots'), 'boots');
+    expect(state.players[0].cards).toEqual(['boots']);
+  });
+
+  it('waits its turn behind 入試, and canPlay agrees', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const armed: LifeState = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, cards: ['boots'] })),
+    };
+
+    expect(play(armed, 'boots')).toBe(armed);
+    expect(canPlay(armed)).toBe(false);
+    expect(canPlay(holding('boots'))).toBe(true);
+    expect(canPlay(holding())).toBe(false);
   });
 });
