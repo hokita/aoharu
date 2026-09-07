@@ -1,0 +1,80 @@
+// The cards a player can hold, and everything about them that needs no
+// game state. Balance edits live here, the way event balance lives in
+// board.ts.
+
+export type CardKind = 'self' | 'attack';
+
+export interface Card {
+  id: string;
+  label: string;
+  kind: CardKind;
+}
+
+/** The whole deck — a draw picks uniformly, like an event pool. */
+export const CARDS: Card[] = [
+  { id: 'boots', label: 'スピードくつ', kind: 'self' },
+  { id: 'charm', label: 'おまもり', kind: 'self' },
+  { id: 'aim', label: 'ねらいうち', kind: 'self' },
+  { id: 'mischief', label: 'いじわる', kind: 'attack' },
+  { id: 'bill', label: 'せいきゅう書', kind: 'attack' },
+  { id: 'stressball', label: 'ストレスだま', kind: 'attack' },
+];
+
+/** The card `id` names, or null — total over garbage off the network. */
+export function cardById(id: unknown): Card | null {
+  if (typeof id !== 'string') return null;
+  return CARDS.find((card) => card.id === id) ?? null;
+}
+
+/** A draw in [0,1] → a card; clamped like drawEvent, for the same reason. */
+export function drawCard(draw: number): Card {
+  return CARDS[Math.min(CARDS.length - 1, Math.floor(draw * CARDS.length))];
+}
+
+/** A hand never holds more than this; a draw over it deals nothing. */
+export const HAND_CAP = 3;
+
+/** What a card costs at the shop, escalating with the stage's stakes. */
+export function buyPrice(stage: number): number {
+  return 100 * (stage + 1);
+}
+
+/** What せいきゅう書 moves — the same stage money as the shop. */
+export function billAmount(stage: number): number {
+  return buyPrice(stage);
+}
+
+/** What ストレスだま inflicts. */
+export function stressAmount(stage: number): number {
+  return 20 * (stage + 1);
+}
+
+// The readers below are the `partnerOf` pattern (see romance.ts): a
+// document from before cards existed has none of these keys, and garbage
+// off the network must read as the empty value, never throw.
+
+/** The player's hand: known-shaped entries only; absent reads as empty. */
+export function handOf(player: { cards?: unknown }): string[] {
+  const cards = player?.cards;
+  if (!Array.isArray(cards)) return [];
+  return cards.filter((id): id is string => typeof id === 'string');
+}
+
+/** Pending spin bonus; absent or garbage reads as 0. */
+export function rollDeltaOf(player: { rollDelta?: unknown }): number {
+  const delta = player?.rollDelta;
+  return typeof delta === 'number' && Number.isFinite(delta) ? delta : 0;
+}
+
+/** Pending forced face; only a real face 1..6 counts. */
+export function forcedRollOf(player: { forcedRoll?: unknown }): number | null {
+  const face = player?.forcedRoll;
+  return typeof face === 'number' && Number.isInteger(face) && face >= 1 && face <= 6
+    ? face
+    : null;
+}
+
+/** Whether おまもり is armed; absent or garbage reads as unarmed. */
+export function shieldOf(player: { shield?: unknown }): boolean {
+  return player?.shield === true;
+}
