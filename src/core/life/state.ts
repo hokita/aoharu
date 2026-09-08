@@ -313,6 +313,11 @@ function takeExam(state: LifeState, roll: number): LifeState {
  */
 export function canBuy(state: LifeState): boolean {
   if (state.finished || mustChoose(state) || mustExam(state)) return false;
+  // The previous turn's event popup is still open (step 0 or 1) — a buy now
+  // would mint its own closed log over `state.last` and discard that reveal
+  // on every client. See canUseCards in room.ts, which makes this same check
+  // on the UI side; this is what makes it authoritative.
+  if (state.last !== null && revealStep(state.last) < 2) return false;
 
   const player = state.players[state.turn];
   if (player == null) return false;
@@ -359,6 +364,8 @@ function buyCard(state: LifeState, draw: number): LifeState {
  */
 export function canPlay(state: LifeState): boolean {
   if (state.finished || mustChoose(state) || mustExam(state)) return false;
+  // Same reveal gate as canBuy — see its comment.
+  if (state.last !== null && revealStep(state.last) < 2) return false;
 
   const player = state.players[state.turn];
   return player != null && handOf(player).length > 0;

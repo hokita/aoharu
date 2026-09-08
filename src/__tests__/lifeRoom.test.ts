@@ -1604,6 +1604,18 @@ describe('isRenderable over card fields', () => {
     expect(isRenderable(withPlayer({ shield: 'yes' }))).toBe(false);
   });
 
+  // A fractional rollDelta is otherwise finite and inside the magnitude
+  // bound, so it would slip past every other check here — and then feed
+  // straight into the next spin's `Math.max(1, roll + rollDelta)`, landing
+  // on a fractional board index. See rollDeltaOf's own integer guard for
+  // the matching fix on the cards.ts side.
+  it('rejects a fractional rollDelta, still accepts an integer one', () => {
+    expect(isRenderable(withPlayer({ rollDelta: 0.5 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: -2.5 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: 3 }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: 0 }))).toBe(true);
+  });
+
   it('bounds the play and buy log keys', () => {
     const room = playing([0, 'cid-a']);
     const withLast = (overrides: Record<string, unknown>): Room =>

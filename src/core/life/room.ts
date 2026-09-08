@@ -489,7 +489,7 @@ export function isRenderable(room: Room): boolean {
     if (
       rollDelta !== undefined &&
       (typeof rollDelta !== 'number' ||
-        !Number.isFinite(rollDelta) ||
+        !Number.isInteger(rollDelta) ||
         Math.abs(rollDelta) > MAX_STAT_MAGNITUDE)
     ) {
       return false;

@@ -85,7 +85,15 @@ describe('total readers', () => {
   it('read modifiers with safe defaults', () => {
     expect(rollDeltaOf({})).toBe(0);
     expect(rollDeltaOf({ rollDelta: 3 })).toBe(3);
+    expect(rollDeltaOf({ rollDelta: -2 })).toBe(-2);
     expect(rollDeltaOf({ rollDelta: Number.NaN })).toBe(0);
+    // A fractional rollDelta must read as 0, exactly like forcedRoll's face
+    // check below: it feeds straight into `Math.max(1, roll + rollDeltaOf)`,
+    // and a fractional result there hands STAGES[stage].board an index that
+    // is never one of its entries.
+    expect(rollDeltaOf({ rollDelta: 0.5 })).toBe(0);
+    expect(rollDeltaOf({ rollDelta: 2.5 })).toBe(0);
+    expect(rollDeltaOf({ rollDelta: Number.POSITIVE_INFINITY })).toBe(0);
     expect(forcedRollOf({})).toBeNull();
     expect(forcedRollOf({ forcedRoll: 1 })).toBe(1);
     expect(forcedRollOf({ forcedRoll: 9 })).toBeNull();

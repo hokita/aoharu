@@ -1205,6 +1205,67 @@ describe('playing attack cards', () => {
   });
 });
 
+// canUseCards already gates the UI on this in room.ts; these tests hold the
+// reducer itself to the same rule, since that is what makes it authoritative
+// — a stale or hand-built action reaches `reduce` directly, past the UI.
+describe('card actions wait for an open event reveal', () => {
+  /** The turn player given plenty of money and a card, so only the reveal
+   * gate — not means — can block canBuy/canPlay. */
+  const withMeans = (state: LifeState): LifeState => ({
+    ...state,
+    players: state.players.map((p, i) =>
+      i === state.turn
+        ? { ...p, stats: { ...p.stats, money: buyPrice(state.stage) + 50 }, cards: ['boots'] }
+        : p,
+    ),
+  });
+
+  /**
+   * A real event log — not hand-built — opened by spinning onto a tiered
+   * square, then walked forward to `step` with the same `advance` action the
+   * popup itself sends.
+   */
+  const openAt = (step: 0 | 1 | 2): LifeState => {
+    let state = withMeans(spin(createLife(['あなた', 'あいて']), 2, 0.1));
+    if (state.last === null || state.last.event === null) {
+      throw new Error('square 2 is expected to have an event');
+    }
+    for (let i = 0; i < step; i++) state = advance(state);
+    return state;
+  };
+
+  it('refuses a buy while the reveal is open (step 0 or 1)', () => {
+    for (const step of [0, 1] as const) {
+      const state = openAt(step);
+      expect(canBuy(state)).toBe(false);
+      expect(reduce(state, { type: 'buy', draw: 0 })).toBe(state);
+    }
+  });
+
+  it('refuses a play while the reveal is open (step 0 or 1)', () => {
+    for (const step of [0, 1] as const) {
+      const state = openAt(step);
+      expect(canPlay(state)).toBe(false);
+      expect(reduce(state, { type: 'play', card: 'boots' })).toBe(state);
+    }
+  });
+
+  it('allows both once the reveal is closed (step 2), and canBuy/canPlay agree', () => {
+    const state = openAt(2);
+    expect(canBuy(state)).toBe(true);
+    expect(canPlay(state)).toBe(true);
+
+    const turn = state.turn;
+    const bought = reduce(state, { type: 'buy', draw: 0 });
+    expect(bought).not.toBe(state);
+    expect(bought.players[turn].cards.length).toBe(state.players[turn].cards.length + 1);
+
+    const played = reduce(state, { type: 'play', card: 'boots' });
+    expect(played).not.toBe(state);
+    expect(played.players[turn].rollDelta).toBe(3);
+  });
+});
+
 describe('spins consuming card effects', () => {
   /** Player 0 with the given pending fields, fresh board. */
   const pending = (fields: Partial<Player>): LifeState => {
@@ -1220,6 +1281,22 @@ describe('spins consuming card effects', () => {
 
     expect(state.players[0].position).toBe(5);
     expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  // Regression for the P1 crash: a malformed document can carry a fractional
+  // rollDelta straight past Firestore rules (they cannot inspect individual
+  // player fields). Before rollDeltaOf required an integer, this fed
+  // `Math.max(1, action.roll + rollDeltaOf(player))` a fractional roll, which
+  // made `to` fractional and `STAGES[stage].board[to]` undefined — a throw
+  // inside the reducer's own spin path. With the fix, the fractional value
+  // reads as 0 and the spin behaves exactly as if rollDelta were absent.
+  it('a fractional rollDelta off a malformed document reads as 0 and does not throw', () => {
+    const state = pending({ rollDelta: 0.5 });
+
+    expect(() => spin(state, 2)).not.toThrow();
+    const after = spin(state, 2);
+    expect(after.players[0].position).toBe(2);
+    expect(after.players[0].rollDelta).toBe(0);
   });
 
   it('a forced roll wins over the thrown face and the delta, then clears', () => {

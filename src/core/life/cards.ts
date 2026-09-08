@@ -63,7 +63,7 @@ export function handOf(player: { cards?: unknown }): string[] {
 /** Pending spin bonus; absent or garbage reads as 0. */
 export function rollDeltaOf(player: { rollDelta?: unknown }): number {
   const delta = player?.rollDelta;
-  return typeof delta === 'number' && Number.isFinite(delta) ? delta : 0;
+  return typeof delta === 'number' && Number.isInteger(delta) ? delta : 0;
 }
 
 /** Pending forced face; only a real face 1..6 counts. */
