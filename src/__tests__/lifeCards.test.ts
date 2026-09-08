@@ -5,6 +5,7 @@ import {
   buyPrice,
   CARDS,
   cardById,
+  deckFor,
   drawCard,
   forcedRollOf,
   HAND_CAP,
@@ -47,15 +48,48 @@ describe('cardById', () => {
   });
 });
 
+describe('deckFor', () => {
+  it('is the three self cards for a solo table', () => {
+    expect(deckFor(1).map((card) => card.id)).toEqual(['boots', 'charm', 'aim']);
+    for (const card of deckFor(1)) expect(card.kind).toBe('self');
+  });
+
+  it('is the full six-card deck for a 2+ table', () => {
+    expect(deckFor(2)).toEqual(CARDS);
+    expect(deckFor(4)).toEqual(CARDS);
+  });
+
+  it('is total over garbage — an absent or malformed count reads as solo', () => {
+    for (const garbage of [undefined, Number.NaN, -1, 0, null, 'two'] as unknown[]) {
+      expect(deckFor(garbage as number).map((card) => card.id)).toEqual(['boots', 'charm', 'aim']);
+    }
+  });
+});
+
 describe('drawCard', () => {
-  it('reaches every card across the range', () => {
-    const drawn = new Set(CARDS.map((_, i) => drawCard((i + 0.5) / CARDS.length)));
+  it('reaches every card across the range for a 2+ table', () => {
+    const drawn = new Set(CARDS.map((_, i) => drawCard((i + 0.5) / CARDS.length, 2)));
     expect(drawn.size).toBe(CARDS.length);
   });
 
   it('stays inside the deck for a draw of exactly 1', () => {
-    expect(drawCard(1)).toBe(CARDS[CARDS.length - 1]);
-    expect(drawCard(0)).toBe(CARDS[0]);
+    expect(drawCard(1, 2)).toBe(CARDS[CARDS.length - 1]);
+    expect(drawCard(0, 2)).toBe(CARDS[0]);
+    expect(drawCard(1, 1)).toBe(deckFor(1)[deckFor(1).length - 1]);
+    expect(drawCard(0, 1)).toBe(deckFor(1)[0]);
+  });
+
+  it('never draws an attack card for a solo table, across the whole range', () => {
+    for (let i = 0; i <= 20; i++) {
+      const draw = i / 20;
+      expect(drawCard(draw, 1).kind).toBe('self');
+    }
+  });
+
+  it('still reaches every card, including attacks, for a 2+ table', () => {
+    const drawn = new Set<string>();
+    for (let i = 0; i <= 60; i++) drawn.add(drawCard(i / 60, 2).id);
+    expect(drawn).toEqual(new Set(CARDS.map((c) => c.id)));
   });
 });
 

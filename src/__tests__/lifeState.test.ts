@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawEvent, GOAL_INDEX, STAGES } from '../core/life/board';
-import { billAmount, buyPrice, drawCard, HAND_CAP, stressAmount } from '../core/life/cards';
+import {
+  billAmount,
+  buyPrice,
+  CARDS,
+  cardById,
+  drawCard,
+  HAND_CAP,
+  stressAmount,
+} from '../core/life/cards';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
@@ -1006,7 +1014,7 @@ describe('the buy action', () => {
   it('sells the drawn card, charges the stage price, and keeps the turn', () => {
     const state = buy(createLife(['あなた', 'あいて']), 0.99);
 
-    expect(state.players[0].cards).toEqual([drawCard(0.99).id]);
+    expect(state.players[0].cards).toEqual([drawCard(0.99, 2).id]);
     expect(state.players[0].stats.money).toBe(START_STATS.money - buyPrice(0));
     expect(state.turn).toBe(0); // still the buyer's turn — they haven't thrown
   });
@@ -1022,7 +1030,7 @@ describe('the buy action', () => {
       event: null,
       advancedFrom: null,
       step: 2,
-      bought: drawCard(0).id,
+      bought: drawCard(0, 1).id,
     });
   });
 
@@ -1352,10 +1360,13 @@ describe('カードマス', () => {
     const square = cardSquare();
     const state = spin(createLife(['あなた']), square, 0.99);
 
-    expect(state.players[0].cards).toEqual([drawCard(0.99).id]);
+    // Solo table: dealt from the solo (self-only) deck — see the deadlock
+    // fix in Part 1 — so this draw lands on 'aim', not the full deck's
+    // stressball at the same draw value.
+    expect(state.players[0].cards).toEqual([drawCard(0.99, 1).id]);
     expect(state.players[0].stats).toEqual(START_STATS); // free, unlike buying
     expect(state.last?.event).toBeNull();
-    expect(state.last?.bought).toBe(drawCard(0.99).id);
+    expect(state.last?.bought).toBe(drawCard(0.99, 1).id);
     expect(state.last?.step).toBe(2);
   });
 
@@ -1369,5 +1380,93 @@ describe('カードマス', () => {
 
     expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
     expect(state.last !== null && 'bought' in state.last).toBe(false);
+  });
+});
+
+// The P2 fix: a solo match (legal — the lobby starts with one claimed seat)
+// must never deal an attack card, since playCard's attack branch can never
+// find a legal target and targetOptions offers nobody. Without this, a
+// uniform draw over all six cards eventually fills the 3-card hand with
+// attacks, and the card system deadlocks for the rest of the run.
+describe('solo tables never draw attack cards (P2 deadlock fix)', () => {
+  const draws = Array.from({ length: 25 }, (_, i) => i / 25); // sweeps [0, 1)
+  const attackIds = new Set(CARDS.filter((c) => c.kind === 'attack').map((c) => c.id));
+  const cardSquare = (stage = 0): number =>
+    STAGES[stage].board.findIndex((square) => square.card === true);
+
+  it('a solo buyer never receives an attack card, across the draw range', () => {
+    for (const draw of draws) {
+      const state = reduce(createLife(['あなた']), { type: 'buy', draw });
+      const dealt = state.players[0].cards[0];
+      expect(dealt).toBeDefined();
+      expect(attackIds.has(dealt)).toBe(false);
+    }
+  });
+
+  it('a solo player landing on カードマス never receives an attack card, across the draw range', () => {
+    const square = cardSquare();
+    for (const draw of draws) {
+      const state = spin(createLife(['あなた']), square, draw);
+      const dealt = state.players[0].cards[0];
+      expect(dealt).toBeDefined();
+      expect(attackIds.has(dealt)).toBe(false);
+    }
+  });
+
+  it('a 2-player match can still receive attack cards, across the draw range', () => {
+    const bought = draws.map(
+      (draw) => reduce(createLife(['あなた', 'あいて']), { type: 'buy', draw }).players[0].cards[0],
+    );
+    const square = cardSquare();
+    const dealt = draws.map(
+      (draw) => spin(createLife(['あなた', 'あいて']), square, draw).players[0].cards[0],
+    );
+    expect([...bought, ...dealt].some((id) => attackIds.has(id))).toBe(true);
+  });
+});
+
+describe('canPlay requires an actually-playable card (P2 deadlock fix)', () => {
+  const withCards = (names: string[], hand: string[]): LifeState => {
+    const base = createLife(names);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand } : p)),
+    };
+  };
+
+  it('is false for a solo player holding only attack cards', () => {
+    expect(canPlay(withCards(['あなた'], ['mischief']))).toBe(false);
+    expect(canPlay(withCards(['あなた'], ['bill', 'stressball']))).toBe(false);
+  });
+
+  it('is true for a solo player once a self card joins the hand', () => {
+    expect(canPlay(withCards(['あなた'], ['mischief', 'boots']))).toBe(true);
+  });
+
+  it('is still true for a 2-player holder of an attack card', () => {
+    expect(canPlay(withCards(['あなた', 'あいて'], ['mischief']))).toBe(true);
+  });
+
+  it('skips unknown hand entries rather than counting them as playable', () => {
+    expect(canPlay(withCards(['あなた'], ['ninja', 'mischief']))).toBe(false);
+  });
+
+  // The end-to-end deadlock: a legacy solo document — written before this
+  // fix, or by an old bundle still cached in a client — can already hold a
+  // hand of nothing but attack cards. canPlay must not light up カード over
+  // it, since every つかう in it is inert.
+  it('closes the deadlock: a legacy all-attack solo hand cannot be played', () => {
+    const state = withCards(['あなた'], ['mischief', 'bill', 'stressball']);
+    expect(canPlay(state)).toBe(false);
+  });
+
+  // And per Part 1, a solo player can no longer *reach* that hand by
+  // drawing — the sweep above already proves it; this pins the specific
+  // legacy hand as unreachable going forward.
+  it('and per Part 1, a solo player cannot reach that hand by drawing', () => {
+    for (let i = 0; i < 20; i++) {
+      const draw = i / 20;
+      expect(cardById(drawCard(draw, 1).id)?.kind).toBe('self');
+    }
   });
 });

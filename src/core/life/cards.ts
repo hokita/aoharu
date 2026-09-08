@@ -26,9 +26,21 @@ export function cardById(id: unknown): Card | null {
   return CARDS.find((card) => card.id === id) ?? null;
 }
 
-/** A draw in [0,1] → a card; clamped like drawEvent, for the same reason. */
-export function drawCard(draw: number): Card {
-  return CARDS[Math.min(CARDS.length - 1, Math.floor(draw * CARDS.length))];
+/** Attack cards need a target; a solo table has nobody to hit. Total over
+ * garbage — anything short of a real 2+ count reads as solo, the same way
+ * `handOf` reads a malformed hand as empty. */
+export function deckFor(playerCount: number): Card[] {
+  if (typeof playerCount === 'number' && Number.isFinite(playerCount) && playerCount >= 2) {
+    return CARDS;
+  }
+  return CARDS.filter((card) => card.kind === 'self');
+}
+
+/** A draw in [0,1] → a card from the table-sized deck; clamped like
+ * drawEvent, for the same reason. */
+export function drawCard(draw: number, playerCount: number): Card {
+  const deck = deckFor(playerCount);
+  return deck[Math.min(deck.length - 1, Math.floor(draw * deck.length))];
 }
 
 /** A hand never holds more than this; a draw over it deals nothing. */

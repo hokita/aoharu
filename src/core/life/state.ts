@@ -331,7 +331,7 @@ function buyCard(state: LifeState, draw: number): LifeState {
 
   const index = state.turn;
   const player = state.players[index];
-  const card = drawCard(draw);
+  const card = drawCard(draw, state.players.length);
   const players = state.players.map((p, i) =>
     i === index
       ? {
@@ -360,7 +360,14 @@ function buyCard(state: LifeState, draw: number): LifeState {
 
 /**
  * Whether the turn player may play a card right now: their own pre-spin
- * window with anything in hand. The gates are `canBuy`'s, minus money.
+ * window with at least one card in hand that could actually be played. A
+ * `self` card always qualifies; an `attack` card only qualifies when there
+ * is someone else at the table to hit — otherwise `playCard`'s target check
+ * would refuse it regardless. This matters on a legacy solo document (or
+ * one written before this fix) that already holds an attack card: without
+ * this, カード would light up over a hand where every つかう is inert. The
+ * gates before it are `canBuy`'s, minus money. Unknown hand entries — junk
+ * off the network — are skipped, not counted as playable.
  */
 export function canPlay(state: LifeState): boolean {
   if (state.finished || mustChoose(state) || mustExam(state)) return false;
@@ -368,7 +375,12 @@ export function canPlay(state: LifeState): boolean {
   if (state.last !== null && revealStep(state.last) < 2) return false;
 
   const player = state.players[state.turn];
-  return player != null && handOf(player).length > 0;
+  if (player == null) return false;
+  return handOf(player).some((id) => {
+    const card = cardById(id);
+    if (card === null) return false;
+    return card.kind === 'self' || state.players.length >= 2;
+  });
 }
 
 /** Plays one card from the turn player's hand. Total: illegal → unchanged. */
@@ -486,7 +498,9 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // カードマス deal a card, not an event — free, unlike the shop, which is
   // what the tile's promise is. A full hand walks away with nothing.
   const dealt =
-    square.card === true && handOf(player).length < HAND_CAP ? drawCard(action.draw) : null;
+    square.card === true && handOf(player).length < HAND_CAP
+      ? drawCard(action.draw, state.players.length)
+      : null;
   // A job only means anything at 社会人. One held earlier can only have come
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
