@@ -5,7 +5,14 @@
 // game needs. The sample runs with one player; `players` is a list because
 // that is the only difference between this and the multiplayer version.
 
-import { GOAL_INDEX, type LifeEvent, STAGES } from './board';
+import {
+  downgradeTier,
+  GOAL_INDEX,
+  type LifeEvent,
+  STAGES,
+  STRESS_LIMIT,
+  type Tier,
+} from './board';
 import {
   billAmount,
   buyPrice,
@@ -68,6 +75,14 @@ export interface TurnLog {
   to: number;
   /** The event drawn on landing, or null on a square with no tier. */
   event: LifeEvent | null;
+  /**
+   * The tier `event` was drawn from — present exactly when `event` is
+   * (never `undefined`-valued: Firestore rejects that). Stored rather than
+   * recomputed from the square because stress can downgrade it (see the
+   * spin branch), and the scene must color the popup by what was dealt,
+   * not by what the board promised.
+   */
+  tier?: Tier;
   /**
    * The job just chosen — present only on a choose log, absent on every
    * other kind (never `undefined`-valued: Firestore rejects that).
@@ -597,6 +612,14 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // job's pools instead of the stage's; only 社会人 hands jobs out, so the
   // stage needs no separate check here.
   const square = STAGES[state.stage].board[to];
+  // A stressed landing is unluckier than the square promises: carrying
+  // STRESS_LIMIT or more onto a square drops its tier one step. Measured on
+  // the stress carried *in* — the event about to apply cannot sour its own
+  // draw, only the next landing's.
+  const tier =
+    square.tier !== null && player.stats.stress >= STRESS_LIMIT
+      ? downgradeTier(square.tier)
+      : square.tier;
   // カードマス deal a card, not an event — free, unlike the shop, which is
   // what the tile's promise is. A full hand walks away with nothing.
   const dealt =
@@ -611,20 +634,27 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // The eligible romance events ride *behind* the base pool, so a draw that
   // used to land a base event still lands the same one — only the top of the
   // range reaches romance. Which events are eligible reads the player's own
-  // standing, so the merged pool is as deterministic as the base one.
+  // standing, so the merged pool is as deterministic as the base one. The
+  // whole draw reads `tier`, not `square.tier`: a stressed landing deals its
+  // downgraded pools — romance eligibility included.
   let romance: RomanceEvent | null = null;
   let event: LifeEvent | null = null;
-  // おまもり blocks the square's own tier, not the event it would have
-  // drawn: a bad-or-terrible landing is turned away before anything is
-  // drawn from the pool, and is consumed doing it.
-  const shielded = shieldOf(player) && (square.tier === 'bad' || square.tier === 'terrible');
-  if (square.tier && !shielded) {
-    const base: LifeEvent[] = job
-      ? job.events[square.tier]
-      : STAGES[state.stage].events[square.tier];
+  // おまもり blocks the tier about to be dealt, not the event it would have
+  // drawn: a bad-or-terrible landing is turned away before anything comes
+  // out of the pool, and is consumed doing it.
+  //
+  // `tier`, not `square.tier`, on purpose — stress downgrades a landing, so
+  // a good square can deal a bad event, and the charm is exactly what the
+  // player bought to be spared that one. Reading the square's promise
+  // instead would leave the charm inert on the landing it most needs to
+  // eat, and spend it on a bad square that stress had already soured past
+  // what it blocks.
+  const shielded = shieldOf(player) && (tier === 'bad' || tier === 'terrible');
+  if (tier && !shielded) {
+    const base: LifeEvent[] = job ? job.events[tier] : STAGES[state.stage].events[tier];
     const pool: (LifeEvent | RomanceEvent)[] = [
       ...base,
-      ...romancePool(state.stage, square.tier, partnerOf(player)),
+      ...romancePool(state.stage, tier, partnerOf(player)),
     ];
     // Clamped like drawEvent, and for the same reason: a draw of exactly 1
     // off the network would otherwise index past the pool.
@@ -692,6 +722,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       from: player.position,
       to,
       event,
+      ...(event && tier ? { tier } : {}),
       advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,

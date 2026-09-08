@@ -8,6 +8,7 @@ import {
   STAGE_LENGTH,
   STAGE_NAMES,
   STAGES,
+  STRESS_LIMIT,
   type Tier,
 } from '../core/life/board';
 import { type CardKind, cardById, handOf } from '../core/life/cards';
@@ -87,8 +88,11 @@ import {
 import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
 import {
   boardButtons,
+  dealtTier,
   eventPanel,
+  luckDowngraded,
   othersLine,
+  STRESS_NOTE,
   signed,
   type TapPhase,
   turnKind,
@@ -96,6 +100,7 @@ import {
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {
   ARROW_TEXTURE,
+  badgeTexture,
   CONFETTI_TEXTURE,
   ensureLifeTextures,
   ensureRoundedRect,
@@ -335,6 +340,7 @@ export class LifeScene extends Phaser.Scene {
   private eventOwner!: Phaser.GameObjects.Text;
   private eventIcon!: Phaser.GameObjects.Image;
   private eventLabel!: Phaser.GameObjects.Text;
+  private stressNote!: Phaser.GameObjects.Text;
   private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
   private eventOthers!: Phaser.GameObjects.Text;
   private nextButton!: Phaser.GameObjects.Image;
@@ -604,22 +610,29 @@ export class LifeScene extends Phaser.Scene {
   private drawBoardChrome(): void {
     // The path ribbon first, under everything: the snake is the board's
     // shape, and drawing it makes the walking order legible at a glance.
+    // Two passes — a dark casing under a lighter fill — so it reads as a
+    // road rather than a stroke; the circles round the joints of each pass.
     const ribbon = this.add.graphics();
-    ribbon.lineStyle(16, 0x1b2848, 1);
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      const a = tileCenter(index);
-      const b = tileCenter(index + 1);
-      ribbon.lineBetween(a.x, a.y, b.x, b.y);
-    }
-    // Round the corners the line caps leave square.
-    ribbon.fillStyle(0x1b2848, 1);
-    for (let index = 0; index < STAGE_LENGTH; index++) {
-      const { x, y } = tileCenter(index);
-      ribbon.fillCircle(x, y, 8);
+    const passes = [
+      { width: 20, radius: 10, color: 0x101a34 },
+      { width: 12, radius: 6, color: 0x2b3c6b },
+    ];
+    for (const pass of passes) {
+      ribbon.lineStyle(pass.width, pass.color, 1);
+      for (let index = 0; index < STAGE_LENGTH - 1; index++) {
+        const a = tileCenter(index);
+        const b = tileCenter(index + 1);
+        ribbon.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      ribbon.fillStyle(pass.color, 1);
+      for (let index = 0; index < STAGE_LENGTH; index++) {
+        const { x, y } = tileCenter(index);
+        ribbon.fillCircle(x, y, pass.radius);
+      }
     }
     for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const { x, y } = connectorCenter(index);
-      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.85);
+      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.95);
     }
 
     // ゴール breathes: the one square worth walking toward.
@@ -658,7 +671,7 @@ export class LifeScene extends Phaser.Scene {
         ),
       );
       if (square.tier) {
-        this.boardLayer.add(this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1));
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier)));
         this.boardLayer.add(
           this.add
             .image(x, y, TIER_THEME[square.tier].icon)
@@ -1128,6 +1141,8 @@ export class LifeScene extends Phaser.Scene {
     for (const key of STAT_KEYS) {
       this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
     }
+    // Warn before it bites: at the limit every landing deals one tier down.
+    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? LOSS : '#e8f4ff');
 
     // A turn can animate underneath an open panel; without this it would show
     // the stats from before the event that just resolved.
@@ -1665,8 +1680,9 @@ export class LifeScene extends Phaser.Scene {
 
     this.setEventActive(true);
     // The extremes get a burst; the middle tiers stay quiet so the loud ones
-    // keep meaning something.
-    const { tier } = STAGES[state.stage].board[log.to];
+    // keep meaning something. By the dealt tier, not the square's: stress can
+    // downgrade a landing, and a great square that dealt good must not star.
+    const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
     if (tier === 'great') this.starBurst.explode(26);
     else if (tier === 'terrible') this.puffBurst.explode(18);
     done();
@@ -1679,16 +1695,19 @@ export class LifeScene extends Phaser.Scene {
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
     this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
-    if (square.tier) {
+    const tier = dealtTier(log, square);
+    if (tier) {
       this.eventIcon
-        .setTexture(TIER_THEME[square.tier].icon)
-        .setTint(TIER_THEME[square.tier].iconTint)
+        .setTexture(TIER_THEME[tier].icon)
+        .setTint(TIER_THEME[tier].iconTint)
         .setVisible(true);
-      this.eventBand.setTexture(this.bandTexture(square.tier)).setVisible(true);
+      this.eventBand.setTexture(this.bandTexture(tier)).setVisible(true);
     } else {
       this.eventIcon.setVisible(false);
       this.eventBand.setVisible(false);
     }
+    // A good square that dealt a bad card needs to read as a rule, not a bug.
+    this.stressNote.setVisible(luckDowngraded(log, square));
     // Both callers reach here only with an event to draw; the fallbacks keep
     // this total rather than asserting a shape off the network.
     this.eventLabel.setText(log.event?.label ?? '');
@@ -2388,6 +2407,11 @@ export class LifeScene extends Phaser.Scene {
     this.eventLabel = this.add
       .text(0, -62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
       .setOrigin(0.5);
+    this.stressNote = this.add
+      .text(0, -38, STRESS_NOTE, { ...TEXT_STYLE, fontSize: '13px' })
+      .setOrigin(0.5)
+      .setColor(LOSS)
+      .setVisible(false);
     // One cell per stat, in STAT_KEYS order, filling the grid row-major. Built
     // once and reused like every other panel here, which is why `statLines`
     // always returns six rows rather than only the ones an event touched.
@@ -2448,6 +2472,7 @@ export class LifeScene extends Phaser.Scene {
       this.eventOwner,
       this.eventIcon,
       this.eventLabel,
+      this.stressNote,
       ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
       this.eventOthers,
       next.image,

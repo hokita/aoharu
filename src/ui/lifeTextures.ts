@@ -20,6 +20,27 @@ function shade(color: number, factor: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
+/** A packed colour as the `#rrggbb` string the canvas 2D API wants. */
+export function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * The two stops a chip's vertical gradient runs between, derived from the
+ * tier's one `fill` so the theme stays a single colour per tier. Shading a
+ * dark fill multiplicatively barely moves it, so the top stop also gets a
+ * small additive lift — enough that the gradient reads on 0x0e-class fills.
+ */
+export function chipGradient(fill: number): { top: number; bottom: number } {
+  const lift = (color: number, amount: number) => {
+    const r = Math.min(255, ((color >> 16) & 0xff) + amount);
+    const g = Math.min(255, ((color >> 8) & 0xff) + amount);
+    const b = Math.min(255, (color & 0xff) + amount);
+    return (r << 16) | (g << 8) | b;
+  };
+  return { top: lift(shade(fill, 1.25), 12), bottom: shade(fill, 0.68) };
+}
+
 /** One pawn texture per seat, in seat order. */
 export const PAWN_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-pawn-${seat}`);
 /** Canvas size of one pawn. */
@@ -29,6 +50,11 @@ const PAWN_HEIGHT = 42;
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
 export function tileTexture(tier: Tier | 'start' | 'goal' | 'card'): string {
   return `life-tile-${tier}`;
+}
+
+/** The recessed disc behind a tier chip's icon. */
+export function badgeTexture(tier: Tier): string {
+  return `life-badge-${tier}`;
 }
 
 export const ARROW_TEXTURE = 'life-arrow';
@@ -57,10 +83,34 @@ interface RoundedRectStyle {
 }
 
 /**
+ * Traces a rounded rectangle into `ctx`'s current path. arcTo rather than the
+ * newer ctx.roundRect, which older iOS Safari lacks.
+ */
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+
+/**
  * A rounded-rect texture — chip, button or panel — keyed by the caller, drawn
  * once. The canvas is `width + 2*CHIP_PAD` square of the shape so the baked
  * shadow has room; images made from these should offset their display origin
  * by nothing, since the shape itself stays centred in the canvas.
+ *
+ * Drawn through a CanvasTexture rather than Phaser Graphics: the 2D context's
+ * gradients and blurred shadows are what keep the shapes from reading flat.
  */
 export function ensureRoundedRect(
   scene: Phaser.Scene,
@@ -71,39 +121,97 @@ export function ensureRoundedRect(
   style: RoundedRectStyle,
 ): string {
   if (scene.textures.exists(key)) return key;
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  const texture = scene.textures.createCanvas(key, width + CHIP_PAD * 2, height + CHIP_PAD * 2);
+  if (!texture) return key;
+  const ctx = texture.getContext();
   const { fill, stroke, strokeWidth = 2, shadow = true, raised = true } = style;
 
+  // Body and shadow in one pass: with shadow state set, the fill paints both.
+  ctx.save();
   if (shadow) {
-    g.fillStyle(0x000000, 0.35);
-    g.fillRoundedRect(CHIP_PAD + 1, CHIP_PAD + 4, width, height, radius);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 3;
   }
-  g.fillStyle(fill, 1);
-  g.fillRoundedRect(CHIP_PAD, CHIP_PAD, width, height, radius);
+  traceRoundedRect(ctx, CHIP_PAD, CHIP_PAD, width, height, radius);
+  const body = ctx.createLinearGradient(0, CHIP_PAD, 0, CHIP_PAD + height);
   if (raised) {
-    g.fillStyle(0xffffff, 0.09);
-    g.fillRoundedRect(CHIP_PAD + 2, CHIP_PAD + 2, width - 4, height / 2 - 2, {
-      tl: radius - 2,
-      tr: radius - 2,
-      bl: 0,
-      br: 0,
-    });
-    g.fillStyle(0x000000, 0.14);
-    g.fillRoundedRect(CHIP_PAD + 2, CHIP_PAD + height - height / 4, width - 4, height / 4 - 2, {
-      tl: 0,
-      tr: 0,
-      bl: radius - 2,
-      br: radius - 2,
-    });
+    const { top, bottom } = chipGradient(fill);
+    body.addColorStop(0, cssColor(top));
+    body.addColorStop(1, cssColor(bottom));
+  } else {
+    body.addColorStop(0, cssColor(fill));
+    body.addColorStop(1, cssColor(fill));
   }
-  if (stroke !== undefined) {
-    g.lineStyle(strokeWidth, stroke, 1);
-    g.strokeRoundedRect(CHIP_PAD, CHIP_PAD, width, height, radius);
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.restore();
+
+  if (raised) {
+    // Gloss: a white cap fading out halfway down, clipped to the chip.
+    ctx.save();
+    traceRoundedRect(ctx, CHIP_PAD, CHIP_PAD, width, height, radius);
+    ctx.clip();
+    const gloss = ctx.createLinearGradient(0, CHIP_PAD, 0, CHIP_PAD + height * 0.55);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(CHIP_PAD, CHIP_PAD, width, height * 0.55);
+    // A light inner line under the top edge sells the bevel.
+    traceRoundedRect(ctx, CHIP_PAD + 1.5, CHIP_PAD + 1.5, width - 3, height - 3, radius - 1.5);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
   }
 
-  g.generateTexture(key, width + CHIP_PAD * 2, height + CHIP_PAD * 2);
-  g.destroy();
+  if (stroke !== undefined) {
+    traceRoundedRect(ctx, CHIP_PAD, CHIP_PAD, width, height, radius);
+    ctx.strokeStyle = cssColor(stroke);
+    ctx.lineWidth = strokeWidth;
+    ctx.stroke();
+  }
+
+  texture.refresh();
   return key;
+}
+
+/** Badge canvas size: the disc plus a pixel of breathing room per side. */
+const BADGE_RADIUS = 21;
+const BADGE_SIZE = BADGE_RADIUS * 2 + 4;
+
+/**
+ * The disc behind a tier icon, shaded opposite to the chip — dark at the top,
+ * light at the bottom — so it reads as a recess in the raised chip.
+ */
+function drawBadge(scene: Phaser.Scene, key: string, color: number): void {
+  if (scene.textures.exists(key)) return;
+  const texture = scene.textures.createCanvas(key, BADGE_SIZE, BADGE_SIZE);
+  if (!texture) return;
+  const ctx = texture.getContext();
+  const centre = BADGE_SIZE / 2;
+
+  const recess = ctx.createLinearGradient(0, centre - BADGE_RADIUS, 0, centre + BADGE_RADIUS);
+  recess.addColorStop(0, cssColor(shade(color, 0.7)));
+  recess.addColorStop(1, cssColor(shade(color, 1.2)));
+  ctx.beginPath();
+  ctx.arc(centre, centre, BADGE_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = recess;
+  ctx.fill();
+
+  // A dark upper rim and a light lower arc: the inner-shadow half of a recess.
+  ctx.beginPath();
+  ctx.arc(centre, centre, BADGE_RADIUS - 0.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(centre, centre, BADGE_RADIUS - 1.5, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  texture.refresh();
 }
 
 function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
@@ -214,6 +322,7 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
       fill: theme.fill,
       stroke: theme.stroke,
     });
+    drawBadge(scene, badgeTexture(tier), theme.badge);
   }
   ensureRoundedRect(scene, tileTexture('start'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: 0x1d2b4d,
