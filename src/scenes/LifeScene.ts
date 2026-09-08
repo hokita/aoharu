@@ -1859,9 +1859,17 @@ export class LifeScene extends Phaser.Scene {
    */
   private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
     this.setJobActive(false);
+    // playTurn returns early for a job choice without ever reaching reveal,
+    // so none of reveal's setEventActive(false) calls run for this beat. A
+    // watcher whose listener coalesced away the previous event's closing
+    // snapshot can still be showing that stale popup when this log arrives —
+    // and finishTurn's refreshSpin reads eventUi.visible, so left stale it
+    // disables ルーレット on every device for good. Unguarded, matching the
+    // shielded branch in reveal: setEventActive already no-ops when nothing
+    // is open.
+    this.setEventActive(false);
     // Two tabs share one clientId through localStorage, so one tab can hold
-    // カード open while the other commits the job choice. `setEventActive`
-    // has no part in this beat, so nothing else retires it. Guarded because
+    // カード open while the other commits the job choice. Guarded because
     // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
     // both modal refreshes; on the ordinary path there is nothing to close.
     if (this.handUi.visible) this.setHandActive(false);
@@ -1979,6 +1987,15 @@ export class LifeScene extends Phaser.Scene {
    * and the guard below is for the redraw path where it is not.
    */
   private playCardUsed(log: TurnLog, state: LifeState, done: () => void): void {
+    // playTurn returns early for a card play without ever reaching reveal,
+    // so none of reveal's setEventActive(false) calls run for this beat. A
+    // watcher whose listener coalesced away the previous event's closing
+    // snapshot can still be showing that stale popup when this log arrives —
+    // and finishTurn's refreshSpin reads eventUi.visible, so left stale it
+    // disables ルーレット on every device for good. Unguarded, matching the
+    // shielded branch in reveal: setEventActive already no-ops when nothing
+    // is open.
+    this.setEventActive(false);
     // Guarded because setHandActive re-enters refreshSpin, refreshBoardButtons
     // and both modal refreshes; on the ordinary path the tap already shut it.
     if (this.handUi.visible) this.setHandActive(false);
@@ -2011,6 +2028,13 @@ export class LifeScene extends Phaser.Scene {
    * why a roll-0 log must not reach it.
    */
   private playCardBought(state: LifeState, done: () => void): void {
+    // Same stale-popup hazard as playCardUsed: playTurn returns early for a
+    // card buy without ever reaching reveal, so a popup left over from a
+    // coalesced snapshot would sit through this beat too and wedge
+    // finishTurn's refreshSpin read of eventUi.visible. Unguarded, matching
+    // the shielded branch in reveal: setEventActive already no-ops when
+    // nothing is open.
+    this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
     this.state = state;
     this.renderStage(state);
@@ -2027,9 +2051,17 @@ export class LifeScene extends Phaser.Scene {
    */
   private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
     this.setExamActive(false);
+    // playTurn returns early for an exam result without ever reaching
+    // reveal, so none of reveal's setEventActive(false) calls run for this
+    // beat. A watcher whose listener coalesced away the previous event's
+    // closing snapshot can still be showing that stale popup when this log
+    // arrives — and finishTurn's refreshSpin reads eventUi.visible, so left
+    // stale it disables ルーレット on every device for good. Unguarded,
+    // matching the shielded branch in reveal: setEventActive already
+    // no-ops when nothing is open.
+    this.setEventActive(false);
     // Two tabs share one clientId through localStorage, so one tab can hold
-    // カード open while the other commits the exam result. `setEventActive`
-    // has no part in this beat, so nothing else retires it. Guarded because
+    // カード open while the other commits the exam result. Guarded because
     // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
     // both modal refreshes; on the ordinary path there is nothing to close.
     if (this.handUi.visible) this.setHandActive(false);

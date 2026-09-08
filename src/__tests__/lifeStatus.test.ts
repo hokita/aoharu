@@ -1873,9 +1873,13 @@ function fakeJobChosenScene(clientId: string) {
   return {
     ...fakeSplashRig(),
     clientId,
+    eventUi: panel(),
     statusUi: panel(),
     handUi: panel(),
     jobUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
     setJobActive(active: boolean) {
       this.jobUi.setVisible(active);
     },
@@ -1915,6 +1919,33 @@ describe('playJobChosen', () => {
 
     expect(scene.handUi.visible).toBe(false);
   });
+
+  // playTurn returns early for a job choice without ever reaching reveal,
+  // so none of reveal's setEventActive(false) calls run for this beat. A
+  // watcher whose listener coalesced away the previous event's closing
+  // snapshot can still be showing that stale popup when this job-choice log
+  // arrives — and refreshSpin reads eventUi.visible, so a popup left open
+  // here disables ルーレット for good, same wedge as the one Codex flagged
+  // on playCardUsed.
+  it('retires a stale event popup before playing the job splash', () => {
+    const scene = fakeJobChosenScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      job: 'freeter',
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playJobChosen(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
 });
 
 /**
@@ -1934,9 +1965,13 @@ function fakeExamResultScene(clientId: string) {
   });
   return {
     clientId,
+    eventUi: panel(),
     statusUi: panel(),
     handUi: panel(),
     examUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
     setExamActive(active: boolean) {
       this.examUi.setVisible(active);
     },
@@ -1976,5 +2011,141 @@ describe('playExamResult', () => {
     scene.playExamResult(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
+  });
+
+  // playTurn returns early for an exam result without ever reaching reveal,
+  // so none of reveal's setEventActive(false) calls run for this beat. A
+  // watcher whose listener coalesced away the previous event's closing
+  // snapshot can still be showing that stale popup when this exam-result log
+  // arrives — and refreshSpin reads eventUi.visible, so a popup left open
+  // here disables ルーレット for good, same wedge as the one Codex flagged
+  // on playCardUsed.
+  it('retires a stale event popup before playing the exam splash', () => {
+    const scene = fakeExamResultScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 3,
+      from: 10,
+      to: 10,
+      event: null,
+      exam: { roll: 3, required: 50, passed: true },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playExamResult(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playCardUsed` touches: the
+ * two guards ahead of the splash, plus `playSplash` stubbed out — its own
+ * mechanics (and the finishTurn it drives) are exercised elsewhere, and
+ * stubbing it keeps this harness to the guards playCardUsed itself runs.
+ */
+function fakeCardUsedScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    eventUi: panel(),
+    statusUi: panel(),
+    handUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    playSplash: vi.fn(),
+    playCardUsed: LifeScene.prototype['playCardUsed'],
+  };
+}
+
+describe('playCardUsed', () => {
+  // Codex's flagged finding: playTurn returns early for a card play without
+  // ever reaching reveal, so none of reveal's setEventActive(false) calls
+  // run for this beat. A watcher whose listener coalesced away the previous
+  // event's closing snapshot can still be showing that stale popup when this
+  // card-play log arrives — and refreshSpin reads eventUi.visible, so a
+  // popup left open here disables ルーレット on every device for good, with
+  // no further snapshot ever due to close it.
+  it('retires a stale event popup before playing the card-used splash', () => {
+    const scene = fakeCardUsedScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      card: { id: 'boots', left: 0 },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    scene.playCardUsed(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playCardBought` touches: the
+ * one guard ahead of the immediate finish — no splash, so no rig needed.
+ */
+function fakeCardBoughtScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    eventUi: panel(),
+    handUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    playCardBought: LifeScene.prototype['playCardBought'],
+  };
+}
+
+describe('playCardBought', () => {
+  // Same gap as playCardUsed, on the sibling beat: playTurn returns early
+  // for a card buy without ever reaching reveal, so a stale popup left over
+  // from a coalesced snapshot stays up through this beat too, wedging
+  // refreshSpin's read of eventUi.visible the same way.
+  it('retires a stale event popup before finishing the turn', () => {
+    const scene = fakeCardBoughtScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    scene.playCardBought(state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
   });
 });
