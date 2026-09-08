@@ -34,7 +34,7 @@ import {
   seatOfPlayer,
   startMatch,
 } from '../core/life/room';
-import type { LifeState, Player, TurnLog } from '../core/life/state';
+import { type LifeState, type Player, SEQ_CEILING, type TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
@@ -1716,5 +1716,39 @@ describe('isRenderable and seq', () => {
     const state = { ...(room.state as LifeState), seq: near, last: lastLike({ seq: near }) };
 
     expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  // Finding 1's fix: reduce now wraps the top seq value to 0 rather than
+  // incrementing past it, so isRenderable's accepted range — [0, SEQ_CEILING)
+  // — is exactly what the reducer can produce, top value included, with no
+  // headroom held back for a `+ 1` that no longer happens raw.
+  it('accepts every value in [0, SEQ_CEILING), including the top the reducer can mint', () => {
+    const room = playing([0, 'cid-a']);
+    const top = SEQ_CEILING - 1;
+    const state = { ...(room.state as LifeState), seq: top, last: lastLike({ seq: top }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  // A real reducer-produced successor of the top value, via applySpin rather
+  // than a hand-built fixture: the wrap actually happens, and the room that
+  // results is one every client still accepts.
+  it('accepts the actual wrapped successor a spin produces at the top of the range', () => {
+    const room = playing([0, 'cid-a']);
+    const atTop = { ...room, state: { ...(room.state as LifeState), seq: SEQ_CEILING - 1 } };
+
+    const wrapped = applySpin(atTop, { type: 'spin', roll: 3, draw: 0.5 });
+
+    expect(wrapped.state?.seq).toBe(0);
+    expect(isRenderable(wrapped)).toBe(true);
+  });
+
+  // Still rejected: a seq at or past the ceiling is not one the reducer's
+  // wrap can ever produce, so it can only come from a forged document.
+  it('still rejects a genuinely out-of-range seq at SEQ_CEILING itself', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: SEQ_CEILING };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
   });
 });

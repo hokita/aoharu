@@ -23,8 +23,9 @@ import {
   ROULETTE_MAX,
   reduce,
   revealStep,
+  SEQ_CEILING,
 } from './state';
-import { STAT_KEYS, score } from './stats';
+import { MAX_STAT_MAGNITUDE, STAT_KEYS, score } from './stats';
 
 export const SEAT_COUNT = 4;
 
@@ -382,16 +383,6 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
 }
 
 /**
- * The largest magnitude isRenderable accepts for a single stat.
- *
- * Every value already has to be finite, but two finite values can still
- * sum to Infinity in score()'s addition — 1e9 is nowhere near a real
- * match's numbers (START_STATS.money is 100) but keeps six stats' worth
- * of headroom well under Number.MAX_VALUE.
- */
-const MAX_STAT_MAGNITUDE = 1e9;
-
-/**
  * The largest family isRenderable accepts. A match runs a few dozen spins
  * per player, so a count anywhere near this can only be a fabricated write.
  */
@@ -549,20 +540,16 @@ export function isRenderable(room: Room): boolean {
 
   // The match's monotonic log-sequence counter. Absent is legal — a
   // document written before this field existed — but a present value must
-  // be one `reduce`'s own `+ 1` could actually have produced: a real
-  // integer, never negative. The upper bound stops one short of
-  // MAX_SAFE_INTEGER, not at it: this predicate exists to guarantee that
-  // whatever it accepts, the reducer can safely advance, and `+ 1` on the
-  // max itself would not be — an accepted state has to stay closed under
-  // the very transitions it's meant to survive.
+  // be one `reduce`'s own minting could actually have produced: a real,
+  // non-negative integer under SEQ_CEILING. That bound is not "one short of
+  // the reducer's own ceiling" the way it used to be: `reduce` now wraps the
+  // top value to 0 rather than incrementing past it (see `SEQ_CEILING` and
+  // `nextSeq` in state.ts), so this range is exactly what the reducer can
+  // produce — every value in it has a defined successor, the wrapped one
+  // included, and this predicate needs no headroom held back for `+ 1`.
   const seq = (state as { seq?: unknown }).seq;
   if (seq !== undefined) {
-    if (
-      typeof seq !== 'number' ||
-      !Number.isSafeInteger(seq) ||
-      seq < 0 ||
-      seq >= Number.MAX_SAFE_INTEGER
-    ) {
+    if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0 || seq >= SEQ_CEILING) {
       return false;
     }
   }
@@ -723,7 +710,7 @@ export function isRenderable(room: Room): boolean {
         typeof logSeq !== 'number' ||
         !Number.isSafeInteger(logSeq) ||
         logSeq < 0 ||
-        logSeq >= Number.MAX_SAFE_INTEGER
+        logSeq >= SEQ_CEILING
       ) {
         return false;
       }

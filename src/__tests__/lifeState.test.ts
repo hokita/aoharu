@@ -14,6 +14,7 @@ import {
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
+import { isRenderable, type Room } from '../core/life/room';
 import {
   canBuy,
   canPlay,
@@ -27,9 +28,27 @@ import {
   reduce,
   revealStep,
   rollRoulette,
+  SEQ_CEILING,
   type TurnLog,
 } from '../core/life/state';
-import { applyEffects, START_STATS } from '../core/life/stats';
+import { applyEffects, MAX_STAT_MAGNITUDE, START_STATS } from '../core/life/stats';
+
+/**
+ * A minimal `Room` around `state`, well-shaped enough for `isRenderable`,
+ * which only ever reads `phase`, `state`, and `owners` off it (never
+ * `seats`/`names`) — see room.ts's own body.
+ */
+function roomFor(state: LifeState): Room {
+  const owners = state.players.map((_, i) => `cid-${i}`);
+  return {
+    phase: 'playing',
+    seats: owners,
+    names: state.players.map((p) => p.name),
+    owners,
+    state,
+    version: 0,
+  };
+}
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {
@@ -1014,6 +1033,134 @@ describe('seq', () => {
 
     expect(Number.isSafeInteger(state.seq)).toBe(true);
     expect(state.last?.seq).toBe(state.seq);
+  });
+});
+
+// Finding 1: a monotonically incrementing counter with a ceiling must wrap,
+// not merely be bounded — rejecting the penultimate value only relocates the
+// same problem to a new "top", forever. Wrapping is the only fix that
+// terminates the class. See SEQ_CEILING and nextSeq in state.ts.
+describe('seq rollover', () => {
+  it('a state at the top of the seq range folds a spin into one whose seq wraps to 0', () => {
+    const base = createLife(['あなた']);
+    const atCeiling: LifeState = { ...base, seq: SEQ_CEILING - 1 };
+
+    const state = spin(atCeiling, 3, 0.5);
+
+    expect(state.seq).toBe(0);
+    expect(state.last?.seq).toBe(0);
+  });
+
+  // Every action that mints a NEW log shares nextSeq, not just spin.
+  it('a play at the top of the seq range also wraps to 0', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const armed: LifeState = {
+      ...base,
+      seq: SEQ_CEILING - 1,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: ['charm'] } : p)),
+    };
+
+    const state = reduce(armed, { type: 'play', card: 'charm' });
+
+    expect(state.seq).toBe(0);
+    expect(state.last?.seq).toBe(0);
+  });
+
+  it('isRenderable accepts the wrapped successor', () => {
+    const base = createLife(['あなた']);
+    const atCeiling: LifeState = { ...base, seq: SEQ_CEILING - 1 };
+    const state = spin(atCeiling, 3, 0.5);
+
+    expect(isRenderable(roomFor(state))).toBe(true);
+  });
+});
+
+// Finding 2: an unbounded stat write on a forged player already sitting at
+// MAX_STAT_MAGNITUDE folds into a successor isRenderable rejects, wedging
+// every client. bill/stressball are the new offenders; the ordinary event
+// path (applyEffects) had the identical hazard already, and is fixed at the
+// same seam — see applyEffects's own comment.
+describe('stat mutations stay within MAX_STAT_MAGNITUDE', () => {
+  const armed = (card: string, victimStats: Record<string, number>): LifeState => {
+    const base = createLife(['あなた', 'あいて', 'だれか']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => {
+        if (i === 0) return { ...p, cards: [card] };
+        if (i === 1) return { ...p, stats: { ...p.stats, ...victimStats } };
+        return p;
+      }),
+    };
+  };
+
+  it('せいきゅう書 on a forged victim at the money bound stays within it', () => {
+    const state = armed('bill', { money: MAX_STAT_MAGNITUDE });
+
+    const after = reduce(state, { type: 'play', card: 'bill', target: 1 });
+
+    expect(Math.abs(after.players[1].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  it('せいきゅう書 on a forged player at the money bound stays within it too', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const forged: LifeState = {
+      ...base,
+      players: base.players.map((p, i) =>
+        i === 0 ? { ...p, cards: ['bill'], stats: { ...p.stats, money: MAX_STAT_MAGNITUDE } } : p,
+      ),
+    };
+
+    const after = reduce(forged, { type: 'play', card: 'bill', target: 1 });
+
+    expect(Math.abs(after.players[0].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  it('ストレスだま on a forged victim at the stress bound stays within it', () => {
+    const state = armed('stressball', { stress: MAX_STAT_MAGNITUDE });
+
+    const after = reduce(state, { type: 'play', card: 'stressball', target: 1 });
+
+    expect(Math.abs(after.players[1].stats.stress)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  // The event path carries the same hazard, unclamped before this fix: a
+  // forged player at the bound landing on any ordinary money event would
+  // fold into the same rejected shape. Found rather than hard-coded, like
+  // the interaction-event fixture above — a board rebalance may move the
+  // event, but this test is about the reducer's clamp, not the content.
+  const moneyGain = (() => {
+    for (let square = 1; square <= ROULETTE_MAX; square++) {
+      const tier = STAGES[0].board[square].tier;
+      if (!tier) continue;
+      const pool = STAGES[0].events[tier];
+      const index = pool.findIndex((event) => (event.effects.money ?? 0) > 0);
+      if (index !== -1) return { square, index, tier, pool };
+    }
+    return null;
+  })();
+  const moneyGainPoolLength = moneyGain
+    ? moneyGain.pool.length + romancePool(0, moneyGain.tier, 'none').length
+    : 1;
+  const moneyGainDraw = moneyGain ? (moneyGain.index + 0.5) / moneyGainPoolLength : 0;
+
+  it('ships a money-gain event within a spin of スタート, so the fixture exists', () => {
+    expect(moneyGain).not.toBeNull();
+  });
+
+  it('a forged player at the money bound stays within it after landing a money event', () => {
+    if (!moneyGain) throw new Error('no money-gain event in reach');
+    const base = createLife(['あなた']);
+    const atBound: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        stats: { ...p.stats, money: MAX_STAT_MAGNITUDE },
+      })),
+    };
+
+    const state = spin(atBound, moneyGain.square, moneyGainDraw);
+
+    expect(Math.abs(state.players[0].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
   });
 });
 

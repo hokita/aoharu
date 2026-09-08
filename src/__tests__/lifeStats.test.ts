@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyEffects,
+  MAX_STAT_MAGNITUDE,
   START_STATS,
   STAT_KEYS,
   STAT_LABELS,
@@ -62,6 +63,37 @@ describe('applyEffects', () => {
     applyEffects(before, { money: 100 });
 
     expect(before).toEqual(START_STATS);
+  });
+
+  // A forged player already sitting at the bound (unreachable by any real
+  // match) must not be pushed past it by an ordinary event's delta — the
+  // successor would be a shape isRenderable is bound to reject, wedging
+  // every connected client. Clamping here, at applyEffects, is what closes
+  // that for the whole system: every stat mutation funnels through this one
+  // function, cards included.
+  it('clamps a delta that would push a stat over MAX_STAT_MAGNITUDE', () => {
+    const stats: Stats = { ...START_STATS, money: MAX_STAT_MAGNITUDE };
+
+    const next = applyEffects(stats, { money: 100 });
+
+    expect(next.money).toBe(MAX_STAT_MAGNITUDE);
+  });
+
+  it('clamps a delta that would push a stat under -MAX_STAT_MAGNITUDE', () => {
+    const stats: Stats = { ...START_STATS, money: -MAX_STAT_MAGNITUDE };
+
+    const next = applyEffects(stats, { money: -100 });
+
+    expect(next.money).toBe(-MAX_STAT_MAGNITUDE);
+  });
+
+  // The clamp must not distort every ordinary value on the way to bounding
+  // the extreme ones.
+  it('leaves an ordinary value untouched by the clamp', () => {
+    const next = applyEffects(START_STATS, { money: 500, stress: -30 });
+
+    expect(next.money).toBe(START_STATS.money + 500);
+    expect(next.stress).toBe(START_STATS.stress - 30);
   });
 });
 

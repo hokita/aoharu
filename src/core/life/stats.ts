@@ -49,11 +49,48 @@ export const START_STATS: Stats = {
 /** What one event does. Absent keys are untouched, not zeroed. */
 export type Effects = Partial<Record<StatKey, number>>;
 
+/**
+ * The largest magnitude any stat may carry.
+ *
+ * Every value already has to be finite, but two finite values can still
+ * sum to Infinity in score()'s addition — 1e9 is nowhere near a real
+ * match's numbers (START_STATS.money is 100) but keeps six stats' worth
+ * of headroom well under Number.MAX_VALUE.
+ *
+ * Defined here rather than in room.ts, which used to declare its own copy:
+ * this is a leaf module, so the bound lives next to the arithmetic
+ * (`applyEffects`) that actually has to respect it, and room.ts's
+ * `isRenderable` imports this same constant to check that the arithmetic
+ * held — one number, agreed on by the reducer and the validator, rather
+ * than two that could drift apart.
+ */
+export const MAX_STAT_MAGNITUDE = 1e9;
+
+/** `value`, pulled back inside `[-MAX_STAT_MAGNITUDE, MAX_STAT_MAGNITUDE]`. */
+function clampStat(value: number): number {
+  return Math.max(-MAX_STAT_MAGNITUDE, Math.min(MAX_STAT_MAGNITUDE, value));
+}
+
+/**
+ * Folds `effects` into `stats`, clamping every written value to
+ * `MAX_STAT_MAGNITUDE`.
+ *
+ * Without the clamp, a forged player already sitting at the bound (only
+ * reachable by a hand-built document — no real match's numbers come close)
+ * who then lands any ordinary event naming that stat would be pushed past
+ * it, and the resulting state is exactly one `isRenderable` is bound to
+ * reject on every connected client: an accepted state has to fold into
+ * another accepted state, not into one the validator wedges the room on.
+ * Clamping here, at the one place every stat mutation already funnels
+ * through — the ordinary event path, and (via this same function)
+ * `playCard`'s `bill`/`stressball` branches — closes that for the whole
+ * system in one spot, rather than at each call site separately.
+ */
 export function applyEffects(stats: Stats, effects: Effects): Stats {
   const next = { ...stats };
   for (const key of STAT_KEYS) {
     const delta = effects[key];
-    if (delta !== undefined) next[key] += delta;
+    if (delta !== undefined) next[key] = clampStat(next[key] + delta);
   }
   return next;
 }

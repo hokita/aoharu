@@ -182,28 +182,64 @@ export function createLife(names: string[]): LifeState {
 }
 
 /**
+ * The width of the range `seq` lives in: every minted value is in
+ * `[0, SEQ_CEILING)`, and `nextSeq` wraps back to 0 rather than reaching this
+ * value. `isRenderable` (room.ts) imports this same constant, so the reducer
+ * and the validator agree on one number rather than two that could drift.
+ *
+ * `seq` exists so `turnKind` (ui/lifeEvent.ts) can tell two otherwise-
+ * identical *neighbouring* card plays apart — the missed-buy case `TurnLog.seq`
+ * documents. That only ever needs local uniqueness between adjacent turns,
+ * never a globally unique id, which is exactly what a wraparound counter
+ * still gives it: the two turns either side of a wrap are as distinct as any
+ * other two neighbours. Set to `Number.MAX_SAFE_INTEGER` so the range holds
+ * every safe integer; wrapping there instead of merely stopping short of it
+ * is what makes the accepted range closed under `reduce`'s own transition —
+ * see `nextSeq`. A real match reaching the wrap would need roughly 9e15
+ * actions, several orders of magnitude past anything short of a
+ * multi-lifetime bot.
+ */
+export const SEQ_CEILING = Number.MAX_SAFE_INTEGER;
+
+/**
  * `state.seq`, defensively: a document written before this field existed has
  * no such key, and Firestore rules cannot inspect it to reject a malformed
- * value. Reading anything short of a real integer as 0 is what keeps every
- * minting site's `+ 1` from ever producing NaN, which would fail
- * `isRenderable` on every connected client the moment it synced.
+ * value. Reading anything short of a real integer in `[0, SEQ_CEILING)` as 0
+ * is what keeps every minting site's arithmetic from ever producing NaN or
+ * an out-of-range value, which would fail `isRenderable` on every connected
+ * client the moment it synced.
  *
- * The same reasoning caps the top end: `isRenderable` is meant to reject a
- * `seq` of MAX_SAFE_INTEGER before it ever reaches the reducer, but this
- * function cannot assume that guard held — only a forged document can carry
- * one, yet if it slipped past anyway, minting `+ 1` on it would hand back an
- * unsafe number that no client could ever accept again. Reading it as 0
- * instead keeps this function total on its own terms, the same belt this
- * bundle already puts on `rollDeltaOf`.
+ * This function cannot assume `isRenderable`'s own bound held — only a
+ * forged document can carry a `seq` outside `[0, SEQ_CEILING)`, but if one
+ * slipped past anyway, reading it as 0 instead of trusting it keeps this
+ * function total on its own terms, the same belt this bundle already puts on
+ * `rollDeltaOf`. `nextSeq`, not this function, is what wraps a legitimate top
+ * value back to 0.
  */
 function currentSeq(state: LifeState): number {
   const seq = (state as { seq?: unknown }).seq;
-  return typeof seq === 'number' &&
-    Number.isSafeInteger(seq) &&
-    seq >= 0 &&
-    seq < Number.MAX_SAFE_INTEGER
+  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 && seq < SEQ_CEILING
     ? seq
     : 0;
+}
+
+/**
+ * The seq to stamp on a newly minted log: `currentSeq(state) + 1`, wrapped to
+ * 0 at `SEQ_CEILING` rather than incrementing past it.
+ *
+ * Without the wrap, whichever state happened to sit at `SEQ_CEILING - 1` —
+ * the top of the range `isRenderable` accepts — would mint a successor at
+ * exactly `SEQ_CEILING`, which `isRenderable` is bound to reject: an accepted
+ * state has to fold into another accepted state, not into one that wedges
+ * every client. Rejecting the *penultimate* value instead would not fix
+ * this, only move it — whatever the new top of the accepted range was would
+ * face the identical problem one step later. Wrapping is the only fix that
+ * terminates the class rather than relocating it, and it is safe to make
+ * because of what `seq` is actually FOR: see `SEQ_CEILING`'s own comment.
+ */
+function nextSeq(state: LifeState): number {
+  const seq = currentSeq(state) + 1;
+  return seq >= SEQ_CEILING ? 0 : seq;
 }
 
 /**
@@ -273,7 +309,7 @@ function chooseJob(state: LifeState, id: string): LifeState {
   const job = jobById(id);
   if (job === null || !canChoose(job, player.stats, player.graduated ?? null)) return state;
 
-  const seq = currentSeq(state) + 1;
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) => (i === index ? { ...p, job: job.id } : p));
   return {
     ...state,
@@ -335,7 +371,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
   // student's board, and carry a job they never chose into 社会人, degree
   // gate and all. `isRenderable` lets such a room through deliberately, so
   // the clearing has to happen here.
-  const seq = currentSeq(state) + 1;
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) =>
     i === index ? { ...p, graduated: passed, job: null } : p,
   );
@@ -385,7 +421,7 @@ function buyCard(state: LifeState, draw: number): LifeState {
   const index = state.turn;
   const player = state.players[index];
   const card = drawCard(draw, state.players.length);
-  const seq = currentSeq(state) + 1;
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) =>
     i === index
       ? {
@@ -473,12 +509,17 @@ function playCard(
     if (card.id === 'mischief') {
       hit = { forcedRoll: 1 };
     } else if (card.id === 'bill') {
+      // Routed through applyEffects, exactly like the ordinary event path,
+      // so a forged player already sitting at MAX_STAT_MAGNITUDE cannot be
+      // pushed past it into a successor isRenderable rejects — see
+      // applyEffects's own comment for why this has to be the one seam every
+      // stat mutation funnels through.
       const amount = billAmount(state.stage);
-      self = { stats: { ...player.stats, money: player.stats.money + amount } };
-      hit = { stats: { ...victim.stats, money: victim.stats.money - amount } };
+      self = { stats: applyEffects(player.stats, { money: amount }) };
+      hit = { stats: applyEffects(victim.stats, { money: -amount }) };
     } else {
       // stressball — the deck has no other attack ids; cardById vetted it.
-      hit = { stats: { ...victim.stats, stress: victim.stats.stress + stressAmount(state.stage) } };
+      hit = { stats: applyEffects(victim.stats, { stress: stressAmount(state.stage) }) };
     }
   } else if (card.id === 'boots') {
     // Clamped so an accepted rollDelta at the bound stays accepted after
@@ -498,7 +539,7 @@ function playCard(
 
   const hand = handOf(player);
   const cards = [...hand.slice(0, at), ...hand.slice(at + 1)];
-  const seq = currentSeq(state) + 1;
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) => {
     if (i === index) return { ...p, ...self, cards };
     if (hit !== null && i === target) return { ...p, ...hit };
@@ -638,7 +679,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     }));
   }
 
-  const seq = currentSeq(state) + 1;
+  const seq = nextSeq(state);
   return {
     players,
     stage: advancing ? state.stage + 1 : state.stage,
