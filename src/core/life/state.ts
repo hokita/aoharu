@@ -101,6 +101,18 @@ export interface TurnLog {
   step: RevealStep;
   /** おまもり fired on this landing: the square's event was never drawn. */
   shielded?: true;
+  /**
+   * This log's position in the match's monotonic sequence — stamped once,
+   * when `reduce` mints a NEW log, and never touched again by `advance`.
+   * Absent on a document written before this field existed.
+   *
+   * `left` alone cannot separate two identical consecutive plays once a buy
+   * in between is missed by a coalescing Firestore listener: both plays can
+   * land on the same card id, target, and post-play hand size. `seq` can't,
+   * because the missed buy still minted its own log and consumed a value —
+   * see `turnKind` in ui/lifeEvent.ts, which is what actually reads this.
+   */
+  seq?: number;
 }
 
 export interface LifeState {
@@ -111,6 +123,14 @@ export interface LifeState {
   stage: number;
   last: TurnLog | null;
   finished: boolean;
+  /**
+   * How many NEW logs `reduce` has minted so far. Every transition that
+   * mints one — spin, `buyCard`, `playCard`, `chooseJob`, `takeExam` —
+   * increments this and stamps the same value onto `last.seq`; `advance`
+   * touches neither, since it only walks an existing turn's reveal forward
+   * rather than opening a new one. See `TurnLog.seq` for why this exists.
+   */
+  seq: number;
 }
 
 /**
@@ -156,7 +176,20 @@ export function createLife(names: string[]): LifeState {
     stage: 0,
     last: null,
     finished: false,
+    seq: 0,
   };
+}
+
+/**
+ * `state.seq`, defensively: a document written before this field existed has
+ * no such key, and Firestore rules cannot inspect it to reject a malformed
+ * value. Reading anything short of a real integer as 0 is what keeps every
+ * minting site's `+ 1` from ever producing NaN, which would fail
+ * `isRenderable` on every connected client the moment it synced.
+ */
+function currentSeq(state: LifeState): number {
+  const seq = (state as { seq?: unknown }).seq;
+  return typeof seq === 'number' && Number.isInteger(seq) ? seq : 0;
 }
 
 /**
@@ -226,11 +259,13 @@ function chooseJob(state: LifeState, id: string): LifeState {
   const job = jobById(id);
   if (job === null || !canChoose(job, player.stats, player.graduated ?? null)) return state;
 
+  const seq = currentSeq(state) + 1;
   const players = state.players.map((p, i) => (i === index ? { ...p, job: job.id } : p));
   return {
     ...state,
     players,
     turn: nextTurn(players, index),
+    seq,
     // Born closed: the choice has its own splash, not the event popup.
     last: {
       player: index,
@@ -241,6 +276,7 @@ function chooseJob(state: LifeState, id: string): LifeState {
       advancedFrom: null,
       step: 2,
       job: job.id,
+      seq,
     },
   };
 }
@@ -285,6 +321,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
   // student's board, and carry a job they never chose into 社会人, degree
   // gate and all. `isRenderable` lets such a room through deliberately, so
   // the clearing has to happen here.
+  const seq = currentSeq(state) + 1;
   const players = state.players.map((p, i) =>
     i === index ? { ...p, graduated: passed, job: null } : p,
   );
@@ -292,6 +329,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
     ...state,
     players,
     turn: nextTurn(players, index),
+    seq,
     // Born closed: the result has its own splash, not the event popup.
     last: {
       player: index,
@@ -302,6 +340,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
       advancedFrom: null,
       step: 2,
       exam: { roll, required, passed },
+      seq,
     },
   };
 }
@@ -332,6 +371,7 @@ function buyCard(state: LifeState, draw: number): LifeState {
   const index = state.turn;
   const player = state.players[index];
   const card = drawCard(draw, state.players.length);
+  const seq = currentSeq(state) + 1;
   const players = state.players.map((p, i) =>
     i === index
       ? {
@@ -344,6 +384,7 @@ function buyCard(state: LifeState, draw: number): LifeState {
   return {
     ...state,
     players,
+    seq,
     // The turn does NOT pass: buying happens before the buyer's own throw.
     last: {
       player: index,
@@ -354,6 +395,7 @@ function buyCard(state: LifeState, draw: number): LifeState {
       advancedFrom: null,
       step: 2,
       bought: card.id,
+      seq,
     },
   };
 }
@@ -440,6 +482,7 @@ function playCard(
 
   const hand = handOf(player);
   const cards = [...hand.slice(0, at), ...hand.slice(at + 1)];
+  const seq = currentSeq(state) + 1;
   const players = state.players.map((p, i) => {
     if (i === index) return { ...p, ...self, cards };
     if (hit !== null && i === target) return { ...p, ...hit };
@@ -448,6 +491,7 @@ function playCard(
   return {
     ...state,
     players,
+    seq,
     // The turn does NOT pass: cards are played before the player's own throw.
     last: {
       player: index,
@@ -458,6 +502,7 @@ function playCard(
       advancedFrom: null,
       step: 2,
       card: { id: card.id, left: cards.length, ...(target === undefined ? {} : { target }) },
+      seq,
     },
   };
 }
@@ -577,11 +622,13 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     }));
   }
 
+  const seq = currentSeq(state) + 1;
   return {
     players,
     stage: advancing ? state.stage + 1 : state.stage,
     // Player 0 opens every stage; mid-stage the turn passes as before.
     turn: advancing ? 0 : nextTurn(players, index),
+    seq,
     last: {
       player: index,
       roll,
@@ -593,6 +640,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       step: event ? 0 : 2,
       ...(shielded ? { shielded: true as const } : {}),
       ...(dealt ? { bought: dealt.id } : {}),
+      seq,
     },
     finished: allGoal && state.stage === STAGES.length - 1,
   };

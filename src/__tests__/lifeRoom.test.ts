@@ -57,7 +57,7 @@ function player(name: string, stats = START_STATS): Player {
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
 function stateWith(...players: Player[]): LifeState {
-  return { players, turn: 0, stage: 0, last: null, finished: false };
+  return { players, turn: 0, stage: 0, last: null, finished: false, seq: 0 };
 }
 
 /**
@@ -1634,5 +1634,43 @@ describe('isRenderable over card fields', () => {
     expect(isRenderable(withLast({ card: { id: 'mischief', target: 5, left: 0 } }))).toBe(false);
     expect(isRenderable(withLast({ bought: 'ninja' }))).toBe(false);
     expect(isRenderable(withLast({ shielded: 'yes' }))).toBe(false);
+  });
+});
+
+describe('isRenderable and seq', () => {
+  it('accepts a state with no seq at all — a document from before this field existed', () => {
+    const room = playing([0, 'cid-a']);
+    const { seq: _seq, ...rest } = room.state as LifeState;
+    const state = rest as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it('accepts a well-shaped seq on both state and last', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: 3, last: lastLike({ seq: 3 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it('accepts last with no seq while state carries one', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: 3, last: lastLike({}) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it.each([-1, 1.5, '1', {}, Number.NaN])('rejects a state.seq of %p', (seq) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq } as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it.each([-1, 1.5, '1', {}, Number.NaN])('rejects a last.seq of %p', (seq) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ seq }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
   });
 });

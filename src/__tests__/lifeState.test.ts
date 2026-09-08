@@ -90,6 +90,7 @@ describe('createLife', () => {
     expect(state.stage).toBe(0);
     expect(state.last).toBeNull();
     expect(state.finished).toBe(false);
+    expect(state.seq).toBe(0);
   });
 
   it('takes as many players as it is given names', () => {
@@ -147,6 +148,7 @@ describe('reduce', () => {
       event: drawEvent(0, tier, 0.1),
       advancedFrom: null,
       step: 0,
+      seq: state.seq,
     });
   });
 
@@ -304,6 +306,7 @@ describe('jobs', () => {
       advancedFrom: null,
       step: 2,
       job: 'freeter',
+      seq: chosen.seq,
     });
   });
 
@@ -915,6 +918,89 @@ describe('revealStep', () => {
   });
 });
 
+// The P2 fix: `left` alone cannot separate two identical consecutive plays
+// once a buy in between is missed by a coalescing Firestore listener — see
+// the regression test in lifeEvent.test.ts, which is what this monotonic
+// counter exists to fix. These tests hold state.ts to its half of the
+// contract: every NEW log gets a fresh seq, `advance` never touches it, and
+// a legacy document (no seq at all) still folds without producing NaN.
+describe('seq', () => {
+  it('createLife starts at 0', () => {
+    expect(createLife(['あなた']).seq).toBe(0);
+  });
+
+  it('a spin increments seq and stamps the same value on its log', () => {
+    const state = spin(createLife(['あなた']), 3, 0.5);
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a buy increments seq and stamps the same value on its log', () => {
+    const state = reduce(createLife(['あなた']), { type: 'buy', draw: 0 });
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a play increments seq and stamps the same value on its log', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const armed: LifeState = {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: ['charm'] } : p)),
+    };
+    const state = reduce(armed, { type: 'play', card: 'charm' });
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a choose increments seq and stamps the same value on its log', () => {
+    const base = throughStages(JOB_STAGE);
+    const state = choose(base, 'freeter');
+
+    expect(state.seq).toBe(base.seq + 1);
+    expect(state.last?.seq).toBe(state.seq);
+  });
+
+  it('an exam increments seq and stamps the same value on its log', () => {
+    let base = createLife(['あなた']);
+    while (base.stage < UNIVERSITY_STAGE) base = spin(base, 6);
+
+    const state = reduce(base, { type: 'exam', roll: 6 });
+
+    expect(state.seq).toBe(base.seq + 1);
+    expect(state.last?.seq).toBe(state.seq);
+  });
+
+  it('advance leaves both state.seq and last.seq untouched across every reveal step', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    const one = advance(zero);
+    const two = advance(one);
+
+    expect(one.seq).toBe(zero.seq);
+    expect(one.last?.seq).toBe(zero.last?.seq);
+    expect(two.seq).toBe(zero.seq);
+    expect(two.last?.seq).toBe(zero.last?.seq);
+  });
+
+  // A document written before this field existed has no `seq` key at all.
+  // Reading that as 0 (rather than `undefined + 1`) is what keeps the
+  // increment from poisoning the state with NaN, which would fail
+  // isRenderable on every connected client.
+  it('a legacy state with no seq still folds without producing NaN', () => {
+    const base = createLife(['あなた']);
+    const { seq: _seq, ...rest } = base;
+    const legacy = rest as unknown as LifeState;
+
+    const state = spin(legacy, 3, 0.5);
+
+    expect(state.seq).toBe(1);
+    expect(Number.isNaN(state.seq)).toBe(false);
+    expect(state.last?.seq).toBe(1);
+  });
+});
+
 describe('romance', () => {
   // Stage 0 square 2 is great, so a single player's pool there is the six
   // stage events with 初めての恋人 appended — a draw near 1 reaches it.
@@ -1031,6 +1117,7 @@ describe('the buy action', () => {
       advancedFrom: null,
       step: 2,
       bought: drawCard(0, 1).id,
+      seq: state.seq,
     });
   });
 
@@ -1134,6 +1221,7 @@ describe('playing self cards', () => {
       advancedFrom: null,
       step: 2,
       card: { id: 'charm', left: 1 },
+      seq: state.seq,
     });
   });
 

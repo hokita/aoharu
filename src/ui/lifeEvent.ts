@@ -161,8 +161,29 @@ export function boardButtons(open: OpenPanels): { reset: boolean; status: boolea
  * moved the token — `roll === 0` is what tells a real buy (the turn
  * player's own pre-spin window) from that landing, so the walk still
  * animates instead of reading as a buy with nothing to show for it.
+ *
+ * `seq` — the log's position in the match's monotonic sequence, stamped by
+ * `reduce` on every NEW log — is appended when present. `left` alone cannot
+ * separate two identical consecutive plays once a buy in between is missed
+ * by a coalescing Firestore listener: both plays can land on the same card
+ * id, target, and post-play hand size, with every other field (player,
+ * from, to, roll) constant too. `seq` can't collide there, because the
+ * missed buy still minted its own log and consumed a value. Appending it is
+ * safe for the other case above it — two snapshots of one open turn — only
+ * because `advance` never touches `seq`; only `step` moves between them, so
+ * they still share it. A log with no `seq` at all (a document written
+ * before this field existed) keeps exactly its old identity string, so an
+ * in-flight room mid-deploy does not change meaning underfoot.
  */
 export function turnKind(log: TurnLog): string {
+  const base = turnKindBase(log);
+  if (log === null || typeof log !== 'object') return base;
+
+  const { seq } = log as { seq?: unknown };
+  return typeof seq === 'number' && Number.isInteger(seq) ? `${base}:${seq}` : base;
+}
+
+function turnKindBase(log: TurnLog): string {
   if (log === null || typeof log !== 'object') return 'spin';
 
   const { job, exam } = log as { job?: unknown; exam?: unknown };

@@ -543,6 +543,15 @@ export function isRenderable(room: Room): boolean {
   if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
   if (stage < 0 || stage >= STAGES.length) return false;
 
+  // The match's monotonic log-sequence counter. Absent is legal — a
+  // document written before this field existed — but a present value must
+  // be one `reduce`'s own `+ 1` could actually have produced: a real
+  // integer, never negative.
+  const seq = (state as { seq?: unknown }).seq;
+  if (seq !== undefined) {
+    if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return false;
+  }
+
   // 大学 does deal jobs — to whoever the exam turned away — but never to a
   // player whose `graduated` was never written, because `mustExam` holds
   // every spin until it is. So a room standing on 大学 whose employed player
@@ -687,6 +696,15 @@ export function isRenderable(room: Room): boolean {
     if (l.step !== undefined) {
       if (typeof l.step !== 'number' || !Number.isInteger(l.step)) return false;
       if (l.step < 0 || l.step > 2) return false;
+    }
+
+    // This log's own stamp from the match's monotonic sequence. Absent is
+    // legal, exactly like `step` above — a document written before this
+    // field existed — but a present value gets the same scrutiny as
+    // `state.seq`.
+    const logSeq = (l as { seq?: unknown }).seq;
+    if (logSeq !== undefined) {
+      if (typeof logSeq !== 'number' || !Number.isSafeInteger(logSeq) || logSeq < 0) return false;
     }
 
     // A choose log names the job it granted; the splash draws that job's

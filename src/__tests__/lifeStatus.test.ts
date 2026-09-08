@@ -52,7 +52,7 @@ function room(seated: [number, string][]): Room {
 }
 
 function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false, stage: 0 };
+  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0 };
 }
 
 /** A stand-in for the parts of LifeScene that eventOwnerText touches. */
@@ -724,6 +724,7 @@ function stateAt(step: RevealStep): LifeState {
     stage: 0,
     last: turnAt(step),
     finished: false,
+    seq: 0,
   };
 }
 
@@ -1018,6 +1019,7 @@ function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
     stage: 0,
     last: turnB(event, step),
     finished: false,
+    seq: 0,
   };
 }
 
