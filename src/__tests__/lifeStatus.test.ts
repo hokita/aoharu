@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
@@ -8,6 +9,7 @@ import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
+import { tileTexture } from '../ui/lifeTextures';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -235,6 +237,66 @@ describe('renderStatus', () => {
     scene.renderStatus();
 
     expect(scene.statusRows.map((row) => row.name.text)).toEqual(['▶ ひろ', 'さくら', '', '']);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that paintStage touches: the layer
+ * it repaints into and the factory it draws images/badges/labels from. Real
+ * `STAGES` data drives it — this is the seam the ゴール-fallback bug lived
+ * in, so it is worth exercising against the actual board, not a trimmed one.
+ */
+function fakeBoardScene() {
+  const drawnKeys: string[] = [];
+  return {
+    drawnStage: -1,
+    boardLayer: { removeAll: vi.fn(), add: vi.fn() },
+    add: {
+      image: vi.fn((_x: number, _y: number, key: string) => {
+        drawnKeys.push(key);
+        const chip = { setDisplaySize: () => chip, setTint: () => chip };
+        return chip;
+      }),
+      circle: vi.fn(() => ({})),
+      text: vi.fn(() => ({ setOrigin: () => ({}) })),
+    },
+    drawnKeys,
+    paintStage: LifeScene.prototype['paintStage'],
+  };
+}
+
+describe('paintStage', () => {
+  // The bug this guards: a カードマス has tier: null like the endpoints do,
+  // so `square.tier ?? (index === 0 ? 'start' : 'goal')` used to paint it
+  // with the gold ゴール chip — ten of them per stage, none of them the
+  // finish line.
+  it('paints カードマス with its own chip, not the ゴール fallback', () => {
+    const scene = fakeBoardScene();
+
+    scene.paintStage(0);
+
+    // The tier-icon overlay is drawn through the same this.add.image, so
+    // only the first image per square — the tile chip itself — lines up
+    // one-to-one with board indices.
+    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+    const cardIndices = STAGES[0].board
+      .map((square, index) => (square.card ? index : -1))
+      .filter((index) => index >= 0);
+    expect(cardIndices.length).toBeGreaterThan(0);
+    for (const index of cardIndices) {
+      expect(chipKeys[index]).toBe(tileTexture('card'));
+      expect(chipKeys[index]).not.toBe(tileTexture('goal'));
+    }
+  });
+
+  it('leaves the endpoints on their own textures', () => {
+    const scene = fakeBoardScene();
+
+    scene.paintStage(0);
+
+    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+    expect(chipKeys[0]).toBe(tileTexture('start'));
+    expect(chipKeys[chipKeys.length - 1]).toBe(tileTexture('goal'));
   });
 });
 

@@ -644,7 +644,11 @@ export class LifeScene extends Phaser.Scene {
       const { x, y } = tileCenter(index);
 
       this.boardLayer.add(
-        this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal'))),
+        this.add.image(
+          x,
+          y,
+          tileTexture(square.card ? 'card' : (square.tier ?? (index === 0 ? 'start' : 'goal'))),
+        ),
       );
       if (square.tier) {
         this.boardLayer.add(this.add.circle(x, y, 21, TIER_THEME[square.tier].badge, 1));

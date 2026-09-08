@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TIERS } from '../core/life/board';
 import { STAT_KEYS } from '../core/life/stats';
+import { tileTexture } from '../ui/lifeTextures';
 import {
   dieIcon,
   LIFE_ICON_FILES,
@@ -104,6 +105,25 @@ describe('dieIcon', () => {
     for (const garbage of [undefined, null, '3', {}, []]) {
       expect(LIFE_ICON_FILES[dieIcon(garbage as unknown as number)]).toMatch(/\.svg$/);
     }
+  });
+});
+
+describe('tileTexture', () => {
+  // カードマス has tier: null and no endpoint index, so without its own key
+  // it falls through to whichever fallback the caller picks — the bug this
+  // guards is that fallback landing on the gold ゴール chip.
+  it('gives カードマス its own key, distinct from every tier and both endpoints', () => {
+    const otherKeys = new Set([
+      ...TIERS.map((tier) => tileTexture(tier)),
+      tileTexture('start'),
+      tileTexture('goal'),
+    ]);
+
+    expect(otherKeys.has(tileTexture('card'))).toBe(false);
+  });
+
+  it('is stable: the same input always names the same key', () => {
+    expect(tileTexture('card')).toBe(tileTexture('card'));
   });
 });
 
