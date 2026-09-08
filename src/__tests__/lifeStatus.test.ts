@@ -1160,6 +1160,67 @@ describe('reveal, on a shielded landing', () => {
   });
 });
 
+describe('reveal, on a カードマス landing', () => {
+  // The spec's own words: a card square "draws a random card instead of an
+  // event (no event popup; the turn log announces the draw)." Before this
+  // fix, `bought` set alongside `event === null` fell straight into the
+  // silent finish below — the drawer learned only from a badge tick they
+  // might not notice until a later turn, and an observer never at all,
+  // which matters most for an attack card aimed at them.
+  it('plays the draw splash naming the card, instead of finishing silently', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith(
+      'カードをひいた\nスピードくつ',
+      expect.any(Function),
+    );
+    expect(scene.finishTurn).not.toHaveBeenCalled();
+  });
+
+  // Same overlay hazard as the shielded landing just above: a watcher's
+  // second tab can hold カード or ステータス open while this tab commits the
+  // draw, and the splash would play and retire underneath either, unseen.
+  it('closes the カード panel and ステータス before playing the draw splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      playSplash: vi.fn(),
+      setStatusActive(active: boolean) {
+        this.statusUi.setVisible(active);
+      },
+    };
+    scene.handUi.setVisible(true);
+    scene.statusUi.setVisible(true);
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.statusUi.visible).toBe(false);
+  });
+
+  // cardById is total over garbage off the network; a `bought` naming no
+  // known card must not throw, and must not draw a splash with nothing in
+  // it — the silent event === null finish is the right fallback here, the
+  // same one an ordinary eventless landing takes.
+  it('finishes silently, without an empty splash, when bought names no known card', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'ninja' };
+    const state: LifeState = { ...stateAt(0), last: log };
+    const done = vi.fn();
+
+    expect(() => scene.reveal(log, state, done)).not.toThrow();
+
+    expect(scene.playSplash).not.toHaveBeenCalled();
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+});
+
 /**
  * Phaser's clock, as much of it as `commitOrRestore` uses: a delayed call
  * this test fires by hand, so the stall watchdog can be reached without

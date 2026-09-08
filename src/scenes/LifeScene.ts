@@ -172,6 +172,13 @@ const STAGE_RETURN_DURATION = 300;
  * like it did nothing.
  */
 const SHIELD_SPLASH = 'おまもりはつどう';
+/**
+ * What a カードマス landing says instead of the popup it never opens: the
+ * square deals a card, not an event, so without this the drawer's own badge
+ * tick is the only sign a card changed hands — and an attack card aimed at
+ * someone else at the table would land with no announcement at all.
+ */
+const CARD_DRAWN_PREFIX = 'カードをひいた\n';
 /** The play splash's connective: 「◯◯が(カード)をつかった」. */
 const CARD_USED_SUFFIX = 'をつかった';
 /** How that splash names an attack card's victim, on a line of its own. */
@@ -1604,6 +1611,26 @@ export class LifeScene extends Phaser.Scene {
       if (this.statusUi.visible) this.setStatusActive(false);
       this.playSplash(SHIELD_SPLASH, done);
       return;
+    }
+
+    // カードマス dealt a card instead of an event — the spec's own words:
+    // "no event popup; the turn log announces the draw." Without this the
+    // draw showed up nowhere but the drawer's own badge, which they would
+    // not see until a later turn, and observers never at all — worst for an
+    // attack card aimed at them. Checked after `shielded` so a malformed log
+    // carrying both fields still plays the shield splash, not this one; and
+    // `cardById` is total over garbage — a `bought` naming no known card
+    // falls through to the silent `event === null` finish below rather than
+    // draw an empty splash.
+    if (log.bought != null) {
+      const label = cardById(log.bought)?.label;
+      if (label !== undefined) {
+        this.setEventActive(false);
+        if (this.handUi.visible) this.setHandActive(false);
+        if (this.statusUi.visible) this.setStatusActive(false);
+        this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
+        return;
+      }
     }
 
     if (log.event === null) {

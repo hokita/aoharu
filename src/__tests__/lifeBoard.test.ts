@@ -274,7 +274,8 @@ describe('LIFE_GLYPHS', () => {
 
   it('covers the カード panel, its pickers and both card splashes', () => {
     const copy =
-      'カードつかうかうまいえらんでだれに？どの目？もどるとじる' + 'がをつかった→おまもりはつどう';
+      'カードつかうかうまいえらんでだれに？どの目？もどるとじる' +
+      'がをつかった→おまもりはつどうカードをひいた';
     const missing = [...new Set(copy)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
