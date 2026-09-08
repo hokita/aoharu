@@ -1079,6 +1079,25 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
   });
 });
 
+describe('reveal, on a shielded landing', () => {
+  // Two tabs share one clientId through localStorage, so one tab can hold
+  // カード open while the other commits the turn that shields it.
+  // `setEventActive(false)` does not reach it — `closeCoveredHand` only acts
+  // when a modal *opens* — so without this the shield splash would play and
+  // retire underneath the panel, unseen, leaving it up over stale rows. Same
+  // guard, same shape, as playCardUsed.
+  it('closes the カード panel before playing the shield splash', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    scene.handUi.setVisible(true);
+    const log: TurnLog = { ...turnAt(0), event: null, shielded: true };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+});
+
 /**
  * Phaser's clock, as much of it as `commitOrRestore` uses: a delayed call
  * this test fires by hand, so the stall watchdog can be reached without
@@ -1685,5 +1704,154 @@ describe('onJobPressed', () => {
 
     expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
     expect(scene.activated).toEqual([]);
+  });
+});
+
+/** A splash's text/tween/timer stand-ins: chainable, and never fire. */
+function fakeSplashRig() {
+  const chainableText = () => {
+    const t = {
+      setOrigin() {
+        return t;
+      },
+      setAlpha() {
+        return t;
+      },
+      setDepth() {
+        return t;
+      },
+    };
+    return t;
+  };
+  return {
+    // Never invoked: onComplete never fires, so nothing past the initial
+    // tween setup runs — exactly as much of the splash as these guards
+    // need to have executed by.
+    add: { text: () => chainableText() },
+    tweens: { add: vi.fn() },
+    time: { delayedCall: vi.fn() },
+    halted: false,
+  };
+}
+
+/**
+ * A stand-in for the parts of LifeScene that `playJobChosen` touches: the
+ * two guards ahead of the splash, plus the splash rig so building it does
+ * not throw.
+ */
+function fakeJobChosenScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    ...fakeSplashRig(),
+    clientId,
+    statusUi: panel(),
+    handUi: panel(),
+    jobUi: panel(),
+    setJobActive(active: boolean) {
+      this.jobUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    playJobChosen: LifeScene.prototype['playJobChosen'],
+  };
+}
+
+describe('playJobChosen', () => {
+  // Same hazard as the shielded landing in reveal: a watcher's second tab can
+  // hold カード open while this tab commits the job choice, and the splash
+  // would play and retire underneath it, unseen.
+  it('closes the カード panel before playing the job splash', () => {
+    const scene = fakeJobChosenScene('cid-a');
+    scene.handUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      job: 'freeter',
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playJobChosen(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playExamResult` touches: the
+ * two guards ahead of the die throw, plus the throw itself stubbed out —
+ * its own mechanics are exercised elsewhere, and stubbing it means its
+ * callback (where the verdict splash lives) never has to run for these
+ * guards, which fire before it is ever called.
+ */
+function fakeExamResultScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    statusUi: panel(),
+    handUi: panel(),
+    examUi: panel(),
+    setExamActive(active: boolean) {
+      this.examUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    throwDie: vi.fn(),
+    playExamResult: LifeScene.prototype['playExamResult'],
+  };
+}
+
+describe('playExamResult', () => {
+  // Same hazard again: a watcher's second tab can hold カード open while this
+  // tab commits the exam result, and 合格！/不合格… would play and retire
+  // underneath it, unseen.
+  it('closes the カード panel before playing the exam splash', () => {
+    const scene = fakeExamResultScene('cid-a');
+    scene.handUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 3,
+      from: 10,
+      to: 10,
+      event: null,
+      exam: { roll: 3, required: 50, passed: true },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playExamResult(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
   });
 });

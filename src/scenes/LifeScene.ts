@@ -1586,6 +1586,12 @@ export class LifeScene extends Phaser.Scene {
       // Same stale-popup hazard as the two returns below: an earlier turn's
       // card may still be up, and finishTurn's refreshSpin reads it.
       this.setEventActive(false);
+      // Two tabs share one clientId through localStorage, so one tab can
+      // hold カード open while the other commits the turn that shields it.
+      // Guarded because setHandActive re-enters refreshSpin,
+      // refreshBoardButtons and both modal refreshes; on the ordinary path
+      // there is nothing to close.
+      if (this.handUi.visible) this.setHandActive(false);
       // A watcher may have opened ステータス while waiting on this turn, and
       // it sits at depth 20 against the splash's 19 — so without this the
       // whole beat would play and retire underneath it, unseen. The same
@@ -1803,6 +1809,12 @@ export class LifeScene extends Phaser.Scene {
    */
   private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
     this.setJobActive(false);
+    // Two tabs share one clientId through localStorage, so one tab can hold
+    // カード open while the other commits the job choice. `setEventActive`
+    // has no part in this beat, so nothing else retires it. Guarded because
+    // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.handUi.visible) this.setHandActive(false);
     // A watcher may have opened ステータス while waiting on this turn, and it
     // sits at depth 20 against the splash's 19 — so without this the whole
     // beat would play and retire underneath it, unseen. `closeCoveredStatus`
@@ -1965,6 +1977,12 @@ export class LifeScene extends Phaser.Scene {
    */
   private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
     this.setExamActive(false);
+    // Two tabs share one clientId through localStorage, so one tab can hold
+    // カード open while the other commits the exam result. `setEventActive`
+    // has no part in this beat, so nothing else retires it. Guarded because
+    // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.handUi.visible) this.setHandActive(false);
     // A watcher may have opened ステータス while waiting on this turn, and it
     // sits at depth 20 against the splash's 19 — so without this the whole
     // beat would play and retire underneath it, unseen. `closeCoveredStatus`
