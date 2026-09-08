@@ -546,10 +546,21 @@ export function isRenderable(room: Room): boolean {
   // The match's monotonic log-sequence counter. Absent is legal — a
   // document written before this field existed — but a present value must
   // be one `reduce`'s own `+ 1` could actually have produced: a real
-  // integer, never negative.
+  // integer, never negative. The upper bound stops one short of
+  // MAX_SAFE_INTEGER, not at it: this predicate exists to guarantee that
+  // whatever it accepts, the reducer can safely advance, and `+ 1` on the
+  // max itself would not be — an accepted state has to stay closed under
+  // the very transitions it's meant to survive.
   const seq = (state as { seq?: unknown }).seq;
   if (seq !== undefined) {
-    if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return false;
+    if (
+      typeof seq !== 'number' ||
+      !Number.isSafeInteger(seq) ||
+      seq < 0 ||
+      seq >= Number.MAX_SAFE_INTEGER
+    ) {
+      return false;
+    }
   }
 
   // 大学 does deal jobs — to whoever the exam turned away — but never to a
@@ -701,10 +712,17 @@ export function isRenderable(room: Room): boolean {
     // This log's own stamp from the match's monotonic sequence. Absent is
     // legal, exactly like `step` above — a document written before this
     // field existed — but a present value gets the same scrutiny as
-    // `state.seq`.
+    // `state.seq`, ceiling included.
     const logSeq = (l as { seq?: unknown }).seq;
     if (logSeq !== undefined) {
-      if (typeof logSeq !== 'number' || !Number.isSafeInteger(logSeq) || logSeq < 0) return false;
+      if (
+        typeof logSeq !== 'number' ||
+        !Number.isSafeInteger(logSeq) ||
+        logSeq < 0 ||
+        logSeq >= Number.MAX_SAFE_INTEGER
+      ) {
+        return false;
+      }
     }
 
     // A choose log names the job it granted; the splash draws that job's

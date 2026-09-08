@@ -186,10 +186,23 @@ export function createLife(names: string[]): LifeState {
  * value. Reading anything short of a real integer as 0 is what keeps every
  * minting site's `+ 1` from ever producing NaN, which would fail
  * `isRenderable` on every connected client the moment it synced.
+ *
+ * The same reasoning caps the top end: `isRenderable` is meant to reject a
+ * `seq` of MAX_SAFE_INTEGER before it ever reaches the reducer, but this
+ * function cannot assume that guard held — only a forged document can carry
+ * one, yet if it slipped past anyway, minting `+ 1` on it would hand back an
+ * unsafe number that no client could ever accept again. Reading it as 0
+ * instead keeps this function total on its own terms, the same belt this
+ * bundle already puts on `rollDeltaOf`.
  */
 function currentSeq(state: LifeState): number {
   const seq = (state as { seq?: unknown }).seq;
-  return typeof seq === 'number' && Number.isInteger(seq) ? seq : 0;
+  return typeof seq === 'number' &&
+    Number.isSafeInteger(seq) &&
+    seq >= 0 &&
+    seq < Number.MAX_SAFE_INTEGER
+    ? seq
+    : 0;
 }
 
 /**

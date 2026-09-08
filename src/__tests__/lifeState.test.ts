@@ -999,6 +999,21 @@ describe('seq', () => {
     expect(Number.isNaN(state.seq)).toBe(false);
     expect(state.last?.seq).toBe(1);
   });
+
+  // Only a forged document reaches this value — no real match mints 9e15
+  // actions — but isRenderable's own ceiling exists precisely so that one
+  // never has to: this is the belt to that braces. currentSeq must hold the
+  // line on its own too, or a state that slipped past the validator would
+  // mint an unsafe seq and every client would reject the write forever after.
+  it('a state whose seq sits at MAX_SAFE_INTEGER still folds a spin to a safe seq', () => {
+    const base = createLife(['あなた']);
+    const forged: LifeState = { ...base, seq: Number.MAX_SAFE_INTEGER };
+
+    const state = spin(forged, 3, 0.5);
+
+    expect(Number.isSafeInteger(state.seq)).toBe(true);
+    expect(state.last?.seq).toBe(state.seq);
+  });
 });
 
 describe('romance', () => {

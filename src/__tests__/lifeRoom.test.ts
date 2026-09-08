@@ -1673,4 +1673,33 @@ describe('isRenderable and seq', () => {
 
     expect(isRenderable({ ...room, state })).toBe(false);
   });
+
+  // MAX_SAFE_INTEGER passes every check above — it is a non-negative safe
+  // integer — but every log-minting action computes `seq + 1`, which is no
+  // longer safe. An accepted state has to stay one the reducer can advance,
+  // so the ceiling sits one below the ordinary bound, on both fields.
+  it('rejects a state.seq of MAX_SAFE_INTEGER — its +1 would not be safe', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: Number.MAX_SAFE_INTEGER };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('rejects a last.seq of MAX_SAFE_INTEGER, for the same reason', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ seq: Number.MAX_SAFE_INTEGER }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('still accepts a large-but-incrementable seq, on both state and last', () => {
+    const room = playing([0, 'cid-a']);
+    const near = Number.MAX_SAFE_INTEGER - 1;
+    const state = { ...(room.state as LifeState), seq: near, last: lastLike({ seq: near }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
 });
