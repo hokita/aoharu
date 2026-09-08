@@ -8,7 +8,7 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES } from './board';
-import { cardById, HAND_CAP } from './cards';
+import { cardById, HAND_CAP, MAX_ROLL_DELTA } from './cards';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import { CHILD_BONUS, childrenOf } from './romance';
@@ -485,12 +485,16 @@ export function isRenderable(room: Room): boolean {
       if (!Array.isArray(cards) || cards.length > HAND_CAP) return false;
       if (!cards.every((id) => cardById(id) !== null)) return false;
     }
+    // The bound here is MAX_ROLL_DELTA, not MAX_STAT_MAGNITUDE: playCard's
+    // boots branch mints `rollDeltaOf(player) + 3`, and an accepted value
+    // must stay one that `+ 3` can still land inside this same check — the
+    // seq invariant fixed in isRenderable applies here too.
     const rollDelta = (p as { rollDelta?: unknown }).rollDelta;
     if (
       rollDelta !== undefined &&
       (typeof rollDelta !== 'number' ||
         !Number.isInteger(rollDelta) ||
-        Math.abs(rollDelta) > MAX_STAT_MAGNITUDE)
+        Math.abs(rollDelta) > MAX_ROLL_DELTA)
     ) {
       return false;
     }

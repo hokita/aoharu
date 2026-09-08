@@ -14,6 +14,7 @@ import {
   forcedRollOf,
   HAND_CAP,
   handOf,
+  MAX_ROLL_DELTA,
   rollDeltaOf,
   shieldOf,
   stressAmount,
@@ -480,7 +481,9 @@ function playCard(
       hit = { stats: { ...victim.stats, stress: victim.stats.stress + stressAmount(state.stage) } };
     }
   } else if (card.id === 'boots') {
-    self = { rollDelta: rollDeltaOf(player) + 3 };
+    // Clamped so an accepted rollDelta at the bound stays accepted after
+    // this +3 — the same closure isRenderable's own ceiling depends on.
+    self = { rollDelta: Math.min(MAX_ROLL_DELTA, rollDeltaOf(player) + 3) };
   } else if (card.id === 'charm') {
     self = { shield: true };
   } else if (card.id === 'aim') {

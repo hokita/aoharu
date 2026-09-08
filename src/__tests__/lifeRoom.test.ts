@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GOAL_INDEX, STAGES } from '../core/life/board';
+import { MAX_ROLL_DELTA } from '../core/life/cards';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import { CHILD_BONUS } from '../core/life/romance';
@@ -1614,6 +1615,20 @@ describe('isRenderable over card fields', () => {
     expect(isRenderable(withPlayer({ rollDelta: -2.5 }))).toBe(false);
     expect(isRenderable(withPlayer({ rollDelta: 3 }))).toBe(true);
     expect(isRenderable(withPlayer({ rollDelta: 0 }))).toBe(true);
+  });
+
+  // MAX_STAT_MAGNITUDE (1e9) used to be this field's bound, but a forged
+  // rollDelta sitting right at it still passes every other check — and
+  // then playCard's boots branch mints `+ 3` on top, exceeding it, so
+  // every client rejects the successor and the room wedges. An accepted
+  // rollDelta has to stay one the reducer can still add 3 to and have
+  // accepted, so the bound is MAX_ROLL_DELTA now, not the stat ceiling.
+  it('rejects a rollDelta at the old stat ceiling, accepts one at the real bound', () => {
+    expect(isRenderable(withPlayer({ rollDelta: 1e9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: -1e9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: MAX_ROLL_DELTA }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: -MAX_ROLL_DELTA }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: MAX_ROLL_DELTA + 1 }))).toBe(false);
   });
 
   it('bounds the play and buy log keys', () => {

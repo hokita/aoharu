@@ -72,10 +72,22 @@ export function handOf(player: { cards?: unknown }): string[] {
   return cards.filter((id): id is string => typeof id === 'string');
 }
 
-/** Pending spin bonus; absent or garbage reads as 0. */
+// Ceiling for rollDelta: legitimate play never exceeds +9 — スピードくつ adds
+// +3 per play and a hand never holds more than HAND_CAP (3) of them, so
+// three plays in a row is the most a real match could ever mint. A bound
+// in the low hundreds leaves generous headroom above that while still
+// closing under playCard's own `+ 3` — an accepted rollDelta must stay one
+// the reducer can add 3 to and still accept, the same invariant isRenderable
+// already holds for seq.
+export const MAX_ROLL_DELTA = 100;
+
+/** Pending spin bonus; absent or out of [-MAX_ROLL_DELTA, MAX_ROLL_DELTA]
+ * reads as 0, the same way a non-integer does. */
 export function rollDeltaOf(player: { rollDelta?: unknown }): number {
   const delta = player?.rollDelta;
-  return typeof delta === 'number' && Number.isInteger(delta) ? delta : 0;
+  return typeof delta === 'number' && Number.isInteger(delta) && Math.abs(delta) <= MAX_ROLL_DELTA
+    ? delta
+    : 0;
 }
 
 /** Pending forced face; only a real face 1..6 counts. */

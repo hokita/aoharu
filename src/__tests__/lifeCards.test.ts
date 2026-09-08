@@ -10,6 +10,7 @@ import {
   forcedRollOf,
   HAND_CAP,
   handOf,
+  MAX_ROLL_DELTA,
   rollDeltaOf,
   shieldOf,
   stressAmount,
@@ -128,6 +129,15 @@ describe('total readers', () => {
     expect(rollDeltaOf({ rollDelta: 0.5 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: 2.5 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: Number.POSITIVE_INFINITY })).toBe(0);
+    // A forged rollDelta outside the bound must read as 0, the same way a
+    // non-integer does: playCard's boots branch mints `+ 3` off whatever
+    // this returns, and a value already at the ceiling would mint one past
+    // it — the same closure isRenderable's own bound depends on.
+    expect(rollDeltaOf({ rollDelta: 1e9 })).toBe(0);
+    expect(rollDeltaOf({ rollDelta: -1e9 })).toBe(0);
+    expect(rollDeltaOf({ rollDelta: MAX_ROLL_DELTA })).toBe(MAX_ROLL_DELTA);
+    expect(rollDeltaOf({ rollDelta: -MAX_ROLL_DELTA })).toBe(-MAX_ROLL_DELTA);
+    expect(rollDeltaOf({ rollDelta: MAX_ROLL_DELTA + 1 })).toBe(0);
     expect(forcedRollOf({})).toBeNull();
     expect(forcedRollOf({ forcedRoll: 1 })).toBe(1);
     expect(forcedRollOf({ forcedRoll: 9 })).toBeNull();

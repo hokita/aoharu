@@ -8,6 +8,7 @@ import {
   cardById,
   drawCard,
   HAND_CAP,
+  MAX_ROLL_DELTA,
   stressAmount,
 } from '../core/life/cards';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
@@ -1204,6 +1205,24 @@ describe('playing self cards', () => {
     const twice = play(once, 'boots');
     expect(twice.players[0].rollDelta).toBe(6);
     expect(twice.players[0].cards).toEqual([]);
+  });
+
+  // A forged rollDelta sitting right at MAX_ROLL_DELTA is otherwise legal —
+  // isRenderable accepts it — so playCard has to keep it renderable too:
+  // an accepted state must stay one the reducer can advance. Without the
+  // clamp, this +3 would mint a rollDelta past the bound and every client
+  // would reject the successor forever after.
+  it('スピードくつ clamps rather than overflow the rollDelta bound', () => {
+    const state = holding('boots');
+    const forged = {
+      ...state,
+      players: state.players.map((p, i) => (i === 0 ? { ...p, rollDelta: MAX_ROLL_DELTA } : p)),
+    };
+
+    const after = play(forged, 'boots');
+
+    expect(after.players[0].rollDelta).toBe(MAX_ROLL_DELTA);
+    expect(Math.abs(after.players[0].rollDelta)).toBeLessThanOrEqual(MAX_ROLL_DELTA);
   });
 
   it('おまもり arms the shield', () => {
