@@ -7,7 +7,7 @@ import type Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureRoundedRect } from './lifeTextures';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
 
 /** Where the sky meets the ground; the whole 196–636 board band sits on grass beneath it. */
 const HORIZON = 205;
@@ -428,18 +428,20 @@ export function drawBackdrop(scene: Phaser.Scene, stage: number): Phaser.GameObj
   return g;
 }
 
-export type ButtonVariant = 'primary' | 'ghost' | 'disabled';
+export type ButtonVariant = 'primary' | 'ghost' | 'rest' | 'disabled';
 
 const BUTTON_STYLE: Record<ButtonVariant, Parameters<typeof ensureRoundedRect>[5]> = {
-  primary: { fill: 0xffb347, stroke: 0xffd28a },
-  ghost: { fill: 0x0f1a33, stroke: 0x9fb4d8 },
-  disabled: { fill: 0x3a4560, raised: false },
+  primary: { fill: 0xf7c948, stroke: 0xe0a92b },
+  ghost: { fill: 0xffffff, stroke: 0xb8d9f7 },
+  rest: { fill: 0xffffff, stroke: 0xcfe8bd },
+  disabled: { fill: 0xe4e9f0, raised: false },
 };
 
 export const BUTTON_LABEL_CSS: Record<ButtonVariant, string> = {
-  primary: '#06121f',
-  ghost: '#e8f4ff',
-  disabled: '#9fb4d8',
+  primary: '#5a4310',
+  ghost: '#4a7bb0',
+  rest: '#5d8a49',
+  disabled: '#a7b6cd',
 };
 
 /**
