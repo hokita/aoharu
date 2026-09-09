@@ -424,8 +424,14 @@ export class LifeScene extends Phaser.Scene {
   private bgmTheme = -1;
 
   private tokens!: Phaser.GameObjects.Image[];
+  /**
+   * The stage's scene — sky, clouds, building, grass — beneath the board.
+   * Built empty first thing in create() so it sits at the bottom of the
+   * display list; paintStage rebuilds its contents alongside boardLayer's.
+   */
+  private backdropLayer!: Phaser.GameObjects.Container;
   private boardLayer!: Phaser.GameObjects.Container;
-  /** Which stage boardLayer currently shows; -1 before the first paint. */
+  /** Which stage boardLayer and backdropLayer currently show; -1 before the first paint. */
   private drawnStage = -1;
   private stageText!: Phaser.GameObjects.Text;
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
@@ -600,7 +606,9 @@ export class LifeScene extends Phaser.Scene {
     this.generation += 1;
 
     ensureLifeTextures(this);
-    drawBackdrop(this);
+    // Built empty, before anything else, so it stays at the bottom of the
+    // display list; paintStage(0) below fills it in for the starting stage.
+    this.backdropLayer = this.add.container(0, 0);
     this.drawBoardChrome();
     this.boardLayer = this.add.container(0, 0);
     this.paintStage(0);
@@ -913,6 +921,10 @@ export class LifeScene extends Phaser.Scene {
   private paintStage(stage: number): void {
     if (this.drawnStage === stage) return;
     this.drawnStage = stage;
+    // Same teardown as boardLayer, for the same reason: a repaint must leave
+    // exactly one stage's worth of graphics behind, never a stale one under it.
+    this.backdropLayer.removeAll(true);
+    this.backdropLayer.add(drawBackdrop(this, stage));
     this.boardLayer.removeAll(true);
 
     STAGES[stage].board.forEach((square, index) => {

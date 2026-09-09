@@ -89,7 +89,8 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.generation += 1;
 
     ensureLifeTextures(this);
-    drawBackdrop(this);
+    // The lobby never walks a stage, so it always shows 高校1年's scene.
+    drawBackdrop(this, 0);
 
     this.add
       .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })

@@ -267,8 +267,13 @@ describe('renderStatus', () => {
  */
 function fakeBoardScene() {
   const drawnKeys: string[] = [];
+  // paintStage now repaints backdropLayer too, via drawBackdrop — a Proxy
+  // swallows whatever Graphics calls the scene builders make without this
+  // file having to know their names, the same trick lifeChrome.test.ts uses.
+  const graphics = new Proxy({}, { get: () => () => graphics });
   return {
     drawnStage: -1,
+    backdropLayer: { removeAll: vi.fn(), add: vi.fn() },
     boardLayer: { removeAll: vi.fn(), add: vi.fn() },
     add: {
       image: vi.fn((_x: number, _y: number, key: string) => {
@@ -278,6 +283,7 @@ function fakeBoardScene() {
       }),
       circle: vi.fn(() => ({})),
       text: vi.fn(() => ({ setOrigin: () => ({}) })),
+      graphics: vi.fn(() => graphics),
     },
     drawnKeys,
     paintStage: LifeScene.prototype['paintStage'],
