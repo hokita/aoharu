@@ -30,9 +30,9 @@ import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/life
 import { promptName } from '../ui/nameInput';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
 const ACCENT_CSS = '#ffb347';
-const DIM = '#9fb4d8';
+const DIM = '#7f93b3';
 
 const SEAT_TOP = 268;
 const SEAT_HEIGHT = 66;
@@ -155,14 +155,16 @@ export class LifeLobbyScene extends Phaser.Scene {
   /** The texture a seat row wears: its own when yours, the shared idle one otherwise. */
   private seatTexture(mine: boolean): string {
     if (mine) {
+      // A pale wash of the accent, not plain white — the pill still needs to
+      // read as "yours" once idle is white too, not only by its border.
       return ensureRoundedRect(this, 'life-seat-mine', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-        fill: 0x1d2b4d,
+        fill: 0xfff3d9,
         stroke: 0xffb347,
       });
     }
     return ensureRoundedRect(this, 'life-seat-idle', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-      fill: 0x14213d,
-      stroke: 0x2c3c63,
+      fill: 0xffffff,
+      stroke: 0xe4e9f0,
     });
   }
 
@@ -257,7 +259,7 @@ export class LifeLobbyScene extends Phaser.Scene {
       // repaintText, not setText: a name arrives at runtime, so its
       // Zen Maru Gothic subset may still be loading — see onRoom's ensureGlyphs.
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
-      this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#e8f4ff');
+      this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#22406b');
       this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 

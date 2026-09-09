@@ -995,8 +995,8 @@ describe('renderEventStats', () => {
       effects: { money: -40, stress: -10 },
     });
 
-    expect(scene.statCells[0].delta.color).toBe('#ff8a8a');
-    expect(scene.statCells[5].delta.color).toBe('#7ddf8f');
+    expect(scene.statCells[0].delta.color).toBe('#d1544a');
+    expect(scene.statCells[5].delta.color).toBe('#3f9e6a');
   });
 
   // Six equally-bright numbers would bury the two that just moved.
@@ -1008,8 +1008,8 @@ describe('renderEventStats', () => {
       effects: { money: 300 },
     });
 
-    expect(scene.statCells[0].value.color).toBe('#e8f4ff');
-    expect(scene.statCells[1].value.color).toBe('#9fb4d8');
+    expect(scene.statCells[0].value.color).toBe('#22406b');
+    expect(scene.statCells[1].value.color).toBe('#7f93b3');
   });
 
   // A stale row from the previous event would otherwise read as this one's.

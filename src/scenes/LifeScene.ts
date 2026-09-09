@@ -147,15 +147,19 @@ import {
 } from '../ui/lifeTheme';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
 const ACCENT = 0xffb347;
 const ACCENT_CSS = '#ffb347';
-const GAIN = '#7ddf8f';
-const LOSS = '#ff8a8a';
-const DIM = '#9fb4d8';
-/** The dark plum every panel and pill sits on. */
-const PANEL_FILL = 0x0d1730;
-/** ストレス's value on the white stat card, once it reaches STRESS_LIMIT — LOSS's dark-panel red reads too pale there. */
+/** A gain's delta, on the event popup's white stat grid — darkened from the old night-panel mint so it still holds contrast on white. */
+const GAIN = '#3f9e6a';
+/** A loss's delta (and the stress warning line), on the same white grid — darkened from the old night-panel coral for the same reason. */
+const LOSS = '#d1544a';
+const DIM = '#7f93b3';
+/** The near-white every panel sits on. */
+const PANEL_FILL = 0xffffff;
+/** How opaque a panel reads over its dim — just short of solid, matching every other panel in this file. */
+const PANEL_ALPHA = 0.96;
+/** ストレス's value on the white stat card, once it reaches STRESS_LIMIT — LOSS alone reads too pale there even at its darkened value. */
 const CARD_STRESS_WARN = '#d64545';
 
 /**
@@ -341,6 +345,8 @@ const PAUSE_BUTTON_SIZE = 44;
 const PAUSE_BAR_WIDTH = 5;
 const PAUSE_BAR_HEIGHT = 16;
 const PAUSE_BAR_GAP = 7;
+/** The bars' own colour — ink, same as body text, not PANEL_FILL: the chip beneath them is white. */
+const PAUSE_BAR_FILL = 0x22406b;
 
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
@@ -2772,7 +2778,7 @@ export class LifeScene extends Phaser.Scene {
       const cell = this.statCells[index];
       cell.value
         .setText(`${STAT_LABELS[line.key]} ${line.value}`)
-        .setColor(line.delta === null ? DIM : '#e8f4ff');
+        .setColor(line.delta === null ? DIM : '#22406b');
 
       if (line.delta === null) {
         cell.delta.setText('').setVisible(false);
@@ -3186,15 +3192,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     this.eventBand = this.add.image(0, -124, this.bandTexture('good'));
     this.eventOwner = this.add
       .text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' })
@@ -3296,15 +3304,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
       .setOrigin(0.5);
@@ -3359,15 +3369,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
@@ -3486,15 +3498,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -75, EXAM_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
@@ -3600,15 +3614,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_CSS })
       .setOrigin(0.5);
@@ -3716,15 +3732,17 @@ export class LifeScene extends Phaser.Scene {
     const cy = HEIGHT / 2;
 
     this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-hand', WIDTH - 60, 420, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-hand', WIDTH - 60, 420, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     this.handTitle = this.add
       .text(0, -170, 'カード', { ...TEXT_STYLE, fontSize: '28px' })
       .setOrigin(0.5);
@@ -3849,7 +3867,7 @@ export class LifeScene extends Phaser.Scene {
         .image(-140, HAND_SHOP_Y, STAT_ICONS.money)
         .setOrigin(0, 0.5)
         .setDisplaySize(18, 18)
-        .setTint(0xe8f4ff),
+        .setTint(0x22406b),
     );
     this.handRows.add(
       this.add
@@ -3983,14 +4001,16 @@ export class LifeScene extends Phaser.Scene {
       .setDepth(15)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.setPauseActive(true));
-    // Two bars over the chip, so it reads ⏸ rather than a blank disc.
+    // Two bars over the chip, so it reads ⏸ rather than a blank disc. Ink,
+    // not PANEL_FILL: the chip is white and PANEL_FILL is now white too, so
+    // the panel token would paint the bars invisible on their own chip.
     this.add
       .rectangle(
         PAUSE_BUTTON_X - PAUSE_BAR_GAP / 2,
         PAUSE_BUTTON_Y,
         PAUSE_BAR_WIDTH,
         PAUSE_BAR_HEIGHT,
-        PANEL_FILL,
+        PAUSE_BAR_FILL,
       )
       .setDepth(16);
     this.add
@@ -3999,20 +4019,22 @@ export class LifeScene extends Phaser.Scene {
         PAUSE_BUTTON_Y,
         PAUSE_BAR_WIDTH,
         PAUSE_BAR_HEIGHT,
-        PANEL_FILL,
+        PAUSE_BAR_FILL,
       )
       .setDepth(16);
 
     this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-pause', WIDTH - 100, 320, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-pause', WIDTH - 100, 320, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
