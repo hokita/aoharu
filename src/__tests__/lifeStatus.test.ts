@@ -10,7 +10,7 @@ import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
 import { badgeTexture, tileTexture } from '../ui/lifeTextures';
-import { HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
+import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -278,7 +278,11 @@ function fakeBoardScene() {
     add: {
       image: vi.fn((_x: number, _y: number, key: string) => {
         drawnKeys.push(key);
-        const chip = { setDisplaySize: () => chip, setTint: () => chip };
+        const chip = {
+          setDisplaySize: () => chip,
+          setTint: () => chip,
+          setRotation: () => chip,
+        };
         return chip;
       }),
       circle: vi.fn(() => ({})),
@@ -312,6 +316,16 @@ describe('paintStage', () => {
       expect(chipKeys[index]).toBe(tileTexture('card'));
       expect(chipKeys[index]).not.toBe(tileTexture('goal'));
     }
+    // One badge and one icon per card square, the way a tier's chip is
+    // dressed — and no text, since the square carries no label (Task 4
+    // emptied it; Task 9 is the one that finally draws the icon in its
+    // place).
+    expect(scene.drawnKeys.filter((key) => key === badgeTexture('card'))).toHaveLength(
+      cardIndices.length,
+    );
+    expect(scene.drawnKeys.filter((key) => key === CARD_THEME.icon)).toHaveLength(
+      cardIndices.length,
+    );
   });
 
   // The third tierless square, and the same fallback trap: a 給料マス dressed
@@ -366,15 +380,13 @@ describe('paintStage', () => {
       expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
         heartIndices.length,
       );
-      // スタート, ゴール and every カードマス fall to paintStage's text
-      // branch: a ハートマス and a 給料マス are dressed from their own THEME,
-      // but nothing dresses カードマス yet (its badge is Task 6's job), so it
-      // still takes the same branch the endpoints do — drawing empty text
-      // rather than its old label. Derived from the board itself rather than
-      // a fixed count, since the per-stage カードマス count is board.ts's
-      // call, not this test's.
+      // Only the two endpoints fall to paintStage's text branch: a
+      // ハートマス, a 給料マス and a カードマス are each dressed from their
+      // own THEME. Derived from the board itself rather than a fixed count,
+      // since the per-stage endpoint count is board.ts's call, not this
+      // test's.
       const undressedCount = STAGES[stage].board.filter(
-        (square) => !square.tier && !square.heart && !square.payday,
+        (square) => !square.tier && !square.heart && !square.payday && !square.card,
       ).length;
       expect(scene.add.text).toHaveBeenCalledTimes(undressedCount);
     }

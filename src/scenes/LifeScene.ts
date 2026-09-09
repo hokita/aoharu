@@ -121,10 +121,9 @@ import {
   type TapPhase,
   turnKind,
 } from '../ui/lifeEvent';
-import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
-  ARROW_TEXTURE,
   badgeTexture,
   CONFETTI_TEXTURE,
   ensureLifeTextures,
@@ -136,6 +135,7 @@ import {
   tileTexture,
 } from '../ui/lifeTextures';
 import {
+  CARD_THEME,
   dieIcon,
   HEART_THEME,
   LIFE_ICON_FILES,
@@ -178,6 +178,11 @@ const PRE_THROW_TUMBLE = 450;
 const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
+
+/** The path ribbon's stroke width, in board pixels. */
+const RIBBON_WIDTH = 54;
+/** How solid the ribbon reads against the backdrop — a wash, not a stroke. */
+const RIBBON_ALPHA = 0.38;
 
 /**
  * How long a write may be in flight before the button that started it comes
@@ -866,37 +871,33 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Everything about the board that is the same on every stage: the snake
-   * ribbon, the direction arrows, and the breathing ゴール glow. Drawn once;
-   * only the tiles above it change when the stage turns over.
+   * Everything about the board that is the same on every stage: the path
+   * ribbon and the breathing ゴール glow. Drawn once; only the tiles above it
+   * change when the stage turns over.
    */
   private drawBoardChrome(): void {
-    // The path ribbon first, under everything: the snake is the board's
-    // shape, and drawing it makes the walking order legible at a glance.
-    // Two passes — a dark casing under a lighter fill — so it reads as a
-    // road rather than a stroke; the circles round the joints of each pass.
+    // The path ribbon first, under everything: one translucent stroke
+    // through every tile centre, so the route reads as a single road rather
+    // than thirty separate stones. Continuous by construction, which is why
+    // the old per-gap direction arrows were removed along with this — a
+    // ribbon already says which way the road runs.
     const ribbon = this.add.graphics();
-    const passes = [
-      { width: 20, radius: 10, color: 0x101a34 },
-      { width: 12, radius: 6, color: 0x2b3c6b },
-    ];
-    for (const pass of passes) {
-      ribbon.lineStyle(pass.width, pass.color, 1);
-      for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-        const a = tileCenter(index);
-        const b = tileCenter(index + 1);
-        ribbon.lineBetween(a.x, a.y, b.x, b.y);
-      }
-      ribbon.fillStyle(pass.color, 1);
-      for (let index = 0; index < STAGE_LENGTH; index++) {
-        const { x, y } = tileCenter(index);
-        ribbon.fillCircle(x, y, pass.radius);
-      }
+    ribbon.lineStyle(RIBBON_WIDTH, 0xffffff, RIBBON_ALPHA);
+    ribbon.beginPath();
+    const first = tileCenter(0);
+    ribbon.moveTo(first.x, first.y);
+    for (let index = 1; index < STAGE_LENGTH; index++) {
+      const { x, y } = tileCenter(index);
+      ribbon.lineTo(x, y);
     }
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      const { x, y } = connectorCenter(index);
-      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.95);
-    }
+    ribbon.strokePath();
+    // Round caps at both ends of the road; the interior joints are already
+    // filled by Phaser's own per-vertex join quads, so no extra circles are
+    // needed there.
+    ribbon.fillStyle(0xffffff, RIBBON_ALPHA);
+    ribbon.fillCircle(first.x, first.y, RIBBON_WIDTH / 2);
+    const last = tileCenter(STAGE_LENGTH - 1);
+    ribbon.fillCircle(last.x, last.y, RIBBON_WIDTH / 2);
 
     // ゴール breathes: the one square worth walking toward.
     const goal = tileCenter(GOAL_INDEX);
@@ -930,36 +931,43 @@ export class LifeScene extends Phaser.Scene {
     STAGES[stage].board.forEach((square, index) => {
       const { x, y } = tileCenter(index);
 
+      // The chip follows the path's tangent — it is the road surface, so it
+      // turns with the curve. Nothing drawn on top of it (badge, icon, or an
+      // endpoint's label) rotates: a tilted skull or an upside-down ゴール
+      // both read as a rendering bug, not as a road.
       this.boardLayer.add(
-        this.add.image(
-          x,
-          y,
-          tileTexture(
-            square.card
-              ? 'card'
-              : square.heart
-                ? 'heart'
-                : square.payday
-                  ? 'payday'
-                  : (square.tier ?? (index === 0 ? 'start' : 'goal')),
-          ),
-        ),
+        this.add
+          .image(
+            x,
+            y,
+            tileTexture(
+              square.card
+                ? 'card'
+                : square.heart
+                  ? 'heart'
+                  : square.payday
+                    ? 'payday'
+                    : (square.tier ?? (index === 0 ? 'start' : 'goal')),
+            ),
+          )
+          .setRotation(tileAngle(index)),
       );
-      // A ハートマス and a 給料マス each say what they are with an icon,
-      // exactly as a tier's chip does; only the endpoints and カードマス are
-      // lettered. Both are tierless, so without their own dress they would
-      // fall through to the ゴール chip and an empty label.
+      // A ハートマス, a 給料マス and a カードマス each say what they are with
+      // an icon, exactly as a tier's chip does; only the endpoints are
+      // lettered now. All three are tierless, so without their own dress
+      // they would fall through to the ゴール chip and an empty label.
       const dress = square.tier
         ? TIER_THEME[square.tier]
         : square.heart
           ? HEART_THEME
-          : square.payday
-            ? PAYDAY_THEME
-            : null;
+          : square.card
+            ? CARD_THEME
+            : square.payday
+              ? PAYDAY_THEME
+              : null;
       if (dress) {
-        this.boardLayer.add(
-          this.add.image(x, y, badgeTexture(square.tier ?? (square.heart ? 'heart' : 'payday'))),
-        );
+        const key = square.tier ?? (square.heart ? 'heart' : square.card ? 'card' : 'payday');
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(key)));
         this.boardLayer.add(
           this.add.image(x, y, dress.icon).setDisplaySize(28, 28).setTint(dress.iconTint),
         );
