@@ -89,8 +89,10 @@ const tile = (tier: Tier): Square => ({ label: '', tier });
 // ハートマス do, so they carry no text of their own.
 const cardTile = (): Square => ({ label: '', tier: null, card: true });
 
-// ハートマス wear an icon rather than a label, the way a tier's chip does, so
-// unlike カードマス they carry no text of their own.
+// ハートマス wear an icon rather than a label, the way a tier's chip and
+// カードマス do: an icon already says what kind of square it is, so a label
+// would only repeat it. Only the endpoints still carry text, because they
+// mark where a stage begins and ends rather than what a landing deals.
 const heartTile = (): Square => ({ label: '', tier: null, heart: true });
 
 // 給料マス wear the お金 icon, for the same reason ハートマス wear theirs: the
