@@ -4010,7 +4010,46 @@ export class LifeScene extends Phaser.Scene {
    * button ever went dead under that latch, both escape hatches behind it
    * would be unreachable and the player stuck in a room they cannot leave —
    * the one outcome this task must not produce.
+   *
+   * Staying interactive is not the same as opening unconditionally, though:
+   * `onPausePressed`, wired to this button's pointerdown below, declines to
+   * open きゅうけい while another overlay is visible, rather than disabling
+   * the button. See its own comment for why gating the open, not closing
+   * what is underneath, is the right half of this pair to fix.
    */
+  private onPausePressed(): void {
+    // ⏸ is deliberately never disableInteractive'd (see buildPauseUi's own
+    // doc comment), so without this guard a tap here while another overlay
+    // is open would draw きゅうけい *over* it — the reverse of the stacking
+    // order closeCoveredPause guards, and the likelier one in practice: a
+    // player reading 結果 or an event popup taps the corner button and gets
+    // a pause panel drawn over live buttons whose hit rects poke through it
+    // (makeButton images claim their whole padded canvas, same hazard
+    // closeCoveredPause exists for).
+    //
+    // Gating the *open* rather than closing what is underneath, on purpose:
+    // 結果 is terminal, and closing it here would strand the player on a
+    // dead board with the final rankings gone — worse than a ⏸ tap that
+    // quietly does nothing. Every overlay named below has its own way out
+    // (結果's own メニューへ among them), so a no-op tap is always safe; see
+    // onError's own comment for why that holds even under the
+    // listener-death path, which leaves 結果 open on purpose.
+    //
+    // Named explicitly, not inferred from a flag, so a seventh overlay has
+    // to be added to this list by hand rather than silently falling through.
+    if (
+      this.eventUi.visible ||
+      this.statusUi.visible ||
+      this.handUi.visible ||
+      this.jobUi.visible ||
+      this.examUi.visible ||
+      this.resultUi.visible
+    ) {
+      return;
+    }
+    this.setPauseActive(true);
+  }
+
   private buildPauseUi(): void {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
@@ -4029,7 +4068,7 @@ export class LifeScene extends Phaser.Scene {
       .image(PAUSE_BUTTON_X, PAUSE_BUTTON_Y, pauseKey)
       .setDepth(15)
       .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.setPauseActive(true));
+      .on('pointerdown', () => this.onPausePressed());
     // Two bars over the chip, so it reads ⏸ rather than a blank disc. Ink,
     // not PANEL_FILL: the chip is white and PANEL_FILL is now white too, so
     // the panel token would paint the bars invisible on their own chip.

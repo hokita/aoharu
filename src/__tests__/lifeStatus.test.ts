@@ -723,6 +723,7 @@ function fakePanelScene() {
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
     setPauseActive: LifeScene.prototype['setPauseActive'],
+    onPausePressed: LifeScene.prototype['onPausePressed'],
     // Stubbed like renderStatus above: setJobActive's own render path is
     // exercised by refreshJobChoice's tests, not here — this describe is
     // about what opening the modal does to whatever else is on screen.
@@ -1006,6 +1007,38 @@ describe('panels that cover each other', () => {
     scene.setEventActive(false);
 
     expect(scene.pauseUi.visible).toBe(false);
+  });
+
+  // The reverse stacking order — and the likelier one in practice: a player
+  // reading an already-open overlay taps ⏸, which is never
+  // disableInteractive'd, and would otherwise draw きゅうけい *over* it with
+  // live buttons from the panel underneath still answering taps at the same
+  // screen position. onPausePressed gates the open instead of closing what
+  // is underneath (結果 is terminal — closing it would strand the player on
+  // a dead board with the rankings gone), so a tap here while any of these
+  // is open must simply do nothing.
+  it.each([
+    ['event', 'eventUi'],
+    ['status', 'statusUi'],
+    ['hand', 'handUi'],
+    ['job', 'jobUi'],
+    ['exam', 'examUi'],
+    ['result', 'resultUi'],
+  ] as const)('declines to open きゅうけい while the %s panel is up', (_name, key) => {
+    const scene = fakePanelScene();
+    scene[key].setVisible(true);
+
+    scene.onPausePressed();
+
+    expect(scene.pauseUi.visible).toBe(false);
+  });
+
+  it('opens きゅうけい normally once nothing else is open', () => {
+    const scene = fakePanelScene();
+
+    scene.onPausePressed();
+
+    expect(scene.pauseUi.visible).toBe(true);
   });
 });
 
