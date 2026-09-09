@@ -1599,6 +1599,90 @@ function fakeErrorScene(clientId: string) {
   };
 }
 
+/**
+ * `holdSplash`'s Phaser, hand-driven: the fade-in tween, the hold timer and
+ * the fade-out tween are each fired by the test, so the window *between* them
+ * — which is where `halted` can flip — is reachable without waiting on a real
+ * clock.
+ */
+function fakeSplashScene() {
+  const tweens: { onComplete?: () => void }[] = [];
+  const timers: (() => void)[] = [];
+  const text = {
+    setOrigin: () => text,
+    setAlpha: () => text,
+    setDepth: () => text,
+    destroy: vi.fn(),
+  };
+
+  return {
+    halted: false,
+    text,
+    add: { text: vi.fn(() => text) },
+    tweens: {
+      add: vi.fn((config: { onComplete?: () => void }) => {
+        tweens.push(config);
+        return config;
+      }),
+    },
+    time: { delayedCall: vi.fn((_delay: number, fire: () => void) => timers.push(fire)) },
+    /** Fade in, hold, fade out — the whole beat, with `between` run mid-fade. */
+    run(this: { halted: boolean }, between: () => void) {
+      tweens[0].onComplete?.(); // fade-in lands, arming the hold timer
+      timers[0](); // hold expires, arming the fade-out
+      between();
+      tweens[1].onComplete?.(); // fade-out lands
+    },
+    holdSplash: LifeScene.prototype['holdSplash'],
+  };
+}
+
+describe('holdSplash', () => {
+  // The bug: `halted` was read once, before the 300ms fade-out, and the
+  // continuation was then told `false` no matter what happened during it. A
+  // listener error latching mid-fade left the salary's continuation free to
+  // call revealLanding and reopen the event popup the error handler had just
+  // closed — and a permanent listener error brings no later snapshot to
+  // retire it, so it sat over the recovery UI for good.
+  it('reports the halt that landed during the fade-out, not the one before it', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.run(() => {
+      scene.halted = true;
+    });
+
+    expect(resume).toHaveBeenCalledWith(true);
+  });
+
+  it('reports a clean beat as clean', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.run(() => {});
+
+    expect(resume).toHaveBeenCalledWith(false);
+    expect(scene.text.destroy).toHaveBeenCalled();
+  });
+
+  // The pre-existing early check, still doing its own job: halted before the
+  // fade-out even starts skips the fade entirely.
+  it('skips the fade-out when the halt landed during the hold', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.halted = true;
+    scene.tweens.add.mock.calls[0][0].onComplete?.();
+    scene.time.delayedCall.mock.calls[0][1]();
+
+    expect(resume).toHaveBeenCalledWith(true);
+    expect(scene.tweens.add).toHaveBeenCalledTimes(1);
+  });
+});
+
 // A 給料マス pays on pass, so its beat is the one splash that is NOT the whole
 // turn: the salary plays first, and then whatever the walk actually landed on
 // still gets its popup. Everything else in reveal either opens a popup or

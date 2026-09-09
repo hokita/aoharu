@@ -2353,7 +2353,14 @@ export class LifeScene extends Phaser.Scene {
             duration: 300,
             onComplete: () => {
               splash.destroy();
-              resume(false);
+              // Read again rather than passing the `false` the check above
+              // proved: an error can latch during these 300ms, and the caller
+              // is told what is true *now*. For the salary beat that is the
+              // difference between draining the queue and calling
+              // revealLanding, which would reopen the event popup the error
+              // handler had just closed — with no later snapshot coming to
+              // retire it, since a permanent listener error brings none.
+              resume(this.halted);
             },
           });
         });
