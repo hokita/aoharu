@@ -640,6 +640,14 @@ function fakePanelScene() {
     },
   });
 
+  // きゅうけい's dim is the one dim in this file that setPauseActive also
+  // arms and disarms (see its own doc comment) — everything overlayPiece
+  // tracks, plus button()'s interactive flag.
+  const dimPiece = () => ({
+    ...overlayPiece(),
+    ...button(),
+  });
+
   return {
     // Cues run through the scene's own output, which `halted` mutes.
     cue: LifeScene.prototype['cue'],
@@ -672,7 +680,7 @@ function fakePanelScene() {
     // boardResetButton, and refreshSpin reads it too — closed by default,
     // same as every other panel here.
     pauseUi: panel(),
-    pauseDim: overlayPiece(),
+    pauseDim: dimPiece(),
     pauseInner: overlayPiece(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
@@ -735,7 +743,6 @@ function fakePanelScene() {
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
     setPauseActive: LifeScene.prototype['setPauseActive'],
-    onPausePressed: LifeScene.prototype['onPausePressed'],
     // Stubbed like renderStatus above: setJobActive's own render path is
     // exercised by refreshJobChoice's tests, not here — this describe is
     // about what opening the modal does to whatever else is on screen.
@@ -969,14 +976,15 @@ describe('panels that cover each other', () => {
   // きゅうけい (task 11) shipped with only the inbound half of this rule:
   // refreshSpin/refreshCardsButton/refreshRestButton/refreshBoardButtons all
   // treat pauseUi.visible as covering the board, but nothing closed パウズ
-  // itself back. ⏸ is never disableInteractive'd, and no dim layer is
-  // interactive, so a tap inside the still-visible pause panel could reach
-  // whatever button of the *covered* panel happens to share its screen
-  // position — resetButton, toMenuButton, or つぎへ — none of which the
-  // player meant to press. Every panel that can arrive over an open
-  // きゅうけい must close it first — all six of the panels
-  // onPausePressed gates against in the other direction below, so this
-  // it.each mirrors that one.
+  // itself back. ⏸ is never disableInteractive'd, and — at the time this
+  // rule was written — no dim layer was interactive either (pauseDim is,
+  // now; see "panels ⏸ can open over" below), so a tap inside the
+  // still-visible pause panel could reach whatever button of the *covered*
+  // panel happens to share its screen position — resetButton, toMenuButton,
+  // or つぎへ — none of which the player meant to press. Every panel that
+  // can arrive over an open きゅうけい must close it first — all six of the
+  // panels きゅうけい can now open over in the other direction (see below),
+  // so this it.each mirrors that one.
   //
   // setStatusActive's own closeCoveredPause call is a no-op today —
   // refreshBoardButtons only re-arms statusButton while !pauseUi.visible,
@@ -1013,14 +1021,14 @@ describe('panels that cover each other', () => {
     expect(scene.pauseUi.visible).toBe(false);
   });
 
-  // The reverse stacking order — and the likelier one in practice: a player
-  // reading an already-open overlay taps ⏸, which is never
-  // disableInteractive'd, and would otherwise draw きゅうけい *over* it with
-  // live buttons from the panel underneath still answering taps at the same
-  // screen position. onPausePressed gates the open instead of closing what
-  // is underneath (結果 is terminal — closing it would strand the player on
-  // a dead board with the rankings gone), so a tap here while any of these
-  // is open must simply do nothing.
+  // ⏸ is never disableInteractive'd, and an earlier revision refused to open
+  // きゅうけい at all while another overlay was visible — which fixed the
+  // click-through below by making the panel unreachable, and broke
+  // boardButtons' own recovery path in the process (see the next describe
+  // block). The fix is not gating the open; it is `pauseDim` itself: once
+  // armed, it sits above every other depth-20 overlay and swallows any tap
+  // that is not one of きゅうけい's own buttons, so ⏸ can safely open over
+  // any of these six panels.
   it.each([
     ['event', 'eventUi'],
     ['status', 'statusUi'],
@@ -1028,22 +1036,80 @@ describe('panels that cover each other', () => {
     ['job', 'jobUi'],
     ['exam', 'examUi'],
     ['result', 'resultUi'],
-  ] as const)('declines to open きゅうけい while the %s panel is up', (_name, key) => {
+  ] as const)('opens きゅうけい over the %s panel, arming its dim', (_name, key) => {
     const scene = fakePanelScene();
     scene[key].setVisible(true);
 
-    scene.onPausePressed();
+    scene.setPauseActive(true);
 
-    expect(scene.pauseUi.visible).toBe(false);
+    expect(scene.pauseUi.visible).toBe(true);
+    expect(scene.pauseDim.interactive).toBe(true);
   });
 
-  it('opens きゅうけい normally once nothing else is open', () => {
+  it('opens きゅうけい normally when nothing else is open', () => {
     const scene = fakePanelScene();
 
-    scene.onPausePressed();
+    scene.setPauseActive(true);
 
     expect(scene.pauseUi.visible).toBe(true);
   });
+
+  // The dim must not out-live the panel it guards: left armed after close it
+  // would go on swallowing every tap on the ⏸ button that is meant to
+  // reopen it.
+  it('disarms the dim when きゅうけい closes', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene.setPauseActive(false);
+
+    expect(scene.pauseDim.interactive).toBe(false);
+  });
+});
+
+describe('きゅうけい keeps the recovery reset reachable', () => {
+  // boardButtons deliberately keeps リセット live while an event, job, or
+  // exam modal is stuck open — its thrower is the only one who can act on
+  // it, so if that client leaves mid-match the remaining players need a way
+  // out. リセット itself now lives inside きゅうけい, so reaching it needs
+  // two things to both hold: boardButtons' own `reset: true`, and the panel
+  // that holds the button actually being open. An earlier revision gated ⏸
+  // itself shut behind "no other overlay is visible" — exactly the
+  // condition that fails here, since the stuck modal is an overlay — which
+  // made this recovery path unreachable from the client side. ⏸ opening
+  // unconditionally (previous describe block) is what restores it.
+  it.each([
+    ['event', 'eventUi'],
+    ['job', 'jobUi'],
+    ['exam', 'examUi'],
+  ] as const)('arms リセット through きゅうけい while the %s modal is stuck open', (_name, key) => {
+    const scene = fakePanelScene();
+    scene[key].setVisible(true);
+
+    scene.setPauseActive(true);
+
+    expect(scene.pauseUi.visible).toBe(true);
+    expect(scene.boardResetButton.interactive).toBe(true);
+  });
+
+  // The mirror: boardButtons turns リセット off under result/status/hand, so
+  // even with きゅうけい open over one of those, the button must stay dead.
+  it.each([
+    ['result', 'resultUi'],
+    ['status', 'statusUi'],
+    ['hand', 'handUi'],
+  ] as const)(
+    'leaves リセット dead through きゅうけい while the %s panel covers it',
+    (_name, key) => {
+      const scene = fakePanelScene();
+      scene[key].setVisible(true);
+
+      scene.setPauseActive(true);
+
+      expect(scene.pauseUi.visible).toBe(true);
+      expect(scene.boardResetButton.interactive).toBe(false);
+    },
+  );
 });
 
 /** A stand-in for the parts of LifeScene that renderEventStats touches. */

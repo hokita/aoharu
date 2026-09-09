@@ -4019,45 +4019,29 @@ export class LifeScene extends Phaser.Scene {
    * would be unreachable and the player stuck in a room they cannot leave —
    * the one outcome this task must not produce.
    *
-   * Staying interactive is not the same as opening unconditionally, though:
-   * `onPausePressed`, wired to this button's pointerdown below, declines to
-   * open きゅうけい while another overlay is visible, rather than disabling
-   * the button. See its own comment for why gating the open, not closing
-   * what is underneath, is the right half of this pair to fix.
+   * ⏸ opens unconditionally — over any of the other six overlays included —
+   * because `boardButtons` deliberately keeps リセット reachable while an
+   * event, job, or exam modal is stuck open (its thrower gone), and that is
+   * the exact moment the remaining players most need this button to work.
+   * An earlier revision gated the open instead and made that recovery path
+   * unreachable; see the PR history for why that was wrong.
+   *
+   * Opening over a live panel instead of refusing to means きゅうけい can
+   * legitimately sit at depth 20 above another depth-20 overlay, so taps
+   * inside it must not reach the buttons of whatever is underneath —
+   * `makeButton` images claim their whole padded canvas as their hit rect,
+   * so a corner of some button behind the panel can sit under empty-looking
+   * panel space. Every other overlay in this file solves the equivalent
+   * problem by being mutually exclusive with the others, so a
+   * non-interactive dim was always enough; きゅうけい is the one overlay
+   * that must open over another, so its dim is the one that is made
+   * interactive (see setPauseActive) — it consumes every pointer event
+   * inside the full-screen rectangle that is not one of きゅうけい's own
+   * buttons, stopping it there rather than letting it fall through to
+   * whatever is behind. Phaser's default `topOnly` input behaviour (only the
+   * topmost interactive object under the pointer fires) is what makes this
+   * sufficient; nothing in this project overrides it.
    */
-  private onPausePressed(): void {
-    // ⏸ is deliberately never disableInteractive'd (see buildPauseUi's own
-    // doc comment), so without this guard a tap here while another overlay
-    // is open would draw きゅうけい *over* it — the reverse of the stacking
-    // order closeCoveredPause guards, and the likelier one in practice: a
-    // player reading 結果 or an event popup taps the corner button and gets
-    // a pause panel drawn over live buttons whose hit rects poke through it
-    // (makeButton images claim their whole padded canvas, same hazard
-    // closeCoveredPause exists for).
-    //
-    // Gating the *open* rather than closing what is underneath, on purpose:
-    // 結果 is terminal, and closing it here would strand the player on a
-    // dead board with the final rankings gone — worse than a ⏸ tap that
-    // quietly does nothing. Every overlay named below has its own way out
-    // (結果's own メニューへ among them), so a no-op tap is always safe; see
-    // onError's own comment for why that holds even under the
-    // listener-death path, which leaves 結果 open on purpose.
-    //
-    // Named explicitly, not inferred from a flag, so a seventh overlay has
-    // to be added to this list by hand rather than silently falling through.
-    if (
-      this.eventUi.visible ||
-      this.statusUi.visible ||
-      this.handUi.visible ||
-      this.jobUi.visible ||
-      this.examUi.visible ||
-      this.resultUi.visible
-    ) {
-      return;
-    }
-    this.setPauseActive(true);
-  }
-
   private buildPauseUi(): void {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
@@ -4076,7 +4060,7 @@ export class LifeScene extends Phaser.Scene {
       .image(PAUSE_BUTTON_X, PAUSE_BUTTON_Y, pauseKey)
       .setDepth(15)
       .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.onPausePressed());
+      .on('pointerdown', () => this.setPauseActive(true));
     // Two bars over the chip, so it reads ⏸ rather than a blank disc. Ink,
     // not PANEL_FILL: the chip is white and PANEL_FILL is now white too, so
     // the panel token would paint the bars invisible on their own chip.
@@ -4159,7 +4143,19 @@ export class LifeScene extends Phaser.Scene {
    * panel's own buttons armed or disarmed with it. Hidden Phaser containers
    * still hit-test their interactive children (see setEventActive), so
    * メニューへ and リセット would otherwise go on catching taps at their
-   * panel position even while the panel itself is invisible.
+   * panel position even while the panel itself is invisible — and the same
+   * trap applies to `pauseDim` itself, which is why its interactivity is
+   * toggled here on the same schedule as the two buttons, not left armed
+   * once and forgotten: armed while closed, it would swallow every tap on
+   * the ⏸ button that is meant to open the panel in the first place.
+   *
+   * `pauseDim` being interactive at all is what lets きゅうけい open over
+   * another live overlay (see buildPauseUi's doc comment): armed, it
+   * catches every pointer event across the full screen except the panel's
+   * own buttons (which sit above it and, per Phaser's default `topOnly`
+   * input behaviour, claim the event first), so a tap meant for whatever
+   * this panel is covering stops at the dim instead of falling through to a
+   * live button underneath.
    *
    * リセット's own guard is unchanged by this: refreshBoardButtons still
    * decides whether it is *safe*, from the same boardButtons() rule as
@@ -4172,13 +4168,16 @@ export class LifeScene extends Phaser.Scene {
     if (active && !this.pauseUi.visible) popIn(this, this.pauseDim, this.pauseInner);
     if (!active) restOverlay(this, this.pauseDim, this.pauseInner);
     this.pauseUi.setVisible(active);
+    if (active) this.pauseDim.setInteractive();
+    else this.pauseDim.disableInteractive();
     if (active) this.pauseMenuButton.setInteractive({ useHandCursor: true });
     else this.pauseMenuButton.disableInteractive();
     if (active) this.closePauseButton.setInteractive({ useHandCursor: true });
     else this.closePauseButton.disableInteractive();
     // After the visibility flip, which is what both of these read — the
-    // spin button and boardResetButton both sit under a non-interactive
-    // dim, exactly like every other overlay's own hazard.
+    // spin button and boardResetButton both sit under whichever dim
+    // currently covers the board (this one included, now that it is
+    // interactive), exactly like every other overlay's own hazard.
     this.refreshSpin();
     this.refreshBoardButtons();
   }
