@@ -1,10 +1,33 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SEAT_COUNT } from '../core/life/room';
+// The real panel-compositing constants, not a copy of their values: DIM_COLOR
+// and PANEL_ALPHA are exported from LifeScene.ts for exactly this reason —
+// see their own doc comments there. Importing the scene needs the same mocks
+// lifeStatus.test.ts already carries for the same import — vi.mock calls are
+// hoisted above every import in this file, static or not.
+import { DIM_COLOR, PANEL_ALPHA } from '../scenes/LifeScene';
+import { DIM_ALPHA } from '../ui/lifeChrome';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
+
+vi.mock('phaser', () => ({ default: { Scene: class {} } }));
+vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
+vi.mock('../audio/player', () => ({
+  audioReady: vi.fn(),
+  playSfx: vi.fn(),
+  startBgm: vi.fn(),
+  stopBgm: vi.fn(),
+  stopSfx: vi.fn(),
+  unlockAudio: vi.fn(),
+}));
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+}
+
+function packedToRgb(n: number): [number, number, number] {
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 }
 
@@ -39,7 +62,36 @@ function contrast(a: [number, number, number], b: [number, number, number]): num
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-const WHITE: [number, number, number] = [255, 255, 255];
+/** Plain source-over alpha compositing, one channel at a time, sRGB space — the same space Canvas/Phaser blend in. */
+function over(
+  fg: [number, number, number],
+  alpha: number,
+  bg: [number, number, number],
+): [number, number, number] {
+  return [0, 1, 2].map((i) => alpha * fg[i] + (1 - alpha) * bg[i]) as [number, number, number];
+}
+
+// A reader never actually sees PLAYER_TEXT_CSS's ink on pure white: every
+// overlay panel is PANEL_FILL (white) at PANEL_ALPHA (0.96) drawn over the
+// DIM_ALPHA scrim, which itself sits over that stage's own backdrop — see
+// LifeScene.ts's buildEventUi/buildStatusUi/etc. and lifeChrome.ts's
+// drawBackdrop. A contrast check against literal white certifies a
+// background nobody's panel actually composites to, and the darker the
+// backdrop under the scrim, the lower the real contrast — pure white is the
+// *best* case, never the one to test against.
+//
+// 社会人 (STAGE_NAMES[4], lifeChrome.ts's SCENES[4]) is the darkest of the
+// five stage palettes — a dusk city skyline — and its roof colour (0x443f5e)
+// is the darkest single fill among all five stages' sky/building/tree/grass
+// colours, so it is the worst case a panel can composite over. Composited by
+// hand here (DIM_COLOR/DIM_ALPHA, then PANEL_FILL/PANEL_ALPHA on top) rather
+// than importing lifeChrome.ts's private SCENES table, which isn't exported.
+const DUSK_CITY_ROOF: [number, number, number] = packedToRgb(0x443f5e);
+const WORST_CASE_PANEL_BG = over(
+  [255, 255, 255],
+  PANEL_ALPHA,
+  over(packedToRgb(DIM_COLOR), DIM_ALPHA, DUSK_CITY_ROOF),
+);
 
 describe('player colours', () => {
   it('gives every seat a colour', () => {
@@ -62,18 +114,28 @@ describe('player colours', () => {
 });
 
 // PLAYER_COLORS_CSS is a fill colour — bright on purpose, for a pawn on
-// grass or a chip on cream. Set as text directly on a white overlay panel,
-// those same values sit at 1.6–2.3:1, under half of what a name has to be
-// for someone to read it. PLAYER_TEXT_CSS is the second table that exists
-// for exactly that second job — never a fill.
+// grass or a chip on cream. Set as text directly on an overlay panel, those
+// same values sit at 1.6–2.3:1, under half of what a name has to be for
+// someone to read it. PLAYER_TEXT_CSS is the second table that exists for
+// exactly that second job — never a fill.
 describe('player text colours', () => {
   it('gives every seat an ink colour too', () => {
     expect(PLAYER_TEXT_CSS).toHaveLength(SEAT_COUNT);
   });
 
-  it('holds a readable line against a white panel — at least 4.5:1, not just 3:1', () => {
+  it('composites the worst-case panel background darker than pure white — the whole reason WORST_CASE_PANEL_BG exists rather than [255,255,255]', () => {
+    expect(WORST_CASE_PANEL_BG.every((c) => c < 255)).toBe(true);
+    // Sanity-checks the composite lands in the ballpark the doc comment
+    // above claims, not just "less than 255".
+    for (const channel of WORST_CASE_PANEL_BG) {
+      expect(channel).toBeGreaterThan(240);
+      expect(channel).toBeLessThan(255);
+    }
+  });
+
+  it('holds a readable line against the real worst-case panel — at least 4.5:1, not just 3:1, and not against a background nobody sees', () => {
     for (const css of PLAYER_TEXT_CSS) {
-      expect(contrast(hexToRgb(css), WHITE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hexToRgb(css), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
     }
   });
 

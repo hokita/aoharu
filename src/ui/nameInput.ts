@@ -99,10 +99,13 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
       'justify-content:center;background:rgba(11,18,38,0.6)';
 
     const panel = document.createElement('div');
+    // White surface, dark ink, the accent border every other overlay panel
+    // in this file uses (ACCENT, 0xffb347, in the Phaser panels) — a DOM
+    // modal, but the same daylight intent as the rest of the redesign.
     panel.style.cssText =
-      'background:#0b1226;border:2px solid #4da6ff;border-radius:8px;' +
+      'background:#ffffff;border:2px solid #ffb347;border-radius:8px;' +
       'padding:24px;display:flex;flex-direction:column;gap:16px;' +
-      `width:min(320px,85vw);font-family:${FONT};color:#e8f4ff;text-align:center`;
+      `width:min(320px,85vw);font-family:${FONT};color:#22406b;text-align:center`;
 
     const label = document.createElement('div');
     label.textContent = options.label ?? 'ランキング入り！なまえを入力';
@@ -114,20 +117,28 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     // even though ten code points are allowed. The input handler below
     // enforces the real limit instead.
     input.style.cssText =
-      'font-size:20px;padding:8px;border-radius:4px;border:1px solid #9fb4d8;' +
-      `background:#131d36;color:#e8f4ff;text-align:center;font-family:${FONT}`;
+      'font-size:20px;padding:8px;border-radius:4px;border:1px solid #b8d9f7;' +
+      `background:#ffffff;color:#22406b;text-align:center;font-family:${FONT}`;
     input.value = clampFieldValue(options.value ?? '');
 
     const makeButton = (text: string, primary: boolean): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = text;
+      // Same tokens as BUTTON_STYLE.primary/BUTTON_LABEL_CSS.primary and the
+      // ghost variant in lifeChrome.ts — this is a DOM control, not a Phaser
+      // one, so the values are copied by hand rather than imported, but the
+      // confirm control reads as the same accent everywhere else in the
+      // redesign. Ghost's own ink (#4a7bb0) sits at 4.42:1 on white, just
+      // under the 4.5:1 this modal's text is held to (it is a form a player
+      // reads and types into, not decoration) — darkened here to #3d6690,
+      // same hue and saturation, 6.0:1.
       b.style.cssText =
         'font-size:18px;padding:10px 0;border-radius:4px;cursor:pointer;' +
         `font-family:${FONT};` +
         (primary
-          ? 'background:#4da6ff;color:#06121f;border:none'
-          : 'background:transparent;color:#e8f4ff;border:1px solid #9fb4d8');
+          ? 'background:#f7c948;color:#5a4310;border:none'
+          : 'background:transparent;color:#3d6690;border:1px solid #b8d9f7');
       return b;
     };
 

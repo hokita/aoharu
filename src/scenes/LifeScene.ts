@@ -157,8 +157,19 @@ const LOSS = '#d1544a';
 const DIM = '#7f93b3';
 /** The near-white every panel sits on. */
 const PANEL_FILL = 0xffffff;
-/** How opaque a panel reads over its dim — just short of solid, matching every other panel in this file. */
-const PANEL_ALPHA = 0.96;
+/**
+ * How opaque a panel reads over its dim — just short of solid, matching
+ * every other panel in this file. Exported so a colour-contrast test can
+ * composite against the real value rather than a copy that could drift.
+ */
+export const PANEL_ALPHA = 0.96;
+/**
+ * The scrim behind every overlay, at DIM_ALPHA (see lifeChrome.ts) —
+ * exported for the same reason as PANEL_ALPHA: a panel never actually sits
+ * on the raw backdrop, it sits on this composited over it, and a contrast
+ * test has to measure against that, not against pure white.
+ */
+export const DIM_COLOR = 0x06121f;
 /** ストレス's value on the white stat card, once it reaches STRESS_LIMIT — LOSS alone reads too pale there even at its darkened value. */
 const CARD_STRESS_WARN = '#d64545';
 
@@ -3191,7 +3202,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -3303,7 +3314,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -3368,7 +3379,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -3497,7 +3508,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -3613,7 +3624,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -3731,7 +3742,7 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,
@@ -4021,7 +4032,7 @@ export class LifeScene extends Phaser.Scene {
       )
       .setDepth(16);
 
-    this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
     const panel = this.add
       .image(
         0,

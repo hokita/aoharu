@@ -230,8 +230,8 @@ describe('renderStatus', () => {
 
     scene.renderStatus();
 
-    expect(scene.statusRows[0].name.color).toBe('#ac6500');
-    expect(scene.statusRows[1].name.color).toBe('#0073e7');
+    expect(scene.statusRows[0].name.color).toBe('#a56100');
+    expect(scene.statusRows[1].name.color).toBe('#006edd');
     // The row's pawn wears the same seat's colour as the name.
     expect(scene.statusRows[0].pawn.texture).toBe('life-pawn-0');
     expect(scene.statusRows[1].pawn.texture).toBe('life-pawn-2');
