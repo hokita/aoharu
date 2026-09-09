@@ -479,8 +479,9 @@ const UI_TEXT =
   'カードつかうかうまいえらんでだれにどの目？もどる' +
   // The two card splashes: 「◯◯が(カード)をつかった」→(だれ), and the one
   // a spent おまもり draws instead of the landing's event, plus the one a
-  // カードマス landing draws instead of an event.
-  'がっをつかった→おまもりはつどうカードをひいた' +
+  // カードマス landing draws instead of an event, and the line a full hand
+  // gets in place of that draw.
+  'がっをつかった→おまもりはつどうカードをひいたてもちがいっぱい' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 

@@ -206,6 +206,15 @@ const SHIELD_SPLASH = 'おまもりはつどう';
  * someone else at the table would land with no announcement at all.
  */
 const CARD_DRAWN_PREFIX = 'カードをひいた\n';
+/**
+ * What a カードマス says when the lander's hand was already full. The square
+ * deals nothing by rule, so without this the landing is byte-for-byte an
+ * empty one: the token hops onto the teal square and the turn ends with no
+ * card, no popup and no line, which reads as a broken board rather than a
+ * hand with no room. Keyed off the log's own `handFull`, so the lander and
+ * every watcher play the same beat.
+ */
+const HAND_FULL_SPLASH = 'てもちがいっぱい';
 /** The play splash's connective: 「◯◯が(カード)をつかった」. */
 const CARD_USED_SUFFIX = 'をつかった';
 /** How that splash names an attack card's victim, on a line of its own. */
@@ -1880,6 +1889,23 @@ export class LifeScene extends Phaser.Scene {
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
       }
+    }
+
+    // A カードマス the lander had no room for. After `bought` — a log
+    // carrying both is malformed, and the draw is the beat that actually
+    // happened — and, like it, before the silent `event === null` finish this
+    // landing would otherwise fall into.
+    if (log.handFull === true) {
+      this.setEventActive(false);
+      // Same two overlay hazards as the shield and draw splashes above: a
+      // second tab can hold カード or ステータス open across this landing, and
+      // the splash sits at depth 19 against ステータス's 20. See playJobChosen
+      // for the reasoning in full.
+      if (this.handUi.visible) this.setHandActive(false);
+      if (this.statusUi.visible) this.setStatusActive(false);
+      this.cue(CARD);
+      this.playSplash(HAND_FULL_SPLASH, done);
+      return;
     }
 
     if (log.event === null) {

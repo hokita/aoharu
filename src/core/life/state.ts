@@ -158,6 +158,21 @@ export interface TurnLog {
   /** おまもり fired on this landing: the square's event was never drawn. */
   shielded?: true;
   /**
+   * A カードマス dealt nothing because the lander was already holding
+   * HAND_CAP cards — the square's rule, not a failure.
+   *
+   * Minted for the same reason `shielded` is: the landing draws no event and
+   * deals no card, so without a field naming it the log is byte-for-byte an
+   * empty square's, and the scene has nothing to announce. The lander and
+   * every watcher then see the token hop onto the teal square and the turn
+   * simply end, which reads as a broken board rather than a full hand.
+   *
+   * Not recomputed from the hand: `players` in this same document already
+   * holds the post-landing hand, and a card played or bought before another
+   * client renders this log would make that hand disagree with the landing.
+   */
+  handFull?: true;
+  /**
    * This log's position in the match's monotonic sequence — stamped once,
    * when `reduce` mints a NEW log, and never touched again by `advance`.
    * Absent on a document written before this field existed.
@@ -765,11 +780,13 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       ? downgradeTier(square.tier)
       : square.tier;
   // カードマス deal a card, not an event — free, unlike the shop, which is
-  // what the tile's promise is. A full hand walks away with nothing.
+  // what the tile's promise is. A full hand walks away with nothing, and
+  // `handFull` is what says so: the landing is otherwise indistinguishable
+  // from an empty square on every client. See that field for why the scene
+  // cannot work it out for itself.
+  const handFull = square.card === true && handOf(player).length >= HAND_CAP;
   const dealt =
-    square.card === true && handOf(player).length < HAND_CAP
-      ? drawCard(action.draw, state.players.length)
-      : null;
+    square.card === true && !handFull ? drawCard(action.draw, state.players.length) : null;
   // A job only means anything at 社会人. One held earlier can only have come
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
@@ -892,6 +909,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       step: event ? 0 : 2,
       ...(shielded ? { shielded: true as const } : {}),
       ...(dealt ? { bought: dealt.id } : {}),
+      ...(handFull ? { handFull: true as const } : {}),
       seq,
     },
     finished: allGoal && state.stage === STAGES.length - 1,

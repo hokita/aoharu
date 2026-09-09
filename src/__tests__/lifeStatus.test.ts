@@ -1385,6 +1385,58 @@ describe('reveal, on a shielded landing', () => {
   });
 });
 
+describe('reveal, on a カードマス landing over a full hand', () => {
+  // The rule — a full hand walks away with nothing — was fine; the reporting
+  // was missing. With no `bought` the log fell through to the `event === null`
+  // finish, so the token hopped onto the teal square and the turn ended with
+  // no card, no popup and no line: from the player's seat, indistinguishable
+  // from a broken square, and every watcher saw the same nothing.
+  it('plays the full-hand splash instead of finishing silently', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, handFull: true };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith('てもちがいっぱい', expect.any(Function));
+    expect(scene.finishTurn).not.toHaveBeenCalled();
+  });
+
+  // Same overlay hazard as the shielded and card-drawn landings: a second tab
+  // can hold カード or ステータス open while this one commits the landing, and
+  // the splash sits at depth 19 against ステータス's 20.
+  it('closes the カード panel and ステータス before playing the splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      playSplash: vi.fn(),
+      setStatusActive(active: boolean) {
+        this.statusUi.setVisible(active);
+      },
+    };
+    scene.handUi.setVisible(true);
+    scene.statusUi.setVisible(true);
+    const log: TurnLog = { ...turnAt(0), event: null, handFull: true };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.statusUi.visible).toBe(false);
+  });
+
+  // A malformed log carrying both is a shield first: おまもり firing is the
+  // louder, rarer beat, and the ordering matches the `bought` branch's own.
+  it('plays the shield splash when a log carries both', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, shielded: true, handFull: true };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith('おまもりはつどう', expect.any(Function));
+  });
+});
+
 describe('reveal, on a カードマス landing', () => {
   // The spec's own words: a card square "draws a random card instead of an
   // event (no event popup; the turn log announces the draw)." Before this
