@@ -59,6 +59,16 @@ export interface Square {
   card?: true;
   /** Landing here deals romance instead of an event. */
   heart?: true;
+  /**
+   * Crossing here pays the walker their job's salary.
+   *
+   * The one square that fires on *pass* rather than on landing, which is why
+   * it is a flag on the square and not a tier: a walk pays for every payday
+   * between where it left and where it stopped, and then the square it
+   * actually stopped on deals its own event as usual. Only 社会人 carries
+   * them — a salary needs a job — and `reduce` holds that rule.
+   */
+  payday?: true;
 }
 
 export interface LifeEvent {
@@ -80,6 +90,11 @@ const cardTile = (): Square => ({ label: 'カード', tier: null, card: true });
 // ハートマス wear an icon rather than a label, the way a tier's chip does, so
 // unlike カードマス they carry no text of their own.
 const heartTile = (): Square => ({ label: '', tier: null, heart: true });
+
+// 給料マス wear the お金 icon, for the same reason ハートマス wear theirs: the
+// square says what it pays out in, and the amount is the job's, not the
+// board's, so no label could name it.
+const paydayTile = (): Square => ({ label: '', tier: null, payday: true });
 
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
@@ -388,13 +403,13 @@ export const STAGES: Stage[] = [
       tile('bad'),
       tile('terrible'),
       cardTile(),
-      tile('great'),
+      paydayTile(),
       tile('bad'),
       heartTile(),
       tile('terrible'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      paydayTile(),
       tile('great'),
       heartTile(),
       tile('terrible'),
@@ -402,7 +417,7 @@ export const STAGES: Stage[] = [
       tile('great'),
       cardTile(),
       tile('good'),
-      tile('terrible'),
+      paydayTile(),
       tile('great'),
       tile('bad'),
     ]),
@@ -467,6 +482,8 @@ const UI_TEXT =
   'まえのゲームをリセットしてください' +
   // The status panel.
   'ステータスとじる▶' +
+  // The 給料マス splash: 「◯◯に\nきゅうりょう」 over the お金 it paid.
+  'にきゅうりょう' +
   // The event popup's whose-event header.
   'のイベント' +
   // The popup's stress note, ui/lifeEvent's STRESS_NOTE.

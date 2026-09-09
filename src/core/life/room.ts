@@ -811,6 +811,20 @@ export function isRenderable(room: Room): boolean {
     // splash off it.
     const logHandFull = (l as { handFull?: unknown }).handFull;
     if (logHandFull !== undefined && logHandFull !== true) return false;
+    // The 給料マス total. Bounded exactly like `rest.stress`, and for the same
+    // reason: the splash prints this number, and the reducer only ever mints
+    // it by summing a job's own salary over the squares a walk crossed — so a
+    // whole, non-negative magnitude.
+    const logPaid = (l as { paid?: unknown }).paid;
+    if (
+      logPaid !== undefined &&
+      (typeof logPaid !== 'number' ||
+        !Number.isInteger(logPaid) ||
+        logPaid < 0 ||
+        logPaid > MAX_STAT_MAGNITUDE)
+    ) {
+      return false;
+    }
   }
 
   return true;

@@ -1748,6 +1748,130 @@ describe('spins consuming card effects', () => {
   });
 });
 
+// 給料マス pay on pass, not on landing: the salary fires for every payday
+// index the walk crosses, so a job's earnings accumulate across the stage
+// rather than waiting on an exact roll. Only 社会人 has them, and only a
+// chosen job names an amount.
+describe('給料マス', () => {
+  const paydays = (stage: number): number[] =>
+    STAGES[stage].board.flatMap((square, index) => (square.payday === true ? [index] : []));
+
+  /** A 社会人 table with `job`, parked at `position`, stress pinned to zero. */
+  const working = (job: string | null, position: number): LifeState => {
+    const base = createLife(['あなた']);
+    return {
+      ...base,
+      stage: JOB_STAGE,
+      players: base.players.map((p) => ({ ...p, job, position, stats: { ...START_STATS } })),
+    };
+  };
+
+  const salaryOf = (id: string): number => {
+    const job = jobById(id);
+    if (job === null) throw new Error(`no such job: ${id}`);
+    return job.salary;
+  };
+
+  it('pays when the walk passes over a payday without landing on it', () => {
+    const [first] = paydays(JOB_STAGE);
+    const state = spin(calm(working('doctor', first - 1)), 2);
+
+    expect(state.last?.to).toBe(first + 1);
+    expect(state.last?.paid).toBe(salaryOf('doctor'));
+  });
+
+  it('pays when the walk lands exactly on a payday', () => {
+    const [first] = paydays(JOB_STAGE);
+    const state = spin(calm(working('doctor', first - 1)), 1);
+
+    expect(state.last?.to).toBe(first);
+    expect(state.last?.paid).toBe(salaryOf('doctor'));
+  });
+
+  // The square the walk *starts* on has already been paid for, on the turn
+  // that reached it: the window is (from, to], half-open at the bottom.
+  it('does not pay again for the payday it is standing on', () => {
+    const [first, second] = paydays(JOB_STAGE);
+    const state = spin(calm(working('doctor', first)), second - first - 1);
+
+    expect(state.last?.paid).toBeUndefined();
+  });
+
+  it('pays once per payday crossed when one roll clears two', () => {
+    const [first, second] = paydays(JOB_STAGE);
+    const state = spin(calm(working('doctor', first - 1)), second - first + 1);
+
+    expect(state.last?.to).toBe(second);
+    expect(state.last?.paid).toBe(salaryOf('doctor') * 2);
+  });
+
+  // The walk is clamped at ゴール, so a big roll stops short of where it aimed
+  // — but every payday it actually crossed still pays.
+  it('pays for the paydays crossed even when the roll is clamped at ゴール', () => {
+    const last = paydays(JOB_STAGE)[paydays(JOB_STAGE).length - 1];
+    const state = spin(calm(working('doctor', last - 1)), MAX_ROLL_DELTA);
+
+    expect(state.last?.to).toBe(GOAL_INDEX);
+    expect(state.last?.paid).toBe(salaryOf('doctor'));
+  });
+
+  it('pays each job its own salary', () => {
+    const [first] = paydays(JOB_STAGE);
+    const rich = spin(calm(working('president', first - 1)), 1);
+    const poor = spin(calm(working('freeter', first - 1)), 1);
+
+    expect(rich.last?.paid).toBe(salaryOf('president'));
+    expect(poor.last?.paid).toBe(salaryOf('freeter'));
+    expect(salaryOf('president')).toBeGreaterThan(salaryOf('freeter'));
+  });
+
+  // The salary lands before the square's own event, so a terrible landing
+  // eats into fresh pay rather than the pay softening a debt already taken.
+  it('applies the salary before the landing event', () => {
+    const [first] = paydays(JOB_STAGE);
+    const state = spin(calm(working('doctor', first - 1)), 2);
+    const event = state.last?.event;
+    if (!event) throw new Error('expected the landing to deal an event');
+
+    expect(state.players[0].stats.money).toBe(
+      applyEffects(applyEffects(START_STATS, { money: salaryOf('doctor') }), event.effects).money,
+    );
+  });
+
+  // A payday is a salary, not an event: the popup belongs to whatever the
+  // walk landed on, and the splash carries the money on its own.
+  it('leaves the landing square to deal its own event', () => {
+    const [first] = paydays(JOB_STAGE);
+    const landed = STAGES[JOB_STAGE].board[first + 1];
+    const state = spin(calm(working('doctor', first - 1)), 2);
+
+    expect(landed.tier).not.toBeNull();
+    expect(state.last?.event).not.toBeNull();
+  });
+
+  it('pays nothing to a player at 社会人 with no job', () => {
+    const [first] = paydays(JOB_STAGE);
+    const state = spin(calm(working(null, first - 1)), 2);
+
+    expect(state.last?.paid).toBeUndefined();
+  });
+
+  it('mints no paid field on a walk that crosses no payday', () => {
+    const state = spin(calm(working('doctor', 0)), 1);
+
+    expect(state.last !== null && 'paid' in state.last).toBe(false);
+  });
+
+  // The mechanic is 社会人's alone: the school boards carry no payday at all,
+  // so a student can never be paid however far they walk.
+  it('puts payday squares on 社会人 and nowhere else', () => {
+    expect(paydays(JOB_STAGE).length).toBeGreaterThan(0);
+    for (let stage = 0; stage < STAGES.length; stage++) {
+      if (stage !== JOB_STAGE) expect(paydays(stage)).toEqual([]);
+    }
+  });
+});
+
 describe('カードマス', () => {
   const cardSquare = (stage = 0): number =>
     STAGES[stage].board.findIndex((square) => square.card === true);

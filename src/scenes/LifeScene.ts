@@ -8,6 +8,7 @@ import {
   GOAL_FANFARE,
   HOP,
   LAND,
+  PAYDAY,
   RESULT_FANFARE,
   SHIELD,
   THROW,
@@ -138,6 +139,7 @@ import {
   HEART_THEME,
   LIFE_ICON_FILES,
   MEDAL_ICON,
+  PAYDAY_THEME,
   RANK_MEDAL_TINTS,
   STAT_ICONS,
   TIER_THEME,
@@ -221,6 +223,14 @@ const HAND_FULL_SPLASH = 'てもちがいっぱい';
 const CARD_USED_SUFFIX = 'をつかった';
 /** How that splash names an attack card's victim, on a line of its own. */
 const CARD_TARGET_ARROW = '→ ';
+/**
+ * The 給料マス splash: 「◯◯に\nきゅうりょう」 over what the walk collected.
+ *
+ * Shaped like the rest splash below — name, what happened, then the one stat
+ * that moved — because it is the same kind of beat: a number the player is
+ * owed an explanation for, drawn where the popup would be.
+ */
+const PAID_SPLASH_SUFFIX = 'に\nきゅうりょう';
 /** The rest splash: 「◯◯はひとやすみ」 over what the break shed. */
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
 /** The size a result row is drawn at when it fits, and its floor when not. */
@@ -886,15 +896,27 @@ export class LifeScene extends Phaser.Scene {
               ? 'card'
               : square.heart
                 ? 'heart'
-                : (square.tier ?? (index === 0 ? 'start' : 'goal')),
+                : square.payday
+                  ? 'payday'
+                  : (square.tier ?? (index === 0 ? 'start' : 'goal')),
           ),
         ),
       );
-      // A ハートマス says what it is with an icon, exactly as a tier's chip
-      // does; only the endpoints and カードマス are lettered.
-      const dress = square.tier ? TIER_THEME[square.tier] : square.heart ? HEART_THEME : null;
+      // A ハートマス and a 給料マス each say what they are with an icon,
+      // exactly as a tier's chip does; only the endpoints and カードマス are
+      // lettered. Both are tierless, so without their own dress they would
+      // fall through to the ゴール chip and an empty label.
+      const dress = square.tier
+        ? TIER_THEME[square.tier]
+        : square.heart
+          ? HEART_THEME
+          : square.payday
+            ? PAYDAY_THEME
+            : null;
       if (dress) {
-        this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier ?? 'heart')));
+        this.boardLayer.add(
+          this.add.image(x, y, badgeTexture(square.tier ?? (square.heart ? 'heart' : 'payday'))),
+        );
         this.boardLayer.add(
           this.add.image(x, y, dress.icon).setDisplaySize(28, 28).setTint(dress.iconTint),
         );
@@ -1871,6 +1893,49 @@ export class LifeScene extends Phaser.Scene {
     }
     this.syncTokens(state);
 
+    // 給料マス pay on *pass*, so unlike every other beat in this method the
+    // salary is not the whole turn: the walk collected it on the way to a
+    // square that still has its own event to open. The splash plays first,
+    // then the landing reveals as it otherwise would.
+    //
+    // Ahead of every branch below because any of them can be the landing this
+    // salary was collected on the way to — an empty square, a カードマス, a
+    // shielded one. Behind the `advancedFrom` return above, which cannot
+    // co-occur: 社会人 is the last stage, so no spin there ever advances.
+    if (log.paid !== undefined && log.paid > 0) {
+      // The same two overlay hazards as the splashes below, in the same shape
+      // — a second tab holding カード or ステータス across this landing.
+      this.setEventActive(false);
+      if (this.handUi.visible) this.setHandActive(false);
+      if (this.statusUi.visible) this.setStatusActive(false);
+      this.cue(PAYDAY);
+      const name = state.players[log.player]?.name ?? '';
+      this.holdSplash(
+        `${name}${PAID_SPLASH_SUFFIX}\n${STAT_LABELS.money} ${signed(log.paid)}`,
+        (halted) => {
+          // Halted mid-hold: leave the latched banner alone and skip the
+          // landing entirely, but still drain the queue. Same contract as
+          // playSplash's own.
+          if (halted) {
+            done();
+            return;
+          }
+          this.revealLanding(log, state, done);
+        },
+      );
+      return;
+    }
+
+    this.revealLanding(log, state, done);
+  }
+
+  /**
+   * The landing half of `reveal`: what the square the walk stopped on has to
+   * say. Split from `reveal` so the 給料マス splash can run before it — every
+   * other caller reaches it directly, on the same turn, with nothing drawn in
+   * between.
+   */
+  private revealLanding(log: TurnLog, state: LifeState, done: () => void): void {
     // おまもり ate the landing: the reducer already stripped the event and
     // born the log closed, so there is nothing to open — the splash is the
     // whole reveal, and it is what tells the player their charm was spent
@@ -2235,6 +2300,29 @@ export class LifeScene extends Phaser.Scene {
    * queue drains.
    */
   private playSplash(text: string, done: () => void): void {
+    this.holdSplash(text, (halted) => {
+      // The halted contract: an error banner latched while the splash held
+      // must not be painted over by the ordinary end-of-turn refresh, but
+      // `done()` still runs so the replay queue drains.
+      if (!halted) this.finishTurn();
+      done();
+    });
+  }
+
+  /**
+   * The line itself: fade in, hold, fade out, then `resume(halted)`.
+   *
+   * Split out of `playSplash` because the 給料マス beat is the one splash that
+   * is not the whole turn — a salary is collected *on the way* to a square
+   * that still has its own event to open, so that caller continues the reveal
+   * where every other caller ends the turn. Keeping one implementation of the
+   * hold means the two cannot drift on timing, depth or the halted contract.
+   *
+   * `halted` is passed through rather than checked here: what to skip when an
+   * error latched mid-hold is the caller's to decide, and every caller still
+   * has to drain the queue.
+   */
+  private holdSplash(text: string, resume: (halted: boolean) => void): void {
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, text, {
         ...TEXT_STYLE,
@@ -2256,7 +2344,7 @@ export class LifeScene extends Phaser.Scene {
         this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
           if (this.halted) {
             splash.destroy();
-            done();
+            resume(true);
             return;
           }
           this.tweens.add({
@@ -2265,8 +2353,7 @@ export class LifeScene extends Phaser.Scene {
             duration: 300,
             onComplete: () => {
               splash.destroy();
-              this.finishTurn();
-              done();
+              resume(false);
             },
           });
         });
