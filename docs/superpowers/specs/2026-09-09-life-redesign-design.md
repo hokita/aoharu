@@ -317,9 +317,17 @@ that writes.
   `tokenCenter` never leaves the canvas.
 - `lifeTheme.test.ts` — every tier still resolves to an icon and a
   colour.
-- Existing `lifeState` / `lifeRoom` suites must pass untouched. If any of
-  them needs editing, the change has reached the rules, which it should
-  not have.
+- Existing `lifeState` / `lifeRoom` suites keep every assertion they have.
+  Some of them hardcode numbers derived from the board length —
+  `throughStages` walks `4 * stages` spins of 6 only because 4×6 reached
+  the old ゴール at 23, and a `lifeStatus` fixture carries `to: 23`. Those
+  are test couplings, not rules: replace each with the constant it meant
+  (`Math.ceil(GOAL_INDEX / 6)`, `GOAL_INDEX`) so the next length change
+  costs nothing.
+- **No file under `src/core/life/` other than `board.ts` changes.** That,
+  not "the tests are untouched", is the real guard — a test can couple to
+  a constant without the rules coupling to it, and an earlier draft of
+  this spec confused the two.
 
 ## Out of scope
 
