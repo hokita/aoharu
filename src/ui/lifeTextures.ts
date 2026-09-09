@@ -27,9 +27,12 @@ export function cssColor(color: number): string {
 
 /**
  * The two stops a chip's vertical gradient runs between, derived from the
- * tier's one `fill` so the theme stays a single colour per tier. Shading a
- * dark fill multiplicatively barely moves it, so the top stop also gets a
- * small additive lift — enough that the gradient reads on 0x0e-class fills.
+ * chip's one `fill` so the theme stays a single colour per chip. Multiplying
+ * alone gives a clear highlight on the mid-brightness endpoint chips (start's
+ * green, goal's pink), so the top stop also gets a small additive lift on top
+ * of that; on the cream tier chips the fill is already near white, so the
+ * same lift mostly saturates instead, reading as a subtle sheen rather than a
+ * highlight.
  */
 export function chipGradient(fill: number): { top: number; bottom: number } {
   const lift = (color: number, amount: number) => {
@@ -352,13 +355,12 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     fill: 0xef6f8e,
     stroke: 0xd75a78,
   });
-  // カードマス: a teal chip. The four tiers run green (great/good) to red
-  // (bad/terrible), start is navy blue and goal is purple/gold — teal is
-  // the one hue none of them touch, so a card square can't be mistaken for
-  // an event tile or either endpoint at a glance.
+  // カードマス: cream like the tiers, ハートマス and 給料マス — CARD_THEME's
+  // purple lives in the badge drawn below, not the chip itself. See
+  // CARD_THEME.
   ensureRoundedRect(scene, tileTexture('card'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
-    fill: 0x123b3d,
-    stroke: 0x4fd8c4,
+    fill: CARD_THEME.fill,
+    stroke: CARD_THEME.stroke,
   });
   drawBadge(scene, badgeTexture('card'), CARD_THEME.badge);
   // ハートマス: a pink chip, the one hue left once the tiers, both endpoints
