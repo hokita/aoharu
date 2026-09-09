@@ -155,6 +155,8 @@ const LOSS = '#ff8a8a';
 const DIM = '#9fb4d8';
 /** The dark plum every panel and pill sits on. */
 const PANEL_FILL = 0x0d1730;
+/** ストレス's value on the white stat card, once it reaches STRESS_LIMIT — LOSS's dark-panel red reads too pale there. */
+const CARD_STRESS_WARN = '#d64545';
 
 /**
  * Every life icon is rasterised at this square size and scaled down where it
@@ -164,8 +166,13 @@ const ICON_TEXTURE_SIZE = 96;
 /** The thrown die at rest over the board, in display pixels. */
 const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
-/** Where the die rests: the board's centre, midway down its six rows. */
-const DIE_Y = 459;
+/**
+ * Where the die rests: beside サイコロを振る's label, inside the button, not
+ * above it. Only the rest point moved — every tween below still drives the
+ * same `this.die`/`this.dieShadow` pair through the same poses.
+ */
+const DIE_X = 62;
+const DIE_Y = 858;
 const DIE_SHADOW_ALPHA = 0.35;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
@@ -279,19 +286,28 @@ const RESULT_MEDAL_GAP = 8;
  */
 const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
-/**
- * The HUD grid above the board: six stats, three to a row.
- *
- * The first row sits where the old single 所持金 readout's top edge did —
- * safe-area clearance lives in-scene, and two rows of small text start higher
- * than one row of large text would.
- */
+/** The stat card: six stats, three to a row, on one white panel. */
+const CARD_X = 210;
+const CARD_Y = 740;
+const CARD_WIDTH = 380;
+const CARD_HEIGHT = 148;
 const STAT_COLUMNS = 3;
-const STAT_COLUMN_GAP = 136;
-const STAT_ROW_Y = [56, 92];
+const STAT_COLUMN_GAP = 126;
+const STAT_ROW_Y = [702, 770];
+/** The tap hint, inside the card's lower edge. */
+const CARD_HINT_Y = 800;
+/** ストレス's own small bar, right of its value — how close it sits to STRESS_LIMIT. */
+const STRESS_BAR_WIDTH = 38;
+const STRESS_BAR_HEIGHT = 6;
 
-/** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
-const SPIN_BUTTON_Y = HEIGHT - 82;
+/** The three turn actions: 20px margins, 10px gaps. */
+const SPIN_BUTTON_Y = 869;
+const SPIN_BUTTON_X = 120;
+const SPIN_BUTTON_WIDTH = 200;
+const CARDS_BUTTON_X = 270;
+const REST_BUTTON_X = 360;
+const SMALL_BUTTON_WIDTH = 80;
+const TURN_BUTTON_HEIGHT = 62;
 
 /** Where the turn banner sits, between the stat HUD and the board. */
 const TURN_Y = 150;
@@ -308,31 +324,9 @@ const BOARD_RESET_X = WIDTH - 56;
  */
 const BOARD_MENU_X = 56;
 
-/**
- * ステータス, centred in the band between the board's bottom edge (748: the
- * last row's centre at 704 plus half a tile) and the ルーレット button's top
- * (802). Safe-area clearance lives in-scene, so this is an absolute y like
- * the rest, and the band is only 54px — hence the shorter button.
- */
-const STATUS_BUTTON_Y = 775;
-const STATUS_BUTTON_HEIGHT = 40;
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
 
-/**
- * カード, in the strip ステータス leaves free on the right of the same band —
- * same y and same height, because the band is only 54px tall and a second row
- * of buttons would collide with either the board above or ルーレット below.
- */
-const CARDS_BUTTON_X = 358;
-const CARDS_BUTTON_WIDTH = 108;
-/**
- * やすむ, in the strip ステータス leaves free on the *left* of that same band —
- * カード's mirror, at the same y and the same height, for the same reason: the
- * band is 54px tall and there is no room for a second row of buttons.
- */
-const REST_BUTTON_X = WIDTH - CARDS_BUTTON_X;
-const REST_BUTTON_WIDTH = CARDS_BUTTON_WIDTH;
 /** Vertical pitch of one row in the カード panel, hand rows and shop alike. */
 const HAND_ROW_HEIGHT = 60;
 /** The topmost hand row, measured from the panel's own centre. */
@@ -440,6 +434,8 @@ export class LifeScene extends Phaser.Scene {
   private drawnStage = -1;
   private stageText!: Phaser.GameObjects.Text;
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
+  /** The fill half of ストレス's small bar; the track beside it never changes. */
+  private stressBarFill!: Phaser.GameObjects.Rectangle;
   private turnText!: Phaser.GameObjects.Text;
   private die!: Phaser.GameObjects.Image;
   private dieShadow!: Phaser.GameObjects.Ellipse;
@@ -624,7 +620,7 @@ export class LifeScene extends Phaser.Scene {
         color: DIM,
       })
       .setOrigin(0.5);
-    this.buildStatHud();
+    this.buildStatCard();
 
     this.turnText = this.add
       // Centre-aligned for the one two-line string it ever shows, the
@@ -635,11 +631,11 @@ export class LifeScene extends Phaser.Scene {
     // the overlays (20): the die is thrown over the board, never over a
     // popup.
     this.dieShadow = this.add
-      .ellipse(WIDTH / 2, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
+      .ellipse(DIE_X, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
       .setDepth(15)
       .setVisible(false);
     this.die = this.add
-      .image(WIDTH / 2, DIE_Y, 'life-icon-die-blank')
+      .image(DIE_X, DIE_Y, 'life-icon-die-blank')
       .setScale(DIE_SCALE)
       .setTint(ACCENT)
       .setDepth(15)
@@ -656,9 +652,24 @@ export class LifeScene extends Phaser.Scene {
         .setVisible(false),
     );
 
-    const spin = makeButton(this, WIDTH / 2, SPIN_BUTTON_Y, 220, 56, 'ルーレット', 'primary', 24);
+    const spin = makeButton(
+      this,
+      SPIN_BUTTON_X,
+      SPIN_BUTTON_Y,
+      SPIN_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
+      // BLOCKED: the brief renames this to サイコロを振る, but that pulls
+      // in the glyph 振, which is not in LIFE_GLYPHS (src/core/life/board.ts)
+      // — a file this task may not touch. Left as ルーレット; see the task
+      // report for the decision this needs.
+      'ルーレット',
+      'primary',
+      24,
+    );
     this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
-    this.spinLabel = spin.label;
+    // Shifted right of centre so the die (DIE_X, left of the button's own
+    // midpoint) has room to sit beside it rather than under it.
+    this.spinLabel = spin.label.setX(SPIN_BUTTON_X + 24);
 
     // Always live, and deliberately not part of the result panel: a spectator
     // never sees that panel, and リセット is their only way back to the lobby.
@@ -682,22 +693,8 @@ export class LifeScene extends Phaser.Scene {
     });
     addPressEffect(this, boardMenu);
 
-    // Needs no network, so it stays live offline and under `halted`: a player
-    // frozen on an error banner can still read the stats they had.
-    const status = makeButton(
-      this,
-      WIDTH / 2,
-      STATUS_BUTTON_Y,
-      180,
-      STATUS_BUTTON_HEIGHT,
-      'ステータス',
-      'ghost',
-      19,
-    );
-    this.statusButton = status.image
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.setStatusActive(true));
-    addPressEffect(this, status);
+    // ステータス's own makeButton call is gone — buildStatCard, above, wires
+    // the same handler onto the stat card image instead.
 
     // Unlike ステータス this one does write, so it starts dead and hidden and
     // is armed only by refreshCardsButton — which is also what keeps it off a
@@ -705,27 +702,25 @@ export class LifeScene extends Phaser.Scene {
     const cards = makeButton(
       this,
       CARDS_BUTTON_X,
-      STATUS_BUTTON_Y,
-      CARDS_BUTTON_WIDTH,
-      STATUS_BUTTON_HEIGHT,
+      SPIN_BUTTON_Y,
+      SMALL_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
       'カード',
       'ghost',
       16,
     );
     this.cardsButton = cards.image.setVisible(false).on('pointerdown', () => this.onCardsPressed());
-    // The label hugs the left of the button so the count badge can hug the
-    // right; makeButton centres it by default.
-    this.cardsLabel = cards.label
-      .setX(CARDS_BUTTON_X - 42)
-      .setOrigin(0, 0.5)
-      .setVisible(false);
+    // Stacked rather than side-by-side, now that the button is narrow (80px)
+    // but tall (62px): the label rides above centre, the hand-size badge
+    // below it.
+    this.cardsLabel = cards.label.setY(SPIN_BUTTON_Y - 12).setVisible(false);
     this.cardsCount = this.add
-      .text(CARDS_BUTTON_X + 42, STATUS_BUTTON_Y, '', {
+      .text(CARDS_BUTTON_X, SPIN_BUTTON_Y + 14, '', {
         ...TEXT_STYLE,
         fontSize: '12px',
         color: DIM,
       })
-      .setOrigin(1, 0.5)
+      .setOrigin(0.5)
       .setVisible(false);
     addPressEffect(this, cards);
 
@@ -735,11 +730,11 @@ export class LifeScene extends Phaser.Scene {
     const breather = makeButton(
       this,
       REST_BUTTON_X,
-      STATUS_BUTTON_Y,
-      REST_BUTTON_WIDTH,
-      STATUS_BUTTON_HEIGHT,
+      SPIN_BUTTON_Y,
+      SMALL_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
       'やすむ',
-      'ghost',
+      'rest',
       16,
     );
     this.restButton = breather.image
@@ -986,32 +981,81 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  /** The six stat readouts as pills, three to a row, in STAT_KEYS order. */
-  private buildStatHud(): void {
-    const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
-    const pill = ensureRoundedRect(this, 'life-pill', 126, 32, 12, {
-      fill: PANEL_FILL,
-      stroke: 0x31436b,
+  /**
+   * The stat card: six stats, three to a row, on one white panel — and,
+   * doubling as ステータス, the tap that opens everyone's.
+   *
+   * Needs no network, so it stays live offline and under `halted`: a player
+   * frozen on an error banner can still read the stats they had. (This was
+   * `statusButton`'s own comment, carried onto the card unchanged along with
+   * its guard — see `refreshBoardButtons` for where that guard lives now.)
+   */
+  private buildStatCard(): void {
+    const shadowKey = ensureRoundedRect(this, 'life-card-shadow', CARD_WIDTH, CARD_HEIGHT, 20, {
+      fill: 0x0d1730,
+      shadow: false,
+    });
+    this.add.image(CARD_X, CARD_Y + 4, shadowKey).setAlpha(0.16);
+    const cardKey = ensureRoundedRect(this, 'life-card', CARD_WIDTH, CARD_HEIGHT, 20, {
+      fill: 0xffffff,
+      stroke: 0xe4e9f0,
+      shadow: false,
+    });
+    const card = this.add.image(CARD_X, CARD_Y, cardKey);
+
+    // One tint for every disc: the six stats are told apart by icon and
+    // label, not by colour.
+    const discKey = ensureRoundedRect(this, 'life-stat-disc', 32, 32, 16, {
+      fill: 0x9fc6ef,
       shadow: false,
     });
 
+    const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
     STAT_KEYS.forEach((key, index) => {
       const column = index % STAT_COLUMNS;
-      const x = WIDTH / 2 + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
+      const x = CARD_X + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
       const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
 
-      this.add.image(x, y, pill);
+      this.add.image(x - 40, y, discKey);
+      // The icon files are already white glyphs — see lifeTheme's own note —
+      // so no tint is needed to read as "its white icon" on the tinted disc.
+      this.add.image(x - 40, y, STAT_ICONS[key]).setDisplaySize(17, 17);
       this.add
-        .image(x - 52, y, STAT_ICONS[key])
-        .setOrigin(0, 0.5)
-        .setDisplaySize(15, 15)
-        .setTint(0xe8f4ff);
-      texts[key] = this.add
-        .text(x - 31, y, '', { ...TEXT_STYLE, fontSize: '14px' })
+        .text(x - 16, y - 12, STAT_LABELS[key], {
+          ...TEXT_STYLE,
+          fontSize: '11px',
+          color: '#7f93b3',
+        })
         .setOrigin(0, 0.5);
+      texts[key] = this.add
+        .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: '#22406b' })
+        .setOrigin(0, 0.5);
+
+      // ストレスだけ、値の右に小さいバーを描く: how close this device's own
+      // player sits to STRESS_LIMIT, at a glance, beside the number itself.
+      if (key === 'stress') {
+        this.add
+          .rectangle(x + 24, y + 9, STRESS_BAR_WIDTH, STRESS_BAR_HEIGHT, 0xe4e9f0)
+          .setOrigin(0, 0.5);
+        this.stressBarFill = this.add
+          .rectangle(x + 24, y + 9, 0, STRESS_BAR_HEIGHT, 0x22406b)
+          .setOrigin(0, 0.5);
+      }
     });
 
     this.statTexts = texts;
+
+    this.statusButton = card
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.setStatusActive(true));
+
+    this.add
+      .text(CARD_X, CARD_HINT_Y, 'タップでみんなのステータス', {
+        ...TEXT_STYLE,
+        fontSize: '11px',
+        color: DIM,
+      })
+      .setOrigin(0.5);
   }
 
   private onRoom(room: Room | null): void {
@@ -1463,10 +1507,17 @@ export class LifeScene extends Phaser.Scene {
       mine !== null && mine < state.players.length ? mine : (state.last?.player ?? state.turn);
     const { stats } = state.players[index];
     for (const key of STAT_KEYS) {
-      this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
+      // Label and value are two separate texts on the card now — see
+      // buildStatCard — so only the number goes here.
+      this.statTexts[key].setText(`${stats[key]}`);
     }
     // Warn before it bites: at the limit every landing deals one tier down.
-    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? LOSS : '#e8f4ff');
+    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN : '#22406b');
+    // The bar beside the value: how full ストレス is against the same limit.
+    const stressRatio = Math.max(0, Math.min(1, stats.stress / STRESS_LIMIT));
+    this.stressBarFill
+      .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
+      .setFillStyle(stats.stress >= STRESS_LIMIT ? 0xd64545 : 0x22406b);
 
     // A turn can animate underneath an open panel; without this it would show
     // the stats from before the event that just resolved.
@@ -3059,7 +3110,9 @@ export class LifeScene extends Phaser.Scene {
 
   private setSpinMode(mode: SpinMode): void {
     const control = spinControl(mode);
-    this.spinButton.setTexture(buttonTexture(this, control.style, 220, 56));
+    this.spinButton.setTexture(
+      buttonTexture(this, control.style, SPIN_BUTTON_WIDTH, TURN_BUTTON_HEIGHT),
+    );
     this.spinLabel.setColor(BUTTON_LABEL_CSS[control.style]);
     // repaintText, not setText: the label swaps between the modes' texts,
     // and a same-string set would skip the repaint after a late font load.
