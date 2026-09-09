@@ -29,8 +29,8 @@ export interface Award {
   id: string;
   /**
    * Drawn beside the winner's name on the result panel. OS emoji, so — like
-   * `familyBadge`'s 💍/👶 — deliberately absent from LIFE_GLYPHS: DotGothic16
-   * has nothing to say about them and there is no subset to preload.
+   * `familyBadge`'s 💍/👶 — deliberately absent from LIFE_GLYPHS: Zen Maru
+   * Gothic has nothing to say about them and there is no subset to preload.
    *
    * One code point each, which `awardBadge`'s cap counts in and the tests
    * hold as an invariant: a ZWJ sequence like 👨‍👩‍👧 is five, and splits into
@@ -137,7 +137,7 @@ export const AWARD_BADGE_CAP = 4;
  * Drawn in place of the icons the cap dropped, so a shortened badge says so
  * rather than quietly under-reporting a life. A text glyph, not emoji: it is
  * already in board.ts's UI_TEXT (the popup's stress note ends in one), so the
- * DotGothic16 subset preloads it with everything else.
+ * Zen Maru Gothic subset preloads it with everything else.
  */
 export const MORE_AWARDS = '…';
 

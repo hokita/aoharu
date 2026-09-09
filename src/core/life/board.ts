@@ -537,12 +537,12 @@ const UI_TEXT =
  *
  * Derived from the pools rather than written out by hand: Phaser paints text
  * onto canvas, and canvas never reflows when a webfont arrives late, so a
- * label whose DotGothic16 subset was not preloaded keeps the fallback font for
- * the whole session. A hand-written sample would rot the first time anyone
- * edited an event.
+ * label whose Zen Maru Gothic subset was not preloaded keeps the fallback font
+ * for the whole session. A hand-written sample would rot the first time
+ * anyone edited an event.
  *
  * The tier emoji are deliberately absent: they come from the OS emoji font,
- * which DotGothic16 has nothing to say about.
+ * which Zen Maru Gothic has nothing to say about.
  */
 export const LIFE_GLYPHS =
   STAGES.map(
