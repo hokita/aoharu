@@ -26,10 +26,14 @@ export function showCrashNotice(): void {
     'justify-content:center;background:rgba(6,18,31,0.88)';
 
   const panel = document.createElement('div');
+  // Same daylight intent as ui/nameInput.ts's overlay: white surface, dark
+  // ink, the accent border every panel in the game uses. Hardcoded, not
+  // imported — this file's whole job is to still work when something else
+  // has broken, so it must not depend on a module the crash could implicate.
   panel.style.cssText =
-    'background:#0b1226;border:2px solid #ffb347;border-radius:8px;' +
+    'background:#ffffff;border:2px solid #ffb347;border-radius:8px;' +
     'padding:24px;display:flex;flex-direction:column;gap:16px;' +
-    `width:min(320px,85vw);font-family:${FONT};color:#e8f4ff;text-align:center`;
+    `width:min(320px,85vw);font-family:${FONT};color:#22406b;text-align:center`;
 
   const label = document.createElement('div');
   label.textContent = 'ゲームがとまりました';
@@ -37,14 +41,20 @@ export function showCrashNotice(): void {
 
   const hint = document.createElement('div');
   hint.textContent = 'よみこみなおしてください';
-  hint.style.cssText = 'font-size:16px;color:#9fb4d8';
+  // Darkened from the old #9fb4d8 (2.1:1 on white — the old dim token, but
+  // this text is read at the worst possible moment, so it is held to the
+  // same 4.5:1 floor as ui/nameInput.ts's, not the dimmer bar the rest of
+  // the game's secondary text uses).
+  hint.style.cssText = 'font-size:16px;color:#5076b8';
 
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.textContent = 'リロード';
+  // Same primary treatment as ui/nameInput.ts's confirm button (copied by
+  // value, not imported — see the panel's own comment above).
   reload.style.cssText =
     'font-size:18px;padding:10px 0;border-radius:4px;cursor:pointer;' +
-    `font-family:${FONT};background:#ffb347;color:#06121f;border:none`;
+    `font-family:${FONT};background:#f7c948;color:#5a4310;border:none`;
   reload.addEventListener('click', () => window.location.reload());
 
   panel.append(label, hint, reload);
