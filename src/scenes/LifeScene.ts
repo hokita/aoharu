@@ -19,6 +19,7 @@ import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '..
 import type { ToneSpec } from '../audio/sfx';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
+import { awardBadge } from '../core/life/awards';
 import {
   GOAL_INDEX,
   type LifeEvent,
@@ -101,6 +102,7 @@ import {
   buttonTexture,
   DIM_ALPHA,
   drawBackdrop,
+  fitFontSize,
   makeButton,
   popIn,
   restOverlay,
@@ -221,6 +223,31 @@ const CARD_USED_SUFFIX = 'をつかった';
 const CARD_TARGET_ARROW = '→ ';
 /** The rest splash: 「◯◯はひとやすみ」 over what the break shed. */
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
+/** The size a result row is drawn at when it fits, and its floor when not. */
+const RESULT_ROW_SIZE = 20;
+/**
+ * Small, but still the panel's own type rather than a scaled-down texture —
+ * only a row carrying a full name, a large family and several awards at once
+ * ever reaches it.
+ */
+const RESULT_ROW_MIN_SIZE = 10;
+/** Where the rank medal sits, and how big, in the result panel's own space. */
+const RESULT_MEDAL_X = -150;
+const RESULT_MEDAL_SIZE = 24;
+/** Clear air between the medal and the row that starts after it. */
+const RESULT_MEDAL_GAP = 8;
+/**
+ * The width a result row is fitted to.
+ *
+ * Not the panel's own width: the rows are centred on x=0 while the medal
+ * hangs off to the left at RESULT_MEDAL_X, and the medals are added to the
+ * container *after* the rows, so they draw on top. A row fitted to the full
+ * panel spans far enough left to run under the medal, which then covers the
+ * rank it belongs to. Fitting to twice the distance from centre to the
+ * medal's inner edge reserves that column, so the two never overlap however
+ * long the name, family and awards run.
+ */
+const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
 /**
  * The HUD grid above the board: six stats, three to a row.
@@ -2634,11 +2661,34 @@ export class LifeScene extends Phaser.Scene {
       // The family the run built, worth CHILD_BONUS a head in the total.
       const rankedPlayer = state.players[entry.index];
       const family = familyBadge(partnerOf(rankedPlayer), childrenOf(rankedPlayer));
+      // The categories this life led, worth AWARD_BONUS each in the same
+      // total — so the run that lost the six-stat race on one all-in stat
+      // still has something beside its name. Emoji like the family badge,
+      // and absent from LIFE_GLYPHS for the same reason.
+      const badges = awardBadge(entry.awards);
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
       repaintText(
         text,
-        `${row + 1}位  ${entry.name}${family}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+        `${row + 1}位  ${entry.name}${family}${badges}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+      );
+      // Shrunk to the panel when the row runs long. Nothing here is bounded
+      // by the layout — a ten-character name, up to nine 💍👶 of family, and
+      // the award badges all arrive at runtime — and the row is one
+      // unwrapped, centred line, so an overrun is simply clipped off both
+      // edges. Re-fitted from RESULT_ROW_SIZE every draw rather than from
+      // whatever the last one settled on, or a long row would ratchet the
+      // size down and keep it there for every later match.
+      text.setFontSize(
+        fitFontSize(
+          (size) => {
+            text.setFontSize(size);
+            return text.width;
+          },
+          RESULT_ROW_WIDTH,
+          RESULT_ROW_SIZE,
+          RESULT_ROW_MIN_SIZE,
+        ),
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
@@ -3170,14 +3220,16 @@ export class LifeScene extends Phaser.Scene {
     // One row per seat: a four-player ranking is the result now, not one
     // player's six stats.
     this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
-      this.add.text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' }).setOrigin(0.5),
+      this.add
+        .text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: `${RESULT_ROW_SIZE}px` })
+        .setOrigin(0.5),
     );
     // The medal sits in its own column left of the centred row text: one
     // texture, tinted gold, silver or bronze per rank when the panel shows.
     this.resultMedals = Array.from({ length: SEAT_COUNT }, (_, row) =>
       this.add
-        .image(-150, -100 + row * 34, MEDAL_ICON)
-        .setDisplaySize(24, 24)
+        .image(RESULT_MEDAL_X, -100 + row * 34, MEDAL_ICON)
+        .setDisplaySize(RESULT_MEDAL_SIZE, RESULT_MEDAL_SIZE)
         .setVisible(false),
     );
 

@@ -7,6 +7,7 @@
 // because two devices can tap the same button at the same moment.
 
 import { trimToCodePoints } from '../leaderboard';
+import { AWARD_BONUS, type Award, awardsOf } from './awards';
 import { GOAL_INDEX, STAGES, TIERS } from './board';
 import { cardById, HAND_CAP, MAX_ROLL_DELTA } from './cards';
 import { UNIVERSITY_STAGE } from './exam';
@@ -815,18 +816,42 @@ export function isRenderable(room: Room): boolean {
   return true;
 }
 
+/** One line of the final standings. */
+export interface Standing {
+  name: string;
+  index: number;
+  total: number;
+  /**
+   * The categories this player led, in AWARDS order — carried here rather
+   * than recomputed by the caller so the bonus counted into `total` and the
+   * badges drawn beside the name are the same list.
+   */
+  awards: Award[];
+}
+
 /**
  * Final standings: descending by score, ties broken by ascending player index.
  * The family counts: each child is CHILD_BONUS on top of the six stats, like
  * the real 人生ゲーム's pegs. `childrenOf` reads a legacy document as
  * childless rather than throwing.
+ *
+ * The category awards count too, at AWARD_BONUS each — which is what keeps a
+ * specialised life worth playing: a run that went all-in on 芸術 loses the
+ * six-stat race and still leaves with something. `awardsOf` breaks its own
+ * ties by ascending player index, the same rule the sort below does, so no
+ * two clients can disagree about who took what.
  */
-export function rankPlayers(state: LifeState): { name: string; index: number; total: number }[] {
+export function rankPlayers(state: LifeState): Standing[] {
+  const taken = awardsOf(state.players);
   return state.players
-    .map((player, index) => ({
-      name: player.name,
-      index,
-      total: score(player.stats) + CHILD_BONUS * childrenOf(player),
-    }))
+    .map((player, index) => {
+      const awards = taken[index] ?? [];
+      return {
+        name: player.name,
+        index,
+        total: score(player.stats) + CHILD_BONUS * childrenOf(player) + AWARD_BONUS * awards.length,
+        awards,
+      };
+    })
     .sort((a, b) => b.total - a.total || a.index - b.index);
 }

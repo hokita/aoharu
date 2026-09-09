@@ -183,3 +183,30 @@ export function restOverlay(
   dim.setAlpha(1);
   inner.setAlpha(1).setScale(1);
 }
+
+/**
+ * The largest size in `[floor, preferred]` at which `measure` reports a width
+ * within `maxWidth` — or `floor` when even that does not fit.
+ *
+ * Pure, and measured through a callback, because the thing being fitted is a
+ * Phaser text whose width only the canvas knows: the caller owns the one
+ * impure line, and the tests own the values. Steps down a point at a time
+ * rather than scaling the object, because DotGothic16 is a pixel face and a
+ * scaled canvas texture is a blurred one.
+ *
+ * The result panel's ranking rows need this: they are one unwrapped line on a
+ * 420px canvas, and what they carry is not bounded by the layout — a
+ * ten-character name, a family badge of up to nine 💍👶, and the award badges
+ * all arrive at runtime, and a row that overruns is simply clipped.
+ */
+export function fitFontSize(
+  measure: (size: number) => number,
+  maxWidth: number,
+  preferred: number,
+  floor: number,
+): number {
+  for (let size = preferred; size > floor; size--) {
+    if (measure(size) <= maxWidth) return size;
+  }
+  return floor;
+}
