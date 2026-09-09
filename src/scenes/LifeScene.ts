@@ -147,7 +147,7 @@ import {
 } from '../ui/lifeTheme';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
 const ACCENT = 0xffb347;
 const ACCENT_CSS = '#ffb347';
 const GAIN = '#7ddf8f';
@@ -1037,7 +1037,7 @@ export class LifeScene extends Phaser.Scene {
     // it to the board repaint under the splash rather than to the arrival.
     if (recovered) this.syncBgm(state.stage);
 
-    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // Names are typed at runtime, so their Zen Maru Gothic subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
     // lands late. The lobby starts this load before it starts this scene, but
     // in flight is not finished, and a spectator can land here mid-match
@@ -1481,7 +1481,7 @@ export class LifeScene extends Phaser.Scene {
       const turn = index === state.turn ? '▶ ' : '';
       const you = index === mine ? '（あなた）' : '';
       // The one place the board says a life found love. OS emoji, so the
-      // DotGothic16 preload owes it nothing.
+      // Zen Maru Gothic preload owes it nothing.
       const family = familyBadge(partnerOf(player), childrenOf(player));
       // repaintText: this render is also how an open panel picks up a name's
       // font subset once it lands, and setText alone would paint nothing when

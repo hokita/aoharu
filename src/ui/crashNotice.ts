@@ -5,7 +5,7 @@
 // like ui/nameInput.ts's overlay for the same reason — inline styles, no
 // stylesheet, so it cannot depend on anything that may not have loaded.
 
-const FONT = '"DotGothic16", sans-serif';
+const FONT = '"Zen Maru Gothic", sans-serif';
 
 let mounted = false;
 

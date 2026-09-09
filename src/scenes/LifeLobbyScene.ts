@@ -30,7 +30,7 @@ import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/life
 import { promptName } from '../ui/nameInput';
 import { PLAYER_COLORS_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
 const ACCENT_CSS = '#ffb347';
 const DIM = '#9fb4d8';
 
@@ -209,7 +209,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.offline = false;
     this.room = room ?? createRoom();
 
-    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // Names are typed at runtime, so their Zen Maru Gothic subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
     // lands late. Load, then repaint through render().
     const generation = this.generation;
@@ -254,7 +254,7 @@ export class LifeLobbyScene extends Phaser.Scene {
       else if (holder !== null) state = '使用中';
 
       // repaintText, not setText: a name arrives at runtime, so its
-      // DotGothic16 subset may still be loading — see onRoom's ensureGlyphs.
+      // Zen Maru Gothic subset may still be loading — see onRoom's ensureGlyphs.
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
       this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#e8f4ff');
       this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);

@@ -7,7 +7,7 @@ import type Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureRoundedRect } from './lifeTextures';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
 
 /**
  * The sky behind everything: a three-band night gradient, a warm glow low on
@@ -191,8 +191,8 @@ export function restOverlay(
  * Pure, and measured through a callback, because the thing being fitted is a
  * Phaser text whose width only the canvas knows: the caller owns the one
  * impure line, and the tests own the values. Steps down a point at a time
- * rather than scaling the object, because DotGothic16 is a pixel face and a
- * scaled canvas texture is a blurred one.
+ * rather than scaling the object, because a scaled canvas texture is a
+ * blurred one regardless of the face drawing it.
  *
  * The result panel's ranking rows need this: they are one unwrapped line on a
  * 420px canvas, and what they carry is not bounded by the layout — a

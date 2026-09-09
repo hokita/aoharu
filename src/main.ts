@@ -89,7 +89,7 @@ function boot(): void {
 }
 
 // Phaser paints text onto canvas, which never reflows when a webfont lands
-// later — boot only after DotGothic16 is ready, or every label would keep
+// later — boot only after Zen Maru Gothic is ready, or every label would keep
 // the fallback font forever. The sample text matters: Google Fonts splits
 // Japanese fonts into unicode-range subsets, and load() without text pulls
 // only the subset covering " " — the kana/kanji the UI actually renders
@@ -99,7 +99,7 @@ function boot(): void {
 Promise.race([
   document.fonts
     .load(
-      '16px "DotGothic16"',
+      '16px "Zen Maru Gothic"',
       'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
         'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
         `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +

@@ -1,11 +1,11 @@
 import type Phaser from 'phaser';
 
-const FACE = '16px "DotGothic16"';
+const FACE = '16px "Zen Maru Gothic"';
 /** Long enough for a subset on a slow link, short enough not to stall a panel. */
 const TIMEOUT_MS = 1500;
 
 /**
- * Waits until DotGothic16 can draw `text`, or until the timeout.
+ * Waits until Zen Maru Gothic can draw `text`, or until the timeout.
  *
  * Phaser paints text onto canvas and never reflows it, and Google Fonts
  * splits Japanese into unicode-range subsets that only download when

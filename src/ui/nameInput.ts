@@ -1,6 +1,6 @@
 import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
-const FONT = '"DotGothic16", sans-serif';
+const FONT = '"Zen Maru Gothic", sans-serif';
 
 /**
  * The presses Phaser listens for on `window`, which a modal keeps to itself.

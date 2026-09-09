@@ -25,7 +25,7 @@ const BACKGROUND_URL = 'menu-bg.webp';
 const DIE_KEY = 'life-icon-die-5';
 const DIE_URL = 'life-icons/die-5.svg';
 
-const FONT = '"DotGothic16", sans-serif';
+const FONT = '"Zen Maru Gothic", sans-serif';
 const STRIPE_WIDTH = 8;
 const PANEL_FILL = 0x101c38;
 const PANEL_ALPHA = 0.88;
