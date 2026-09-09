@@ -71,21 +71,28 @@ describe('tokenCenter', () => {
     expect(Math.hypot(token.x - centre.x, token.y - centre.y)).toBeGreaterThan(CHIP / 2);
   });
 
-  it('gives all four players their own spot', () => {
-    const spots = [0, 1, 2, 3].map((seat) => tokenCenter(7, seat));
-    const distinct = new Set(spots.map(({ x, y }) => `${x},${y}`));
+  // Every index, not a sampled one. Two earlier designs of this function
+  // collided seats at a handful of indices each, and a single-index probe
+  // caught the second only because index 7 happened to be one of them.
+  it('gives all four players their own spot on every square', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      const spots = [0, 1, 2, 3].map((seat) => tokenCenter(index, seat));
+      const distinct = new Set(spots.map(({ x, y }) => `${x},${y}`));
 
-    expect(distinct.size).toBe(4);
+      expect(distinct.size).toBe(4);
+    }
   });
 
-  it('keeps two tokens on one square from overlapping', () => {
-    const spots = [0, 1, 2, 3].map((seat) => tokenCenter(7, seat));
+  it('keeps two tokens on one square from overlapping, on every square', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      const spots = [0, 1, 2, 3].map((seat) => tokenCenter(index, seat));
 
-    for (let a = 0; a < spots.length; a++) {
-      for (let b = a + 1; b < spots.length; b++) {
-        const gap = Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y);
+      for (let a = 0; a < spots.length; a++) {
+        for (let b = a + 1; b < spots.length; b++) {
+          const gap = Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y);
 
-        expect(gap).toBeGreaterThan(TOKEN_RADIUS * 2);
+          expect(gap).toBeGreaterThan(TOKEN_RADIUS * 2);
+        }
       }
     }
   });
