@@ -1701,8 +1701,10 @@ describe('spins consuming card effects', () => {
     expect(after.players[0].rollDelta).toBe(0);
   });
 
-  it('a forced roll wins over the thrown face and the delta, then clears', () => {
-    const state = spin(pending({ forcedRoll: 1, rollDelta: 3 }), 6);
+  // The forced face replaces the *thrown* face only; a pending rollDelta is
+  // added on top of it rather than discarded — see the composing describe below.
+  it('a forced roll wins over the thrown face, then clears', () => {
+    const state = spin(pending({ forcedRoll: 1 }), 6);
 
     expect(state.players[0].position).toBe(1);
     expect(state.players[0].forcedRoll).toBeNull();
@@ -2002,5 +2004,133 @@ describe('canPlay requires an actually-playable card (P2 deadlock fix)', () => {
       const draw = i / 20;
       expect(cardById(drawCard(draw, 1).id)?.kind).toBe('self');
     }
+  });
+});
+
+describe('a forced face composes with a pending スピードくつ bonus', () => {
+  /** Player 0 with the given pending fields, fresh board. */
+  const pending = (fields: Partial<Player>): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, ...fields } : p)),
+    };
+  };
+
+  // The rule the two modifiers now share: the forced face replaces the
+  // *thrown* face, and rollDelta is added on top of whichever face won. Before
+  // this, `forced ?? ...` short-circuited rollDelta entirely, so a スピードくつ
+  // played under a pending いじわる was consumed and moved the player 1 anyway.
+  it('adds rollDelta on top of the forced face, and clears both', () => {
+    const state = spin(pending({ forcedRoll: 1, rollDelta: 3 }), 6);
+
+    expect(state.last?.roll).toBe(4);
+    expect(state.players[0].position).toBe(4);
+    expect(state.players[0].forcedRoll).toBeNull();
+    expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  // The end-to-end case from the report: いじわる pins the victim to a 1, and
+  // the スピードくつ they answer with is worth its +3 rather than vanishing.
+  it('lets スピードくつ answer an いじわる instead of being consumed for nothing', () => {
+    const table = pending({ cards: ['boots'] });
+    const hit = reduce(
+      {
+        ...table,
+        turn: 1,
+        players: table.players.map((p, i) => (i === 1 ? { ...p, cards: ['mischief'] } : p)),
+      },
+      { type: 'play', card: 'mischief', target: 0 },
+    );
+    expect(hit.players[0].forcedRoll).toBe(1);
+
+    const boots = reduce({ ...hit, turn: 0 }, { type: 'play', card: 'boots' });
+    const state = spin(boots, 4);
+
+    expect(state.last?.roll).toBe(4);
+    expect(state.players[0].position).toBe(4);
+  });
+
+  // The other order from the report: ねらいうち after スピードくつ keeps the
+  // bonus rather than silently discarding it.
+  it('keeps the スピードくつ bonus when ねらいうち picks the face afterwards', () => {
+    const boots = reduce(pending({ cards: ['boots', 'aim'] }), { type: 'play', card: 'boots' });
+    const aim = reduce(boots, { type: 'play', card: 'aim', face: 6 });
+    const state = spin(aim, 3);
+
+    expect(state.last?.roll).toBe(9);
+  });
+
+  // A forged negative delta off the network must not compose a face below 1 —
+  // the same floor the thrown-face path has always had, for the same reason:
+  // `board[to]` has to stay a real square.
+  it('never composes a face below 1', () => {
+    const state = spin(pending({ forcedRoll: 1, rollDelta: -5 }), 6);
+
+    expect(state.last?.roll).toBe(1);
+    expect(state.players[0].position).toBe(1);
+  });
+});
+
+describe('refusing a card play that would change nothing', () => {
+  /** Player 0 holding `hand`, with any pending modifiers already set. */
+  const armed = (hand: string[], fields: Partial<Player> = {}): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand, ...fields } : p)),
+    };
+  };
+  const play = (state: LifeState, card: string, extra?: { face?: number }) =>
+    reduce(state, { type: 'play', card, ...extra });
+
+  // `shield` is a boolean, so a second おまもり had nothing left to arm: the
+  // card left the hand, minted a log and a splash, and bought no second charge.
+  it('refuses a second おまもり and leaves the card in hand', () => {
+    const state = armed(['charm', 'charm'], { shield: true });
+
+    expect(play(state, 'charm')).toBe(state);
+    expect(state.players[0].cards).toEqual(['charm', 'charm']);
+  });
+
+  it('accepts おまもり while no shield is armed', () => {
+    const state = play(armed(['charm']), 'charm');
+
+    expect(state.players[0].shield).toBe(true);
+    expect(state.players[0].cards).toEqual([]);
+  });
+
+  // The same class of inert play, reachable straight off an いじわる: naming
+  // the face that is already forced moves nothing.
+  it('refuses ねらいうち at the face already forced', () => {
+    const state = armed(['aim'], { forcedRoll: 1 });
+
+    expect(play(state, 'aim', { face: 1 })).toBe(state);
+  });
+
+  it('accepts ねらいうち at a different face than the one forced', () => {
+    const state = play(armed(['aim'], { forcedRoll: 1 }), 'aim', { face: 6 });
+
+    expect(state.players[0].forcedRoll).toBe(6);
+    expect(state.players[0].cards).toEqual([]);
+  });
+
+  // スピードくつ is never inert now that the two modifiers compose — the
+  // refusal must not reach it.
+  it('still accepts スピードくつ under a pending forced roll', () => {
+    const state = play(armed(['boots'], { forcedRoll: 1 }), 'boots');
+
+    expect(state.players[0].rollDelta).toBe(3);
+    expect(state.players[0].cards).toEqual([]);
+  });
+
+  // canPlay's existing promise — カード never lights up over a hand where
+  // every つかう is inert — extended to the modifier that makes it inert.
+  it('canPlay is false when the only card in hand is an inert one', () => {
+    expect(canPlay(armed(['charm'], { shield: true }))).toBe(false);
+  });
+
+  it('canPlay is still true when a live card sits beside the inert one', () => {
+    expect(canPlay(armed(['charm', 'boots'], { shield: true }))).toBe(true);
   });
 });

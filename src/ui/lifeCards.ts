@@ -2,12 +2,19 @@
 // draw and draws it, and the answer is testable without a canvas.
 
 import { buyPrice, type CardKind, cardById, handOf } from '../core/life/cards';
-import { canBuy, type LifeState } from '../core/life/state';
+import { canBuy, cardPlayable, type LifeState } from '../core/life/state';
 
 export interface HandRow {
   id: string;
   label: string;
   kind: CardKind;
+  /**
+   * Whether つかう on this row would change anything — false for a card the
+   * reducer would refuse (a second おまもり, an attack card with nobody to
+   * hit). The scene draws a dead row the way a locked 就職 row is drawn, so
+   * the panel never invites a tap that spends the card for a no-op.
+   */
+  live: boolean;
 }
 
 /**
@@ -23,7 +30,16 @@ export function handPanel(state: LifeState): {
   const rows = player
     ? handOf(player).flatMap((id): HandRow[] => {
         const card = cardById(id);
-        return card ? [{ id: card.id, label: card.label, kind: card.kind }] : [];
+        return card
+          ? [
+              {
+                id: card.id,
+                label: card.label,
+                kind: card.kind,
+                live: cardPlayable(state, player, card),
+              },
+            ]
+          : [];
       })
     : [];
   return { rows, price: buyPrice(state.stage), canBuyNow: canBuy(state) };
