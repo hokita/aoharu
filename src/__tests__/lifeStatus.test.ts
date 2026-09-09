@@ -2866,6 +2866,8 @@ describe('refreshRestButton', () => {
  * the ceremony has no business in them.
  */
 function fakeCeremonyScene(...names: string[]) {
+  /** The virtual clock's cursor, shared by the scheduler and the driver. */
+  const clock = { now: 0 };
   const timers: { at: number; fire: () => void; removed: boolean }[] = [];
   const tweenLog: {
     config: { onUpdate?: (t: { getValue: () => number }) => void; onComplete?: () => void };
@@ -2956,9 +2958,14 @@ function fakeCeremonyScene(...names: string[]) {
       },
     },
     confetti: { start: vi.fn(), stop: vi.fn(), explode: vi.fn() },
+    // Virtual time, because a delayedCall's delay is measured from the moment
+    // it is *scheduled*: the winner's confetti stop is armed 1600ms after a
+    // reveal that itself lands seconds in, and treating that 1600 as absolute
+    // would sort it before beats it really follows.
+    now: 0,
     time: {
-      delayedCall: vi.fn((at: number, fire: () => void) => {
-        const timer = { at, fire, removed: false, remove: () => {} };
+      delayedCall: vi.fn(function (this: void, delay: number, fire: () => void) {
+        const timer = { at: clock.now + delay, fire, removed: false, remove: () => {} };
         timer.remove = () => {
           timer.removed = true;
         };
@@ -2996,10 +3003,23 @@ function fakeCeremonyScene(...names: string[]) {
     ceremonyTimers: [] as never[],
     ceremonyTweens: [] as never[],
     ceremonyRows: [] as never[],
-    /** Fires every pending timer in the order the clock would, soonest first. */
-    runClock(this: { timers: typeof timers }) {
-      const order = [...this.timers].sort((a, b) => a.at - b.at);
-      for (const timer of order) if (!timer.removed) timer.fire();
+    /**
+     * Drains the clock: fires every pending timer soonest-first, including
+     * the ones earlier timers schedule. A snapshot taken up front would miss
+     * exactly those — and the confetti's own stop is one of them.
+     */
+    runClock(this: { timers: typeof timers; now: number }) {
+      const fired = new Set<(typeof timers)[number]>();
+      for (;;) {
+        const next = this.timers
+          .filter((timer) => !timer.removed && !fired.has(timer))
+          .sort((a, b) => a.at - b.at)[0];
+        if (next === undefined) return;
+        fired.add(next);
+        clock.now = next.at;
+        this.now = next.at;
+        next.fire();
+      }
     },
   };
 }
@@ -3159,6 +3179,44 @@ describe('the result ceremony', () => {
 
     expect(live.resultDim.interactive).toBe(false);
     expect(live.ceremonyRows).toEqual([]);
+  });
+
+  // The bug: the winner's confetti is stopped by a timer 1600ms out, but the
+  // ceremony's own finish lands 520ms after that same reveal and retired
+  // every timer it held — including this one. The emitter then ran for as
+  // long as the panel stayed open. It is cleanup, not a cancellable beat.
+  it('stops the winner’s confetti even though the ceremony ends first', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら');
+
+    scene.showResult();
+    scene.runClock();
+
+    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
+    expect(scene.confetti.stop).toHaveBeenCalled();
+  });
+
+  it('stops the confetti when the panel closes mid-celebration', () => {
+    const { setResultActive: _stubbed, ...rest } = fakeCeremonyScene('ひろ', 'さくら');
+    const live = {
+      ...rest,
+      setResultActive: LifeScene.prototype['setResultActive'],
+      resultInner: (() => {
+        const inner = { setAlpha: () => inner, setScale: () => inner };
+        return inner;
+      })(),
+      resetButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
+      toMenuButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
+      resultUi: { visible: true, setVisible: vi.fn() },
+      closeCoveredStatus: vi.fn(),
+      closeCoveredHand: vi.fn(),
+      refreshBoardButtons: vi.fn(),
+      silenceBgm: vi.fn(),
+    };
+    live.confetti.start();
+
+    live.setResultActive(false);
+
+    expect(live.confetti.stop).toHaveBeenCalled();
   });
 
   it('terminates on a solo table', () => {

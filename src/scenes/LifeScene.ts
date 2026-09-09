@@ -247,6 +247,8 @@ const CEREMONY_DRUMROLL = 1200;
 const CEREMONY_COUNT_UP = 520;
 /** How long a revealed rank's row and medal take to fade up. */
 const CEREMONY_FADE = 220;
+/** How long the winner's confetti keeps falling. */
+const CONFETTI_HOLD = 1600;
 const RESULT_ROW_SIZE = 20;
 /**
  * Small, but still the panel's own type rather than a scaled-down texture —
@@ -544,6 +546,14 @@ export class LifeScene extends Phaser.Scene {
   private ceremonyTimers: Phaser.Time.TimerEvent[] = [];
   private ceremonyTweens: Phaser.Tweens.Tween[] = [];
   private ceremonyRows: { row: number; entry: ResultRow }[] = [];
+  /**
+   * The winner's confetti teardown, held apart from `ceremonyTimers` on
+   * purpose: it is cleanup, not a beat. The ceremony's own finish lands
+   * CEREMONY_COUNT_UP after the winner's reveal — well inside CONFETTI_HOLD —
+   * so a timer retired with the beats would never fire, and the emitter would
+   * go on throwing confetti for as long as the panel stayed open.
+   */
+  private confettiStop: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super('Life');
@@ -2917,7 +2927,14 @@ export class LifeScene extends Phaser.Scene {
     // bigger rather than as the only one.
     if (winner) {
       this.confetti.start();
-      this.ceremonyTimers.push(this.time.delayedCall(1600, () => this.confetti.stop()));
+      // Not a ceremony beat — see `confettiStop`. Replacing any pending stop
+      // rather than stacking one, so a re-revealed winner cannot leave two
+      // timers racing to turn the same emitter off.
+      this.confettiStop?.remove();
+      this.confettiStop = this.time.delayedCall(CONFETTI_HOLD, () => {
+        this.confetti.stop();
+        this.confettiStop = null;
+      });
       this.cue(RESULT_FANFARE);
     } else {
       this.confetti.explode(8);
@@ -4094,7 +4111,16 @@ export class LifeScene extends Phaser.Scene {
     // timers would go on firing into a hidden panel, and the dim it made
     // interactive for the skip would keep its hit area — a hidden Phaser
     // object still hit-tests, so it would swallow taps meant for the board.
-    if (!active) this.finishCeremony();
+    //
+    // The confetti goes down here too, rather than in finishCeremony: the
+    // ceremony ends CEREMONY_COUNT_UP after the winner lands and the confetti
+    // is meant to outlive it, so only the panel closing cuts it short.
+    if (!active) {
+      this.finishCeremony();
+      this.confettiStop?.remove();
+      this.confettiStop = null;
+      this.confetti.stop();
+    }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);
     if (active) {
