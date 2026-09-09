@@ -193,14 +193,17 @@ const ICON_TEXTURE_SIZE = 96;
 const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 /**
- * Where the die rests: beside サイコロを振る's label, its own left edge flush
- * with the button's (20). DIE_SIZE (72) is taller than the button (62) and
- * is shared with the whole throw/tumble animation (see every `DIE_SCALE`
- * use below), so it cannot also fit inside the button vertically without
- * shrinking the thrown die too — solved for canvas safety instead: DIE_Y is
- * the highest value that keeps the shadow's own bottom (DIE_Y + DIE_SIZE/2
- * + 8 + 9) at least 3px inside HEIGHT (912). That leaves the die overflowing
- * the button's top by 18px — see the task-10 report for the trade-off.
+ * Where the die rests: over サイコロを振る, its own left edge flush with the
+ * button's (20). The button's label is centred and the die is
+ * setVisible(false) at rest, so the overlap only shows during the
+ * tumble/throw — the animation is exactly what excuses it. DIE_SIZE (72) is
+ * taller than the button (62) and is shared with the whole throw/tumble
+ * animation (see every `DIE_SCALE` use below), so it cannot also fit inside
+ * the button vertically without shrinking the thrown die too — solved for
+ * canvas safety instead: DIE_Y is the highest value that keeps the shadow's
+ * own bottom (DIE_Y + DIE_SIZE/2 + 8 + 9) at least 3px inside HEIGHT (912).
+ * That leaves the die overflowing the button's top by 18px — see the
+ * task-10 report for the trade-off.
  */
 const DIE_X = 56;
 const DIE_Y = 856;
@@ -717,18 +720,18 @@ export class LifeScene extends Phaser.Scene {
       TURN_BUTTON_HEIGHT,
       'サイコロを振る',
       'primary',
-      // Dropped from 18 to 16: at 18 the label only fit by pushing the die
-      // past the button's own left edge (DIE_X=39, die_left=3) — see the
-      // task-10 report. 16 keeps the die flush with the button (DIE_X=56,
-      // die_left=20) with the same 8px gap and comfortable margins either
-      // side.
-      16,
+      // The label used to sit off-centre, anchored clear of the die's right
+      // edge — but the die is setVisible(false) at rest and only appears
+      // during the tumble/throw, so at rest that was an empty gutter for no
+      // reason. 18 (up from the 16 that compromise forced) fits centred:
+      // seven full-width characters at 18px is ≈126px against the button's
+      // 200, leaving comfortable margins either side. The die overlays the
+      // centred label transiently during a throw, which is what the
+      // animation is for.
+      18,
     );
     this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
-    // Left edge anchored 8px clear of the die's right edge (DIE_X + 36 = 92),
-    // not centred — a fixed anchor keeps the gap exact regardless of the
-    // label's actual rendered width.
-    this.spinLabel = spin.label.setOrigin(0, 0.5).setX(100);
+    this.spinLabel = spin.label;
 
     // リセット and メニューへ no longer sit on the board — task 11 moved both
     // into きゅうけい, behind the ⏸ corner button; see buildPauseUi.
