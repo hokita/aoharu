@@ -27,6 +27,18 @@ export const BECAME_SUFFIX = 'になった！';
 export interface Job {
   id: string;
   label: string;
+  /**
+   * What one 給料マス pays whoever holds this job — the long-term weight
+   * behind the choice at 就職, which until now only swapped which pool a
+   * landing drew from.
+   *
+   * Scaled against 社会人's own economy rather than against each other: a
+   * stage crosses only a handful of paydays, so a single one stays well under
+   * the best `great` event (宝くじで一等, +600) or the walk itself would
+   * outweigh the board. フリーター is deliberately far below the rest — it is
+   * the one job with no bar to clear, and the wage is what that costs.
+   */
+  salary: number;
   /** The stat floor to qualify; null is フリーター — always choosable. */
   requirement: { stat: StatKey; min: number } | null;
   /**
@@ -53,6 +65,7 @@ export interface Job {
 export const JOBS: Job[] = [
   {
     id: 'doctor',
+    salary: 160,
     label: '医者',
     requirement: { stat: 'smart', min: 350 },
     degree: true,
@@ -81,6 +94,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'lawyer',
+    salary: 170,
     label: '弁護士',
     requirement: { stat: 'smart', min: 300 },
     degree: true,
@@ -109,6 +123,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'researcher',
+    salary: 110,
     label: '研究者',
     requirement: { stat: 'smart', min: 200 },
     degree: true,
@@ -137,6 +152,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'athlete',
+    salary: 100,
     label: 'スポーツ選手',
     requirement: { stat: 'sport', min: 140 },
     degree: false,
@@ -165,6 +181,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'artist',
+    salary: 90,
     label: 'アーティスト',
     requirement: { stat: 'art', min: 180 },
     degree: false,
@@ -193,6 +210,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'model',
+    salary: 100,
     label: 'モデル',
     requirement: { stat: 'beauty', min: 140 },
     degree: false,
@@ -221,6 +239,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'president',
+    salary: 200,
     label: '社長',
     requirement: { stat: 'money', min: 500 },
     degree: false,
@@ -249,6 +268,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'freeter',
+    salary: 30,
     label: 'フリーター',
     requirement: null,
     degree: false,

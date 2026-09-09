@@ -81,6 +81,24 @@ export const STAT_ICONS: Record<StatKey, string> = {
   stress: 'life-icon-stress',
 };
 
+/**
+ * How a 給料マス reads on the board.
+ *
+ * Shaped like HEART_THEME, and outside TIER_THEME for the same reason: the
+ * square belongs to no tier. Amber, because the hues are all spoken for —
+ * green and red are the tiers, navy スタート, purple/gold ゴール, teal
+ * カードマス and pink ハートマス — and because it is the one square that pays
+ * in お金, whose icon it borrows. Declared below STAT_ICONS on purpose: it
+ * reads that map at module load, so the order is load-bearing.
+ */
+export const PAYDAY_THEME = {
+  icon: STAT_ICONS.money,
+  iconTint: 0xffd479,
+  fill: 0x3a2e12,
+  stroke: 0xffd479,
+  badge: 0x574524,
+};
+
 /** The one medal texture the result panel tints per rank. */
 export const MEDAL_ICON = 'life-icon-medal';
 

@@ -173,6 +173,18 @@ export interface TurnLog {
    */
   handFull?: true;
   /**
+   * The salary this walk collected crossing 給料マス — present only when it
+   * crossed at least one, absent otherwise (never `undefined`-valued:
+   * Firestore rejects that).
+   *
+   * The total for the whole walk, not one square's: a long roll can clear two
+   * paydays, and the splash prints one number. Stored rather than recomputed,
+   * for the reason `rest.stress` and `exam.required` are — the scene draws
+   * this figure, and `players` in this same document already holds the
+   * post-payday money, so nothing on the state can reproduce it.
+   */
+  paid?: number;
+  /**
    * This log's position in the match's monotonic sequence — stamped once,
    * when `reduce` mints a NEW log, and never touched again by `advance`.
    * Absent on a document written before this field existed.
@@ -792,6 +804,22 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // will write a choice into it — and honouring it here would deal career
   // events on a student's board.
   const job = employed(state, player) ? jobById(player.job) : null;
+  // 給料マス are the one square that fires on *pass*: the walk pays for every
+  // payday it crossed, then the square it stopped on deals its own event as
+  // usual. The window is half-open — (from, to] — because the square being
+  // left was already paid for by the turn that reached it.
+  //
+  // Bounded by the walk, which `to` has already clamped to ゴール, so a forged
+  // roll cannot collect more paydays than the board holds. Off `job`, so it
+  // needs both the stage and a chosen career: a student walking a school
+  // board finds no payday to cross, and a 社会人 who somehow holds none is
+  // paid nothing rather than crashing.
+  let paid = 0;
+  if (job !== null) {
+    for (let at = player.position + 1; at <= to; at++) {
+      if (STAGES[state.stage].board[at]?.payday === true) paid += job.salary;
+    }
+  }
   // The eligible romance events ride *behind* the base pool, so a draw that
   // used to land a base event still lands the same one — only the top of the
   // range reaches romance. Which events are eligible reads the player's own
@@ -845,10 +873,14 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     // Firestore document — carries only what the popup draws.
     event = romance ? { label: romance.label, effects: romance.effects } : (drawn as LifeEvent);
   }
+  // The salary lands first, so a terrible landing eats into fresh pay rather
+  // than the pay softening a debt already taken — and both mutations still
+  // funnel through applyEffects, the one seam every stat change goes through.
+  const earned = paid > 0 ? applyEffects(player.stats, { money: paid }) : player.stats;
   const moved: Player = {
     ...player,
     position: to,
-    stats: event ? applyEffects(player.stats, event.effects) : player.stats,
+    stats: event ? applyEffects(earned, event.effects) : earned,
     goal: to === GOAL_INDEX,
     rollDelta: 0,
     forcedRoll: null,
@@ -910,6 +942,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       ...(shielded ? { shielded: true as const } : {}),
       ...(dealt ? { bought: dealt.id } : {}),
       ...(handFull ? { handFull: true as const } : {}),
+      ...(paid > 0 ? { paid } : {}),
       seq,
     },
     finished: allGoal && state.stage === STAGES.length - 1,

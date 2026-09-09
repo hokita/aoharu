@@ -10,7 +10,7 @@ import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
 import { badgeTexture, tileTexture } from '../ui/lifeTextures';
-import { HEART_THEME } from '../ui/lifeTheme';
+import { HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -308,6 +308,32 @@ describe('paintStage', () => {
     }
   });
 
+  // The third tierless square, and the same fallback trap: a 給料マス dressed
+  // from neither TIER_THEME nor its own would take the gold ゴール chip and an
+  // empty label where the お金 icon belongs.
+  it('paints 給料マス with its own chip and icon', () => {
+    const scene = fakeBoardScene();
+
+    scene.paintStage(JOB_STAGE);
+
+    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+    const paydayIndices = STAGES[JOB_STAGE].board
+      .map((square, index) => (square.payday ? index : -1))
+      .filter((index) => index >= 0);
+
+    expect(paydayIndices.length).toBeGreaterThan(0);
+    for (const index of paydayIndices) {
+      expect(chipKeys[index]).toBe(tileTexture('payday'));
+      expect(chipKeys[index]).not.toBe(tileTexture('goal'));
+    }
+    expect(scene.drawnKeys.filter((key) => key === badgeTexture('payday'))).toHaveLength(
+      paydayIndices.length,
+    );
+    expect(scene.drawnKeys.filter((key) => key === PAYDAY_THEME.icon)).toHaveLength(
+      paydayIndices.length,
+    );
+  });
+
   // The same fallback trap as カードマス, plus its own: a ハートマス has no
   // tier, so it must be dressed from HEART_THEME rather than falling through
   // to the ゴール chip or to a label nobody wrote.
@@ -334,7 +360,8 @@ describe('paintStage', () => {
       expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
         heartIndices.length,
       );
-      // スタート, ゴール and the two lettered カードマス — no heart among them.
+      // スタート, ゴール and the two lettered カードマス — no heart among them,
+      // and no 給料マス either: both wear an icon instead of a label.
       expect(scene.add.text).toHaveBeenCalledTimes(4);
     }
   });
@@ -1252,6 +1279,10 @@ function fakeRevealScene(clientId: string) {
     starBurst: { explode: vi.fn() },
     puffBurst: { explode: vi.fn() },
     reveal: LifeScene.prototype['reveal'],
+    // The landing half of reveal, which reveal tail-calls once any 給料マス
+    // splash it had to play is done. Real, not a spy: every case below is
+    // about what the landing itself does.
+    revealLanding: LifeScene.prototype['revealLanding'],
   };
 }
 
@@ -1567,6 +1598,186 @@ function fakeErrorScene(clientId: string) {
     takeTurn: LifeScene.prototype['takeTurn'],
   };
 }
+
+/**
+ * `holdSplash`'s Phaser, hand-driven: the fade-in tween, the hold timer and
+ * the fade-out tween are each fired by the test, so the window *between* them
+ * — which is where `halted` can flip — is reachable without waiting on a real
+ * clock.
+ */
+function fakeSplashScene() {
+  const tweens: { onComplete?: () => void }[] = [];
+  const timers: (() => void)[] = [];
+  const text = {
+    setOrigin: () => text,
+    setAlpha: () => text,
+    setDepth: () => text,
+    destroy: vi.fn(),
+  };
+
+  return {
+    halted: false,
+    text,
+    add: { text: vi.fn(() => text) },
+    tweens: {
+      add: vi.fn((config: { onComplete?: () => void }) => {
+        tweens.push(config);
+        return config;
+      }),
+    },
+    time: { delayedCall: vi.fn((_delay: number, fire: () => void) => timers.push(fire)) },
+    /** Fade in, hold, fade out — the whole beat, with `between` run mid-fade. */
+    run(this: { halted: boolean }, between: () => void) {
+      tweens[0].onComplete?.(); // fade-in lands, arming the hold timer
+      timers[0](); // hold expires, arming the fade-out
+      between();
+      tweens[1].onComplete?.(); // fade-out lands
+    },
+    holdSplash: LifeScene.prototype['holdSplash'],
+  };
+}
+
+describe('holdSplash', () => {
+  // The bug: `halted` was read once, before the 300ms fade-out, and the
+  // continuation was then told `false` no matter what happened during it. A
+  // listener error latching mid-fade left the salary's continuation free to
+  // call revealLanding and reopen the event popup the error handler had just
+  // closed — and a permanent listener error brings no later snapshot to
+  // retire it, so it sat over the recovery UI for good.
+  it('reports the halt that landed during the fade-out, not the one before it', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.run(() => {
+      scene.halted = true;
+    });
+
+    expect(resume).toHaveBeenCalledWith(true);
+  });
+
+  it('reports a clean beat as clean', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.run(() => {});
+
+    expect(resume).toHaveBeenCalledWith(false);
+    expect(scene.text.destroy).toHaveBeenCalled();
+  });
+
+  // The pre-existing early check, still doing its own job: halted before the
+  // fade-out even starts skips the fade entirely.
+  it('skips the fade-out when the halt landed during the hold', () => {
+    const scene = fakeSplashScene();
+    const resume = vi.fn();
+
+    scene.holdSplash('きゅうりょう', resume);
+    scene.halted = true;
+    scene.tweens.add.mock.calls[0][0].onComplete?.();
+    scene.time.delayedCall.mock.calls[0][1]();
+
+    expect(resume).toHaveBeenCalledWith(true);
+    expect(scene.tweens.add).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A 給料マス pays on pass, so its beat is the one splash that is NOT the whole
+// turn: the salary plays first, and then whatever the walk actually landed on
+// still gets its popup. Everything else in reveal either opens a popup or
+// plays a splash that ends the turn.
+describe('reveal, on a walk that collected a salary', () => {
+  const paidTurn = (over: Partial<TurnLog> = {}): TurnLog => ({
+    ...turnAt(0),
+    paid: 120,
+    ...over,
+  });
+
+  it('holds the salary splash before opening the landing popup', () => {
+    const order: string[] = [];
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      holdSplash: vi.fn((text: string, resume: (halted: boolean) => void) => {
+        order.push(`splash:${text}`);
+        resume(false);
+      }),
+      renderEventContent: vi.fn(() => order.push('popup')),
+    };
+    const log = paidTurn();
+
+    scene.reveal(log, { ...stateAt(0), last: log }, vi.fn());
+
+    expect(order).toEqual(['splash:ひろに\nきゅうりょう\nお金 +120', 'popup']);
+    expect(scene.eventUi.visible).toBe(true);
+  });
+
+  // The salary is not an event, so a walk that collected one and landed on an
+  // empty square still reports the pay and then finishes — the splash must
+  // not be swallowed by the silent `event === null` finish.
+  it('plays the salary even when the landing itself deals nothing', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      holdSplash: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(false)),
+    };
+    const log = paidTurn({ event: null, step: 2 });
+    const done = vi.fn();
+
+    scene.reveal(log, { ...stateAt(2), last: log }, done);
+
+    expect(scene.holdSplash).toHaveBeenCalled();
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  // Same overlay hazard every other splash guards against: a watcher's second
+  // tab can hold カード or ステータス open across the landing, and the splash
+  // sits at depth 19 against ステータス's 20.
+  it('closes the カード panel and ステータス before the salary splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      holdSplash: vi.fn(),
+      setStatusActive(active: boolean) {
+        this.statusUi.setVisible(active);
+      },
+    };
+    scene.handUi.setVisible(true);
+    scene.statusUi.setVisible(true);
+    const log = paidTurn();
+
+    scene.reveal(log, { ...stateAt(0), last: log }, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.statusUi.visible).toBe(false);
+  });
+
+  // The halted contract every splash shares: an error banner latched while
+  // the splash held must not be painted over, but `done()` still runs so the
+  // replay queue drains.
+  it('drains the queue without opening the popup when halted mid-splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      holdSplash: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(true)),
+    };
+    const log = paidTurn();
+    const done = vi.fn();
+
+    scene.reveal(log, { ...stateAt(0), last: log }, done);
+
+    expect(scene.renderEventContent).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('leaves a walk that collected nothing untouched', () => {
+    const scene = { ...fakeRevealScene('cid-a'), holdSplash: vi.fn() };
+    const log = turnAt(0);
+
+    scene.reveal(log, stateAt(0), vi.fn());
+
+    expect(scene.holdSplash).not.toHaveBeenCalled();
+    expect(scene.eventUi.visible).toBe(true);
+  });
+});
 
 describe('onError, with an event popup open', () => {
   // The third face of one root cause: dismissal used to be local, so a popup

@@ -193,6 +193,39 @@ describe('drawJobEvent', () => {
   });
 });
 
+// What a 給料マス pays whoever crosses it. The point of the field is that the
+// choice at 就職 gains long-term weight, so the numbers have to actually
+// differ — and フリーター, the one job with no bar at all, has to be the
+// cheapest way through 社会人.
+describe('Job.salary', () => {
+  it('pays every job a whole, positive wage', () => {
+    for (const job of JOBS) {
+      expect(Number.isInteger(job.salary), job.id).toBe(true);
+      expect(job.salary, job.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('pays フリーター strictly least of all', () => {
+    const freeter = JOBS.find((job) => job.id === 'freeter');
+    if (!freeter) throw new Error('no freeter');
+
+    for (const job of JOBS) {
+      if (job.id !== 'freeter') expect(job.salary, job.id).toBeGreaterThan(freeter.salary);
+    }
+  });
+
+  // A wage that rivalled 宝くじで一等 (+600) would make the walk itself the
+  // whole game; a stage crosses only a handful of paydays, so each one has to
+  // stay under a single great event.
+  it('keeps a single payday smaller than the stage best great event', () => {
+    const best = Math.max(
+      ...STAGES[JOB_STAGE].events.great.map((event) => event.effects.money ?? 0),
+    );
+
+    for (const job of JOBS) expect(job.salary, job.id).toBeLessThan(best);
+  });
+});
+
 describe('JOB_STAGE', () => {
   it('is the last stage — 就職 is the transition into 社会人', () => {
     expect(JOB_STAGE).toBe(STAGES.length - 1);

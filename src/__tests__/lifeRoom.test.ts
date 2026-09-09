@@ -1723,6 +1723,8 @@ describe('isRenderable over card fields', () => {
     expect(isRenderable(withLast({ bought: 'charm' }))).toBe(true);
     expect(isRenderable(withLast({ shielded: true }))).toBe(true);
     expect(isRenderable(withLast({ handFull: true }))).toBe(true);
+    expect(isRenderable(withLast({ paid: 120 }))).toBe(true);
+    expect(isRenderable(withLast({ paid: 0 }))).toBe(true);
 
     expect(isRenderable(withLast({ card: { id: 'ninja', left: 0 } }))).toBe(false);
     expect(isRenderable(withLast({ card: { id: 'boots', left: 99 } }))).toBe(false);
@@ -1730,6 +1732,12 @@ describe('isRenderable over card fields', () => {
     expect(isRenderable(withLast({ bought: 'ninja' }))).toBe(false);
     expect(isRenderable(withLast({ shielded: 'yes' }))).toBe(false);
     expect(isRenderable(withLast({ handFull: 'yes' }))).toBe(false);
+    // The salary the splash prints: a whole, non-negative magnitude bounded
+    // like every other number that reaches the screen.
+    expect(isRenderable(withLast({ paid: -1 }))).toBe(false);
+    expect(isRenderable(withLast({ paid: 1.5 }))).toBe(false);
+    expect(isRenderable(withLast({ paid: '120' }))).toBe(false);
+    expect(isRenderable(withLast({ paid: MAX_STAT_MAGNITUDE + 1 }))).toBe(false);
   });
 });
 

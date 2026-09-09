@@ -45,6 +45,16 @@ export const CARD: ToneSpec[] = [
   { time: 0.07, duration: 0.12, freqStart: 1320, freqEnd: 990, wave: 'square', gain: 0.1 },
 ];
 
+/**
+ * A 給料マス paying out: two clean rising notes, a till rather than a stinger.
+ * Triangle where CARD is square, so a salary and a card changing hands never
+ * sound like each other — the two beats can fall on the same turn.
+ */
+export const PAYDAY: ToneSpec[] = [
+  { time: 0, duration: 0.09, freqStart: 784, freqEnd: 784, wave: 'triangle', gain: 0.14 },
+  { time: 0.1, duration: 0.22, freqStart: 1175, freqEnd: 1175, wave: 'triangle', gain: 0.12 },
+];
+
 /** おまもり taking the hit: a clean ring, nothing struck. */
 export const SHIELD: ToneSpec[] = [
   { time: 0, duration: 0.1, freqStart: 1319, freqEnd: 1319, wave: 'sine', gain: 0.16 },

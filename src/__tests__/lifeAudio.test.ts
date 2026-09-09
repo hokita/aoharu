@@ -9,6 +9,7 @@ import {
   GOAL_FANFARE,
   HOP,
   LAND,
+  PAYDAY,
   RESULT_FANFARE,
   SHIELD,
   THROW,
@@ -35,6 +36,7 @@ const cues: Record<string, { tones: ToneSpec[]; within: number }> = {
   DIE_LAND: { tones: DIE_LAND, within: 0.3 },
   LAND: { tones: LAND, within: 0.3 },
   CARD: { tones: CARD, within: 0.5 },
+  PAYDAY: { tones: PAYDAY, within: 0.5 },
   SHIELD: { tones: SHIELD, within: 1 },
   // Stingers play under a popup that is already open; a second is the cap.
   great: { tones: TIER_STINGER.great, within: 1 },
@@ -79,6 +81,13 @@ describe('life sound effects', () => {
     for (const repeated of [TICK, HOP]) {
       expect(loudest(repeated)).toBeLessThan(loudest(TIER_STINGER.great));
     }
+  });
+
+  // A salary and a card can land on the same turn — a walk that crosses a
+  // 給料マス and stops on a カードマス plays both — so the two must not sound
+  // alike: the payday rises where CARD's second voice falls back.
+  it('rises across the payday cue', () => {
+    expect(PAYDAY[PAYDAY.length - 1].freqEnd).toBeGreaterThan(PAYDAY[0].freqStart);
   });
 
   it('throws the die downward and lands it lower still', () => {

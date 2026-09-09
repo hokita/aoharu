@@ -47,10 +47,13 @@ describe('STAGES', () => {
     // The two endpoints are where a stage begins and ends; drawing an event
     // on either would fire a popup nobody asked for, before the first spin
     // or over the stage advance.
-    it('leaves the endpoints, card and heart squares eventless, tiers on the rest', () => {
+    it('leaves the endpoints, card, heart and payday squares eventless, tiers on the rest', () => {
       expect(stage.board[0].tier).toBeNull();
       expect(stage.board[GOAL_INDEX].tier).toBeNull();
-      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 6);
+      // Two endpoints, two カードマス and two ハートマス on every board, plus
+      // however many 給料マス this stage carries — 社会人 alone has any.
+      const paydays = stage.board.filter((square) => square.payday === true).length;
+      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 6 - paydays);
     });
 
     it('labels only the endpoints and the card squares', () => {
@@ -307,6 +310,14 @@ describe('LIFE_GLYPHS', () => {
   it('covers every card label', () => {
     const labels = CARDS.map((card) => card.label).join('');
     const missing = [...new Set(labels)].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+
+  // The 給料マス splash draws a name, this line, and the お金 delta — the
+  // stat labels and the digits are covered by their own cases above.
+  it('covers the payday splash', () => {
+    const missing = [...new Set('にきゅうりょう')].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
   });

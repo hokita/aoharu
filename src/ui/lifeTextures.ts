@@ -9,7 +9,7 @@ import type Phaser from 'phaser';
 
 import { TIERS, type Tier } from '../core/life/board';
 import { TILE_SIZE } from './lifeLayout';
-import { HEART_THEME, TIER_THEME } from './lifeTheme';
+import { HEART_THEME, PAYDAY_THEME, TIER_THEME } from './lifeTheme';
 import { PLAYER_COLORS } from './playerColors';
 
 /** Multiplies a colour's channels by `factor`, clamped — poor man's shade. */
@@ -48,12 +48,12 @@ const PAWN_WIDTH = 34;
 const PAWN_HEIGHT = 42;
 
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
-export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart'): string {
+export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | 'payday'): string {
   return `life-tile-${tier}`;
 }
 
 /** The recessed disc behind a tier chip's icon; ハートマス wear one too. */
-export function badgeTexture(tier: Tier | 'heart'): string {
+export function badgeTexture(tier: Tier | 'heart' | 'payday'): string {
   return `life-badge-${tier}`;
 }
 
@@ -347,6 +347,13 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     stroke: HEART_THEME.stroke,
   });
   drawBadge(scene, badgeTexture('heart'), HEART_THEME.badge);
+  // 給料マス: amber, the last hue outside the tiers, both endpoints, the teal
+  // カードマス and the pink ハートマス. See PAYDAY_THEME.
+  ensureRoundedRect(scene, tileTexture('payday'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
+    fill: PAYDAY_THEME.fill,
+    stroke: PAYDAY_THEME.stroke,
+  });
+  drawBadge(scene, badgeTexture('payday'), PAYDAY_THEME.badge);
   PLAYER_COLORS.forEach((color, seat) => {
     drawPawn(scene, PAWN_TEXTURES[seat], color);
   });
