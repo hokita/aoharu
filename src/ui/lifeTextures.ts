@@ -363,15 +363,15 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     stroke: CARD_THEME.stroke,
   });
   drawBadge(scene, badgeTexture('card'), CARD_THEME.badge);
-  // ハートマス: a pink chip, the one hue left once the tiers, both endpoints
-  // and the teal カードマス have taken theirs. See HEART_THEME.
+  // ハートマス: pink, the one hue left once the tiers, both endpoints, the
+  // purple カードマス and the teal 給料マス have taken theirs. See HEART_THEME.
   ensureRoundedRect(scene, tileTexture('heart'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: HEART_THEME.fill,
     stroke: HEART_THEME.stroke,
   });
   drawBadge(scene, badgeTexture('heart'), HEART_THEME.badge);
-  // 給料マス: amber, the last hue outside the tiers, both endpoints, the teal
-  // カードマス and the pink ハートマス. See PAYDAY_THEME.
+  // 給料マス: teal, the last hue outside the tiers, both endpoints, the
+  // purple カードマス and the pink ハートマス. See PAYDAY_THEME.
   ensureRoundedRect(scene, tileTexture('payday'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: PAYDAY_THEME.fill,
     stroke: PAYDAY_THEME.stroke,
