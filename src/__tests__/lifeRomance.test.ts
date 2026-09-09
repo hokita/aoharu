@@ -9,6 +9,7 @@ import {
   ROMANCE_GLYPHS,
   ROMANCE_STAGES,
   type RomanceEvent,
+  romanceMoment,
   romancePool,
 } from '../core/life/romance';
 import { applyEffects, START_STATS, score } from '../core/life/stats';
@@ -184,6 +185,30 @@ describe('familyBadge', () => {
   // absurd string for every client to draw.
   it('caps the line a runaway count could draw', () => {
     expect(familyBadge('married', 9999).length).toBeLessThan(30);
+  });
+});
+
+describe('romanceMoment', () => {
+  it('names the wedding and the birth', () => {
+    expect(romanceMoment('プロポーズ成功、結婚！')).toBe('wedding');
+    expect(romanceMoment('赤ちゃんが生まれる')).toBe('baby');
+  });
+
+  it('leaves every other event to its tier', () => {
+    expect(romanceMoment('初めての恋人')).toBe(null);
+    expect(romanceMoment('大失恋')).toBe(null);
+    expect(romanceMoment('')).toBe(null);
+    expect(romanceMoment('会社でボーナス')).toBe(null);
+  });
+
+  // Read off the pools rather than a list of its own, so a wedding written
+  // into a later chapter is recognised without touching this function.
+  it('reads the pools, not a list of its own', () => {
+    for (const event of allEvents) {
+      if (event.babies > 0) expect(romanceMoment(event.label)).toBe('baby');
+      else if (event.sets === 'married') expect(romanceMoment(event.label)).toBe('wedding');
+      else expect(romanceMoment(event.label)).toBe(null);
+    }
   });
 });
 

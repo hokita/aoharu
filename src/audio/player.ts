@@ -1,6 +1,6 @@
 // Thin Web Audio adapter — the only file that touches AudioContext. Everything
 // it plays is described by the pure specs in sfx.ts / music.ts.
-import { bgmLoop } from './music';
+import { bgmLoop, type Melody } from './music';
 import type { ToneSpec } from './sfx';
 
 const BGM_VOLUME = 0.07;
@@ -70,7 +70,13 @@ export function rebasePassStart(passStart: number, now: number): number {
 let bgmTimer: ReturnType<typeof setTimeout> | null = null;
 let bgmOut: GainNode | null = null;
 
-export function startBgm(): void {
+/**
+ * Starts a loop, defaulting to the bird game's. A caller with a tune of its
+ * own — 人生ゲーム, whose theme turns over with the stage — passes it in and
+ * swaps by calling `stopBgm` first: this returns early while anything is
+ * already playing, so two loops can never overlap.
+ */
+export function startBgm(loop: Melody = bgmLoop()): void {
   const ac = context();
   if (!ac || bgmOut) return; // already playing
 
@@ -79,7 +85,6 @@ export function startBgm(): void {
   out.connect(ac.destination);
   bgmOut = out;
 
-  const loop = bgmLoop();
   let passStart = ac.currentTime + 0.05;
   const schedulePass = (): void => {
     passStart = rebasePassStart(passStart, ac.currentTime);

@@ -1,5 +1,21 @@
 import Phaser from 'phaser';
 
+import {
+  CARD,
+  DIE_LAND,
+  EXAM_FAIL,
+  EXAM_PASS,
+  GOAL_FANFARE,
+  HOP,
+  LAND,
+  RESULT_FANFARE,
+  SHIELD,
+  THROW,
+  TICK,
+  TIER_STINGER,
+} from '../audio/lifeSfx';
+import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
+import { playSfx, startBgm, stopBgm } from '../audio/player';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import {
@@ -89,6 +105,7 @@ import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
+  eventCue,
   eventPanel,
   luckDowngraded,
   othersLine,
@@ -316,6 +333,19 @@ export class LifeScene extends Phaser.Scene {
    */
   private commitAttempt = 0;
 
+  /**
+   * Whether the scene wants music at all: false until the first tap, and
+   * false again once the run is over.
+   *
+   * An AudioContext created before a user gesture is born suspended, and its
+   * clock does not run — a loop started there would schedule its whole first
+   * pass against a frozen `currentTime` and burst it on resume. So the music
+   * waits for a real gesture, exactly as the bird game's does.
+   */
+  private bgmOn = false;
+  /** Which of the stage themes is playing; -1 when nothing is. */
+  private bgmTheme = -1;
+
   private tokens!: Phaser.GameObjects.Image[];
   private boardLayer!: Phaser.GameObjects.Container;
   /** Which stage boardLayer currently shows; -1 before the first paint. */
@@ -449,6 +479,10 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.leaving = false;
     this.tumbling = false;
+    // The previous visit's loop was stopped on its shutdown; only the two
+    // flags are stale, and a new visit waits for its own first tap.
+    this.bgmOn = false;
+    this.bgmTheme = -1;
     // The previous visit's ticker died with its scene; only the ref is stale.
     this.tumbleTicker = null;
     // Same for the previous visit's カード panel: its buttons died with the
@@ -596,10 +630,57 @@ export class LifeScene extends Phaser.Scene {
       (room) => this.onRoom(room),
       () => this.onError(),
     );
+    // The music starts on the first touch of the board, whatever it lands on
+    // — a spectator never presses ルーレット, and hanging the gesture off
+    // that one button would leave them watching in silence. Idempotent, so
+    // `on` rather than `once` costs nothing and survives a tap that arrives
+    // before the first snapshot, when there is no stage to score yet.
+    this.input.on('pointerdown', () => this.unlockAudio());
+
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribe = null;
+      stopBgm();
     });
+  }
+
+  /** The first gesture: from here on the scene may play music. */
+  private unlockAudio(): void {
+    if (this.bgmOn) return;
+    this.bgmOn = true;
+    // A tap can beat the first snapshot in; the schoolyard is where every
+    // match opens, and the next renderStage corrects a rejoin mid-run.
+    this.syncBgm(this.state?.stage ?? 0);
+  }
+
+  /**
+   * Puts the current stage's theme on, swapping only when the stage actually
+   * turns the theme over — three school years share one tune, so an ordinary
+   * turn must not restart the music from the top.
+   *
+   * `stopBgm` first: `startBgm` returns early while anything is playing, so
+   * without it the swap would be a no-op and 大学 would keep the schoolyard's
+   * tune for the rest of the match.
+   */
+  private syncBgm(stage: number): void {
+    if (!this.bgmOn) return;
+    const theme = lifeThemeForStage(stage);
+    if (theme === this.bgmTheme) return;
+    this.bgmTheme = theme;
+    stopBgm();
+    startBgm(lifeBgmLoop(stage));
+  }
+
+  /**
+   * Quiet for the rest of the run — the result is up, and the fanfare is the
+   * last thing anyone should hear. `bgmOn` goes down with it so the next
+   * snapshot's `renderStage` cannot start the music again underneath the
+   * panel; a fresh match arrives through `create()`, which re-arms the tap.
+   */
+  private silenceBgm(): void {
+    this.bgmOn = false;
+    this.bgmTheme = -1;
+    stopBgm();
   }
 
   /**
@@ -988,7 +1069,7 @@ export class LifeScene extends Phaser.Scene {
     // `bought` on a log that really did move a token — the same test
     // `turnKind` makes, for the same reason.
     if (log.bought != null && log.roll === 0) {
-      this.playCardBought(state, done);
+      this.playCardBought(log, state, done);
       return;
     }
 
@@ -1199,6 +1280,10 @@ export class LifeScene extends Phaser.Scene {
   /** The board and its heading match state.stage; a no-op when they already do. */
   private renderStage(state: LifeState): void {
     this.paintStage(state.stage);
+    // Keyed to the state's stage, not `drawnStage`: playTurn repaints the
+    // board a stage *back* to walk a closing spin out, and the music must not
+    // follow it there and then swap again when the advance lands.
+    this.syncBgm(state.stage);
     const mine = this.myPlayerIndex();
     const job =
       mine !== null && mine < state.players.length ? jobById(state.players[mine].job) : null;
@@ -1436,6 +1521,7 @@ export class LifeScene extends Phaser.Scene {
         // Decoration only: the real roll is minted at the throw, not here.
         this.die.setTexture(dieIcon(rollRoulette(Math.random)));
         this.die.setRotation((Math.random() - 0.5) * 0.5);
+        playSfx(TICK);
       },
     });
   }
@@ -1466,6 +1552,7 @@ export class LifeScene extends Phaser.Scene {
       // The pop-in tween may still be running — pin the pose before flying.
       this.tweens.killTweensOf(this.die);
       this.die.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
+      playSfx(THROW);
       this.tweens.addCounter({
         from: 0,
         to: 1,
@@ -1481,6 +1568,7 @@ export class LifeScene extends Phaser.Scene {
             .setScale(1 - pose.lift * 0.45);
         },
         onComplete: () => {
+          playSfx(DIE_LAND);
           // A settle pop, from a known rest state — killTweensOf strands
           // whatever it interrupts, so the scale is pinned before tweening.
           this.tweens.killTweensOf(this.die);
@@ -1524,6 +1612,7 @@ export class LifeScene extends Phaser.Scene {
     let at = from;
     const hop = (): void => {
       at += 1;
+      playSfx(HOP);
       const start = { x: token.x, y: token.y };
       const end = tokenCenter(at, player);
       this.tweens.addCounter({
@@ -1540,6 +1629,7 @@ export class LifeScene extends Phaser.Scene {
       });
     };
     const land = (): void => {
+      playSfx(LAND);
       // The counter can stop a hair short of t = 1; pin the landing spot.
       const end = tokenCenter(at, player);
       token.setPosition(end.x, end.y);
@@ -1624,6 +1714,7 @@ export class LifeScene extends Phaser.Scene {
       // guard, in the same shape, as playJobChosen, playExamResult and
       // playCardUsed; playJobChosen spells the reasoning out in full.
       if (this.statusUi.visible) this.setStatusActive(false);
+      playSfx(SHIELD);
       this.playSplash(SHIELD_SPLASH, done);
       return;
     }
@@ -1643,6 +1734,7 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(false);
         if (this.handUi.visible) this.setHandActive(false);
         if (this.statusUi.visible) this.setStatusActive(false);
+        playSfx(CARD);
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
       }
@@ -1685,6 +1777,7 @@ export class LifeScene extends Phaser.Scene {
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
     if (tier === 'great') this.starBurst.explode(26);
     else if (tier === 'terrible') this.puffBurst.explode(18);
+    playSfx(eventCue(log, tier));
     done();
   }
 
@@ -1791,6 +1884,9 @@ export class LifeScene extends Phaser.Scene {
    * watcher play the same beat.
    */
   private playStageAdvance(state: LifeState, done: () => void): void {
+    // The board is cleared and the next chapter opens; the theme itself turns
+    // over later, when renderStage paints the new stage under the fade.
+    playSfx(GOAL_FANFARE);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
         ...TEXT_STYLE,
@@ -1886,6 +1982,10 @@ export class LifeScene extends Phaser.Scene {
 
     const player = state.players[log.player];
     const label = jobById(log.job)?.label ?? '';
+    // The game's own good-news cue rather than a fanfare of its own: 就職 can
+    // land in the same breath as the advance into 社会人, and two fanfares
+    // over one another would read as neither.
+    playSfx(TIER_STINGER.great);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
         ...TEXT_STYLE,
@@ -2015,6 +2115,7 @@ export class LifeScene extends Phaser.Scene {
     const victim = target != null ? state.players[target] : undefined;
     const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
 
+    playSfx(CARD);
     this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
   }
 
@@ -2026,8 +2127,12 @@ export class LifeScene extends Phaser.Scene {
    * beat's `done()` lands, and that is the whole feedback. This exists so the
    * beat does not fall through to the die throw: see playTurn's branch for
    * why a roll-0 log must not reach it.
+   *
+   * Takes the log for the cue alone — every device replays this beat, and a
+   * sound on all four would announce to the table exactly what the paragraph
+   * above keeps quiet.
    */
-  private playCardBought(state: LifeState, done: () => void): void {
+  private playCardBought(log: TurnLog, state: LifeState, done: () => void): void {
     // Same stale-popup hazard as playCardUsed: playTurn returns early for a
     // card buy without ever reaching reveal, so a popup left over from a
     // coalesced snapshot would sit through this beat too and wedge
@@ -2036,6 +2141,9 @@ export class LifeScene extends Phaser.Scene {
     // nothing is open.
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
+    // The buyer's own device only: their tap gets an answer, and nobody
+    // else's table hears a card they were never shown.
+    if (log.player === this.myPlayerIndex()) playSfx(CARD);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -2099,6 +2207,7 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
 
+      playSfx(exam.passed ? EXAM_PASS : EXAM_FAIL);
       const verdict = this.add
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
@@ -3374,6 +3483,9 @@ export class LifeScene extends Phaser.Scene {
       // font repaint, and the celebration must not restart with it.
       this.confetti.start();
       this.time.delayedCall(1600, () => this.confetti.stop());
+      // The run is over: the tune gets out of the fanfare's way and stays out.
+      this.silenceBgm();
+      playSfx(RESULT_FANFARE);
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);

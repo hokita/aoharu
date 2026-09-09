@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
 import type { LifeEvent, Square } from '../core/life/board';
 import { createLife, type LifeState, reduce, type TurnLog } from '../core/life/state';
 import {
   boardButtons,
   dealtTier,
+  eventCue,
   eventPanel,
   luckDowngraded,
   othersLine,
@@ -416,6 +418,34 @@ describe('dealtTier / luckDowngraded', () => {
   it('falls back to the square on a legacy log', () => {
     expect(dealtTier(log(), square('good'))).toBe('good');
     expect(dealtTier(log(), square(null))).toBeNull();
+  });
+
+  it('plays the stinger of the tier that was dealt', () => {
+    expect(eventCue(log('bad'), dealtTier(log('bad'), square('good')))).toBe(TIER_STINGER.bad);
+    expect(eventCue(log('great'), 'great')).toBe(TIER_STINGER.great);
+  });
+
+  // Both are dealt off a great square, and the triad says nothing about
+  // either — the milestone outranks the tier it arrived on.
+  it('gives the wedding and the birth their own fanfare', () => {
+    const wedding = { ...log('great'), event: { label: 'プロポーズ成功、結婚！', effects: {} } };
+    const birth = { ...log('great'), event: { label: '赤ちゃんが生まれる', effects: {} } };
+
+    expect(eventCue(wedding, 'great')).toBe(WEDDING);
+    expect(eventCue(birth, 'great')).toBe(BABY);
+  });
+
+  // A throw here would land inside the tween that plays the reveal, and a
+  // throw in the game loop freezes the whole board — not merely the sound.
+  it('answers silence rather than throwing on a log the board never wrote', () => {
+    const junk = { ...log(), tier: 'lucky' } as unknown as TurnLog;
+
+    expect(eventCue(log(), null)).toEqual([]);
+    expect(eventCue(junk, dealtTier(junk, square(null)))).toEqual([]);
+    expect(eventCue({ ...log(), event: null }, null)).toEqual([]);
+    expect(eventCue({ ...log(), event: 'nonsense' } as unknown as TurnLog, 'good')).toBe(
+      TIER_STINGER.good,
+    );
   });
 
   it('knows when stress took the luck, and when nothing moved', () => {

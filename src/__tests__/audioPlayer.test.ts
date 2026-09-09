@@ -1,0 +1,223 @@
+// The one thing tone data cannot be checked for by reading it: that the
+// player can actually schedule it. Web Audio throws on an exponential ramp to
+// zero and reorders nothing, so a cue shorter than the envelope's own attack
+// would build a gain curve that runs backwards — audible as a click, or as
+// silence, on a device none of the other tests run on.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as lifeSfx from '../audio/lifeSfx';
+import { bgmLoop, lifeBgmLoop, type Melody } from '../audio/music';
+import type { ToneSpec } from '../audio/sfx';
+import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
+
+/** One AudioParam's automation, in the order it was written. */
+class FakeParam {
+  readonly events: { kind: 'set' | 'ramp'; value: number; time: number }[] = [];
+
+  setValueAtTime(value: number, time: number): this {
+    this.events.push({ kind: 'set', value, time });
+    return this;
+  }
+
+  exponentialRampToValueAtTime(value: number, time: number): this {
+    // What the real API does, and the whole reason this stub exists.
+    if (value <= 0) throw new RangeError('exponential ramp to zero');
+    this.events.push({ kind: 'ramp', value, time });
+    return this;
+  }
+}
+
+class FakeNode {
+  connect(destination: FakeNode): FakeNode {
+    return destination;
+  }
+  disconnect(): void {}
+}
+
+class FakeOscillator extends FakeNode {
+  type = 'sine';
+  readonly frequency = new FakeParam();
+  started: number | null = null;
+  stopped: number | null = null;
+
+  start(time: number): void {
+    this.started = time;
+  }
+  stop(time: number): void {
+    this.stopped = time;
+  }
+}
+
+class FakeGain extends FakeNode {
+  readonly gain = new FakeParam();
+}
+
+class FakeAudioContext {
+  static last: FakeAudioContext | null = null;
+
+  state = 'running';
+  currentTime = 12.5; // not zero: cue times are offsets from "now"
+  readonly destination = new FakeNode();
+  readonly oscillators: FakeOscillator[] = [];
+  readonly gains: FakeGain[] = [];
+
+  constructor() {
+    FakeAudioContext.last = this;
+  }
+
+  createOscillator(): FakeOscillator {
+    const osc = new FakeOscillator();
+    this.oscillators.push(osc);
+    return osc;
+  }
+
+  createGain(): FakeGain {
+    const gain = new FakeGain();
+    this.gains.push(gain);
+    return gain;
+  }
+
+  resume(): void {}
+}
+
+/** Every cue the two games can fire. */
+const cues: Record<string, ToneSpec[]> = {
+  FLAP,
+  SCORE,
+  GAME_OVER,
+  TICK: lifeSfx.TICK,
+  THROW: lifeSfx.THROW,
+  DIE_LAND: lifeSfx.DIE_LAND,
+  HOP: lifeSfx.HOP,
+  LAND: lifeSfx.LAND,
+  CARD: lifeSfx.CARD,
+  SHIELD: lifeSfx.SHIELD,
+  great: lifeSfx.TIER_STINGER.great,
+  good: lifeSfx.TIER_STINGER.good,
+  bad: lifeSfx.TIER_STINGER.bad,
+  terrible: lifeSfx.TIER_STINGER.terrible,
+  EXAM_PASS: lifeSfx.EXAM_PASS,
+  EXAM_FAIL: lifeSfx.EXAM_FAIL,
+  GOAL_FANFARE: lifeSfx.GOAL_FANFARE,
+  WEDDING: lifeSfx.WEDDING,
+  BABY: lifeSfx.BABY,
+  RESULT_FANFARE: lifeSfx.RESULT_FANFARE,
+};
+
+let playSfx: (tones: ToneSpec[]) => void;
+let startBgm: (loop?: Melody) => void;
+let stopBgm: () => void;
+
+beforeEach(async () => {
+  // player.ts caches its AudioContext for the life of the module, so each
+  // test needs its own module instance to get its own stub.
+  vi.resetModules();
+  FakeAudioContext.last = null;
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  ({ playSfx, startBgm, stopBgm } = await import('../audio/player'));
+});
+
+afterEach(() => {
+  // The loop re-arms itself on a timer; leave one running and it fires into
+  // the next test's module.
+  stopBgm();
+});
+
+describe('playSfx', () => {
+  // One context serves the whole session — player.ts creates it once — so the
+  // count is cumulative, and the cue that schedules the wrong number of
+  // voices is the one whose name this fails under.
+  it('schedules one voice per tone, every cue in both games', () => {
+    let scheduled = 0;
+    for (const [name, tones] of Object.entries(cues)) {
+      playSfx(tones);
+      scheduled += tones.length;
+
+      expect(FakeAudioContext.last?.oscillators, name).toHaveLength(scheduled);
+    }
+  });
+
+  it('starts every voice before it stops it', () => {
+    for (const [name, tones] of Object.entries(cues)) {
+      playSfx(tones);
+      for (const osc of FakeAudioContext.last?.oscillators ?? []) {
+        expect(osc.started, name).not.toBeNull();
+        expect(osc.stopped ?? 0, name).toBeGreaterThan(osc.started ?? 0);
+      }
+    }
+  });
+
+  // The envelope attacks over a fixed 12ms; a cue shorter than that would ask
+  // for a rise that ends after the fall it precedes.
+  it('builds a gain envelope that runs forwards', () => {
+    for (const [name, tones] of Object.entries(cues)) {
+      playSfx(tones);
+      for (const gain of FakeAudioContext.last?.gains ?? []) {
+        const times = gain.gain.events.map((e) => e.time);
+        expect(times, name).toHaveLength(3); // silence, attack, release
+        expect(times[1], name).toBeGreaterThan(times[0]);
+        expect(times[2], name).toBeGreaterThan(times[1]);
+      }
+    }
+  });
+
+  it('places each tone at its own offset from now', () => {
+    const context = () => FakeAudioContext.last as FakeAudioContext;
+    playSfx(lifeSfx.RESULT_FANFARE);
+
+    const starts = context().oscillators.map((osc) => osc.started);
+
+    expect(starts).toEqual(lifeSfx.RESULT_FANFARE.map((t) => context().currentTime + t.time));
+  });
+
+  // No AudioContext at all — a browser too old, or the module imported by a
+  // test — must be a quiet no-op rather than a crash inside a scene's tween.
+  it('does nothing when the platform has no audio', async () => {
+    vi.resetModules();
+    vi.stubGlobal('AudioContext', undefined);
+    const { playSfx: silent } = await import('../audio/player');
+
+    expect(() => silent(lifeSfx.GOAL_FANFARE)).not.toThrow();
+  });
+});
+
+describe('startBgm', () => {
+  const voices = (): number => FakeAudioContext.last?.oscillators.length ?? 0;
+
+  it('plays the bird game’s loop when asked for no particular one', () => {
+    startBgm();
+
+    expect(voices()).toBe(bgmLoop().events.length);
+  });
+
+  it('plays the loop it is handed', () => {
+    const city = lifeBgmLoop(4);
+    startBgm(city);
+
+    expect(voices()).toBe(city.events.length);
+    expect(city.events.length).not.toBe(bgmLoop().events.length); // else it proves nothing
+  });
+
+  // What LifeScene's stage swap is built on: a second call cannot layer a
+  // theme over the one already playing, so the swap must stop first.
+  it('refuses to start a second loop over the first', () => {
+    startBgm(lifeBgmLoop(0));
+    const playing = voices();
+
+    startBgm(lifeBgmLoop(4));
+
+    expect(voices()).toBe(playing);
+  });
+
+  it('takes the new theme once the old one has been stopped', () => {
+    startBgm(lifeBgmLoop(0));
+    const school = voices();
+    stopBgm();
+
+    startBgm(lifeBgmLoop(3));
+
+    expect(voices()).toBe(school + lifeBgmLoop(3).events.length);
+  });
+});

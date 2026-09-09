@@ -18,7 +18,18 @@ vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
 
+// Stubbed so the cues can be counted, and so the scene's BGM calls reach no
+// AudioContext: which beats make a sound is as much a rule as which draw a
+// popup, and a buy heard on the wrong device tells the table what the design
+// deliberately keeps to the buyer.
+vi.mock('../audio/player', () => ({
+  playSfx: vi.fn(),
+  startBgm: vi.fn(),
+  stopBgm: vi.fn(),
+}));
+
 const { LifeScene } = await import('../scenes/LifeScene');
+const { playSfx } = await import('../audio/player');
 
 function player(name: string): Player {
   return {
@@ -534,6 +545,11 @@ function fakePanelScene() {
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },
     time: { delayedCall: vi.fn() },
     confetti: { start: vi.fn(), stop: vi.fn() },
+    // The result panel takes the music down with it; the real method runs
+    // here, and the player it calls is a no-op with no AudioContext to reach.
+    bgmOn: true,
+    bgmTheme: 0,
+    silenceBgm: LifeScene.prototype['silenceBgm'],
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
@@ -656,6 +672,28 @@ describe('panels that cover each other', () => {
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.resetButton.interactive).toBe(true);
+  });
+
+  // The run is over: the result's own fanfare is the last thing to play, and
+  // nothing may start the loop again underneath the panel.
+  it('takes the music down when the result panel opens', () => {
+    const scene = fakePanelScene();
+
+    scene.setResultActive(true);
+
+    expect(scene.bgmOn).toBe(false);
+  });
+
+  // showResult re-runs on every font repaint, and each of those calls back in
+  // here; only the transition may fire the celebration.
+  it('celebrates once, however often the result is repainted', () => {
+    const scene = fakePanelScene();
+    scene.setResultActive(true);
+    scene.confetti.start.mockClear();
+
+    scene.setResultActive(true);
+
+    expect(scene.confetti.start).not.toHaveBeenCalled();
   });
 });
 
@@ -2109,7 +2147,7 @@ describe('playCardUsed', () => {
  * A stand-in for the parts of LifeScene that `playCardBought` touches: the
  * one guard ahead of the immediate finish — no splash, so no rig needed.
  */
-function fakeCardBoughtScene(clientId: string) {
+function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
   const panel = () => ({
     visible: false,
     setVisible(visible: boolean) {
@@ -2130,7 +2168,23 @@ function fakeCardBoughtScene(clientId: string) {
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
+    // Whose device this is: the buy's one cue is the buyer's alone.
+    myPlayerIndex: () => mine,
     playCardBought: LifeScene.prototype['playCardBought'],
+  };
+}
+
+/** The log playTurn hands playCardBought: a buy, so roll 0 and no movement. */
+function buyLog(player: number): TurnLog {
+  return {
+    player,
+    roll: 0,
+    from: 3,
+    to: 3,
+    event: null,
+    bought: 'omamori',
+    advancedFrom: null,
+    step: 2,
   };
 }
 
@@ -2144,8 +2198,29 @@ describe('playCardBought', () => {
     scene.eventUi.setVisible(true);
     const state = stateOf(player('ひろ'), player('さくら'));
 
-    scene.playCardBought(state, vi.fn());
+    scene.playCardBought(buyLog(0), state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
+  });
+
+  // A buy draws nothing anyone else can see — the badge on カード ticks up on
+  // the buyer's own device and nowhere else. Every device replays the beat,
+  // so an unguarded cue would tell the other three a card had changed hands.
+  it('sounds the buy on the buyer’s device alone', () => {
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-a', 0).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).toHaveBeenCalledTimes(1);
+
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-b', 1).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).not.toHaveBeenCalled();
+
+    // A spectator holds no seat at all, and hears the buy no more than a
+    // player who did not make it.
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-z', null).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).not.toHaveBeenCalled();
   });
 });
