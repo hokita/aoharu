@@ -122,6 +122,7 @@ import {
   turnKind,
 } from '../ui/lifeEvent';
 import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
   ARROW_TEXTURE,
   badgeTexture,
@@ -234,6 +235,20 @@ const PAID_SPLASH_SUFFIX = 'に\nきゅうりょう';
 /** The rest splash: 「◯◯はひとやすみ」 over what the break shed. */
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
 /** The size a result row is drawn at when it fits, and its floor when not. */
+/** How long one rank holds the screen before the next arrives. */
+const CEREMONY_GAP = 700;
+/**
+ * The extra beat before 1位. Longer than CEREMONY_GAP on purpose — it is the
+ * drum roll, and a winner arriving on the same cadence as the runners-up is
+ * just the next row.
+ */
+const CEREMONY_DRUMROLL = 1200;
+/** How long a revealed rank's total takes to count up to its score. */
+const CEREMONY_COUNT_UP = 520;
+/** How long a revealed rank's row and medal take to fade up. */
+const CEREMONY_FADE = 220;
+/** How long the winner's confetti keeps falling. */
+const CONFETTI_HOLD = 1600;
 const RESULT_ROW_SIZE = 20;
 /**
  * Small, but still the panel's own type rather than a scaled-down texture —
@@ -523,6 +538,22 @@ export class LifeScene extends Phaser.Scene {
   private resetButton!: Phaser.GameObjects.Image;
   private toMenuButton!: Phaser.GameObjects.Image;
   private confetti!: Phaser.GameObjects.Particles.ParticleEmitter;
+  /**
+   * The ranking beats still to come, and what they drive — held so a skip, a
+   * repaint or the natural end can retire all three together. Empty is the
+   * whole of "no ceremony is running"; see finishCeremony.
+   */
+  private ceremonyTimers: Phaser.Time.TimerEvent[] = [];
+  private ceremonyTweens: Phaser.Tweens.Tween[] = [];
+  private ceremonyRows: { row: number; entry: ResultRow }[] = [];
+  /**
+   * The winner's confetti teardown, held apart from `ceremonyTimers` on
+   * purpose: it is cleanup, not a beat. The ceremony's own finish lands
+   * CEREMONY_COUNT_UP after the winner's reveal — well inside CONFETTI_HOLD —
+   * so a timer retired with the beats would never fire, and the emitter would
+   * go on throwing confetti for as long as the panel stayed open.
+   */
+  private confettiStop: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super('Life');
@@ -2728,9 +2759,13 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Draws the ranking and opens the panel. `celebrate` is passed straight to
-   * `setResultActive`, which explains it: false where the panel is merely
-   * rendered rather than reached.
+   * Draws the ranking and opens the panel.
+   *
+   * `celebrate` is false where the panel is merely rendered rather than
+   * reached — a device re-entering a room whose match already ended. It gates
+   * the ceremony and nothing else: the standings are drawn settled either
+   * way, so the only difference is whether they are then hidden and walked
+   * back up one rank at a time.
    */
   private showResult(celebrate = true): void {
     const state = this.state;
@@ -2739,6 +2774,18 @@ export class LifeScene extends Phaser.Scene {
     const mine = this.myPlayerIndex();
     const ranked = rankPlayers(state);
     let myTotal = 0;
+    // The ceremony runs only on the transition into the panel — the same
+    // condition setResultActive's own celebration guard uses, and for the same
+    // reason: showResult re-runs on every font repaint.
+    const opening = !this.resultUi.visible;
+    // A repaint landing mid-ceremony must not settle the table. `ensureGlyphs`
+    // resolves asynchronously — up to its own 1500ms timeout — and onRoom
+    // re-enters here to repaint the typed names, which on a short final roll
+    // arrives *before* the first reveal: treating it as a skip suppressed the
+    // whole ceremony in the ordinary case. So the rows are repainted in place
+    // and the beats are left alone; only their text is refreshed, below.
+    const midCeremony = this.ceremonyRows.length > 0;
+    const rows: { row: number; entry: ResultRow }[] = [];
 
     this.resultRows.forEach((text, row) => {
       const entry = ranked[row];
@@ -2760,12 +2807,20 @@ export class LifeScene extends Phaser.Scene {
       // still has something beside its name. Emoji like the family badge,
       // and absent from LIFE_GLYPHS for the same reason.
       const badges = awardBadge(entry.awards);
+      // Kept as a value rather than a string, because the ceremony redraws
+      // this same row at every total on the way up to `entry.total` — see
+      // resultRowText for why the format lives in one place.
+      const line: ResultRow = {
+        rank: row + 1,
+        name: entry.name,
+        badges: `${family}${badges}`,
+        total: entry.total,
+        mine: entry.index === mine,
+      };
+      rows.push({ row, entry: line });
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
-      repaintText(
-        text,
-        `${row + 1}位  ${entry.name}${family}${badges}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
-      );
+      repaintText(text, resultRowText(line));
       // Shrunk to the panel when the row runs long. Nothing here is bounded
       // by the layout — a ten-character name, up to nine 💍👶 of family, and
       // the award badges all arrive at runtime — and the row is one
@@ -2787,11 +2842,153 @@ export class LifeScene extends Phaser.Scene {
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
+      // Alpha is the ceremony's to drive while it runs: a row it has not
+      // reached yet is deliberately at zero, and forcing it up here would
+      // reveal the whole table on a font repaint.
+      if (!midCeremony) {
+        text.setAlpha(1);
+        medal.setAlpha(1);
+      }
     });
+
+    // The queued beats were scheduled against the rows built on an earlier
+    // draw — the draw that had the wrong font subset. Their `entry` is
+    // refreshed in place so those closures reveal the repainted name rather
+    // than the one they captured.
+    if (midCeremony) {
+      for (const fresh of rows) {
+        const held = this.ceremonyRows.find((beat) => beat.row === fresh.row);
+        if (held !== undefined) held.entry = fresh.entry;
+      }
+    }
 
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
-    this.setResultActive(true, celebrate);
+    this.setResultActive(true);
+    if (celebrate && opening) this.playCeremony(rows);
+  }
+
+  /**
+   * Walks the standings up from last place, one rank at a time.
+   *
+   * The rows are already drawn settled by `showResult` — this hides them
+   * again and brings them back in order, so the ceremony can never disagree
+   * with the table it is revealing: a skip, or a beat that never fires, both
+   * leave exactly what was already there.
+   *
+   * Only ever reached on the transition into the panel, and only where the
+   * result was *reached* rather than rendered on arrival. See showResult.
+   */
+  private playCeremony(rows: { row: number; entry: ResultRow }[]): void {
+    if (rows.length === 0) return;
+    this.ceremonyRows = rows;
+
+    for (const { row } of rows) {
+      this.resultRows[row].setAlpha(0);
+      this.resultMedals[row].setAlpha(0);
+    }
+
+    // The skip the ceremony owes an impatient table. Interactive only while
+    // it runs: a hidden or finished dim that kept its hit area would go on
+    // swallowing taps meant for リセット and メニューへ underneath it.
+    this.resultDim.setInteractive({ useHandCursor: true });
+    this.resultDim.once('pointerdown', () => this.finishCeremony());
+
+    let at = 0;
+    // `rows` is in rank order, so backwards is last place first.
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const winner = i === 0;
+      at += winner ? CEREMONY_DRUMROLL : CEREMONY_GAP;
+      const beat = rows[i];
+      this.ceremonyTimers.push(this.time.delayedCall(at, () => this.revealRank(beat, winner)));
+    }
+    // One beat past the winner's own count-up, so the dim stops taking taps
+    // and the ceremony stops being skippable once there is nothing left.
+    this.ceremonyTimers.push(
+      this.time.delayedCall(at + CEREMONY_COUNT_UP, () => this.finishCeremony()),
+    );
+  }
+
+  /** One rank arriving: the row fades up while its total counts from zero. */
+  private revealRank(beat: { row: number; entry: ResultRow }, winner: boolean): void {
+    const text = this.resultRows[beat.row];
+    const medal = this.resultMedals[beat.row];
+    text.setText(resultRowText(beat.entry, 0)).setVisible(true);
+
+    this.ceremonyTweens.push(
+      this.tweens.add({
+        targets: [text, medal],
+        alpha: 1,
+        duration: CEREMONY_FADE,
+        ease: 'Quad.easeOut',
+      }),
+    );
+    this.ceremonyTweens.push(
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: CEREMONY_COUNT_UP,
+        ease: 'Cubic.easeOut',
+        onUpdate: (tween: Phaser.Tweens.Tween) => {
+          text.setText(
+            resultRowText(beat.entry, countUpTotal(beat.entry.total, tween.getValue() ?? 1)),
+          );
+        },
+        // Pinned rather than left wherever the last onUpdate landed: an eased
+        // tween's final frame is not guaranteed to be exactly 1.
+        onComplete: () => text.setText(resultRowText(beat.entry)),
+      }),
+    );
+
+    // The confetti and the fanfare belong to 1位, not to the panel opening —
+    // spent there, they were over before the winner was named. Everyone else
+    // gets a burst of their own, which is what makes the last one read as
+    // bigger rather than as the only one.
+    if (winner) {
+      this.confetti.start();
+      // Not a ceremony beat — see `confettiStop`. Replacing any pending stop
+      // rather than stacking one, so a re-revealed winner cannot leave two
+      // timers racing to turn the same emitter off.
+      this.confettiStop?.remove();
+      this.confettiStop = this.time.delayedCall(CONFETTI_HOLD, () => {
+        this.confetti.stop();
+        this.confettiStop = null;
+      });
+      this.cue(RESULT_FANFARE);
+    } else {
+      this.confetti.explode(8);
+      this.cue(LAND);
+    }
+  }
+
+  /**
+   * Ends the ceremony now, wherever it had got to, leaving every row settled.
+   *
+   * The skip, the natural end and the panel closing all land here, and all
+   * three want the same thing: no pending beats, and the full standings
+   * standing. A font repaint is deliberately *not* one of them — see
+   * showResult. `killTweensOf` strands whatever it interrupts, so every
+   * property the reveal drives — row alpha, medal alpha, and the counter's
+   * text — is pinned to rest here rather than left mid-flight.
+   */
+  private finishCeremony(): void {
+    if (this.ceremonyRows.length === 0) return;
+
+    for (const timer of this.ceremonyTimers) timer.remove();
+    this.ceremonyTimers = [];
+    for (const tween of this.ceremonyTweens) tween.remove();
+    this.ceremonyTweens = [];
+
+    for (const { row, entry } of this.ceremonyRows) {
+      this.resultRows[row].setText(resultRowText(entry)).setAlpha(1).setVisible(true);
+      // Alpha only: a rank with no medal was already hidden by showResult,
+      // and the ceremony never had anything to reveal there.
+      this.resultMedals[row].setAlpha(1);
+    }
+    this.ceremonyRows = [];
+
+    this.resultDim.off('pointerdown');
+    this.resultDim.disableInteractive();
   }
 
   /**
@@ -3923,20 +4120,26 @@ export class LifeScene extends Phaser.Scene {
    * came in — render it, never animate it. Confetti and a 1.6s fanfare for a
    * match this device never watched break that, and the fanfare loudly.
    */
-  private setResultActive(active: boolean, celebrate = true): void {
+  private setResultActive(active: boolean): void {
     if (active && !this.resultUi.visible) {
       popIn(this, this.resultDim, this.resultInner);
       // The run is over however we got here: the tune goes down and stays
       // down, so no later tap or snapshot starts it under the panel.
       this.silenceBgm();
-      // Only on the transition, and only where the result was reached:
-      // showResult re-runs on every font repaint, and the celebration must
-      // not restart with it.
-      if (celebrate) {
-        this.confetti.start();
-        this.time.delayedCall(1600, () => this.confetti.stop());
-        this.cue(RESULT_FANFARE);
-      }
+    }
+    // The panel going away takes the ceremony with it. Without this its
+    // timers would go on firing into a hidden panel, and the dim it made
+    // interactive for the skip would keep its hit area — a hidden Phaser
+    // object still hit-tests, so it would swallow taps meant for the board.
+    //
+    // The confetti goes down here too, rather than in finishCeremony: the
+    // ceremony ends CEREMONY_COUNT_UP after the winner lands and the confetti
+    // is meant to outlive it, so only the panel closing cuts it short.
+    if (!active) {
+      this.finishCeremony();
+      this.confettiStop?.remove();
+      this.confettiStop = null;
+      this.confetti.stop();
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);
