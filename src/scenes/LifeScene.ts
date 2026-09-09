@@ -16,6 +16,7 @@ import {
 } from '../audio/lifeSfx';
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, unlockAudio } from '../audio/player';
+import type { ToneSpec } from '../audio/sfx';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import {
@@ -647,6 +648,23 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * Every cue this scene plays goes through here, so the error latch can mute
+   * all of them at once.
+   *
+   * `showRoomError` and `onError` do not cancel an in-flight walk: its tween
+   * chain has to reach its own `done()` or the queue never drains, which is
+   * why those two take the buttons and the popups away rather than the
+   * animation. So a walk a corrupt snapshot interrupts goes on hopping,
+   * lands, and reveals over 「エラー」. That much predates the sound — a token
+   * still bouncing over a frozen board is merely odd — but a board that goes
+   * on *chirping* over its own error banner reads as working.
+   */
+  private cue(tones: ToneSpec[]): void {
+    if (this.halted) return;
+    playSfx(tones);
+  }
+
+  /**
    * Any tap on the board: the gesture that opens the audio output, and the
    * moment to put the music on if it is not already.
    *
@@ -868,10 +886,21 @@ export class LifeScene extends Phaser.Scene {
     // A renderable snapshot clears any earlier error latch — see `halted`.
     // This is the only place that clears it: onError's listener is dead, so
     // no snapshot will ever arrive there to clear it, which is intentional.
+    const recovered = this.halted;
     this.halted = false;
     // isRenderable(room) being true guarantees state is a well-shaped,
     // non-null LifeState.
     const state = room.state as LifeState;
+
+    // The error latch hushed the music; this is where it comes back. It has
+    // to be here rather than left to `renderStage`, because not every
+    // recovery repaints the stage: a snapshot carrying another step of the
+    // turn already on screen takes `playTurn`'s `isSameTurn` branch, and a
+    // board recovered under an open popup would stay silent until whoever
+    // holds that popup finally closed it. Guarded by `recovered` so an
+    // ordinary snapshot still leaves the swap to `renderStage`, which times
+    // it to the board repaint under the splash rather than to the arrival.
+    if (recovered) this.syncBgm(state.stage);
 
     // Names are typed at runtime, so their DotGothic16 subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
@@ -1571,7 +1600,7 @@ export class LifeScene extends Phaser.Scene {
         // Decoration only: the real roll is minted at the throw, not here.
         this.die.setTexture(dieIcon(rollRoulette(Math.random)));
         this.die.setRotation((Math.random() - 0.5) * 0.5);
-        playSfx(TICK);
+        this.cue(TICK);
       },
     });
   }
@@ -1602,7 +1631,7 @@ export class LifeScene extends Phaser.Scene {
       // The pop-in tween may still be running — pin the pose before flying.
       this.tweens.killTweensOf(this.die);
       this.die.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
-      playSfx(THROW);
+      this.cue(THROW);
       this.tweens.addCounter({
         from: 0,
         to: 1,
@@ -1618,7 +1647,7 @@ export class LifeScene extends Phaser.Scene {
             .setScale(1 - pose.lift * 0.45);
         },
         onComplete: () => {
-          playSfx(DIE_LAND);
+          this.cue(DIE_LAND);
           // A settle pop, from a known rest state — killTweensOf strands
           // whatever it interrupts, so the scale is pinned before tweening.
           this.tweens.killTweensOf(this.die);
@@ -1662,7 +1691,7 @@ export class LifeScene extends Phaser.Scene {
     let at = from;
     const hop = (): void => {
       at += 1;
-      playSfx(HOP);
+      this.cue(HOP);
       const start = { x: token.x, y: token.y };
       const end = tokenCenter(at, player);
       this.tweens.addCounter({
@@ -1679,7 +1708,7 @@ export class LifeScene extends Phaser.Scene {
       });
     };
     const land = (): void => {
-      playSfx(LAND);
+      this.cue(LAND);
       // The counter can stop a hair short of t = 1; pin the landing spot.
       const end = tokenCenter(at, player);
       token.setPosition(end.x, end.y);
@@ -1764,7 +1793,7 @@ export class LifeScene extends Phaser.Scene {
       // guard, in the same shape, as playJobChosen, playExamResult and
       // playCardUsed; playJobChosen spells the reasoning out in full.
       if (this.statusUi.visible) this.setStatusActive(false);
-      playSfx(SHIELD);
+      this.cue(SHIELD);
       this.playSplash(SHIELD_SPLASH, done);
       return;
     }
@@ -1784,7 +1813,7 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(false);
         if (this.handUi.visible) this.setHandActive(false);
         if (this.statusUi.visible) this.setStatusActive(false);
-        playSfx(CARD);
+        this.cue(CARD);
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
       }
@@ -1827,7 +1856,7 @@ export class LifeScene extends Phaser.Scene {
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
     if (tier === 'great') this.starBurst.explode(26);
     else if (tier === 'terrible') this.puffBurst.explode(18);
-    playSfx(eventCue(log, tier));
+    this.cue(eventCue(log, tier));
     done();
   }
 
@@ -1936,7 +1965,7 @@ export class LifeScene extends Phaser.Scene {
   private playStageAdvance(state: LifeState, done: () => void): void {
     // The board is cleared and the next chapter opens; the theme itself turns
     // over later, when renderStage paints the new stage under the fade.
-    playSfx(GOAL_FANFARE);
+    this.cue(GOAL_FANFARE);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
         ...TEXT_STYLE,
@@ -2035,7 +2064,7 @@ export class LifeScene extends Phaser.Scene {
     // The game's own good-news cue rather than a fanfare of its own: 就職 can
     // land in the same breath as the advance into 社会人, and two fanfares
     // over one another would read as neither.
-    playSfx(TIER_STINGER.great);
+    this.cue(TIER_STINGER.great);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
         ...TEXT_STYLE,
@@ -2165,7 +2194,7 @@ export class LifeScene extends Phaser.Scene {
     const victim = target != null ? state.players[target] : undefined;
     const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
 
-    playSfx(CARD);
+    this.cue(CARD);
     this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
   }
 
@@ -2193,7 +2222,7 @@ export class LifeScene extends Phaser.Scene {
     if (this.handUi.visible) this.setHandActive(false);
     // The buyer's own device only: their tap gets an answer, and nobody
     // else's table hears a card they were never shown.
-    if (log.player === this.myPlayerIndex()) playSfx(CARD);
+    if (log.player === this.myPlayerIndex()) this.cue(CARD);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -2257,7 +2286,7 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
 
-      playSfx(exam.passed ? EXAM_PASS : EXAM_FAIL);
+      this.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
       const verdict = this.add
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
@@ -3550,7 +3579,7 @@ export class LifeScene extends Phaser.Scene {
       if (celebrate) {
         this.confetti.start();
         this.time.delayedCall(1600, () => this.confetti.stop());
-        playSfx(RESULT_FANFARE);
+        this.cue(RESULT_FANFARE);
       }
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);

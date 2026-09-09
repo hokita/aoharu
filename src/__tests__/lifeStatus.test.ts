@@ -35,6 +35,7 @@ vi.mock('../audio/player', () => ({
 
 const { LifeScene } = await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
+const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
 
 function player(name: string): Player {
@@ -568,6 +569,8 @@ function fakePanelScene() {
   });
 
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     room: room([
       [0, 'cid-a'],
       [2, 'cid-c'],
@@ -649,6 +652,31 @@ function fakeBgmScene(stage: number) {
     silenceBgm: LifeScene.prototype['silenceBgm'],
   };
 }
+
+describe('the board’s cues', () => {
+  const cue = LifeScene.prototype['cue'];
+
+  it('plays what the beat asks for', () => {
+    vi.mocked(playSfx).mockClear();
+
+    cue.call({ halted: false } as never, HOP);
+
+    expect(playSfx).toHaveBeenCalledWith(HOP);
+  });
+
+  // The error latch does not cancel an in-flight walk — its tween chain has
+  // to reach its own `done()` or the queue never drains — so the hops, the
+  // landing and the reveal cue would all go on sounding over 「エラー」. The
+  // silent animation underneath is the older behaviour; the noise over it
+  // would be new, and this is the one place that can stop all of it at once.
+  it('is mute while the board is halted', () => {
+    vi.mocked(playSfx).mockClear();
+
+    cue.call({ halted: true } as never, HOP);
+
+    expect(playSfx).not.toHaveBeenCalled();
+  });
+});
 
 describe('the board’s music', () => {
   it('starts on the first tap, at the stage the board is on', () => {
@@ -1208,6 +1236,8 @@ describe('playTurn, on a further step of the turn already drawn', () => {
  */
 function fakeRevealScene(clientId: string) {
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     ...fakeAdvanceScene(clientId),
     syncTokens: vi.fn(),
     renderEventContent: vi.fn(),
@@ -2038,6 +2068,8 @@ function fakeSplashRig() {
     return t;
   };
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     // Never invoked: onComplete never fires, so nothing past the initial
     // tween setup runs — exactly as much of the splash as these guards
     // need to have executed by.
@@ -2155,6 +2187,9 @@ function fakeExamResultScene(clientId: string) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     statusUi: panel(),
@@ -2247,6 +2282,9 @@ function fakeCardUsedScene(clientId: string) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     statusUi: panel(),
@@ -2309,6 +2347,9 @@ function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     handUi: panel(),
