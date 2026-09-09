@@ -28,7 +28,7 @@ import {
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
-import { PLAYER_COLORS_CSS } from '../ui/playerColors';
+import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
 const ACCENT_CSS = '#ffb347';
@@ -188,7 +188,7 @@ export class LifeLobbyScene extends Phaser.Scene {
         .text(WIDTH / 2 - SEAT_WIDTH / 2 + 52, y, SEAT_LABELS[seat], {
           ...TEXT_STYLE,
           fontSize: '24px',
-          color: PLAYER_COLORS_CSS[seat],
+          color: PLAYER_TEXT_CSS[seat],
         })
         .setOrigin(0, 0.5);
       this.seatNames.push(

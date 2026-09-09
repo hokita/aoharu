@@ -145,7 +145,7 @@ import {
   STAT_ICONS,
   TIER_THEME,
 } from '../ui/lifeTheme';
-import { PLAYER_COLORS_CSS } from '../ui/playerColors';
+import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
 const ACCENT = 0xffb347;
@@ -1595,7 +1595,7 @@ export class LifeScene extends Phaser.Scene {
       // font subset once it lands, and setText alone would paint nothing when
       // the string has not changed.
       repaintText(row.name, `${turn}${player.name}${family}${you}`);
-      row.name.setColor(PLAYER_COLORS_CSS[seat]).setVisible(true);
+      row.name.setColor(PLAYER_TEXT_CSS[seat]).setVisible(true);
       row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
       row.job.setText(jobById(player.job)?.label ?? '').setVisible(true);
 
@@ -2186,7 +2186,7 @@ export class LifeScene extends Phaser.Scene {
     // repaintText: the name is typed at runtime, so its font subset may have
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
-    this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
+    this.eventOwner.setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
     const tier = dealtTier(log, square);
     if (tier) {
       this.eventIcon
@@ -2948,7 +2948,7 @@ export class LifeScene extends Phaser.Scene {
         ),
       );
       text
-        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
+        .setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
       // Alpha is the ceremony's to drive while it runs: a row it has not
       // reached yet is deliberately at zero, and forcing it up here would
@@ -3904,9 +3904,7 @@ export class LifeScene extends Phaser.Scene {
       // Each name in its owner's seat colour, as the status panel and the
       // result rows draw theirs — the pawn on the board is the only other
       // thing telling these four apart.
-      button.label.setColor(
-        PLAYER_COLORS_CSS[seatOfPlayer(this.room, option.index) ?? option.index],
-      );
+      button.label.setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, option.index) ?? option.index]);
     });
   }
 
