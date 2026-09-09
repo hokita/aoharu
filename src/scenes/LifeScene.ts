@@ -640,10 +640,14 @@ export class LifeScene extends Phaser.Scene {
     // leave them watching in silence.
     this.input.on('pointerdown', () => this.onPointerDown());
 
+    // Both outputs, not just the tune: a cue is up to 1.6s of voices already
+    // handed to the clock, and メニューへ or リセット during the result's
+    // fanfare would otherwise carry it into the menu behind the next scene.
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribe = null;
       stopBgm();
+      stopSfx();
     });
   }
 
