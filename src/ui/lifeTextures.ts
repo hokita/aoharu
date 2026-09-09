@@ -9,7 +9,7 @@ import type Phaser from 'phaser';
 
 import { TIERS, type Tier } from '../core/life/board';
 import { TILE_SIZE } from './lifeLayout';
-import { TIER_THEME } from './lifeTheme';
+import { HEART_THEME, TIER_THEME } from './lifeTheme';
 import { PLAYER_COLORS } from './playerColors';
 
 /** Multiplies a colour's channels by `factor`, clamped — poor man's shade. */
@@ -48,12 +48,12 @@ const PAWN_WIDTH = 34;
 const PAWN_HEIGHT = 42;
 
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
-export function tileTexture(tier: Tier | 'start' | 'goal' | 'card'): string {
+export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart'): string {
   return `life-tile-${tier}`;
 }
 
-/** The recessed disc behind a tier chip's icon. */
-export function badgeTexture(tier: Tier): string {
+/** The recessed disc behind a tier chip's icon; ハートマス wear one too. */
+export function badgeTexture(tier: Tier | 'heart'): string {
   return `life-badge-${tier}`;
 }
 
@@ -340,6 +340,13 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     fill: 0x123b3d,
     stroke: 0x4fd8c4,
   });
+  // ハートマス: a pink chip, the one hue left once the tiers, both endpoints
+  // and the teal カードマス have taken theirs. See HEART_THEME.
+  ensureRoundedRect(scene, tileTexture('heart'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
+    fill: HEART_THEME.fill,
+    stroke: HEART_THEME.stroke,
+  });
+  drawBadge(scene, badgeTexture('heart'), HEART_THEME.badge);
   PLAYER_COLORS.forEach((color, seat) => {
     drawPawn(scene, PAWN_TEXTURES[seat], color);
   });

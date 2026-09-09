@@ -112,6 +112,7 @@ import {
 } from '../ui/lifeTextures';
 import {
   dieIcon,
+  HEART_THEME,
   LIFE_ICON_FILES,
   MEDAL_ICON,
   RANK_MEDAL_TINTS,
@@ -667,16 +668,22 @@ export class LifeScene extends Phaser.Scene {
         this.add.image(
           x,
           y,
-          tileTexture(square.card ? 'card' : (square.tier ?? (index === 0 ? 'start' : 'goal'))),
+          tileTexture(
+            square.card
+              ? 'card'
+              : square.heart
+                ? 'heart'
+                : (square.tier ?? (index === 0 ? 'start' : 'goal')),
+          ),
         ),
       );
-      if (square.tier) {
-        this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier)));
+      // A ハートマス says what it is with an icon, exactly as a tier's chip
+      // does; only the endpoints and カードマス are lettered.
+      const dress = square.tier ? TIER_THEME[square.tier] : square.heart ? HEART_THEME : null;
+      if (dress) {
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier ?? 'heart')));
         this.boardLayer.add(
-          this.add
-            .image(x, y, TIER_THEME[square.tier].icon)
-            .setDisplaySize(28, 28)
-            .setTint(TIER_THEME[square.tier].iconTint),
+          this.add.image(x, y, dress.icon).setDisplaySize(28, 28).setTint(dress.iconTint),
         );
       } else {
         this.boardLayer.add(
