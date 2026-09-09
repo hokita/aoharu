@@ -30,9 +30,9 @@ export function cssColor(color: number): string {
  * chip's one `fill` so the theme stays a single colour per chip. Multiplying
  * alone gives a clear highlight on the mid-brightness endpoint chips (start's
  * green, goal's pink), so the top stop also gets a small additive lift on top
- * of that; on the cream tier chips the fill is already near white, so the
- * same lift mostly saturates instead, reading as a subtle sheen rather than a
- * highlight.
+ * of that; on 0xfbf6ec — the cream fill shared by every tier chip, ハートマス,
+ * カードマス and 給料マス — that lift clips to pure white on every channel, so
+ * it reads as a flat sheen there rather than a highlight.
  */
 export function chipGradient(fill: number): { top: number; bottom: number } {
   const lift = (color: number, amount: number) => {
@@ -48,7 +48,7 @@ export function chipGradient(fill: number): { top: number; bottom: number } {
 export const PAWN_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-pawn-${seat}`);
 /** Canvas size of one pawn. */
 const PAWN_WIDTH = 30;
-const PAWN_HEIGHT = 44;
+const PAWN_HEIGHT = 54;
 
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
 export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | 'payday'): string {
@@ -228,7 +228,7 @@ function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   const cx = PAWN_WIDTH / 2;
-  const feet = PAWN_HEIGHT - 3;
+  const feet = PAWN_HEIGHT - 9;
 
   // Ground shadow, so the student stands on the grass instead of floating.
   g.fillStyle(0x000000, 0.28);
