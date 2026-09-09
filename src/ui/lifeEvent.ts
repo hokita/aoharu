@@ -213,8 +213,17 @@ export function dealtTier(log: TurnLog, square: Square): Tier | null {
   return log.tier ?? square.tier;
 }
 
-/** Whether stress soured this landing — the popup's cue to say so. */
+/**
+ * Whether stress soured this landing — the popup's cue to say so.
+ *
+ * A ハートマス is excluded rather than compared: it promises no tier, so it
+ * has none to be downgraded from, and the tier on its log is the drawn
+ * romance's own — carried so the popup can colour itself, not because
+ * anything soured. Comparing it to the square's `null` would be true every
+ * time, putting the stress note under every heart event.
+ */
 export function luckDowngraded(log: TurnLog, square: Square): boolean {
+  if (square.heart === true) return false;
   return log.tier != null && log.tier !== square.tier;
 }
 
