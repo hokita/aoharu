@@ -168,12 +168,14 @@ const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 /**
  * Where the die rests: beside サイコロを振る's label, inside the button, not
- * above it — left of the label, centred on the button's own y. Only the rest
- * point moved — every tween below still drives the same
- * `this.die`/`this.dieShadow` pair through the same poses.
+ * above it — left of the label, a few px above the button's own centre
+ * (869) so the shadow ellipse below it (DIE_Y + DIE_SIZE/2 + 8) stays closer
+ * to the canvas edge (HEIGHT=912). Only the rest point moved — every tween
+ * below still drives the same `this.die`/`this.dieShadow` pair through the
+ * same poses.
  */
 const DIE_X = 62;
-const DIE_Y = 869;
+const DIE_Y = 864;
 const DIE_SHADOW_ALPHA = 0.35;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
@@ -310,7 +312,7 @@ const STAT_DISC_TINTS: Record<StatKey, number> = {
   stress: 0x8a93b8,
 };
 /** How faint each disc's tint sits behind its white icon. */
-const DISC_TINT_ALPHA = 0.3;
+const DISC_TINT_ALPHA = 0.16;
 
 /** The three turn actions: 20px margins, 10px gaps. */
 const SPIN_BUTTON_Y = 869;
