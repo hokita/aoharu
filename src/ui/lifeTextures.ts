@@ -9,7 +9,7 @@ import type Phaser from 'phaser';
 
 import { TIERS, type Tier } from '../core/life/board';
 import { TILE_SIZE } from './lifeLayout';
-import { HEART_THEME, PAYDAY_THEME, TIER_THEME } from './lifeTheme';
+import { CARD_THEME, HEART_THEME, PAYDAY_THEME, TIER_THEME } from './lifeTheme';
 import { PLAYER_COLORS } from './playerColors';
 
 /** Multiplies a colour's channels by `factor`, clamped — poor man's shade. */
@@ -38,14 +38,14 @@ export function chipGradient(fill: number): { top: number; bottom: number } {
     const b = Math.min(255, (color & 0xff) + amount);
     return (r << 16) | (g << 8) | b;
   };
-  return { top: lift(shade(fill, 1.25), 12), bottom: shade(fill, 0.68) };
+  return { top: lift(shade(fill, 1.06), 6), bottom: shade(fill, 0.9) };
 }
 
 /** One pawn texture per seat, in seat order. */
 export const PAWN_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-pawn-${seat}`);
 /** Canvas size of one pawn. */
-const PAWN_WIDTH = 34;
-const PAWN_HEIGHT = 42;
+const PAWN_WIDTH = 30;
+const PAWN_HEIGHT = 44;
 
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
 export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | 'payday'): string {
@@ -53,7 +53,7 @@ export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | '
 }
 
 /** The recessed disc behind a tier chip's icon; ハートマス wear one too. */
-export function badgeTexture(tier: Tier | 'heart' | 'payday'): string {
+export function badgeTexture(tier: Tier | 'heart' | 'card' | 'payday'): string {
   return `life-badge-${tier}`;
 }
 
@@ -65,7 +65,7 @@ export const SPINNER_TEXTURE = 'life-spinner';
 
 /** Padding a chip's canvas keeps around the tile, for the baked shadow. */
 const CHIP_PAD = 8;
-const CHIP_RADIUS = 14;
+const CHIP_RADIUS = 13;
 /**
  * The chip drawn inside a tile cell — smaller than TILE_SIZE on purpose, so
  * the path ribbon and its arrows stay visible in the gaps between squares.
@@ -214,31 +214,51 @@ function drawBadge(scene: Phaser.Scene, key: string, color: number): void {
   texture.refresh();
 }
 
+/**
+ * A student, drawn rather than generated: head, hair, blazer, ribbon, legs.
+ *
+ * The blazer takes the seat colour — that is what identifies a player, and
+ * why PLAYER_COLORS keeps its role. Drawing the pawn instead of shipping four
+ * avatar images keeps the four seats to four palettes.
+ */
 function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   const cx = PAWN_WIDTH / 2;
-  const outline = 0x06121f;
+  const feet = PAWN_HEIGHT - 3;
 
-  // Ground shadow, so the pawn sits on the tile instead of floating.
-  g.fillStyle(0x000000, 0.35);
-  g.fillEllipse(cx, PAWN_HEIGHT - 4, 24, 7);
-  // Body: the classic pin — a cone with a rounded base.
-  g.fillStyle(shade(color, 0.82), 1);
-  g.fillTriangle(cx - 9, PAWN_HEIGHT - 7, cx + 9, PAWN_HEIGHT - 7, cx, 15);
-  g.fillEllipse(cx, PAWN_HEIGHT - 8, 18, 8);
-  g.lineStyle(2, outline, 1);
-  g.strokeEllipse(cx, PAWN_HEIGHT - 8, 18, 8);
-  // Head, with a glint and a simple face.
+  // Ground shadow, so the student stands on the grass instead of floating.
+  g.fillStyle(0x000000, 0.28);
+  g.fillEllipse(cx, feet + 1, 26, 9);
+  // Legs.
+  g.fillStyle(0x3d4a63, 1);
+  g.fillRoundedRect(cx - 6.5, feet - 12, 5, 12, 2.4);
+  g.fillRoundedRect(cx + 1.5, feet - 12, 5, 12, 2.4);
+  // Blazer, in the seat colour, rimmed white so it reads on any square.
   g.fillStyle(color, 1);
-  g.fillCircle(cx, 12, 9);
-  g.lineStyle(2, outline, 1);
-  g.strokeCircle(cx, 12, 9);
-  g.fillStyle(0xffffff, 0.5);
-  g.fillCircle(cx - 3.5, 8.5, 2.5);
-  g.fillStyle(outline, 1);
-  g.fillCircle(cx - 3, 13, 1.5);
-  g.fillCircle(cx + 3, 13, 1.5);
+  g.fillTriangle(cx - 10.5, feet - 11, cx + 10.5, feet - 11, cx, feet - 26);
+  g.fillRoundedRect(cx - 10.5, feet - 18, 21, 7.5, 3);
+  g.lineStyle(1.8, 0xffffff, 1);
+  g.strokeRoundedRect(cx - 10.5, feet - 18, 21, 7.5, 3);
+  // Collar and ribbon.
+  g.fillStyle(0xffffff, 1);
+  g.fillTriangle(cx - 4.5, feet - 25, cx + 4.5, feet - 25, cx, feet - 19.5);
+  g.fillStyle(0xe8695f, 1);
+  g.fillCircle(cx, feet - 20.5, 2.8);
+  // Head, then a hair cap that dips into a fringe.
+  g.fillStyle(0xffe2cb, 1);
+  g.fillCircle(cx, feet - 33, 10.5);
+  g.fillStyle(shade(color, 0.35), 1);
+  g.slice(cx, feet - 33, 10.5, Math.PI, 0, false);
+  g.fillPath();
+  // Eyes and a small smile.
+  g.fillStyle(0x3a2c22, 1);
+  g.fillCircle(cx - 3.8, feet - 32, 1.6);
+  g.fillCircle(cx + 3.8, feet - 32, 1.6);
+  g.lineStyle(1.1, 0xcf8f76, 1);
+  g.beginPath();
+  g.arc(cx, feet - 29.5, 3, 0.2, Math.PI - 0.2, false);
+  g.strokePath();
 
   g.generateTexture(key, PAWN_WIDTH, PAWN_HEIGHT);
   g.destroy();
@@ -324,13 +344,13 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     });
     drawBadge(scene, badgeTexture(tier), theme.badge);
   }
-  ensureRoundedRect(scene, tileTexture('start'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
-    fill: 0x1d2b4d,
-    stroke: 0x4a5f8f,
+  ensureRoundedRect(scene, tileTexture('start'), CHIP_SIZE + 14, CHIP_SIZE + 14, 17, {
+    fill: 0x4cb87f,
+    stroke: 0x3da06c,
   });
-  ensureRoundedRect(scene, tileTexture('goal'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
-    fill: 0x2c2440,
-    stroke: 0xffb347,
+  ensureRoundedRect(scene, tileTexture('goal'), CHIP_SIZE + 14, CHIP_SIZE + 14, 17, {
+    fill: 0xef6f8e,
+    stroke: 0xd75a78,
   });
   // カードマス: a teal chip. The four tiers run green (great/good) to red
   // (bad/terrible), start is navy blue and goal is purple/gold — teal is
@@ -340,6 +360,7 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     fill: 0x123b3d,
     stroke: 0x4fd8c4,
   });
+  drawBadge(scene, badgeTexture('card'), CARD_THEME.badge);
   // ハートマス: a pink chip, the one hue left once the tiers, both endpoints
   // and the teal カードマス have taken theirs. See HEART_THEME.
   ensureRoundedRect(scene, tileTexture('heart'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
