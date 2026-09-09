@@ -56,8 +56,15 @@ the endpoint fills in `lifeTextures`:
 | `terrible` | same | `#e8695f` | white |
 | ハートマス | same | `#ff9ab8` | white |
 | カードマス | same | `#b39bea` | white (new glyph — see below) |
-| スタート | `#4cb87f` | — | `START` in white |
-| ゴール | `#ef6f8e` | — | `GOAL` in white |
+| スタート | `#4cb87f` | — | `START` in the day ink |
+| ゴール | `#ef6f8e` | — | `GOAL` in the day ink |
+
+The endpoint labels are the day ink, **not** white. An earlier draft of this
+table said white, and it was wrong: measured against the caps they sit on,
+white gives 2.48:1 on スタート's green and 2.86:1 on ゴール's pink, while the day
+ink gives 4.21:1 and 3.64:1. The caps are mid-tone, so light text on them is
+the worse choice, not the bolder one. Anyone reading the old line and
+"correcting" the code would make both labels harder to read.
 
 Every chip is cream; the hue lives on the disc behind the icon. This is
 deliberate: the mockup's charm is a mostly-cream path, but all 28 middle
