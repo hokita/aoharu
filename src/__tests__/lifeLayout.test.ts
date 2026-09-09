@@ -3,89 +3,83 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_LENGTH } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
-  COLUMNS,
   connectorAngle,
   connectorCenter,
   TILE_SIZE,
   TOKEN_RADIUS,
+  tileAngle,
   tileCenter,
   tokenCenter,
 } from '../ui/lifeLayout';
 
+const CHIP = TILE_SIZE - 10;
+
 describe('tileCenter', () => {
-  it('puts the first square in the top-left of the board', () => {
+  it('starts at the top left and ends lower down', () => {
     const first = tileCenter(0);
-    const second = tileCenter(1);
+    const last = tileCenter(STAGE_LENGTH - 1);
 
-    expect(second.x).toBeGreaterThan(first.x);
-    expect(second.y).toBe(first.y);
-  });
-
-  // The path snakes, so consecutive indices are always adjacent tiles: the
-  // token steps down a row rather than flying back across the board.
-  it('turns back on itself at the end of a row', () => {
-    const lastOfRow = tileCenter(COLUMNS - 1);
-    const firstOfNext = tileCenter(COLUMNS);
-
-    expect(firstOfNext.x).toBe(lastOfRow.x);
-    expect(firstOfNext.y).toBeGreaterThan(lastOfRow.y);
-  });
-
-  it('runs the second row right to left', () => {
-    expect(tileCenter(COLUMNS + 1).x).toBeLessThan(tileCenter(COLUMNS).x);
-  });
-
-  it('centres the board horizontally', () => {
-    const left = tileCenter(0).x - TILE_SIZE / 2;
-    const right = tileCenter(COLUMNS - 1).x + TILE_SIZE / 2;
-
-    expect(left).toBeCloseTo(WIDTH - right);
+    expect(last.y).toBeGreaterThan(first.y);
   });
 
   it('keeps every square on the canvas', () => {
     for (let index = 0; index < STAGE_LENGTH; index++) {
       const { x, y } = tileCenter(index);
 
-      expect(x - TILE_SIZE / 2).toBeGreaterThanOrEqual(0);
-      expect(x + TILE_SIZE / 2).toBeLessThanOrEqual(WIDTH);
-      expect(y - TILE_SIZE / 2).toBeGreaterThanOrEqual(0);
-      expect(y + TILE_SIZE / 2).toBeLessThanOrEqual(HEIGHT);
+      expect(x - CHIP / 2).toBeGreaterThanOrEqual(0);
+      expect(x + CHIP / 2).toBeLessThanOrEqual(WIDTH);
+      expect(y - CHIP / 2).toBeGreaterThanOrEqual(0);
+      expect(y + CHIP / 2).toBeLessThanOrEqual(HEIGHT);
+    }
+  });
+
+  // The whole point of walking the curve by arc length: a token that moves
+  // three squares travels the same distance wherever it is on the board.
+  //
+  // Measured as a chord, not as arc length, because that is all two centres
+  // can tell you — and a chord across a corner is shorter than the arc it
+  // subtends (2·52·sin(55/104) ≈ 52.5 against 55 on the straights). So the
+  // assertion is a band, not an equality. A spacing bug big enough to matter
+  // still fails it, and the no-overlap test below catches the rest.
+  it('spaces every square evenly along the path', () => {
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
+      const a = tileCenter(index);
+      const b = tileCenter(index + 1);
+      const gap = Math.hypot(b.x - a.x, b.y - a.y);
+
+      expect(gap).toBeGreaterThan(TILE_SIZE - 6);
+      expect(gap).toBeLessThan(TILE_SIZE + 2);
+    }
+  });
+
+  // Consecutive squares must not overlap, or the path reads as a smear.
+  it('never lets two squares touch', () => {
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
+      const a = tileCenter(index);
+      const b = tileCenter(index + 1);
+
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThan(CHIP);
     }
   });
 });
 
 describe('tokenCenter', () => {
-  // A token at the tile centre covers the tier icon, which is the only thing
-  // a tile says.
-  it('parks the token off the tile centre', () => {
+  it('parks the token off the square centre', () => {
     const centre = tileCenter(5);
     const token = tokenCenter(5, 0);
 
-    expect(token.x).not.toBe(centre.x);
-    expect(token.y).not.toBe(centre.y);
+    expect(Math.hypot(token.x - centre.x, token.y - centre.y)).toBeGreaterThan(CHIP / 2);
   });
 
-  it('gives all four players their own corner of a tile', () => {
-    const spots = [0, 1, 2, 3].map((player) => tokenCenter(7, player));
+  it('gives all four players their own spot', () => {
+    const spots = [0, 1, 2, 3].map((seat) => tokenCenter(7, seat));
     const distinct = new Set(spots.map(({ x, y }) => `${x},${y}`));
 
     expect(distinct.size).toBe(4);
   });
 
-  it('keeps every token inside its tile', () => {
-    const centre = tileCenter(7);
-
-    for (const player of [0, 1, 2, 3]) {
-      const { x, y } = tokenCenter(7, player);
-
-      expect(Math.abs(x - centre.x) + TOKEN_RADIUS).toBeLessThanOrEqual(TILE_SIZE / 2);
-      expect(Math.abs(y - centre.y) + TOKEN_RADIUS).toBeLessThanOrEqual(TILE_SIZE / 2);
-    }
-  });
-
-  // Four tokens sharing a tile must read as four, not as one blob.
-  it('keeps two tokens on one tile from overlapping', () => {
-    const spots = [0, 1, 2, 3].map((player) => tokenCenter(7, player));
+  it('keeps two tokens on one square from overlapping', () => {
+    const spots = [0, 1, 2, 3].map((seat) => tokenCenter(7, seat));
 
     for (let a = 0; a < spots.length; a++) {
       for (let b = a + 1; b < spots.length; b++) {
@@ -96,13 +90,28 @@ describe('tokenCenter', () => {
     }
   });
 
-  it('moves with its tile', () => {
+  // On the vertical runs the outward side of the path is off-screen, so the
+  // offset has to fold back rather than walk a player off the board.
+  it('keeps every token on the canvas, on every square, for every seat', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      for (const seat of [0, 1, 2, 3]) {
+        const { x, y } = tokenCenter(index, seat);
+
+        expect(x - TOKEN_RADIUS).toBeGreaterThanOrEqual(0);
+        expect(x + TOKEN_RADIUS).toBeLessThanOrEqual(WIDTH);
+        expect(y - TOKEN_RADIUS).toBeGreaterThanOrEqual(0);
+        expect(y + TOKEN_RADIUS).toBeLessThanOrEqual(HEIGHT);
+      }
+    }
+  });
+
+  it('moves with its square', () => {
     expect(tokenCenter(1, 0).x).not.toBe(tokenCenter(0, 0).x);
   });
 });
 
 describe('connectorCenter', () => {
-  it('sits midway between the two tiles it joins', () => {
+  it('sits midway between the two squares it joins', () => {
     const a = tileCenter(0);
     const b = tileCenter(1);
     const joint = connectorCenter(0);
@@ -128,11 +137,24 @@ describe('connectorAngle', () => {
     expect(connectorAngle(0)).toBeCloseTo(0);
   });
 
-  it('points down where the path turns a row', () => {
-    expect(connectorAngle(COLUMNS - 1)).toBeCloseTo(Math.PI / 2);
+  it('turns through the whole path', () => {
+    const angles = new Set<number>();
+    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
+      angles.add(Math.round(connectorAngle(index) * 10));
+    }
+
+    expect(angles.size).toBeGreaterThan(3);
+  });
+});
+
+describe('tileAngle', () => {
+  it('lies flat along the first row', () => {
+    expect(tileAngle(1)).toBeCloseTo(0, 1);
   });
 
-  it('points left along the second row', () => {
-    expect(Math.abs(connectorAngle(COLUMNS))).toBeCloseTo(Math.PI);
+  it('stays within a half turn either way', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      expect(Math.abs(tileAngle(index))).toBeLessThanOrEqual(Math.PI);
+    }
   });
 });

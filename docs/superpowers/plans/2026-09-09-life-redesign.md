@@ -522,8 +522,10 @@ export function tileAngle(index: number): number {
   return SLOTS[index].angle;
 }
 
-/** Distance from a square's centre out to a token's centre. */
-const TOKEN_OFFSET = 34;
+/** Distance from a square's centre out to the token cluster's centre. */
+const TOKEN_OFFSET = 36;
+/** Half the pitch of the 2x2 cluster the four seats sit in. */
+const CLUSTER = 18;
 /** How close to the canvas edge a token may sit before it folds back. */
 const EDGE = TOKEN_RADIUS + 8;
 
@@ -543,20 +545,27 @@ export function tokenCenter(index: number, seat: number): Point {
   const { x, y, angle } = SLOTS[index];
   const nx = Math.cos(angle + Math.PI / 2);
   const ny = Math.sin(angle + Math.PI / 2);
-  // Seats 0/1 sit back along the path, 2/3 ahead. 20 rather than TOKEN_RADIUS
-  // so same-side seats clear 2·TOKEN_RADIUS with room, instead of landing
-  // exactly on it.
-  const along = seat < 2 ? -20 : 20;
+  // All four seats sit on ONE side of the path, in a 2x2 cluster: two along
+  // it, two across it. Splitting them across both sides looks tidier but
+  // cannot survive the vertical runs, where one side is off the canvas
+  // entirely — a seat folded to the surviving side lands exactly on top of
+  // whichever seat was already there.
+  //
+  // The cluster's four corners are 2*CLUSTER apart edge-on and more
+  // diagonally, which clears 2*TOKEN_RADIUS with room to spare.
+  const along = seat < 2 ? -CLUSTER : CLUSTER;
+  const across = seat % 2 === 0 ? -CLUSTER : CLUSTER;
 
-  const at = (side: number) => ({
-    x: x + nx * TOKEN_OFFSET * side + Math.cos(angle) * along,
-    y: y + ny * TOKEN_OFFSET * side + Math.sin(angle) * along,
-  });
+  // Which side of the path the cluster sits on: the one that fits. Measured
+  // at the cluster's outermost corner, so the whole 2x2 is on the canvas or
+  // none of it is.
+  const reach = x + nx * (TOKEN_OFFSET + CLUSTER);
+  const side = reach < EDGE || reach > WIDTH - EDGE ? -1 : 1;
 
-  const spot = at(seat % 2 === 0 ? 1 : -1);
-  // Test the point actually returned, not just the perpendicular term: near a
-  // corner the along-path offset is what pushes it over the edge.
-  return spot.x < EDGE || spot.x > WIDTH - EDGE ? at(seat % 2 === 0 ? -1 : 1) : spot;
+  return {
+    x: x + nx * (TOKEN_OFFSET + across) * side + Math.cos(angle) * along,
+    y: y + ny * (TOKEN_OFFSET + across) * side + Math.sin(angle) * along,
+  };
 }
 
 /** Midpoint of the gap between square `index` and `index + 1`. */
