@@ -7,6 +7,7 @@ import {
   EXAM_FAIL,
   EXAM_PASS,
   GOAL_FANFARE,
+  HAND_FULL,
   HOP,
   LAND,
   RESULT_FANFARE,
@@ -35,6 +36,7 @@ const cues: Record<string, { tones: ToneSpec[]; within: number }> = {
   DIE_LAND: { tones: DIE_LAND, within: 0.3 },
   LAND: { tones: LAND, within: 0.3 },
   CARD: { tones: CARD, within: 0.5 },
+  HAND_FULL: { tones: HAND_FULL, within: 0.5 },
   SHIELD: { tones: SHIELD, within: 1 },
   // Stingers play under a popup that is already open; a second is the cap.
   great: { tones: TIER_STINGER.great, within: 1 },
@@ -79,6 +81,13 @@ describe('life sound effects', () => {
     for (const repeated of [TICK, HOP]) {
       expect(loudest(repeated)).toBeLessThan(loudest(TIER_STINGER.great));
     }
+  });
+
+  // The two カードマス outcomes share a splash slot, so the ear is what tells
+  // them apart: a card dealt rises, a full hand walks away falling.
+  it('falls where the card cue rises', () => {
+    expect(CARD[CARD.length - 1].freqEnd).toBeGreaterThan(CARD[0].freqStart);
+    expect(HAND_FULL[HAND_FULL.length - 1].freqEnd).toBeLessThan(HAND_FULL[0].freqStart);
   });
 
   it('throws the die downward and lands it lower still', () => {

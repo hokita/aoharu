@@ -478,9 +478,10 @@ const UI_TEXT =
   // The カード button, hand panel and pickers.
   'カードつかうかうまいえらんでだれにどの目？もどる' +
   // The two card splashes: 「◯◯が(カード)をつかった」→(だれ), and the one
-  // a spent おまもり draws instead of the landing's event, plus the one a
-  // カードマス landing draws instead of an event.
-  'がっをつかった→おまもりはつどうカードをひいた' +
+  // a spent おまもり draws instead of the landing's event, plus the two a
+  // カードマス landing draws instead of an event — one per outcome, a card
+  // dealt or a hand too full to take it.
+  'がっをつかった→おまもりはつどうカードをひいたてもちがいっぱい' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 

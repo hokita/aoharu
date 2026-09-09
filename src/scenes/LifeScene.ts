@@ -6,6 +6,7 @@ import {
   EXAM_FAIL,
   EXAM_PASS,
   GOAL_FANFARE,
+  HAND_FULL,
   HOP,
   LAND,
   RESULT_FANFARE,
@@ -206,6 +207,13 @@ const SHIELD_SPLASH = 'おまもりはつどう';
  * someone else at the table would land with no announcement at all.
  */
 const CARD_DRAWN_PREFIX = 'カードをひいた\n';
+/**
+ * What the same square says when it dealt nothing: a hand already at
+ * HAND_CAP takes no card, which is the rule — but the log it mints carries
+ * neither a card nor an event, so without this the landing reported nothing
+ * whatsoever and read as a bug from every seat at the table.
+ */
+const HAND_FULL_SPLASH = 'てもちがいっぱい';
 /** The play splash's connective: 「◯◯が(カード)をつかった」. */
 const CARD_USED_SUFFIX = 'をつかった';
 /** How that splash names an attack card's victim, on a line of its own. */
@@ -1880,6 +1888,34 @@ export class LifeScene extends Phaser.Scene {
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
       }
+    }
+
+    // The other half of that landing: a カードマス reached with a full hand
+    // deals no card, so the log carries no `bought` either and used to fall
+    // straight into the silent finish below — the token hopped onto the teal
+    // square and the turn ended, saying nothing to anyone. Derived from the
+    // board rather than a field on the log: `dealt` is null for exactly one
+    // reason, so the square plus the missing `bought` already name it, and
+    // the Firestore document keeps its shape.
+    //
+    // After the `bought` branch, so a card that *was* dealt owns the beat —
+    // including the garbage `bought` that branch declines, which names no
+    // known card and is not evidence of a full hand. `event === null` is
+    // guarded rather than assumed: the reducer never deals one on a tierless
+    // square, but a forged log could carry one, and a popup owed to the
+    // player must not be traded for a splash.
+    if (
+      log.event === null &&
+      log.bought == null &&
+      STAGES[state.stage].board[log.to]?.card === true
+    ) {
+      // Same overlay hazards as the two branches above, in the same shape.
+      this.setEventActive(false);
+      if (this.handUi.visible) this.setHandActive(false);
+      if (this.statusUi.visible) this.setStatusActive(false);
+      this.cue(HAND_FULL);
+      this.playSplash(HAND_FULL_SPLASH, done);
+      return;
     }
 
     if (log.event === null) {

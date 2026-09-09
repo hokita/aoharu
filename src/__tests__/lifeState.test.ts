@@ -1776,6 +1776,12 @@ describe('カードマス', () => {
 
     expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
     expect(state.last !== null && 'bought' in state.last).toBe(false);
+    // The whole of what the reveal has to go on: a landing on a カードマス
+    // carrying neither a card nor an event. `reveal` reads exactly this
+    // shape off the board to draw its てもちがいっぱい splash rather than
+    // finish the turn saying nothing — see lifeStatus's own tests.
+    expect(state.last?.to).toBe(cardSquare());
+    expect(state.last?.event).toBeNull();
   });
 });
 

@@ -1447,6 +1447,101 @@ describe('reveal, on a カードマス landing', () => {
 });
 
 /**
+ * Stage 0's カードマス, whose index the tests below land on: `reveal` reads
+ * the square off the board rather than off the log, so a test landing on the
+ * wrong index would prove nothing about the branch it means to exercise.
+ */
+const CARD_SQUARE = STAGES[0].board.findIndex((square) => square.card === true);
+
+/** A landing on that カードマス that dealt nothing: the reducer's full hand. */
+function cardSquareTurn(): TurnLog {
+  return { player: 0, roll: 1, from: 3, to: CARD_SQUARE, event: null, advancedFrom: null, step: 2 };
+}
+
+describe('reveal, on a カードマス landing that dealt nothing', () => {
+  // The bug: a full hand (HAND_CAP cards) walks off a カードマス with no card,
+  // which is the rule — but the log it mints carries neither `bought` nor an
+  // event, so it fell into the silent finish below and the square said
+  // *nothing at all*. The lander and every watcher saw the token hop onto the
+  // teal square and the turn end, which is indistinguishable from a bug.
+  it('plays the full-hand splash instead of finishing silently', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log = cardSquareTurn();
+    const state: LifeState = { ...stateAt(2), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith('てもちがいっぱい', expect.any(Function));
+    expect(scene.finishTurn).not.toHaveBeenCalled();
+  });
+
+  // Same overlay hazard as the draw splash just above: a watcher's second tab
+  // can hold カード or ステータス open while this tab commits the landing, and
+  // the splash would play and retire underneath either, unseen.
+  it('closes the カード panel and ステータス before playing the splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      playSplash: vi.fn(),
+      setStatusActive(active: boolean) {
+        this.statusUi.setVisible(active);
+      },
+    };
+    scene.handUi.setVisible(true);
+    scene.statusUi.setVisible(true);
+    const log = cardSquareTurn();
+
+    scene.reveal(log, { ...stateAt(2), last: log }, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.statusUi.visible).toBe(false);
+  });
+
+  // The card the square *did* deal owns the beat: `bought` is checked first,
+  // so a successful draw still names its card rather than reporting a hand
+  // that was, by definition, not full.
+  it('leaves a dealt card to the draw splash', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...cardSquareTurn(), bought: 'boots' };
+
+    scene.reveal(log, { ...stateAt(2), last: log }, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith(
+      'カードをひいた\nスピードくつ',
+      expect.any(Function),
+    );
+  });
+
+  // An ordinary square with no event has nothing to report — the whole point
+  // of the splash is that a カードマス *promised* something. Landing anywhere
+  // else must still take the silent finish.
+  it('leaves an ordinary eventless landing silent', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...cardSquareTurn(), to: 3 };
+    const done = vi.fn();
+
+    scene.reveal(log, { ...stateAt(2), last: log }, done);
+
+    expect(scene.playSplash).not.toHaveBeenCalled();
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  // `to` comes off the network, and a forged one can point past the board.
+  // The square lookup must not throw where the silent finish would have held.
+  it('finishes silently, without throwing, when to points off the board', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...cardSquareTurn(), to: 999 };
+    const done = vi.fn();
+
+    expect(() => scene.reveal(log, { ...stateAt(2), last: log }, done)).not.toThrow();
+
+    expect(scene.playSplash).not.toHaveBeenCalled();
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+});
+
+/**
  * Phaser's clock, as much of it as `commitOrRestore` uses: a delayed call
  * this test fires by hand, so the stall watchdog can be reached without
  * waiting six real seconds for it.

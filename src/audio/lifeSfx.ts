@@ -45,6 +45,16 @@ export const CARD: ToneSpec[] = [
   { time: 0.07, duration: 0.12, freqStart: 1320, freqEnd: 990, wave: 'square', gain: 0.1 },
 ];
 
+/**
+ * A カードマス that dealt nothing, the hand already full: CARD played
+ * backwards, falling where the draw rises. The two outcomes share the same
+ * splash slot, so the shape of the cue is what separates them by ear.
+ */
+export const HAND_FULL: ToneSpec[] = [
+  { time: 0, duration: 0.06, freqStart: 990, freqEnd: 740, wave: 'square', gain: 0.1 },
+  { time: 0.07, duration: 0.12, freqStart: 740, freqEnd: 587, wave: 'square', gain: 0.09 },
+];
+
 /** おまもり taking the hit: a clean ring, nothing struck. */
 export const SHIELD: ToneSpec[] = [
   { time: 0, duration: 0.1, freqStart: 1319, freqEnd: 1319, wave: 'sine', gain: 0.16 },
