@@ -3134,17 +3134,38 @@ describe('the result ceremony', () => {
     expect(scene.resultRows.slice(0, 2).map((row) => row.alpha)).toEqual([1, 1]);
   });
 
-  // A repaint re-enters showResult with the panel already up. It redraws
-  // every row settled, which is the skip's end state, so the pending beats
-  // must not go on firing into rows that are already standing.
-  it('retires a running ceremony when a font repaint redraws the rows', () => {
+  // `ensureGlyphs` resolves asynchronously — up to its 1500ms timeout — and
+  // onRoom then re-enters showResult to repaint the typed names. Treating
+  // that as a skip suppressed the entire ceremony in the ordinary case: the
+  // repaint lands before the first reveal at 700ms, so the confetti and the
+  // fanfare never played at all. A repaint refreshes the text; it does not
+  // settle the table.
+  it('survives a font repaint, keeping the beats it has left', () => {
     const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
     scene.showResult();
 
     scene.showResult();
 
-    expect(scene.timers.every((timer) => timer.removed)).toBe(true);
-    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([1, 1, 1]);
+    expect(scene.timers.some((timer) => !timer.removed)).toBe(true);
+    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([0, 0, 0]);
+
+    scene.runClock();
+
+    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
+  });
+
+  // And the repaint has to actually reach the beats still queued: they were
+  // scheduled against the rows built on the *first* draw, which is exactly
+  // the draw that had the wrong font subset.
+  it('reveals the repainted name when the subset lands mid-ceremony', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら');
+    scene.showResult();
+    scene.state.players[1].name = 'さくらこ';
+
+    scene.showResult();
+    scene.runClock();
+
+    expect(scene.resultRows[1].text).toContain('さくらこ');
   });
 
   // A hidden Phaser object still hit-tests, so a dim left interactive by an

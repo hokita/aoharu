@@ -2778,10 +2778,13 @@ export class LifeScene extends Phaser.Scene {
     // condition setResultActive's own celebration guard uses, and for the same
     // reason: showResult re-runs on every font repaint.
     const opening = !this.resultUi.visible;
-    // A repaint mid-ceremony is about to redraw every row settled and visible,
-    // which is exactly where a skip lands. Retire the pending beats rather
-    // than let them fire into rows that are already standing.
-    if (!opening) this.finishCeremony();
+    // A repaint landing mid-ceremony must not settle the table. `ensureGlyphs`
+    // resolves asynchronously — up to its own 1500ms timeout — and onRoom
+    // re-enters here to repaint the typed names, which on a short final roll
+    // arrives *before* the first reveal: treating it as a skip suppressed the
+    // whole ceremony in the ordinary case. So the rows are repainted in place
+    // and the beats are left alone; only their text is refreshed, below.
+    const midCeremony = this.ceremonyRows.length > 0;
     const rows: { row: number; entry: ResultRow }[] = [];
 
     this.resultRows.forEach((text, row) => {
@@ -2838,10 +2841,26 @@ export class LifeScene extends Phaser.Scene {
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
-        .setAlpha(1)
         .setVisible(true);
-      medal.setAlpha(1);
+      // Alpha is the ceremony's to drive while it runs: a row it has not
+      // reached yet is deliberately at zero, and forcing it up here would
+      // reveal the whole table on a font repaint.
+      if (!midCeremony) {
+        text.setAlpha(1);
+        medal.setAlpha(1);
+      }
     });
+
+    // The queued beats were scheduled against the rows built on an earlier
+    // draw — the draw that had the wrong font subset. Their `entry` is
+    // refreshed in place so those closures reveal the repainted name rather
+    // than the one they captured.
+    if (midCeremony) {
+      for (const fresh of rows) {
+        const held = this.ceremonyRows.find((beat) => beat.row === fresh.row);
+        if (held !== undefined) held.entry = fresh.entry;
+      }
+    }
 
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
@@ -2854,8 +2873,8 @@ export class LifeScene extends Phaser.Scene {
    *
    * The rows are already drawn settled by `showResult` — this hides them
    * again and brings them back in order, so the ceremony can never disagree
-   * with the table it is revealing: a skip, a repaint, or a beat that never
-   * fires all leave exactly what was already there.
+   * with the table it is revealing: a skip, or a beat that never fires, both
+   * leave exactly what was already there.
    *
    * Only ever reached on the transition into the panel, and only where the
    * result was *reached* rather than rendered on arrival. See showResult.
@@ -2945,9 +2964,10 @@ export class LifeScene extends Phaser.Scene {
   /**
    * Ends the ceremony now, wherever it had got to, leaving every row settled.
    *
-   * The skip, the natural end and a mid-ceremony repaint all land here, and
-   * all three want the same thing: no pending beats, and the full standings
-   * standing. `killTweensOf` strands whatever it interrupts, so every
+   * The skip, the natural end and the panel closing all land here, and all
+   * three want the same thing: no pending beats, and the full standings
+   * standing. A font repaint is deliberately *not* one of them — see
+   * showResult. `killTweensOf` strands whatever it interrupts, so every
    * property the reveal drives — row alpha, medal alpha, and the counter's
    * text — is pinned to rest here rather than left mid-flight.
    */
