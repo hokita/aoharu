@@ -672,18 +672,25 @@ function fakePanelScene() {
     // boardResetButton, and refreshSpin reads it too — closed by default,
     // same as every other panel here.
     pauseUi: panel(),
+    pauseDim: overlayPiece(),
+    pauseInner: overlayPiece(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
     resultInner: overlayPiece(),
     statusDim: overlayPiece(),
     statusInner: overlayPiece(),
+    jobDim: overlayPiece(),
+    jobInner: overlayPiece(),
+    jobRows: [] as { button: ReturnType<typeof button> }[],
     nextButton: button(),
     eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
     closeStatusButton: button(),
     boardResetButton: button(),
+    pauseMenuButton: button(),
+    closePauseButton: button(),
     statusButton: button(),
     // closeCoveredHand retires the panel a popup or the result arrives over.
     cardsButton: button(),
@@ -710,10 +717,17 @@ function fakePanelScene() {
     refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
+    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
+    setPauseActive: LifeScene.prototype['setPauseActive'],
+    // Stubbed like renderStatus above: setJobActive's own render path is
+    // exercised by refreshJobChoice's tests, not here — this describe is
+    // about what opening the modal does to whatever else is on screen.
+    renderJobChoice: vi.fn(),
+    setJobActive: LifeScene.prototype['setJobActive'],
   };
 }
 
@@ -937,6 +951,61 @@ describe('panels that cover each other', () => {
     expect(playSfx).not.toHaveBeenCalled();
     // The run is over however we got here, so the music goes down regardless.
     expect(scene.bgmWanted).toBe(false);
+  });
+
+  // きゅうけい (task 11) shipped with only the inbound half of this rule:
+  // refreshSpin/refreshCardsButton/refreshRestButton/refreshBoardButtons all
+  // treat pauseUi.visible as covering the board, but nothing closed パウズ
+  // itself back. ⏸ is never disableInteractive'd, and no dim layer is
+  // interactive, so a tap inside the still-visible pause panel could reach
+  // whatever button of the *covered* panel happens to share its screen
+  // position — resetButton, toMenuButton, or つぎへ — none of which the
+  // player meant to press. These three pin the fix: every panel that can
+  // arrive over an open きゅうけい must close it first.
+  it('closes きゅうけい when an event popup opens', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.pauseUi.visible).toBe(false);
+    expect(scene.pauseMenuButton.interactive).toBe(false);
+    expect(scene.closePauseButton.interactive).toBe(false);
+  });
+
+  // The sharpest instance of the bug: リセット sits inside きゅうけい, and
+  // the result panel has its own resetButton at a different position —
+  // stacked, a tap meant for one panel's chrome could land on the other's
+  // write.
+  it('closes きゅうけい when the result panel opens', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene.setResultActive(true);
+
+    expect(scene.pauseUi.visible).toBe(false);
+    expect(scene.resultUi.visible).toBe(true);
+  });
+
+  it('closes きゅうけい when the job modal opens', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene.setJobActive(true);
+
+    expect(scene.pauseUi.visible).toBe(false);
+  });
+
+  // Closing きゅうけい must not reopen it: symmetrical with "does not reopen
+  // the status panel when a popup closes" above.
+  it('does not reopen きゅうけい when a popup closes', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+    scene.setEventActive(true);
+
+    scene.setEventActive(false);
+
+    expect(scene.pauseUi.visible).toBe(false);
   });
 });
 
@@ -1174,6 +1243,7 @@ function fakeAdvanceScene(clientId: string) {
     refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
+    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
     playTurn: LifeScene.prototype['playTurn'],
@@ -3250,6 +3320,7 @@ describe('the result ceremony', () => {
       resultUi: { visible: true, setVisible: vi.fn() },
       closeCoveredStatus: vi.fn(),
       closeCoveredHand: vi.fn(),
+      closeCoveredPause: vi.fn(),
       refreshBoardButtons: vi.fn(),
       silenceBgm: vi.fn(),
       ceremonyRows: [
@@ -3292,6 +3363,7 @@ describe('the result ceremony', () => {
       resultUi: { visible: true, setVisible: vi.fn() },
       closeCoveredStatus: vi.fn(),
       closeCoveredHand: vi.fn(),
+      closeCoveredPause: vi.fn(),
       refreshBoardButtons: vi.fn(),
       silenceBgm: vi.fn(),
     };

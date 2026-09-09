@@ -3449,6 +3449,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.jobUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3577,6 +3578,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.examUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3962,6 +3964,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.handUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -4403,6 +4406,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
+    this.closeCoveredPause(active);
     this.refreshBoardButtons();
   }
 
@@ -4445,6 +4449,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
+    this.closeCoveredPause(active);
     this.refreshBoardButtons();
   }
 
@@ -4488,5 +4493,20 @@ export class LifeScene extends Phaser.Scene {
    */
   private closeCoveredHand(active: boolean): void {
     if (active && this.handUi.visible) this.setHandActive(false);
+  }
+
+  /**
+   * きゅうけい's half of the same rule. ⏸ is deliberately never
+   * disableInteractive'd (see buildPauseUi), so a snapshot can open any of
+   * the five panels above while パウズ already sits on top of the board —
+   * and because no dim layer is interactive and `makeButton` images claim
+   * their whole padded canvas as their hit rect, a tap inside the visible
+   * pause panel can land on whatever this panel's buttons overlap
+   * underneath instead: リセット, メニューへ, or つぎへ. Without this, that
+   * tap reaches a write the player never intended — see the task note this
+   * method was added for.
+   */
+  private closeCoveredPause(active: boolean): void {
+    if (active && this.pauseUi.visible) this.setPauseActive(false);
   }
 }
