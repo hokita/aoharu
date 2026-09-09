@@ -608,10 +608,12 @@ function fakePanelScene() {
 function fakeBgmScene(stage: number) {
   return {
     state: { ...stateOf(player('ひろ')), stage },
+    halted: false,
     bgmWanted: true,
     bgmTheme: -1,
     onPointerDown: LifeScene.prototype['onPointerDown'],
     syncBgm: LifeScene.prototype['syncBgm'],
+    hushBgm: LifeScene.prototype['hushBgm'],
     silenceBgm: LifeScene.prototype['silenceBgm'],
   };
 }
@@ -654,6 +656,35 @@ describe('the board’s music', () => {
   // reaches the pointer handler, including one on an inert part of the result
   // panel, so "the run is over" cannot be the same flag as "a gesture has
   // happened" — or the next tap starts the final theme underneath it.
+  // 「エラー」 and 「せつぞくできません」 freeze the board with every button
+  // dead. Every other run-ending overlay takes the music with it; a cheerful
+  // schoolyard loop over a frozen board is the one thing left saying the game
+  // is fine.
+  it('does not start over a board the room error has frozen', () => {
+    const scene = fakeBgmScene(0);
+    scene.halted = true;
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+
+  // Hushed, not silenced: `halted` is cleared by the next renderable
+  // snapshot, and a room that comes back should bring its tune with it.
+  it('takes the tune back when the room recovers', () => {
+    const scene = fakeBgmScene(3);
+    scene.onPointerDown();
+    scene.halted = true;
+    scene.hushBgm();
+    vi.mocked(startBgm).mockClear();
+
+    scene.halted = false;
+    scene.syncBgm(3);
+
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
+  });
+
   it('stays down once the result has silenced it, however often the board is tapped', () => {
     const scene = fakeBgmScene(4);
     scene.onPointerDown();
@@ -750,6 +781,23 @@ describe('panels that cover each other', () => {
 
     scene.setResultActive(true);
 
+    expect(scene.bgmWanted).toBe(false);
+  });
+
+  // A reload into a room whose match already ended reaches renderAll, whose
+  // contract is that the first snapshot is where we came in — render it,
+  // never animate it. Celebrating there throws confetti and a 1.6s fanfare
+  // for a match this device never watched.
+  it('renders a result it merely came in on, without celebrating it', () => {
+    const scene = fakePanelScene();
+    vi.mocked(playSfx).mockClear();
+
+    scene.setResultActive(true, false);
+
+    expect(scene.resultUi.visible).toBe(true);
+    expect(scene.confetti.start).not.toHaveBeenCalled();
+    expect(playSfx).not.toHaveBeenCalled();
+    // The run is over either way, so the music goes down regardless.
     expect(scene.bgmWanted).toBe(false);
   });
 
@@ -1378,6 +1426,10 @@ function fakeErrorScene(clientId: string) {
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
     setHandActive(_active: boolean) {},
+    // The music goes down with the board; the real method runs, and the
+    // player it calls is stubbed at the top of this file.
+    bgmTheme: 0,
+    hushBgm: LifeScene.prototype['hushBgm'],
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],

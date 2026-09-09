@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { STAGES, TIERS } from '../core/life/board';
+import { JOBS } from '../core/life/jobs';
 import {
   CHILD_BONUS,
   childrenOf,
@@ -199,6 +200,26 @@ describe('romanceMoment', () => {
     expect(romanceMoment('大失恋')).toBe(null);
     expect(romanceMoment('')).toBe(null);
     expect(romanceMoment('会社でボーナス')).toBe(null);
+  });
+
+  // The join key is the bare label, because that is all a TurnLog carries —
+  // and labels are already non-unique in this codebase (さいふを落とす and
+  // バイト代が入る each appear twice in board.ts alone). The flat event pools
+  // are covered above, by the test that keeps a tracked romance from doubling
+  // as one; these are the two namespaces that test does not reach, and a tile
+  // or a job named 赤ちゃんが生まれる would play the birth fanfare.
+  it('claims no label the tiles or the jobs also use', () => {
+    const milestones = new Set(
+      allEvents
+        .filter((event) => event.babies > 0 || event.sets === 'married')
+        .map((event) => event.label),
+    );
+    const elsewhere = [
+      ...STAGES.flatMap((stage) => stage.board.map((square) => square.label)),
+      ...JOBS.map((job) => job.label),
+    ];
+
+    expect(elsewhere.filter((label) => milestones.has(label))).toEqual([]);
   });
 
   // Read off the pools rather than a list of its own, so a wedding written

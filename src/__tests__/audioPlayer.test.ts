@@ -263,6 +263,11 @@ describe('startBgm', () => {
     expect(voices()).toBe(playing);
   });
 
+  // By the notes, not the count: 校舎 and キャンパス happen to compile to the
+  // same number of events, so counting voices would pass just as well against
+  // a startBgm that ignored its argument and replayed the first loop — which
+  // is precisely the regression syncBgm exists to prevent (大学 keeping the
+  // schoolyard's tune for the rest of the match).
   it('takes the new theme once the old one has been stopped', () => {
     startBgm(lifeBgmLoop(0));
     const school = voices();
@@ -270,6 +275,23 @@ describe('startBgm', () => {
 
     startBgm(lifeBgmLoop(3));
 
-    expect(voices()).toBe(school + lifeBgmLoop(3).events.length);
+    const campus = FakeAudioContext.last?.oscillators.slice(school) ?? [];
+    expect(campus.map((osc) => osc.frequency.events[0]?.value)).toEqual(
+      lifeBgmLoop(3).events.map((e) => e.freq),
+    );
+  });
+
+  // The other half of the same guard: the first loop really was the first
+  // theme, so the assertion above compares two different tunes.
+  it('plays each theme’s own notes', () => {
+    startBgm(lifeBgmLoop(0));
+
+    const played = FakeAudioContext.last?.oscillators ?? [];
+    expect(played.map((osc) => osc.frequency.events[0]?.value)).toEqual(
+      lifeBgmLoop(0).events.map((e) => e.freq),
+    );
+    expect(lifeBgmLoop(0).events.map((e) => e.freq)).not.toEqual(
+      lifeBgmLoop(3).events.map((e) => e.freq),
+    );
   });
 });

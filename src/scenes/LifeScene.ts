@@ -672,17 +672,35 @@ export class LifeScene extends Phaser.Scene {
    * `startBgm` quietly did nothing, and the tap that followed would find
    * nothing left to swap.
    *
+   * Silent under `halted` too, which is what keeps a tap on a frozen board
+   * from starting a cheerful schoolyard loop over 「エラー」 — the one thing
+   * left telling the player the game is fine when it is not.
+   *
    * `stopBgm` first: `startBgm` refuses to start over a loop already playing,
    * so without it the swap would be a no-op and 大学 would keep the
    * schoolyard's tune for the rest of the match.
    */
   private syncBgm(stage: number): void {
-    if (!this.bgmWanted || !audioReady()) return;
+    if (this.halted || !this.bgmWanted || !audioReady()) return;
     const theme = lifeThemeForStage(stage);
     if (theme === this.bgmTheme) return;
     this.bgmTheme = theme;
     stopBgm();
     startBgm(lifeBgmLoop(stage));
+  }
+
+  /**
+   * Stops the tune without giving up on it — the room is unreadable, and a
+   * board frozen under 「エラー」 should not be scored.
+   *
+   * `bgmWanted` deliberately stays up, unlike `silenceBgm`: `halted` is
+   * cleared by the next renderable snapshot, and a room that comes back
+   * should bring its tune with it. `bgmTheme` goes to -1 so the `renderStage`
+   * on that recovery reads the theme as not playing and starts it again.
+   */
+  private hushBgm(): void {
+    this.bgmTheme = -1;
+    stopBgm();
   }
 
   /**
@@ -915,6 +933,10 @@ export class LifeScene extends Phaser.Scene {
     this.turnText.setFontSize(20).setText('エラー');
     this.cancelTumble();
     this.setSpinMode('disabled');
+    // Every other run-ending overlay takes the music with it; a tune looping
+    // over a frozen board would be the last thing still saying this is fine.
+    // Hushed rather than silenced: a renderable snapshot clears this latch.
+    this.hushBgm();
   }
 
   /**
@@ -959,6 +981,11 @@ export class LifeScene extends Phaser.Scene {
     this.turnText.setFontSize(20).setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
+    // Same as showRoomError: nothing about a board this dead should still
+    // sound cheerful. No snapshot is coming to clear this latch, so the hush
+    // is permanent in practice — but it is `halted` that keeps it so, not a
+    // flag of its own, and the two error paths stay the same shape.
+    this.hushBgm();
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
@@ -1205,7 +1232,9 @@ export class LifeScene extends Phaser.Scene {
     }
 
     if (state.finished) {
-      this.showResult();
+      // Rendered, not celebrated: this is renderAll, and the snapshot it
+      // holds is where this device came in — see setResultActive.
+      this.showResult(false);
     } else {
       this.setResultActive(false);
       this.refreshSpin();
@@ -2416,7 +2445,12 @@ export class LifeScene extends Phaser.Scene {
     this.refreshExam();
   }
 
-  private showResult(): void {
+  /**
+   * Draws the ranking and opens the panel. `celebrate` is passed straight to
+   * `setResultActive`, which explains it: false where the panel is merely
+   * rendered rather than reached.
+   */
+  private showResult(celebrate = true): void {
     const state = this.state;
     if (state === null) return;
 
@@ -2452,7 +2486,7 @@ export class LifeScene extends Phaser.Scene {
 
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
-    this.setResultActive(true);
+    this.setResultActive(true, celebrate);
   }
 
   /**
@@ -3490,16 +3524,27 @@ export class LifeScene extends Phaser.Scene {
     this.refreshBoardButtons();
   }
 
-  private setResultActive(active: boolean): void {
+  /**
+   * `celebrate` is false where the panel is merely being *rendered* rather
+   * than reached: a reload into a room whose match already ended comes
+   * through renderAll, whose contract is that the first snapshot is where we
+   * came in — render it, never animate it. Confetti and a 1.6s fanfare for a
+   * match this device never watched break that, and the fanfare loudly.
+   */
+  private setResultActive(active: boolean, celebrate = true): void {
     if (active && !this.resultUi.visible) {
       popIn(this, this.resultDim, this.resultInner);
-      // A short rain, only on the transition: showResult re-runs on every
-      // font repaint, and the celebration must not restart with it.
-      this.confetti.start();
-      this.time.delayedCall(1600, () => this.confetti.stop());
-      // The run is over: the tune gets out of the fanfare's way and stays out.
+      // The run is over however we got here: the tune goes down and stays
+      // down, so no later tap or snapshot starts it under the panel.
       this.silenceBgm();
-      playSfx(RESULT_FANFARE);
+      // Only on the transition, and only where the result was reached:
+      // showResult re-runs on every font repaint, and the celebration must
+      // not restart with it.
+      if (celebrate) {
+        this.confetti.start();
+        this.time.delayedCall(1600, () => this.confetti.stop());
+        playSfx(RESULT_FANFARE);
+      }
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);

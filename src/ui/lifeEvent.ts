@@ -223,12 +223,15 @@ export function dealtTier(log: TurnLog, square: Square): Tier | null {
  * to. Read off the label, which is all the log carries — the reducer strips
  * romance's own bookkeeping before writing (see core/life/state.ts).
  *
- * Total over whatever the network held, like `dealtTier` above it, and empty
- * rather than null so no caller needs a branch: `playSfx` of no tones is
- * silence. That totality is the point — a `tier` off a document naming no
- * pool would otherwise reach `playSfx` as undefined and throw inside the
- * tween that called it, and a throw in the game loop takes the whole board
- * down with it, not just the sound.
+ * Empty rather than null so no caller needs a branch: `playSfx` of no tones
+ * is silence.
+ *
+ * Total over whatever the network held, like `dealtTier` above it. `room.ts`'s
+ * `isRenderable` already rejects a snapshot whose `tier` names no pool, so
+ * this is a second line rather than the only one — but it is a cheap one, and
+ * the failure it forecloses is not a wrong icon: an undefined cue reaching
+ * `playSfx` throws inside the tween that called it, and a throw in the game
+ * loop takes the whole board down, not just the sound.
  */
 export function eventCue(log: TurnLog, tier: Tier | null): ToneSpec[] {
   const moment = log.event ? romanceMoment(log.event.label) : null;
