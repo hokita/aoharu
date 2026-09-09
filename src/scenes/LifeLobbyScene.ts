@@ -32,7 +32,6 @@ import { promptName } from '../ui/nameInput';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
-const ACCENT_CSS = '#ffb347';
 const DIM = '#7f93b3';
 
 const SEAT_TOP = 268;
@@ -158,8 +157,17 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (mine) {
       // A pale wash of the accent, not plain white — the pill still needs to
       // read as "yours" once idle is white too, not only by its border.
+      //
+      // Lightened from 0xfff3d9: PLAYER_TEXT_CSS's four inks (the seat label
+      // and, since this fill's own introduction, the name and あなた state
+      // once a seat is yours — see render()) sat at 4.42-4.46:1 against it,
+      // just under the 4.5 floor this branch holds everywhere else. This
+      // fill is warmer than the white panels those inks were tuned against;
+      // nudging it this much lighter — still the same cream, not white —
+      // clears 4.5:1 for all four with a little headroom (4.50-4.54) rather
+      // than singling out one ink to darken.
       return ensureRoundedRect(this, 'life-seat-mine', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-        fill: 0xfff3d9,
+        fill: 0xfff6e2,
         stroke: 0xffb347,
       });
     }
@@ -260,8 +268,12 @@ export class LifeLobbyScene extends Phaser.Scene {
       // repaintText, not setText: a name arrives at runtime, so its
       // Zen Maru Gothic subset may still be loading — see onRoom's ensureGlyphs.
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
-      this.seatNames[seat].setColor(mine ? ACCENT_CSS : DAY_INK_CSS);
-      this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
+      // PLAYER_TEXT_CSS, not PLAYER_COLORS_CSS: this is ink on the seat's own
+      // pale fill (see seatTexture), exactly the surface PLAYER_TEXT_CSS
+      // exists for — PLAYER_COLORS_CSS's bright seat colours read at well
+      // under 4.5:1 there.
+      this.seatNames[seat].setColor(mine ? PLAYER_TEXT_CSS[seat] : DAY_INK_CSS);
+      this.seatStates[seat].setText(state).setColor(mine ? PLAYER_TEXT_CSS[seat] : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
       // Visibility alone is never enough in Phaser: an interactive object

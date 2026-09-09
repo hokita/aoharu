@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Room } from '../core/life/room';
 import type { LifeState } from '../core/life/state';
+import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 // Which snapshot pulls the lobby onto the board is glue, not rules: the
 // predicate lives in room.ts and is tested there. What is worth exercising
@@ -102,11 +103,13 @@ describe('the lobby following the room', () => {
 function fakeText() {
   return {
     text: '',
+    color: '',
     setText(value: string) {
       this.text = value;
       return this;
     },
-    setColor() {
+    setColor(value: string) {
+      this.color = value;
       return this;
     },
   };
@@ -194,5 +197,19 @@ describe('the lobby with a finished match still in the document', () => {
 
     expect(scene.statusText.text).toBe('せつぞくできません');
     expect(scene.seatButtons.every((button) => !button.interactive)).toBe(true);
+  });
+
+  // Codex FIX 3: the seat you hold used to be coloured with the shared
+  // accent (#ffb347) for both its name and its あなた state — low contrast
+  // against the seat's own pale fill (see seatTexture), and indistinguishable
+  // from every other seat's ink besides. PLAYER_TEXT_CSS exists precisely for
+  // ink on a pale surface; each seat gets its own entry.
+  it('colours the seat you hold with its own player ink, not a shared accent', () => {
+    const scene = fakeRenderScene(claimSeat(createRoom(), 2, 'cid-a', 'ひろ'));
+
+    scene.render();
+
+    expect(scene.seatNames[2].color).toBe(PLAYER_TEXT_CSS[2]);
+    expect(scene.seatStates[2].color).toBe(PLAYER_TEXT_CSS[2]);
   });
 });
