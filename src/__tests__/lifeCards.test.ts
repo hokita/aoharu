@@ -159,8 +159,40 @@ describe('handPanel', () => {
 
   it('lists the turn player’s hand with labels and kinds', () => {
     expect(handPanel(withHand('boots', 'bill')).rows).toEqual([
-      { id: 'boots', label: 'スピードくつ', kind: 'self' },
-      { id: 'bill', label: 'せいきゅう書', kind: 'attack' },
+      { id: 'boots', label: 'スピードくつ', kind: 'self', live: true },
+      { id: 'bill', label: 'せいきゅう書', kind: 'attack', live: true },
+    ]);
+  });
+
+  // A row whose つかう would change nothing is drawn dead, the way a 就職 row
+  // the player cannot afford is: the reducer refuses the play, so the panel
+  // must not invite it. Without this the card looks spendable right up until
+  // the tap does nothing.
+  it('marks a row not live when playing it would change nothing', () => {
+    const base = withHand('charm', 'boots');
+    const shielded: LifeState = {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, shield: true } : p)),
+    };
+
+    expect(handPanel(shielded).rows.map((row) => ({ id: row.id, live: row.live }))).toEqual([
+      { id: 'charm', live: false },
+      { id: 'boots', live: true },
+    ]);
+  });
+
+  // An attack card on a solo table is inert for the reason canPlay already
+  // knows about — playCard's target check refuses it — so it greys too.
+  it('marks an attack row not live on a solo table', () => {
+    const base = createLife(['あなた']);
+    const solo: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['mischief', 'boots'] })),
+    };
+
+    expect(handPanel(solo).rows.map((row) => ({ id: row.id, live: row.live }))).toEqual([
+      { id: 'mischief', live: false },
+      { id: 'boots', live: true },
     ]);
   });
 

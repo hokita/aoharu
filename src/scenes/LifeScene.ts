@@ -3062,7 +3062,13 @@ export class LifeScene extends Phaser.Scene {
     rows.forEach((row, index) => {
       const y = HAND_ROW_TOP + index * HAND_ROW_HEIGHT;
       this.handRows.add(
-        this.add.text(-140, y, row.label, { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0, 0.5),
+        this.add
+          .text(-140, y, row.label, { ...TEXT_STYLE, fontSize: '19px' })
+          .setOrigin(0, 0.5)
+          // The label dims with its button, the way a locked 就職 row's does,
+          // so a card the reducer would refuse reads as unavailable rather
+          // than as a つかう that did nothing.
+          .setAlpha(row.live ? 1 : 0.5),
       );
       this.addHandButton({
         x: 105,
@@ -3071,6 +3077,7 @@ export class LifeScene extends Phaser.Scene {
         height: 44,
         text: 'つかう',
         fontSize: 18,
+        live: row.live,
         onPress: () => this.onCardPressed(row.id, row.kind),
       });
     });

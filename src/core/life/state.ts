@@ -16,6 +16,7 @@ import {
 import {
   billAmount,
   buyPrice,
+  type Card,
   cardById,
   drawCard,
   forcedRollOf,
@@ -473,13 +474,39 @@ function buyCard(state: LifeState, draw: number): LifeState {
 }
 
 /**
+ * Whether つかう on `card` could change anything for `player` right now — the
+ * one place that question is answered. `canPlay` skips a card this refuses
+ * when deciding whether カード lights up at all, `handPanel` greys its row,
+ * and `playCard` returns the state unchanged rather than eat the card: a card
+ * (and the 100〜500円 it may have cost) is never spent on a no-op.
+ *
+ * ねらいうち is deliberately always live here. Which face it names is chosen
+ * after the row is tapped, and some face always moves the throw, so the row
+ * is never dead; `playCard` refuses only the single inert face — the one
+ * already forced.
+ *
+ * スピードくつ is likewise always live in ordinary play, now that a forced
+ * face composes with the delta rather than replacing it — see `reduce`.
+ */
+export function cardPlayable(state: LifeState, player: Player, card: Card): boolean {
+  // An attack card needs someone to hit; `playCard`'s target check would
+  // refuse it on a solo table regardless. This matters on a legacy solo
+  // document (or one written before that fix) that already holds an attack
+  // card: without it, カード would light up over a hand where every つかう is
+  // inert.
+  if (card.kind === 'attack') return state.players.length >= 2;
+  // `shield` is a boolean, so a second おまもり has no second charge to arm.
+  if (card.id === 'charm') return !shieldOf(player);
+  // Only reachable off a forged document — legitimate play tops out at +9 per
+  // turn — but at the bound `playCard`'s own clamp makes the +3 a no-op,
+  // which is exactly what this refuses.
+  if (card.id === 'boots') return rollDeltaOf(player) < MAX_ROLL_DELTA;
+  return true;
+}
+
+/**
  * Whether the turn player may play a card right now: their own pre-spin
- * window with at least one card in hand that could actually be played. A
- * `self` card always qualifies; an `attack` card only qualifies when there
- * is someone else at the table to hit — otherwise `playCard`'s target check
- * would refuse it regardless. This matters on a legacy solo document (or
- * one written before this fix) that already holds an attack card: without
- * this, カード would light up over a hand where every つかう is inert. The
+ * window with at least one card in hand that `cardPlayable` calls live. The
  * gates before it are `canBuy`'s, minus money. Unknown hand entries — junk
  * off the network — are skipped, not counted as playable.
  */
@@ -492,8 +519,7 @@ export function canPlay(state: LifeState): boolean {
   if (player == null) return false;
   return handOf(player).some((id) => {
     const card = cardById(id);
-    if (card === null) return false;
-    return card.kind === 'self' || state.players.length >= 2;
+    return card !== null && cardPlayable(state, player, card);
   });
 }
 
@@ -509,6 +535,8 @@ function playCard(
   const card = cardById(action.card);
   const at = handOf(player).indexOf(action.card);
   if (card === null || at === -1) return state;
+  // A play that would change nothing keeps the card in hand — see cardPlayable.
+  if (!cardPlayable(state, player, card)) return state;
 
   // Each card resolves to a per-player patch; attack cards fill `hit` for
   // the target too. Task 6 adds the attack branch — until then attack
@@ -554,6 +582,9 @@ function playCard(
     if (typeof face !== 'number' || !Number.isInteger(face) || face < 1 || face > ROULETTE_MAX) {
       return state;
     }
+    // The one inert ねらいうち: naming the face いじわる (or an earlier
+    // ねらいうち) already forced turns nothing.
+    if (face === forcedRollOf(player)) return state;
     self = { forcedRoll: face };
   } else {
     return state;
@@ -611,7 +642,13 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   const index = state.turn;
   const player = state.players[index];
   const forced = forcedRollOf(player);
-  const roll = forced ?? Math.max(1, action.roll + rollDeltaOf(player));
+  // A forced face replaces the *thrown* face; the スピードくつ bonus is added on
+  // top of whichever face won. `forced ?? ...` used to short-circuit the delta
+  // entirely, which spent a スピードくつ played under a pending いじわる for
+  // nothing — and discarded the bonus when ねらいうち followed it. The floor is
+  // the same one the thrown path has always had: `board[to]` must stay a real
+  // square, so a forged negative delta cannot compose a face below 1.
+  const roll = Math.max(1, (forced ?? action.roll) + rollDeltaOf(player));
   const to = Math.min(player.position + roll, GOAL_INDEX);
   // The event comes off the square landed *on*, so it cannot be drawn before
   // the move is resolved — which is why the action carries a raw draw rather
