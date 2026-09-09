@@ -2,7 +2,10 @@
 // like lifeDice and lifeLayout: the scene asks what to draw and draws it, and
 // the answer is worth testing without a Phaser canvas in the room.
 
+import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
+import type { ToneSpec } from '../audio/sfx';
 import type { LifeEvent, Square, Tier } from '../core/life/board';
+import { romanceMoment } from '../core/life/romance';
 import type { RevealStep, TurnLog } from '../core/life/state';
 import { STAT_KEYS, STAT_LABELS } from '../core/life/stats';
 
@@ -218,6 +221,32 @@ function turnKindBase(log: TurnLog): string {
  */
 export function dealtTier(log: TurnLog, square: Square): Tier | null {
   return log.tier ?? square.tier;
+}
+
+/**
+ * What the reveal sounds like: the tier's own stinger, except where the event
+ * is a milestone the tier cannot say. A wedding and a birth are both dealt off
+ * a great square, and three notes up a major triad is a thin thing to marry
+ * to. Read off the label, which is all the log carries — the reducer strips
+ * romance's own bookkeeping before writing (see core/life/state.ts).
+ *
+ * Empty rather than null so no caller needs a branch: `playSfx` of no tones
+ * is silence.
+ *
+ * Total over whatever the network held, like `dealtTier` above it. `room.ts`'s
+ * `isRenderable` already rejects a snapshot whose `tier` names no pool, so
+ * this is a second line rather than the only one — but it is a cheap one, and
+ * the failure it forecloses is not a wrong icon: an undefined cue reaching
+ * `playSfx` throws inside the tween that called it, and a throw in the game
+ * loop takes the whole board down, not just the sound.
+ */
+export function eventCue(log: TurnLog, tier: Tier | null): ToneSpec[] {
+  const moment = log.event ? romanceMoment(log.event.label) : null;
+  if (moment === 'wedding') return WEDDING;
+  if (moment === 'baby') return BABY;
+  if (tier === null) return [];
+  const stinger: ToneSpec[] | undefined = TIER_STINGER[tier];
+  return stinger ?? [];
 }
 
 /**

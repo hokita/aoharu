@@ -172,6 +172,36 @@ export const ROMANCE_STAGES: RomanceStage[] = [
   },
 ];
 
+/** The milestones worth their own fanfare rather than their tier's stinger. */
+export type RomanceMoment = 'wedding' | 'baby';
+
+/**
+ * Built from the pools, so a wedding written into a later chapter is
+ * announced without touching this classifier. Keyed by label because that is
+ * all a TurnLog carries: `requires`/`sets`/`babies` are pool bookkeeping the
+ * reducer strips before writing (see state.ts), and the scene reading the log
+ * has only the line the popup prints.
+ */
+const MOMENT_OF_LABEL = new Map<string, RomanceMoment>(
+  ROMANCE_STAGES.flatMap((chapter) =>
+    Object.values(chapter)
+      .flat()
+      .flatMap((event): [string, RomanceMoment][] => {
+        if (event.babies > 0) return [[event.label, 'baby']];
+        if (event.sets === 'married') return [[event.label, 'wedding']];
+        return [];
+      }),
+  ),
+);
+
+/**
+ * The milestone `label` marks, or null when the event is an ordinary romance
+ * — a first 恋人 or a 失恋 says enough through its tier's own stinger.
+ */
+export function romanceMoment(label: string): RomanceMoment | null {
+  return MOMENT_OF_LABEL.get(label) ?? null;
+}
+
 /** The romance events `partner` qualifies for on this stage and tier. */
 export function romancePool(stage: number, tier: Tier, partner: Partner): RomanceEvent[] {
   const chapter = ROMANCE_STAGES[stage];

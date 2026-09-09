@@ -19,7 +19,25 @@ vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
 
+// Stubbed so the cues can be counted, and so the scene's BGM calls reach no
+// AudioContext: which beats make a sound is as much a rule as which draw a
+// popup, and a buy heard on the wrong device tells the table what the design
+// deliberately keeps to the buyer.
+vi.mock('../audio/player', () => ({
+  playSfx: vi.fn(),
+  startBgm: vi.fn(),
+  stopBgm: vi.fn(),
+  stopSfx: vi.fn(),
+  unlockAudio: vi.fn(),
+  // The gesture is the module's business, not the scene's; these tests are
+  // about what the scene does once the output is open.
+  audioReady: () => true,
+}));
+
 const { LifeScene } = await import('../scenes/LifeScene');
+const { playSfx, startBgm } = await import('../audio/player');
+const { HOP } = await import('../audio/lifeSfx');
+const { lifeBgmLoop } = await import('../audio/music');
 
 function player(name: string): Player {
   return {
@@ -555,6 +573,8 @@ function fakePanelScene() {
   });
 
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     room: room([
       [0, 'cid-a'],
       [2, 'cid-c'],
@@ -569,6 +589,11 @@ function fakePanelScene() {
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },
     time: { delayedCall: vi.fn() },
     confetti: { start: vi.fn(), stop: vi.fn() },
+    // The result panel takes the music down with it; the real method runs
+    // here, and the player it calls is a no-op with no AudioContext to reach.
+    bgmWanted: true,
+    bgmTheme: 0,
+    silenceBgm: LifeScene.prototype['silenceBgm'],
     eventUi: panel(),
     resultUi: panel(),
     statusUi: panel(),
@@ -619,6 +644,126 @@ function fakePanelScene() {
     setResultActive: LifeScene.prototype['setResultActive'],
   };
 }
+
+/** A stand-in for the parts of LifeScene its BGM lifecycle touches. */
+function fakeBgmScene(stage: number) {
+  return {
+    state: { ...stateOf(player('ひろ')), stage },
+    halted: false,
+    bgmWanted: true,
+    bgmTheme: -1,
+    onPointerDown: LifeScene.prototype['onPointerDown'],
+    syncBgm: LifeScene.prototype['syncBgm'],
+    hushAudio: LifeScene.prototype['hushAudio'],
+    silenceBgm: LifeScene.prototype['silenceBgm'],
+  };
+}
+
+describe('the board’s cues', () => {
+  const cue = LifeScene.prototype['cue'];
+
+  it('plays what the beat asks for', () => {
+    vi.mocked(playSfx).mockClear();
+
+    cue.call({ halted: false } as never, HOP);
+
+    expect(playSfx).toHaveBeenCalledWith(HOP);
+  });
+
+  // The error latch does not cancel an in-flight walk — its tween chain has
+  // to reach its own `done()` or the queue never drains — so the hops, the
+  // landing and the reveal cue would all go on sounding over 「エラー」. The
+  // silent animation underneath is the older behaviour; the noise over it
+  // would be new, and this is the one place that can stop all of it at once.
+  it('is mute while the board is halted', () => {
+    vi.mocked(playSfx).mockClear();
+
+    cue.call({ halted: true } as never, HOP);
+
+    expect(playSfx).not.toHaveBeenCalled();
+  });
+});
+
+describe('the board’s music', () => {
+  it('starts on the first tap, at the stage the board is on', () => {
+    const scene = fakeBgmScene(4);
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+
+    expect(startBgm).toHaveBeenCalledTimes(1);
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(4));
+  });
+
+  // Three school years share one tune; restarting it from the top on every
+  // turn would make the board sound like it kept beginning again.
+  it('leaves a tune alone while the stage keeps its theme', () => {
+    const scene = fakeBgmScene(0);
+    scene.onPointerDown();
+    vi.mocked(startBgm).mockClear();
+
+    scene.syncBgm(1);
+    scene.syncBgm(2);
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+
+  it('swaps the tune where the stage turns the theme over', () => {
+    const scene = fakeBgmScene(2);
+    scene.onPointerDown();
+    vi.mocked(startBgm).mockClear();
+
+    scene.syncBgm(3);
+
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
+  });
+
+  // The result's fanfare is the last thing anyone should hear. Every tap
+  // reaches the pointer handler, including one on an inert part of the result
+  // panel, so "the run is over" cannot be the same flag as "a gesture has
+  // happened" — or the next tap starts the final theme underneath it.
+  // 「エラー」 and 「せつぞくできません」 freeze the board with every button
+  // dead. Every other run-ending overlay takes the music with it; a cheerful
+  // schoolyard loop over a frozen board is the one thing left saying the game
+  // is fine.
+  it('does not start over a board the room error has frozen', () => {
+    const scene = fakeBgmScene(0);
+    scene.halted = true;
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+
+  // Hushed, not silenced: `halted` is cleared by the next renderable
+  // snapshot, and a room that comes back should bring its tune with it.
+  it('takes the tune back when the room recovers', () => {
+    const scene = fakeBgmScene(3);
+    scene.onPointerDown();
+    scene.halted = true;
+    scene.hushAudio();
+    vi.mocked(startBgm).mockClear();
+
+    scene.halted = false;
+    scene.syncBgm(3);
+
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
+  });
+
+  it('stays down once the result has silenced it, however often the board is tapped', () => {
+    const scene = fakeBgmScene(4);
+    scene.onPointerDown();
+    scene.silenceBgm();
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+    scene.onPointerDown();
+    scene.syncBgm(4);
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+});
 
 describe('panels that cover each other', () => {
   // No dim layer is interactive, so つぎへ and the result's リセット keep
@@ -693,6 +838,45 @@ describe('panels that cover each other', () => {
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.resetButton.interactive).toBe(true);
+  });
+
+  // The run is over: the result's own fanfare is the last thing to play, and
+  // nothing may start the loop again underneath the panel.
+  it('takes the music down when the result panel opens', () => {
+    const scene = fakePanelScene();
+
+    scene.setResultActive(true);
+
+    expect(scene.bgmWanted).toBe(false);
+  });
+
+  // A reload into a room whose match already ended reaches renderAll, whose
+  // contract is that the first snapshot is where we came in — render it,
+  // never animate it. Celebrating there throws confetti and a 1.6s fanfare
+  // for a match this device never watched.
+  it('renders a result it merely came in on, without celebrating it', () => {
+    const scene = fakePanelScene();
+    vi.mocked(playSfx).mockClear();
+
+    scene.setResultActive(true, false);
+
+    expect(scene.resultUi.visible).toBe(true);
+    expect(scene.confetti.start).not.toHaveBeenCalled();
+    expect(playSfx).not.toHaveBeenCalled();
+    // The run is over either way, so the music goes down regardless.
+    expect(scene.bgmWanted).toBe(false);
+  });
+
+  // showResult re-runs on every font repaint, and each of those calls back in
+  // here; only the transition may fire the celebration.
+  it('celebrates once, however often the result is repainted', () => {
+    const scene = fakePanelScene();
+    scene.setResultActive(true);
+    scene.confetti.start.mockClear();
+
+    scene.setResultActive(true);
+
+    expect(scene.confetti.start).not.toHaveBeenCalled();
   });
 });
 
@@ -1060,6 +1244,8 @@ describe('playTurn, on a further step of the turn already drawn', () => {
  */
 function fakeRevealScene(clientId: string) {
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     ...fakeAdvanceScene(clientId),
     syncTokens: vi.fn(),
     renderEventContent: vi.fn(),
@@ -1318,6 +1504,10 @@ function fakeErrorScene(clientId: string) {
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
     setHandActive(_active: boolean) {},
+    // The music goes down with the board; the real method runs, and the
+    // player it calls is stubbed at the top of this file.
+    bgmTheme: 0,
+    hushAudio: LifeScene.prototype['hushAudio'],
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],
@@ -1909,6 +2099,8 @@ function fakeSplashRig() {
     return t;
   };
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    cue: LifeScene.prototype['cue'],
     // Never invoked: onComplete never fires, so nothing past the initial
     // tween setup runs — exactly as much of the splash as these guards
     // need to have executed by.
@@ -2026,6 +2218,9 @@ function fakeExamResultScene(clientId: string) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     statusUi: panel(),
@@ -2118,6 +2313,9 @@ function fakeCardUsedScene(clientId: string) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     statusUi: panel(),
@@ -2171,7 +2369,7 @@ describe('playCardUsed', () => {
  * A stand-in for the parts of LifeScene that `playCardBought` touches: the
  * one guard ahead of the immediate finish — no splash, so no rig needed.
  */
-function fakeCardBoughtScene(clientId: string) {
+function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
   const panel = () => ({
     visible: false,
     setVisible(visible: boolean) {
@@ -2180,6 +2378,9 @@ function fakeCardBoughtScene(clientId: string) {
     },
   });
   return {
+    // Cues run through the scene's own output, which `halted` mutes.
+    halted: false,
+    cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
     handUi: panel(),
@@ -2192,7 +2393,23 @@ function fakeCardBoughtScene(clientId: string) {
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
+    // Whose device this is: the buy's one cue is the buyer's alone.
+    myPlayerIndex: () => mine,
     playCardBought: LifeScene.prototype['playCardBought'],
+  };
+}
+
+/** The log playTurn hands playCardBought: a buy, so roll 0 and no movement. */
+function buyLog(player: number): TurnLog {
+  return {
+    player,
+    roll: 0,
+    from: 3,
+    to: 3,
+    event: null,
+    bought: 'omamori',
+    advancedFrom: null,
+    step: 2,
   };
 }
 
@@ -2206,9 +2423,30 @@ describe('playCardBought', () => {
     scene.eventUi.setVisible(true);
     const state = stateOf(player('ひろ'), player('さくら'));
 
-    scene.playCardBought(state, vi.fn());
+    scene.playCardBought(buyLog(0), state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
+  });
+
+  // A buy draws nothing anyone else can see — the badge on カード ticks up on
+  // the buyer's own device and nowhere else. Every device replays the beat,
+  // so an unguarded cue would tell the other three a card had changed hands.
+  it('sounds the buy on the buyer’s device alone', () => {
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-a', 0).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).toHaveBeenCalledTimes(1);
+
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-b', 1).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).not.toHaveBeenCalled();
+
+    // A spectator holds no seat at all, and hears the buy no more than a
+    // player who did not make it.
+    vi.mocked(playSfx).mockClear();
+    fakeCardBoughtScene('cid-z', null).playCardBought(buyLog(0), state, vi.fn());
+    expect(playSfx).not.toHaveBeenCalled();
   });
 });
 

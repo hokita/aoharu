@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { STAGES, TIERS } from '../core/life/board';
+import { JOBS } from '../core/life/jobs';
 import {
   CHILD_BONUS,
   childrenOf,
@@ -10,6 +11,7 @@ import {
   ROMANCE_GLYPHS,
   ROMANCE_STAGES,
   type RomanceEvent,
+  romanceMoment,
   romancePool,
 } from '../core/life/romance';
 import { applyEffects, START_STATS, score } from '../core/life/stats';
@@ -185,6 +187,50 @@ describe('familyBadge', () => {
   // absurd string for every client to draw.
   it('caps the line a runaway count could draw', () => {
     expect(familyBadge('married', 9999).length).toBeLessThan(30);
+  });
+});
+
+describe('romanceMoment', () => {
+  it('names the wedding and the birth', () => {
+    expect(romanceMoment('プロポーズ成功、結婚！')).toBe('wedding');
+    expect(romanceMoment('赤ちゃんが生まれる')).toBe('baby');
+  });
+
+  it('leaves every other event to its tier', () => {
+    expect(romanceMoment('初めての恋人')).toBe(null);
+    expect(romanceMoment('大失恋')).toBe(null);
+    expect(romanceMoment('')).toBe(null);
+    expect(romanceMoment('会社でボーナス')).toBe(null);
+  });
+
+  // The join key is the bare label, because that is all a TurnLog carries —
+  // and labels are already non-unique in this codebase (さいふを落とす and
+  // バイト代が入る each appear twice in board.ts alone). The flat event pools
+  // are covered above, by the test that keeps a tracked romance from doubling
+  // as one; these are the two namespaces that test does not reach, and a tile
+  // or a job named 赤ちゃんが生まれる would play the birth fanfare.
+  it('claims no label the tiles or the jobs also use', () => {
+    const milestones = new Set(
+      allEvents
+        .filter((event) => event.babies > 0 || event.sets === 'married')
+        .map((event) => event.label),
+    );
+    const elsewhere = [
+      ...STAGES.flatMap((stage) => stage.board.map((square) => square.label)),
+      ...JOBS.map((job) => job.label),
+    ];
+
+    expect(elsewhere.filter((label) => milestones.has(label))).toEqual([]);
+  });
+
+  // Read off the pools rather than a list of its own, so a wedding written
+  // into a later chapter is recognised without touching this function.
+  it('reads the pools, not a list of its own', () => {
+    for (const event of allEvents) {
+      if (event.babies > 0) expect(romanceMoment(event.label)).toBe('baby');
+      else if (event.sets === 'married') expect(romanceMoment(event.label)).toBe('wedding');
+      else expect(romanceMoment(event.label)).toBe(null);
+    }
   });
 });
 

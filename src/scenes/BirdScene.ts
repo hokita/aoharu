@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { playSfx, startBgm, stopBgm } from '../audio/player';
+import { playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { intersects, type Rect } from '../core/collision';
 import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
@@ -110,6 +110,9 @@ export class BirdScene extends Phaser.Scene {
     this.buildRewardPromptUi();
 
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) => {
+      // Before the guard, not after: any tap is the gesture that opens the
+      // output, and nothing in audio/player builds a context without one.
+      unlockAudio();
       if (currentlyOver.length > 0) return;
       if (this.phase === 'ready') {
         this.phase = 'playing';
@@ -124,7 +127,12 @@ export class BirdScene extends Phaser.Scene {
       // gameOver: only the two buttons act — no tap-anywhere restart.
     });
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopBgm);
+    // Both outputs: 落ちる's cue outlives the tap on メニューへ that can
+    // follow it, and would play on over the menu.
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      stopBgm();
+      stopSfx();
+    });
 
     this.resetRun();
 

@@ -1,5 +1,22 @@
 import Phaser from 'phaser';
 
+import {
+  CARD,
+  DIE_LAND,
+  EXAM_FAIL,
+  EXAM_PASS,
+  GOAL_FANFARE,
+  HOP,
+  LAND,
+  RESULT_FANFARE,
+  SHIELD,
+  THROW,
+  TICK,
+  TIER_STINGER,
+} from '../audio/lifeSfx';
+import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
+import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
+import type { ToneSpec } from '../audio/sfx';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import {
@@ -92,6 +109,7 @@ import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
+  eventCue,
   eventPanel,
   luckDowngraded,
   othersLine,
@@ -329,6 +347,21 @@ export class LifeScene extends Phaser.Scene {
    */
   private commitAttempt = 0;
 
+  /**
+   * Whether the run still wants music: true through the match, false from the
+   * moment the result is up.
+   *
+   * Deliberately *not* the same flag as "a gesture has opened the output",
+   * which `audioReady` answers for the whole page. Every tap reaches
+   * `onPointerDown`, including one on an inert part of the result panel, so
+   * folding the two together would let that tap start the final stage's theme
+   * underneath the result — over the fanfare that is meant to be the last
+   * thing anyone hears.
+   */
+  private bgmWanted = true;
+  /** Which of the stage themes is playing; -1 when nothing is. */
+  private bgmTheme = -1;
+
   private tokens!: Phaser.GameObjects.Image[];
   private boardLayer!: Phaser.GameObjects.Container;
   /** Which stage boardLayer currently shows; -1 before the first paint. */
@@ -469,6 +502,11 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.leaving = false;
     this.tumbling = false;
+    // The previous visit's loop was stopped on its shutdown; only the two
+    // flags are stale. A new match wants music again — the previous one's
+    // result took it down — and waits for this visit's own first tap.
+    this.bgmWanted = true;
+    this.bgmTheme = -1;
     // The previous visit's ticker died with its scene; only the ref is stale.
     this.tumbleTicker = null;
     // Same for the previous visit's カード panel: its buttons died with the
@@ -635,10 +673,111 @@ export class LifeScene extends Phaser.Scene {
       (room) => this.onRoom(room),
       () => this.onError(),
     );
+    // Every touch of the board, whatever it lands on — a spectator never
+    // presses ルーレット, and hanging the gesture off that one button would
+    // leave them watching in silence.
+    this.input.on('pointerdown', () => this.onPointerDown());
+
+    // Both outputs, not just the tune: a cue is up to 1.6s of voices already
+    // handed to the clock, and メニューへ or リセット during the result's
+    // fanfare would otherwise carry it into the menu behind the next scene.
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribe = null;
+      stopBgm();
+      stopSfx();
     });
+  }
+
+  /**
+   * Every cue this scene plays goes through here, so the error latch can mute
+   * all of them at once.
+   *
+   * `showRoomError` and `onError` do not cancel an in-flight walk: its tween
+   * chain has to reach its own `done()` or the queue never drains, which is
+   * why those two take the buttons and the popups away rather than the
+   * animation. So a walk a corrupt snapshot interrupts goes on hopping,
+   * lands, and reveals over 「エラー」. That much predates the sound — a token
+   * still bouncing over a frozen board is merely odd — but a board that goes
+   * on *chirping* over its own error banner reads as working.
+   */
+  private cue(tones: ToneSpec[]): void {
+    if (this.halted) return;
+    playSfx(tones);
+  }
+
+  /**
+   * Any tap on the board: the gesture that opens the audio output, and the
+   * moment to put the music on if it is not already.
+   *
+   * Runs on every tap rather than only the first. `unlockAudio` is idempotent
+   * — after the first it only resumes a context the browser suspended behind
+   * our back — and `syncBgm` is a no-op once the right theme is playing, so
+   * the repeat costs nothing and buys back the music on a tab that returned
+   * from the background.
+   */
+  private onPointerDown(): void {
+    unlockAudio();
+    // A tap can beat the first snapshot in; the schoolyard is where every
+    // match opens, and the next renderStage corrects a rejoin mid-run.
+    this.syncBgm(this.state?.stage ?? 0);
+  }
+
+  /**
+   * Puts the current stage's theme on, swapping only when the stage actually
+   * turns the theme over — three school years share one tune, so an ordinary
+   * turn must not restart the music from the top.
+   *
+   * Silent until a gesture has opened the output: without that check the
+   * theme would be *recorded* as playing on the first snapshot, while
+   * `startBgm` quietly did nothing, and the tap that followed would find
+   * nothing left to swap.
+   *
+   * Silent under `halted` too, which is what keeps a tap on a frozen board
+   * from starting a cheerful schoolyard loop over 「エラー」 — the one thing
+   * left telling the player the game is fine when it is not.
+   *
+   * `stopBgm` first: `startBgm` refuses to start over a loop already playing,
+   * so without it the swap would be a no-op and 大学 would keep the
+   * schoolyard's tune for the rest of the match.
+   */
+  private syncBgm(stage: number): void {
+    if (this.halted || !this.bgmWanted || !audioReady()) return;
+    const theme = lifeThemeForStage(stage);
+    if (theme === this.bgmTheme) return;
+    this.bgmTheme = theme;
+    stopBgm();
+    startBgm(lifeBgmLoop(stage));
+  }
+
+  /**
+   * Stops everything without giving up on it — the room is unreadable, and a
+   * board frozen under 「エラー」 should neither be scored nor chirp.
+   *
+   * `bgmWanted` deliberately stays up, unlike `silenceBgm`: `halted` is
+   * cleared by the next renderable snapshot, and a room that comes back
+   * should bring its tune with it. `bgmTheme` goes to -1 so the `renderStage`
+   * on that recovery reads the theme as not playing and starts it again.
+   */
+  private hushAudio(): void {
+    // `cue` mutes what has not been asked for yet; this cuts what already
+    // was. A fanfare is up to 1.6s of voices already handed to the clock,
+    // and the snapshot that froze the board can land in the middle of one.
+    stopSfx();
+    this.bgmTheme = -1;
+    stopBgm();
+  }
+
+  /**
+   * Quiet for the rest of the run — the result is up, and the fanfare is the
+   * last thing anyone should hear. Neither a later snapshot's `renderStage`
+   * nor a tap on the panel can bring the tune back: `bgmWanted` is what both
+   * paths read, and only a fresh match through `create()` sets it again.
+   */
+  private silenceBgm(): void {
+    this.bgmWanted = false;
+    this.bgmTheme = -1;
+    stopBgm();
   }
 
   /**
@@ -793,10 +932,21 @@ export class LifeScene extends Phaser.Scene {
     // A renderable snapshot clears any earlier error latch — see `halted`.
     // This is the only place that clears it: onError's listener is dead, so
     // no snapshot will ever arrive there to clear it, which is intentional.
+    const recovered = this.halted;
     this.halted = false;
     // isRenderable(room) being true guarantees state is a well-shaped,
     // non-null LifeState.
     const state = room.state as LifeState;
+
+    // The error latch hushed the music; this is where it comes back. It has
+    // to be here rather than left to `renderStage`, because not every
+    // recovery repaints the stage: a snapshot carrying another step of the
+    // turn already on screen takes `playTurn`'s `isSameTurn` branch, and a
+    // board recovered under an open popup would stay silent until whoever
+    // holds that popup finally closed it. Guarded by `recovered` so an
+    // ordinary snapshot still leaves the swap to `renderStage`, which times
+    // it to the board repaint under the splash rather than to the arrival.
+    if (recovered) this.syncBgm(state.stage);
 
     // Names are typed at runtime, so their DotGothic16 subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
@@ -865,6 +1015,10 @@ export class LifeScene extends Phaser.Scene {
     this.turnText.setFontSize(20).setText('エラー');
     this.cancelTumble();
     this.setSpinMode('disabled');
+    // Every other run-ending overlay takes the music with it; a tune looping
+    // over a frozen board would be the last thing still saying this is fine.
+    // Hushed rather than silenced: a renderable snapshot clears this latch.
+    this.hushAudio();
   }
 
   /**
@@ -909,6 +1063,11 @@ export class LifeScene extends Phaser.Scene {
     this.turnText.setFontSize(20).setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
+    // Same as showRoomError: nothing about a board this dead should still
+    // sound cheerful. No snapshot is coming to clear this latch, so the hush
+    // is permanent in practice — but it is `halted` that keeps it so, not a
+    // flag of its own, and the two error paths stay the same shape.
+    this.hushAudio();
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */
@@ -1033,7 +1192,7 @@ export class LifeScene extends Phaser.Scene {
     // `bought` on a log that really did move a token — the same test
     // `turnKind` makes, for the same reason.
     if (log.bought != null && log.roll === 0) {
-      this.playCardBought(state, done);
+      this.playCardBought(log, state, done);
       return;
     }
 
@@ -1164,7 +1323,9 @@ export class LifeScene extends Phaser.Scene {
     }
 
     if (state.finished) {
-      this.showResult();
+      // Rendered, not celebrated: this is renderAll, and the snapshot it
+      // holds is where this device came in — see setResultActive.
+      this.showResult(false);
     } else {
       this.setResultActive(false);
       this.refreshSpin();
@@ -1253,6 +1414,10 @@ export class LifeScene extends Phaser.Scene {
   /** The board and its heading match state.stage; a no-op when they already do. */
   private renderStage(state: LifeState): void {
     this.paintStage(state.stage);
+    // Keyed to the state's stage, not `drawnStage`: playTurn repaints the
+    // board a stage *back* to walk a closing spin out, and the music must not
+    // follow it there and then swap again when the advance lands.
+    this.syncBgm(state.stage);
     const mine = this.myPlayerIndex();
     const job =
       mine !== null && mine < state.players.length ? jobById(state.players[mine].job) : null;
@@ -1498,6 +1663,7 @@ export class LifeScene extends Phaser.Scene {
         // Decoration only: the real roll is minted at the throw, not here.
         this.die.setTexture(dieIcon(rollRoulette(Math.random)));
         this.die.setRotation((Math.random() - 0.5) * 0.5);
+        this.cue(TICK);
       },
     });
   }
@@ -1528,6 +1694,7 @@ export class LifeScene extends Phaser.Scene {
       // The pop-in tween may still be running — pin the pose before flying.
       this.tweens.killTweensOf(this.die);
       this.die.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
+      this.cue(THROW);
       this.tweens.addCounter({
         from: 0,
         to: 1,
@@ -1543,6 +1710,7 @@ export class LifeScene extends Phaser.Scene {
             .setScale(1 - pose.lift * 0.45);
         },
         onComplete: () => {
+          this.cue(DIE_LAND);
           // A settle pop, from a known rest state — killTweensOf strands
           // whatever it interrupts, so the scale is pinned before tweening.
           this.tweens.killTweensOf(this.die);
@@ -1586,6 +1754,7 @@ export class LifeScene extends Phaser.Scene {
     let at = from;
     const hop = (): void => {
       at += 1;
+      this.cue(HOP);
       const start = { x: token.x, y: token.y };
       const end = tokenCenter(at, player);
       this.tweens.addCounter({
@@ -1602,6 +1771,7 @@ export class LifeScene extends Phaser.Scene {
       });
     };
     const land = (): void => {
+      this.cue(LAND);
       // The counter can stop a hair short of t = 1; pin the landing spot.
       const end = tokenCenter(at, player);
       token.setPosition(end.x, end.y);
@@ -1686,6 +1856,7 @@ export class LifeScene extends Phaser.Scene {
       // guard, in the same shape, as playJobChosen, playExamResult and
       // playCardUsed; playJobChosen spells the reasoning out in full.
       if (this.statusUi.visible) this.setStatusActive(false);
+      this.cue(SHIELD);
       this.playSplash(SHIELD_SPLASH, done);
       return;
     }
@@ -1705,6 +1876,7 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(false);
         if (this.handUi.visible) this.setHandActive(false);
         if (this.statusUi.visible) this.setStatusActive(false);
+        this.cue(CARD);
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
       }
@@ -1747,6 +1919,7 @@ export class LifeScene extends Phaser.Scene {
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
     if (tier === 'great') this.starBurst.explode(26);
     else if (tier === 'terrible') this.puffBurst.explode(18);
+    this.cue(eventCue(log, tier));
     done();
   }
 
@@ -1853,6 +2026,9 @@ export class LifeScene extends Phaser.Scene {
    * watcher play the same beat.
    */
   private playStageAdvance(state: LifeState, done: () => void): void {
+    // The board is cleared and the next chapter opens; the theme itself turns
+    // over later, when renderStage paints the new stage under the fade.
+    this.cue(GOAL_FANFARE);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
         ...TEXT_STYLE,
@@ -1948,6 +2124,10 @@ export class LifeScene extends Phaser.Scene {
 
     const player = state.players[log.player];
     const label = jobById(log.job)?.label ?? '';
+    // The game's own good-news cue rather than a fanfare of its own: 就職 can
+    // land in the same breath as the advance into 社会人, and two fanfares
+    // over one another would read as neither.
+    this.cue(TIER_STINGER.great);
     const splash = this.add
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
         ...TEXT_STYLE,
@@ -2077,6 +2257,7 @@ export class LifeScene extends Phaser.Scene {
     const victim = target != null ? state.players[target] : undefined;
     const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
 
+    this.cue(CARD);
     this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
   }
 
@@ -2124,8 +2305,12 @@ export class LifeScene extends Phaser.Scene {
    * beat's `done()` lands, and that is the whole feedback. This exists so the
    * beat does not fall through to the die throw: see playTurn's branch for
    * why a roll-0 log must not reach it.
+   *
+   * Takes the log for the cue alone — every device replays this beat, and a
+   * sound on all four would announce to the table exactly what the paragraph
+   * above keeps quiet.
    */
-  private playCardBought(state: LifeState, done: () => void): void {
+  private playCardBought(log: TurnLog, state: LifeState, done: () => void): void {
     // Same stale-popup hazard as playCardUsed: playTurn returns early for a
     // card buy without ever reaching reveal, so a popup left over from a
     // coalesced snapshot would sit through this beat too and wedge
@@ -2134,6 +2319,9 @@ export class LifeScene extends Phaser.Scene {
     // nothing is open.
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
+    // The buyer's own device only: their tap gets an answer, and nobody
+    // else's table hears a card they were never shown.
+    if (log.player === this.myPlayerIndex()) this.cue(CARD);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -2197,6 +2385,7 @@ export class LifeScene extends Phaser.Scene {
         return;
       }
 
+      this.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
       const verdict = this.add
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
@@ -2391,7 +2580,12 @@ export class LifeScene extends Phaser.Scene {
     this.refreshExam();
   }
 
-  private showResult(): void {
+  /**
+   * Draws the ranking and opens the panel. `celebrate` is passed straight to
+   * `setResultActive`, which explains it: false where the panel is merely
+   * rendered rather than reached.
+   */
+  private showResult(celebrate = true): void {
     const state = this.state;
     if (state === null) return;
 
@@ -2427,7 +2621,7 @@ export class LifeScene extends Phaser.Scene {
 
     // A spectator has no total, so there is nothing to record.
     this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
-    this.setResultActive(true);
+    this.setResultActive(true, celebrate);
   }
 
   /**
@@ -3550,13 +3744,27 @@ export class LifeScene extends Phaser.Scene {
     this.refreshBoardButtons();
   }
 
-  private setResultActive(active: boolean): void {
+  /**
+   * `celebrate` is false where the panel is merely being *rendered* rather
+   * than reached: a reload into a room whose match already ended comes
+   * through renderAll, whose contract is that the first snapshot is where we
+   * came in — render it, never animate it. Confetti and a 1.6s fanfare for a
+   * match this device never watched break that, and the fanfare loudly.
+   */
+  private setResultActive(active: boolean, celebrate = true): void {
     if (active && !this.resultUi.visible) {
       popIn(this, this.resultDim, this.resultInner);
-      // A short rain, only on the transition: showResult re-runs on every
-      // font repaint, and the celebration must not restart with it.
-      this.confetti.start();
-      this.time.delayedCall(1600, () => this.confetti.stop());
+      // The run is over however we got here: the tune goes down and stays
+      // down, so no later tap or snapshot starts it under the panel.
+      this.silenceBgm();
+      // Only on the transition, and only where the result was reached:
+      // showResult re-runs on every font repaint, and the celebration must
+      // not restart with it.
+      if (celebrate) {
+        this.confetti.start();
+        this.time.delayedCall(1600, () => this.confetti.stop());
+        this.cue(RESULT_FANFARE);
+      }
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);
