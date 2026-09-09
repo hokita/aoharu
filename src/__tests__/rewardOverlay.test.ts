@@ -7,6 +7,7 @@ vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
   stopBgm: vi.fn(),
+  stopSfx: vi.fn(),
   unlockAudio: vi.fn(),
   audioReady: () => true,
 }));

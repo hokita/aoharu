@@ -27,6 +27,7 @@ vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
   stopBgm: vi.fn(),
+  stopSfx: vi.fn(),
   unlockAudio: vi.fn(),
   // The gesture is the module's business, not the scene's; these tests are
   // about what the scene does once the output is open.
@@ -648,7 +649,7 @@ function fakeBgmScene(stage: number) {
     bgmTheme: -1,
     onPointerDown: LifeScene.prototype['onPointerDown'],
     syncBgm: LifeScene.prototype['syncBgm'],
-    hushBgm: LifeScene.prototype['hushBgm'],
+    hushAudio: LifeScene.prototype['hushAudio'],
     silenceBgm: LifeScene.prototype['silenceBgm'],
   };
 }
@@ -736,7 +737,7 @@ describe('the board’s music', () => {
     const scene = fakeBgmScene(3);
     scene.onPointerDown();
     scene.halted = true;
-    scene.hushBgm();
+    scene.hushAudio();
     vi.mocked(startBgm).mockClear();
 
     scene.halted = false;
@@ -1491,7 +1492,7 @@ function fakeErrorScene(clientId: string) {
     // The music goes down with the board; the real method runs, and the
     // player it calls is stubbed at the top of this file.
     bgmTheme: 0,
-    hushBgm: LifeScene.prototype['hushBgm'],
+    hushAudio: LifeScene.prototype['hushAudio'],
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],

@@ -15,7 +15,7 @@ import {
   TIER_STINGER,
 } from '../audio/lifeSfx';
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
-import { audioReady, playSfx, startBgm, stopBgm, unlockAudio } from '../audio/player';
+import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
@@ -709,15 +709,19 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Stops the tune without giving up on it — the room is unreadable, and a
-   * board frozen under 「エラー」 should not be scored.
+   * Stops everything without giving up on it — the room is unreadable, and a
+   * board frozen under 「エラー」 should neither be scored nor chirp.
    *
    * `bgmWanted` deliberately stays up, unlike `silenceBgm`: `halted` is
    * cleared by the next renderable snapshot, and a room that comes back
    * should bring its tune with it. `bgmTheme` goes to -1 so the `renderStage`
    * on that recovery reads the theme as not playing and starts it again.
    */
-  private hushBgm(): void {
+  private hushAudio(): void {
+    // `cue` mutes what has not been asked for yet; this cuts what already
+    // was. A fanfare is up to 1.6s of voices already handed to the clock,
+    // and the snapshot that froze the board can land in the middle of one.
+    stopSfx();
     this.bgmTheme = -1;
     stopBgm();
   }
@@ -972,7 +976,7 @@ export class LifeScene extends Phaser.Scene {
     // Every other run-ending overlay takes the music with it; a tune looping
     // over a frozen board would be the last thing still saying this is fine.
     // Hushed rather than silenced: a renderable snapshot clears this latch.
-    this.hushBgm();
+    this.hushAudio();
   }
 
   /**
@@ -1021,7 +1025,7 @@ export class LifeScene extends Phaser.Scene {
     // sound cheerful. No snapshot is coming to clear this latch, so the hush
     // is permanent in practice — but it is `halted` that keeps it so, not a
     // flag of its own, and the two error paths stay the same shape.
-    this.hushBgm();
+    this.hushAudio();
   }
 
   /** Plays queued states one at a time, so a fast turn never cuts off a walk. */

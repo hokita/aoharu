@@ -29,10 +29,14 @@ class FakeParam {
 }
 
 class FakeNode {
+  disconnected = false;
+
   connect(destination: FakeNode): FakeNode {
     return destination;
   }
-  disconnect(): void {}
+  disconnect(): void {
+    this.disconnected = true;
+  }
 }
 
 class FakeOscillator extends FakeNode {
@@ -78,7 +82,9 @@ class FakeAudioContext {
     return gain;
   }
 
-  resume(): void {}
+  resume(): void {
+    this.state = 'running';
+  }
 }
 
 /** Every cue the two games can fire. */
@@ -108,6 +114,7 @@ const cues: Record<string, ToneSpec[]> = {
 let playSfx: (tones: ToneSpec[]) => void;
 let startBgm: (loop?: Melody) => void;
 let stopBgm: () => void;
+let stopSfx: () => void;
 let unlockAudio: () => void;
 let audioReady: () => boolean;
 
@@ -118,7 +125,9 @@ beforeEach(async () => {
   FakeAudioContext.last = null;
   vi.stubGlobal('window', {});
   vi.stubGlobal('AudioContext', FakeAudioContext);
-  ({ playSfx, startBgm, stopBgm, unlockAudio, audioReady } = await import('../audio/player'));
+  ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady } = await import(
+    '../audio/player'
+  ));
   unlockAudio(); // the gesture every game makes before its first sound
 });
 
@@ -157,7 +166,13 @@ describe('playSfx', () => {
   it('builds a gain envelope that runs forwards', () => {
     for (const [name, tones] of Object.entries(cues)) {
       playSfx(tones);
-      for (const gain of FakeAudioContext.last?.gains ?? []) {
+      const ac = FakeAudioContext.last as FakeAudioContext;
+      // One envelope per voice. The shared bus is a gain too, but it carries
+      // a flat level rather than automation, so it is not one of these.
+      const envelopes = ac.gains.filter((gain) => gain.gain.events.length > 0);
+      expect(envelopes, name).toHaveLength(ac.oscillators.length);
+
+      for (const gain of envelopes) {
         const times = gain.gain.events.map((e) => e.time);
         expect(times, name).toHaveLength(3); // silence, attack, release
         expect(times[1], name).toBeGreaterThan(times[0]);
@@ -198,7 +213,9 @@ describe('before a gesture', () => {
   beforeEach(async () => {
     vi.resetModules();
     FakeAudioContext.last = null;
-    ({ playSfx, startBgm, stopBgm, unlockAudio, audioReady } = await import('../audio/player'));
+    ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady } = await import(
+      '../audio/player'
+    ));
   });
 
   it('reports the output shut, and opens it only on the gesture', () => {
@@ -232,6 +249,94 @@ describe('before a gesture', () => {
     playSfx(lifeSfx.HOP);
 
     expect(FakeAudioContext.last?.oscillators).toHaveLength(lifeSfx.HOP.length);
+  });
+});
+
+// The same frozen clock reached the other way. Once a gesture has opened the
+// output the context is non-null for the rest of the session, but the browser
+// can suspend it behind our back — a backgrounded tab, an iOS interruption —
+// and 人生ゲーム goes on being driven by Firestore snapshots the whole time.
+// Scheduling into that is the original pile-up with an extra step.
+describe('while the browser has suspended the context', () => {
+  const suspend = (): void => {
+    const ac = FakeAudioContext.last as FakeAudioContext;
+    ac.state = 'suspended';
+  };
+
+  it('reports the output shut again', () => {
+    expect(audioReady()).toBe(true);
+
+    suspend();
+
+    expect(audioReady()).toBe(false);
+  });
+
+  it('drops cues rather than queueing them against a frozen clock', () => {
+    const before = FakeAudioContext.last?.oscillators.length ?? 0;
+    suspend();
+
+    playSfx(lifeSfx.THROW);
+    playSfx(lifeSfx.HOP);
+
+    expect(FakeAudioContext.last?.oscillators).toHaveLength(before);
+  });
+
+  it('starts no loop against it either', () => {
+    suspend();
+
+    startBgm(lifeBgmLoop(0));
+
+    expect(FakeAudioContext.last?.oscillators).toHaveLength(0);
+  });
+
+  // The gesture that resumes it is also the one that re-opens the output, so
+  // nothing is lost past the suspension itself.
+  it('takes cues again once a gesture resumes it', () => {
+    suspend();
+    unlockAudio();
+
+    playSfx(lifeSfx.HOP);
+
+    expect(audioReady()).toBe(true);
+    expect(FakeAudioContext.last?.oscillators).toHaveLength(lifeSfx.HOP.length);
+  });
+});
+
+// A cue is many voices spread over up to 1.6s, each scheduled the moment it
+// is asked for. A guard at the asking can only stop the next cue, never the
+// one already in the air — so the error latch needs something to pull.
+describe('stopSfx', () => {
+  it('cuts a cue already scheduled', () => {
+    playSfx(lifeSfx.GOAL_FANFARE);
+    const bus = FakeAudioContext.last?.gains[0] as FakeGain;
+
+    stopSfx();
+
+    expect(bus.disconnected).toBe(true);
+  });
+
+  it('leaves the tune alone — the two have their own outputs', () => {
+    startBgm(lifeBgmLoop(0));
+    const bgmBus = FakeAudioContext.last?.gains[0] as FakeGain;
+
+    stopSfx();
+
+    expect(bgmBus.disconnected).toBe(false);
+  });
+
+  it('takes cues again afterwards, on a fresh output', () => {
+    playSfx(lifeSfx.HOP);
+    stopSfx();
+    const ac = FakeAudioContext.last as FakeAudioContext;
+    const voices = ac.oscillators.length;
+    const gains = ac.gains.length;
+
+    playSfx(lifeSfx.LAND);
+
+    expect(ac.oscillators).toHaveLength(voices + lifeSfx.LAND.length);
+    // The bus is the first gain built by that call, and it is a live one —
+    // scheduling into the disconnected old bus would be silence.
+    expect(ac.gains[gains].disconnected).toBe(false);
   });
 });
 
