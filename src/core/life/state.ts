@@ -133,6 +133,25 @@ export interface TurnLog {
    * `exam.required` is: the splash prints this number, the floor at zero
    * means it is not always the stage's full rate, and stress can move again
    * before another client renders this log.
+   *
+   * What a client from *before* やすむ makes of this log is a deliberate,
+   * bounded degradation — the `LEGACY_STEP` tradeoff pointing the other way.
+   * Such a client accepts the room (its `isRenderable` validates known log
+   * fields and ignores unknown ones) and folds the state correctly, but its
+   * `playTurn` has no rest branch, so the log falls through to the walk: it
+   * throws the board's die at `roll: 0`, which `dieIcon` draws as the blank
+   * face, then walks `from === to`, which moves nobody. The result is a
+   * silent blank throw where the break's splash should be, and the turn ends
+   * normally with every client agreeing on the state.
+   *
+   * The alternatives are both worse. Dressing the break up as a beat the old
+   * bundle already knows means forging the field that names it — a `bought`
+   * card id, a `job`, an `exam` — and its `isRenderable` rejects a `bought`
+   * or `job` that names nothing real, which would wedge the very clients this
+   * is meant to spare; a *real* id would leave a lie in a synced document
+   * that this bundle then has to special-case forever. Gating the button on
+   * every client's version needs a version handshake the room has no field
+   * for. A blank die for the length of one deploy is the cheaper cost.
    */
   rest?: { stress: number };
   /** おまもり fired on this landing: the square's event was never drawn. */
