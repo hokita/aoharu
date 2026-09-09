@@ -300,6 +300,9 @@ export class LifeLobbyScene extends Phaser.Scene {
       label: 'なまえを入力',
       value: loadPlayerName(),
       signal: controller.signal,
+      // 人生ゲーム's lobby is daylight; promptName defaults to 青鳥's night
+      // palette, so this is the one caller that has to opt out of it.
+      theme: 'day',
     });
     if (this.promptAbort === controller) this.promptAbort = null;
     if (name === null) return;
