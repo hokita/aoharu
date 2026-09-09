@@ -177,20 +177,39 @@ tangent is ~180°, which would print `GOAL` upside down.
 `STAGE_LENGTH` 24 → 30. `GOAL_INDEX` follows. Nothing else hardcodes the
 length: `LifeScene`, `state.ts` and `room.ts` all derive from these two.
 
-Per stage the six added squares are **one カード, one ハート, and four
-tiered squares** — so per stage:
+(Written after 給料マス landed on main. Any square kind added to the
+board between this spec and its implementation needs the same treatment
+as 給料マス gets below: a row in the table, and a decision about whether
+its count scales with the length.)
 
-| | now | after |
-|---|---|---|
-| endpoints | 2 | 2 |
-| カードマス | 2 | 3 |
-| ハートマス | 2 | 3 |
-| tiered | 18 | 22 |
+Six squares are added per stage. 社会人 also carries 給料マス, which no
+other stage does, so it splits its six differently:
 
-The four added tiered squares are `+2 good, +1 great, +1 bad`.
-`terrible` count stays fixed at 2, deliberately: a longer board should
-not also be a crueller one, and holding the floor constant lowers the
-chance of hitting it per stage.
+| | 高校1年–大学 now | after | 社会人 now | after |
+|---|---|---|---|---|
+| endpoints | 2 | 2 | 2 | 2 |
+| カードマス | 2 | 3 | 2 | 3 |
+| ハートマス | 2 | 3 | 2 | 3 |
+| 給料マス | — | — | 3 | 4 |
+| tiered | 18 | 22 | 15 | 18 |
+| **total** | **24** | **30** | **24** | **30** |
+
+So the school stages add **one カード, one ハート and four tiered**; 社会人
+adds **one カード, one ハート, one 給料 and three tiered**.
+
+給料マス fires on *pass*, not on landing, so a full lap crosses all of
+them however long the board is — total salary per stage would be
+unchanged while the stage got a third longer, quietly cutting income per
+turn. A fourth payday holds the spacing: one per 7.3 playable squares
+now, one per 7.0 after. They stay spread, one per quarter of the board.
+
+Added tiered squares are `+2 good, +1 great, +1 bad` on the school
+stages and `+1 good, +1 great, +1 bad` on 社会人. **`terrible` counts
+stay exactly as they are**, deliberately: a longer board should not also
+be a crueller one, and holding the floor fixed lowers the chance of
+hitting it per stage. 社会人's positive-over-negative margin is the
+tightest on the board — 8 to 7 today — and this widens it to 10 to 8
+rather than narrowing it.
 
 Card and heart counts rise so their density holds rather than thinning
 across a longer board — and three of each lets the placement rule get
