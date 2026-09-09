@@ -102,6 +102,7 @@ import {
   buttonTexture,
   DIM_ALPHA,
   drawBackdrop,
+  fitFontSize,
   makeButton,
   popIn,
   restOverlay,
@@ -213,6 +214,20 @@ const CARD_USED_SUFFIX = 'をつかった';
 const CARD_TARGET_ARROW = '→ ';
 /** The rest splash: 「◯◯はひとやすみ」 over what the break shed. */
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
+/** The size a result row is drawn at when it fits, and its floor when not. */
+const RESULT_ROW_SIZE = 20;
+/**
+ * Small, but still the panel's own type rather than a scaled-down texture —
+ * only a row carrying a full name, a large family and several awards at once
+ * ever reaches it.
+ */
+const RESULT_ROW_MIN_SIZE = 12;
+/**
+ * The width a result row is fitted to: the result panel's own, which is
+ * `WIDTH - 80`, less a small margin so the longest row stops short of the
+ * rounded corners rather than touching them.
+ */
+const RESULT_ROW_WIDTH = WIDTH - 100;
 
 /**
  * The HUD grid above the board: six stats, three to a row.
@@ -2620,6 +2635,24 @@ export class LifeScene extends Phaser.Scene {
         text,
         `${row + 1}位  ${entry.name}${family}${badges}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
       );
+      // Shrunk to the panel when the row runs long. Nothing here is bounded
+      // by the layout — a ten-character name, up to nine 💍👶 of family, and
+      // the award badges all arrive at runtime — and the row is one
+      // unwrapped, centred line, so an overrun is simply clipped off both
+      // edges. Re-fitted from RESULT_ROW_SIZE every draw rather than from
+      // whatever the last one settled on, or a long row would ratchet the
+      // size down and keep it there for every later match.
+      text.setFontSize(
+        fitFontSize(
+          (size) => {
+            text.setFontSize(size);
+            return text.width;
+          },
+          RESULT_ROW_WIDTH,
+          RESULT_ROW_SIZE,
+          RESULT_ROW_MIN_SIZE,
+        ),
+      );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
@@ -3150,7 +3183,9 @@ export class LifeScene extends Phaser.Scene {
     // One row per seat: a four-player ranking is the result now, not one
     // player's six stats.
     this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
-      this.add.text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: '20px' }).setOrigin(0.5),
+      this.add
+        .text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: `${RESULT_ROW_SIZE}px` })
+        .setOrigin(0.5),
     );
     // The medal sits in its own column left of the centred row text: one
     // texture, tinted gold, silver or bronze per rank when the panel shows.
