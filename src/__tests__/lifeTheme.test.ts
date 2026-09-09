@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TIERS } from '../core/life/board';
 import { STAT_KEYS } from '../core/life/stats';
+import { tileTexture } from '../ui/lifeTextures';
 import {
   dieIcon,
   LIFE_ICON_FILES,
@@ -84,6 +85,45 @@ describe('dieIcon', () => {
     for (const face of faces) {
       expect(LIFE_ICON_FILES[face]).toMatch(/\.svg$/);
     }
+  });
+
+  // スピードくつ adds 3 to a throw and stacks up to the hand cap, so an
+  // effective roll of 15 is reachable — far past the six faces the die
+  // has. Phaser answers an unregistered key with its missing-texture
+  // checkerboard rather than throwing, so without this the die would
+  // silently draw as a broken image on every client, in exactly the
+  // situation the card exists to create.
+  it('falls back to the blank face for a roll the die has no picture of', () => {
+    for (const roll of [0, 7, 9, 15, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(dieIcon(roll)).toBe('life-icon-die-blank');
+    }
+  });
+
+  // Read off a turn log, which is network data: a garbage roll must still
+  // name a texture that exists.
+  it('is total: anything unrecognizable draws the blank face', () => {
+    for (const garbage of [undefined, null, '3', {}, []]) {
+      expect(LIFE_ICON_FILES[dieIcon(garbage as unknown as number)]).toMatch(/\.svg$/);
+    }
+  });
+});
+
+describe('tileTexture', () => {
+  // カードマス has tier: null and no endpoint index, so without its own key
+  // it falls through to whichever fallback the caller picks — the bug this
+  // guards is that fallback landing on the gold ゴール chip.
+  it('gives カードマス its own key, distinct from every tier and both endpoints', () => {
+    const otherKeys = new Set([
+      ...TIERS.map((tier) => tileTexture(tier)),
+      tileTexture('start'),
+      tileTexture('goal'),
+    ]);
+
+    expect(otherKeys.has(tileTexture('card'))).toBe(false);
+  });
+
+  it('is stable: the same input always names the same key', () => {
+    expect(tileTexture('card')).toBe(tileTexture('card'));
   });
 });
 

@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { GOAL_INDEX, STAGES, TIERS } from '../core/life/board';
+import { MAX_ROLL_DELTA } from '../core/life/cards';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import { CHILD_BONUS } from '../core/life/romance';
 import {
   applyAdvance,
+  applyBuy,
   applyChoose,
   applyExam,
+  applyPlay,
   applySpin,
   canAdvance,
   canStart,
+  canUseCards,
   claimSeat,
   createRoom,
   isMatchLive,
@@ -30,7 +34,7 @@ import {
   seatOfPlayer,
   startMatch,
 } from '../core/life/room';
-import type { LifeState, Player, TurnLog } from '../core/life/state';
+import { type LifeState, type Player, SEQ_CEILING, type TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
@@ -45,12 +49,16 @@ function player(name: string, stats = START_STATS): Player {
     graduated: null,
     partner: 'none',
     children: 0,
+    cards: [],
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: false,
   };
 }
 
 /** A finished-shaped state: only `players` matters to `rankPlayers`. */
 function stateWith(...players: Player[]): LifeState {
-  return { players, turn: 0, stage: 0, last: null, finished: false };
+  return { players, turn: 0, stage: 0, last: null, finished: false, seq: 0 };
 }
 
 /**
@@ -1521,5 +1529,254 @@ describe('isRenderable with an exam log', () => {
     [42],
   ])('rejects a malformed exam of %p', (exam) => {
     expect(isRenderable(withLog(exam))).toBe(false);
+  });
+});
+
+describe('card actions through the room', () => {
+  it('applyBuy folds a buy for the turn player', () => {
+    const room = applyBuy(playing([0, 'cid-a']), 0);
+
+    expect(room.state?.players[0].cards).toHaveLength(1);
+  });
+
+  it('applyPlay folds a play', () => {
+    const base = playing([0, 'cid-a']);
+    const armed: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        players: base.state.players.map((p) => ({ ...p, cards: ['charm'] })),
+      },
+    };
+    const room = applyPlay(armed, { card: 'charm' });
+
+    expect(room.state?.players[0].shield).toBe(true);
+  });
+
+  it('both no-op outside a live match', () => {
+    const lobby = createRoom();
+    expect(applyBuy(lobby, 0)).toBe(lobby);
+    expect(applyPlay(lobby, { card: 'charm' })).toBe(lobby);
+  });
+});
+
+describe('canUseCards', () => {
+  it('is true for the turn player with a card or the price, in a closed window', () => {
+    const base = playing([0, 'cid-a'], [1, 'cid-b']);
+    expect(canUseCards(base, 'cid-a')).toBe(true); // START_STATS covers stage 0's price
+    expect(canUseCards(base, 'cid-b')).toBe(false); // not their turn
+    expect(canUseCards(base, 'cid-nobody')).toBe(false);
+  });
+
+  it('is false while a popup is open', () => {
+    const base = playing([0, 'cid-a']);
+    const open: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        last: {
+          player: 0,
+          roll: 1,
+          from: 0,
+          to: 1,
+          event: { label: 'x', effects: { money: 1 } },
+          advancedFrom: null,
+          step: 0,
+        },
+      },
+    };
+
+    expect(canUseCards(open, 'cid-a')).toBe(false);
+  });
+
+  it('is false for a broke, cardless player', () => {
+    const base = playing([0, 'cid-a']);
+    const broke: Room = {
+      ...base,
+      state: base.state && {
+        ...base.state,
+        players: base.state.players.map((p) => ({ ...p, stats: { ...p.stats, money: 0 } })),
+      },
+    };
+
+    expect(canUseCards(broke, 'cid-a')).toBe(false);
+  });
+});
+
+describe('isRenderable over card fields', () => {
+  const withPlayer = (fields: Record<string, unknown>): Room => {
+    const room = playing([0, 'cid-a']);
+    return {
+      ...room,
+      state: room.state && {
+        ...room.state,
+        players: room.state.players.map((p) => ({ ...p, ...fields })),
+      },
+    } as Room;
+  };
+
+  it('accepts absence (legacy) and well-shaped card fields', () => {
+    expect(isRenderable(playing([0, 'cid-a']))).toBe(true);
+    expect(isRenderable(withPlayer({ cards: ['boots', 'charm'] }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: 3, forcedRoll: 1, shield: true }))).toBe(true);
+  });
+
+  it('rejects malformed hands', () => {
+    expect(isRenderable(withPlayer({ cards: 'nope' }))).toBe(false);
+    expect(isRenderable(withPlayer({ cards: ['ninja'] }))).toBe(false);
+    expect(isRenderable(withPlayer({ cards: ['boots', 'boots', 'boots', 'boots'] }))).toBe(false);
+  });
+
+  it('rejects malformed modifiers', () => {
+    expect(isRenderable(withPlayer({ rollDelta: Number.NaN }))).toBe(false);
+    expect(isRenderable(withPlayer({ forcedRoll: 9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ shield: 'yes' }))).toBe(false);
+  });
+
+  // A fractional rollDelta is otherwise finite and inside the magnitude
+  // bound, so it would slip past every other check here — and then feed
+  // straight into the next spin's `Math.max(1, roll + rollDelta)`, landing
+  // on a fractional board index. See rollDeltaOf's own integer guard for
+  // the matching fix on the cards.ts side.
+  it('rejects a fractional rollDelta, still accepts an integer one', () => {
+    expect(isRenderable(withPlayer({ rollDelta: 0.5 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: -2.5 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: 3 }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: 0 }))).toBe(true);
+  });
+
+  // MAX_STAT_MAGNITUDE (1e9) used to be this field's bound, but a forged
+  // rollDelta sitting right at it still passes every other check — and
+  // then playCard's boots branch mints `+ 3` on top, exceeding it, so
+  // every client rejects the successor and the room wedges. An accepted
+  // rollDelta has to stay one the reducer can still add 3 to and have
+  // accepted, so the bound is MAX_ROLL_DELTA now, not the stat ceiling.
+  it('rejects a rollDelta at the old stat ceiling, accepts one at the real bound', () => {
+    expect(isRenderable(withPlayer({ rollDelta: 1e9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: -1e9 }))).toBe(false);
+    expect(isRenderable(withPlayer({ rollDelta: MAX_ROLL_DELTA }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: -MAX_ROLL_DELTA }))).toBe(true);
+    expect(isRenderable(withPlayer({ rollDelta: MAX_ROLL_DELTA + 1 }))).toBe(false);
+  });
+
+  it('bounds the play and buy log keys', () => {
+    const room = playing([0, 'cid-a']);
+    const withLast = (overrides: Record<string, unknown>): Room =>
+      ({
+        ...room,
+        state: room.state && { ...room.state, last: lastLike(overrides) },
+      }) as Room;
+
+    expect(isRenderable(withLast({ card: { id: 'boots', left: 1 } }))).toBe(true);
+    expect(isRenderable(withLast({ card: { id: 'mischief', target: 0, left: 0 } }))).toBe(true);
+    expect(isRenderable(withLast({ bought: 'charm' }))).toBe(true);
+    expect(isRenderable(withLast({ shielded: true }))).toBe(true);
+
+    expect(isRenderable(withLast({ card: { id: 'ninja', left: 0 } }))).toBe(false);
+    expect(isRenderable(withLast({ card: { id: 'boots', left: 99 } }))).toBe(false);
+    expect(isRenderable(withLast({ card: { id: 'mischief', target: 5, left: 0 } }))).toBe(false);
+    expect(isRenderable(withLast({ bought: 'ninja' }))).toBe(false);
+    expect(isRenderable(withLast({ shielded: 'yes' }))).toBe(false);
+  });
+});
+
+describe('isRenderable and seq', () => {
+  it('accepts a state with no seq at all — a document from before this field existed', () => {
+    const room = playing([0, 'cid-a']);
+    const { seq: _seq, ...rest } = room.state as LifeState;
+    const state = rest as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it('accepts a well-shaped seq on both state and last', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: 3, last: lastLike({ seq: 3 }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it('accepts last with no seq while state carries one', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: 3, last: lastLike({}) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  it.each([-1, 1.5, '1', {}, Number.NaN])('rejects a state.seq of %p', (seq) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq } as unknown as LifeState;
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it.each([-1, 1.5, '1', {}, Number.NaN])('rejects a last.seq of %p', (seq) => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), last: lastLike({ seq }) };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  // MAX_SAFE_INTEGER passes every check above — it is a non-negative safe
+  // integer — but every log-minting action computes `seq + 1`, which is no
+  // longer safe. An accepted state has to stay one the reducer can advance,
+  // so the ceiling sits one below the ordinary bound, on both fields.
+  it('rejects a state.seq of MAX_SAFE_INTEGER — its +1 would not be safe', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: Number.MAX_SAFE_INTEGER };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('rejects a last.seq of MAX_SAFE_INTEGER, for the same reason', () => {
+    const room = playing([0, 'cid-a']);
+    const state = {
+      ...(room.state as LifeState),
+      last: lastLike({ seq: Number.MAX_SAFE_INTEGER }),
+    };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
+  });
+
+  it('still accepts a large-but-incrementable seq, on both state and last', () => {
+    const room = playing([0, 'cid-a']);
+    const near = Number.MAX_SAFE_INTEGER - 1;
+    const state = { ...(room.state as LifeState), seq: near, last: lastLike({ seq: near }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  // Finding 1's fix: reduce now wraps the top seq value to 0 rather than
+  // incrementing past it, so isRenderable's accepted range — [0, SEQ_CEILING)
+  // — is exactly what the reducer can produce, top value included, with no
+  // headroom held back for a `+ 1` that no longer happens raw.
+  it('accepts every value in [0, SEQ_CEILING), including the top the reducer can mint', () => {
+    const room = playing([0, 'cid-a']);
+    const top = SEQ_CEILING - 1;
+    const state = { ...(room.state as LifeState), seq: top, last: lastLike({ seq: top }) };
+
+    expect(isRenderable({ ...room, state })).toBe(true);
+  });
+
+  // A real reducer-produced successor of the top value, via applySpin rather
+  // than a hand-built fixture: the wrap actually happens, and the room that
+  // results is one every client still accepts.
+  it('accepts the actual wrapped successor a spin produces at the top of the range', () => {
+    const room = playing([0, 'cid-a']);
+    const atTop = { ...room, state: { ...(room.state as LifeState), seq: SEQ_CEILING - 1 } };
+
+    const wrapped = applySpin(atTop, { type: 'spin', roll: 3, draw: 0.5 });
+
+    expect(wrapped.state?.seq).toBe(0);
+    expect(isRenderable(wrapped)).toBe(true);
+  });
+
+  // Still rejected: a seq at or past the ceiling is not one the reducer's
+  // wrap can ever produce, so it can only come from a forged document.
+  it('still rejects a genuinely out-of-range seq at SEQ_CEILING itself', () => {
+    const room = playing([0, 'cid-a']);
+    const state = { ...(room.state as LifeState), seq: SEQ_CEILING };
+
+    expect(isRenderable({ ...room, state })).toBe(false);
   });
 });

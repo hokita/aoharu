@@ -8,10 +8,13 @@
 
 import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, STAGES, TIERS } from './board';
+import { cardById, HAND_CAP, MAX_ROLL_DELTA } from './cards';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import { CHILD_BONUS, childrenOf } from './romance';
 import {
+  canBuy,
+  canPlay,
   createLife,
   type LifeAction,
   type LifeState,
@@ -20,8 +23,9 @@ import {
   ROULETTE_MAX,
   reduce,
   revealStep,
+  SEQ_CEILING,
 } from './state';
-import { STAT_KEYS, score } from './stats';
+import { MAX_STAT_MAGNITUDE, STAT_KEYS, score } from './stats';
 
 export const SEAT_COUNT = 4;
 
@@ -232,6 +236,36 @@ export function applyChoose(room: Room, job: string): Room {
   return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'choose', job }) };
 }
 
+/** Buys for the turn player; names normalized as in `applySpin`. */
+export function applyBuy(room: Room, draw: number): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'buy', draw }) };
+}
+
+/** Plays a card for the turn player; names normalized as in `applySpin`. */
+export function applyPlay(
+  room: Room,
+  play: { card: string; target?: number; face?: number },
+): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'play', ...play }) };
+}
+
+/**
+ * Whether `clientId` may open the カード panel: their own pre-spin window —
+ * the same conditions that arm ルーレット — with a card to play or the
+ * price of one. UI gating only: the reducer re-checks everything.
+ */
+export function canUseCards(room: Room, clientId: string): boolean {
+  if (!isRenderable(room) || room.state === null) return false;
+  if (room.owners[room.state.turn] !== clientId) return false;
+  const last = room.state.last;
+  if (last !== null && revealStep(last) < 2) return false;
+  return canPlay(room.state) || canBuy(room.state);
+}
+
 /**
  * Throws for the turn player's degree; names normalized as in `applySpin`,
  * for the same reason. Whether the throw is legal — the stage, the flag, the
@@ -349,16 +383,6 @@ export function playerIndexOf(room: Room, clientId: string): number | null {
 }
 
 /**
- * The largest magnitude isRenderable accepts for a single stat.
- *
- * Every value already has to be finite, but two finite values can still
- * sum to Infinity in score()'s addition — 1e9 is nowhere near a real
- * match's numbers (START_STATS.money is 100) but keeps six stats' worth
- * of headroom well under Number.MAX_VALUE.
- */
-const MAX_STAT_MAGNITUDE = 1e9;
-
-/**
  * The largest family isRenderable accepts. A match runs a few dozen spins
  * per player, so a count anywhere near this can only be a fabricated write.
  */
@@ -444,6 +468,41 @@ export function isRenderable(room: Room): boolean {
       return false;
     }
 
+    // Card fields: absent is legal (a pre-cards document); present must be
+    // well-shaped — the hand is drawn as buttons and the modifiers feed
+    // straight into movement arithmetic.
+    const cards = (p as { cards?: unknown }).cards;
+    if (cards !== undefined) {
+      if (!Array.isArray(cards) || cards.length > HAND_CAP) return false;
+      if (!cards.every((id) => cardById(id) !== null)) return false;
+    }
+    // The bound here is MAX_ROLL_DELTA, not MAX_STAT_MAGNITUDE: playCard's
+    // boots branch mints `rollDeltaOf(player) + 3`, and an accepted value
+    // must stay one that `+ 3` can still land inside this same check — the
+    // seq invariant fixed in isRenderable applies here too.
+    const rollDelta = (p as { rollDelta?: unknown }).rollDelta;
+    if (
+      rollDelta !== undefined &&
+      (typeof rollDelta !== 'number' ||
+        !Number.isInteger(rollDelta) ||
+        Math.abs(rollDelta) > MAX_ROLL_DELTA)
+    ) {
+      return false;
+    }
+    const forcedRoll = (p as { forcedRoll?: unknown }).forcedRoll;
+    if (
+      forcedRoll !== undefined &&
+      forcedRoll !== null &&
+      (typeof forcedRoll !== 'number' ||
+        !Number.isInteger(forcedRoll) ||
+        forcedRoll < 1 ||
+        forcedRoll > ROULETTE_MAX)
+    ) {
+      return false;
+    }
+    const shield = (p as { shield?: unknown }).shield;
+    if (shield !== undefined && typeof shield !== 'boolean') return false;
+
     // Absent is legal — a document from before romance existed — but a
     // present standing must be one the reducer writes: `romancePool` keys
     // eligibility off it, and a garbage value would silently offer nothing.
@@ -478,6 +537,22 @@ export function isRenderable(room: Room): boolean {
   const stage = (state as { stage?: unknown }).stage;
   if (typeof stage !== 'number' || !Number.isInteger(stage)) return false;
   if (stage < 0 || stage >= STAGES.length) return false;
+
+  // The match's monotonic log-sequence counter. Absent is legal — a
+  // document written before this field existed — but a present value must
+  // be one `reduce`'s own minting could actually have produced: a real,
+  // non-negative integer under SEQ_CEILING. That bound is not "one short of
+  // the reducer's own ceiling" the way it used to be: `reduce` now wraps the
+  // top value to 0 rather than incrementing past it (see `SEQ_CEILING` and
+  // `nextSeq` in state.ts), so this range is exactly what the reducer can
+  // produce — every value in it has a defined successor, the wrapped one
+  // included, and this predicate needs no headroom held back for `+ 1`.
+  const seq = (state as { seq?: unknown }).seq;
+  if (seq !== undefined) {
+    if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0 || seq >= SEQ_CEILING) {
+      return false;
+    }
+  }
 
   // 大学 does deal jobs — to whoever the exam turned away — but never to a
   // player whose `graduated` was never written, because `mustExam` holds
@@ -632,6 +707,22 @@ export function isRenderable(room: Room): boolean {
       if (l.step < 0 || l.step > 2) return false;
     }
 
+    // This log's own stamp from the match's monotonic sequence. Absent is
+    // legal, exactly like `step` above — a document written before this
+    // field existed — but a present value gets the same scrutiny as
+    // `state.seq`, ceiling included.
+    const logSeq = (l as { seq?: unknown }).seq;
+    if (logSeq !== undefined) {
+      if (
+        typeof logSeq !== 'number' ||
+        !Number.isSafeInteger(logSeq) ||
+        logSeq < 0 ||
+        logSeq >= SEQ_CEILING
+      ) {
+        return false;
+      }
+    }
+
     // A choose log names the job it granted; the splash draws that job's
     // label, so it gets the same scrutiny as player.job above.
     const logJob = (l as { job?: unknown }).job;
@@ -647,6 +738,36 @@ export function isRenderable(room: Room): boolean {
       const ex = logExam as { roll?: unknown; required?: unknown; passed?: unknown };
       if (!face(ex.roll) || !face(ex.required) || typeof ex.passed !== 'boolean') return false;
     }
+
+    // A play log names the card and victim the splash draws; a buy (or a
+    // カードマス landing) names what joined the hand. Bounded like `job`.
+    const logCard = (l as { card?: unknown }).card;
+    if (logCard !== undefined && logCard !== null) {
+      if (typeof logCard !== 'object') return false;
+      const c = logCard as { id?: unknown; target?: unknown; left?: unknown };
+      if (cardById(c.id) === null) return false;
+      if (
+        typeof c.left !== 'number' ||
+        !Number.isInteger(c.left) ||
+        c.left < 0 ||
+        c.left >= HAND_CAP
+      ) {
+        return false;
+      }
+      if (
+        c.target !== undefined &&
+        (typeof c.target !== 'number' ||
+          !Number.isInteger(c.target) ||
+          c.target < 0 ||
+          c.target >= players.length)
+      ) {
+        return false;
+      }
+    }
+    const bought = (l as { bought?: unknown }).bought;
+    if (bought !== undefined && cardById(bought) === null) return false;
+    const logShielded = (l as { shielded?: unknown }).shielded;
+    if (logShielded !== undefined && logShielded !== true) return false;
   }
 
   return true;

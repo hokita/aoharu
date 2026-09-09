@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LifeEvent, Square } from '../core/life/board';
-import type { TurnLog } from '../core/life/state';
+import { createLife, type LifeState, reduce, type TurnLog } from '../core/life/state';
 import {
   boardButtons,
   dealtTier,
@@ -126,7 +126,14 @@ describe('eventPanel', () => {
 describe('boardButtons', () => {
   it('leaves both live on an open board', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: true,
@@ -137,7 +144,14 @@ describe('boardButtons', () => {
   // リセット has to stay reachable or a vanished thrower strands the table.
   it('keeps リセット live under the event popup', () => {
     expect(
-      boardButtons({ event: true, result: false, status: false, job: false, exam: false }),
+      boardButtons({
+        event: true,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -146,7 +160,14 @@ describe('boardButtons', () => {
 
   it('disables both under the result panel', () => {
     expect(
-      boardButtons({ event: false, result: true, status: false, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: true,
+        status: false,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: false,
       status: false,
@@ -155,18 +176,47 @@ describe('boardButtons', () => {
 
   it('disables both under the status panel', () => {
     expect(
-      boardButtons({ event: false, result: false, status: true, job: false, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: true,
+        job: false,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: false,
       status: false,
     });
   });
 
+  // Locally dismissible, like the status panel: it strands nobody, so both
+  // buttons drop the same way.
+  it('disables both under the hand panel, like the status panel', () => {
+    expect(
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: false,
+        hand: true,
+      }),
+    ).toEqual({ reset: false, status: false });
+  });
+
   // Same stranding argument as the event popup: only the choosing player can
   // act, and if they close the tab the other three need a way out.
   it('keeps リセット live under the job modal', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: true, exam: false }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: true,
+        exam: false,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -178,7 +228,14 @@ describe('boardButtons', () => {
   // modal's own case only in which flag drives it — the rule is identical.
   it('keeps リセット live under the exam modal, and drops ステータス', () => {
     expect(
-      boardButtons({ event: false, result: false, status: false, job: false, exam: true }),
+      boardButtons({
+        event: false,
+        result: false,
+        status: false,
+        job: false,
+        exam: true,
+        hand: false,
+      }),
     ).toEqual({
       reset: true,
       status: false,
@@ -217,6 +274,24 @@ describe('turnKind', () => {
     expect(turnKind({ ...base, job: 'model' })).toBe(turnKind({ ...base, job: 'model' }));
   });
 
+  // Two snapshots of the SAME turn share a seq — only `step` moves between
+  // them, since `advance` never touches `seq` — so appending it must not
+  // turn a genuine reveal step into a new identity.
+  it('is the same for two snapshots of one turn even when a seq is present', () => {
+    const log: TurnLog = { ...base, roll: 4, to: 4, step: 0, seq: 7 };
+
+    expect(turnKind(log)).toBe(turnKind({ ...log, step: 1 }));
+  });
+
+  // A document written before this field existed has no `seq` key at all;
+  // its identity string must read exactly as it did before this fix, so an
+  // in-flight room mid-deploy does not change meaning underfoot.
+  it('a legacy log with no seq keeps its current identity string', () => {
+    const log: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
+
+    expect(turnKind(log)).toBe('play:boots::1');
+  });
+
   // Two different careers are two different beats, each with its own splash.
   it('separates one job from another', () => {
     expect(turnKind({ ...base, job: 'model' })).not.toBe(turnKind({ ...base, job: 'artist' }));
@@ -232,6 +307,89 @@ describe('turnKind', () => {
       expect(() => turnKind(log as unknown as TurnLog)).not.toThrow();
     }
     expect(turnKind({} as TurnLog)).toBe(turnKind({ ...base }));
+  });
+
+  // seq is read the same defensive way as every other field here: a garbage
+  // value must not throw, and must not get appended.
+  it('stays total over a garbage seq', () => {
+    for (const seq of ['nope', {}, [], Number.NaN, 1.5]) {
+      const log = { ...base, seq } as unknown as TurnLog;
+      expect(() => turnKind(log)).not.toThrow();
+      expect(turnKind(log)).toBe(turnKind(base));
+    }
+  });
+
+  it('separates plays, buys, and the spins around them', () => {
+    const play: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
+    const buy: TurnLog = { ...base, bought: 'boots' };
+
+    expect(turnKind(play)).not.toBe(turnKind(buy));
+    expect(turnKind(play)).not.toBe('spin');
+    expect(turnKind(buy)).not.toBe('spin');
+  });
+
+  it('two identical back-to-back plays are distinct via left', () => {
+    const first: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
+    const second: TurnLog = { ...base, card: { id: 'boots', left: 0 } };
+
+    expect(turnKind(first)).not.toBe(turnKind(second));
+  });
+
+  it('same play, two snapshots, same kind', () => {
+    const log: TurnLog = { ...base, card: { id: 'bill', target: 1, left: 0 } };
+
+    expect(turnKind(log)).toBe(turnKind({ ...log, card: { id: 'bill', target: 1, left: 0 } }));
+  });
+
+  // A カードマス landing also mints `bought`, but it moved the token — it
+  // must read as a spin so the walk still animates, not as a buy.
+  it('a カードマス landing is still a spin, not a buy', () => {
+    const landing: TurnLog = { ...base, roll: 3, to: 3, bought: 'boots' };
+    expect(turnKind(landing)).toBe('spin');
+  });
+
+  // The P2 fix, end to end, through the real reducer rather than hand-built
+  // logs — so this proves `reduce` itself stamps distinct identities, not
+  // just that `turnKind` would if handed them.
+  //
+  // play boots from a 3-card hand (log A, left: 2) → buy, missed by this
+  // client's listener (a Firestore listener routinely coalesces an
+  // intermediate snapshot away) → play boots again (log B, left: 2). A and B
+  // agree on every field `turnKind` used to read: card id, target, left,
+  // player, from, to, roll (all zero/constant — card logs never move the
+  // token). Only `seq` — which the missed buy also incremented — tells them
+  // apart, and that is exactly what LifeScene.isSameTurn needs to not
+  // swallow B's splash as a redelivery of A.
+  it('separates two identical consecutive plays when a buy intervenes between them', () => {
+    const base = createLife(['あなた']);
+    const armed: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        cards: ['boots', 'boots', 'boots'],
+        stats: { ...p.stats, money: 1_000_000 },
+      })),
+    };
+
+    const afterFirstPlay = reduce(armed, { type: 'play', card: 'boots' });
+    const logA = afterFirstPlay.last;
+    if (logA === null) throw new Error('a play always writes a log');
+
+    // The buy this client's listener coalesces away.
+    const afterBuy = reduce(afterFirstPlay, { type: 'buy', draw: 0 });
+    const afterSecondPlay = reduce(afterBuy, { type: 'play', card: 'boots' });
+    const logB = afterSecondPlay.last;
+    if (logB === null) throw new Error('a play always writes a log');
+
+    // Confirms the premise: every field turnKind read before this fix
+    // genuinely agrees between A and B.
+    expect(logA.card).toEqual(logB.card);
+    expect(logA.player).toBe(logB.player);
+    expect(logA.from).toBe(logB.from);
+    expect(logA.to).toBe(logB.to);
+    expect(logA.roll).toBe(logB.roll);
+
+    expect(turnKind(logA)).not.toBe(turnKind(logB));
   });
 });
 

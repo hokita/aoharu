@@ -13,6 +13,19 @@ import {
   STRESS_LIMIT,
   type Tier,
 } from './board';
+import {
+  billAmount,
+  buyPrice,
+  cardById,
+  drawCard,
+  forcedRollOf,
+  HAND_CAP,
+  handOf,
+  MAX_ROLL_DELTA,
+  rollDeltaOf,
+  shieldOf,
+  stressAmount,
+} from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
 import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
@@ -33,6 +46,14 @@ export interface Player {
   partner: Partner;
   /** How many 👶 the family has. Absent on a legacy document; read via childrenOf. */
   children: number;
+  /** Card ids in hand, ≤ HAND_CAP. Absent on a legacy document; read via handOf. */
+  cards: string[];
+  /** Pending spin bonus from スピードくつ. Absent on a legacy document; read via rollDeltaOf. */
+  rollDelta: number;
+  /** Pending forced face from ねらいうち/いじわる. Absent on a legacy document; read via forcedRollOf. */
+  forcedRoll: number | null;
+  /** おまもり armed. Absent on a legacy document; read via shieldOf. */
+  shield: boolean;
 }
 
 /**
@@ -75,12 +96,39 @@ export interface TurnLog {
    */
   exam?: { roll: number; required: number; passed: boolean };
   /**
+   * The card just bought (or drawn from a カードマス, on a spin log) —
+   * present only when a card changed hands; absent on every other kind
+   * (never `undefined`-valued: Firestore rejects that).
+   */
+  bought?: string;
+  /**
+   * The card just played — present only on a play log. `left` is how many
+   * cards remain in that hand, which makes two identical back-to-back
+   * plays distinct turns for `turnKind`; `target` names the victim of an
+   * attack card and is absent on a self card.
+   */
+  card?: { id: string; target?: number; left: number };
+  /**
    * The stage this spin closed out, or null. Positions are already reset by
    * the time the scene reads this log, so without it the advance is
    * indistinguishable from an ordinary landing on ゴール.
    */
   advancedFrom: number | null;
   step: RevealStep;
+  /** おまもり fired on this landing: the square's event was never drawn. */
+  shielded?: true;
+  /**
+   * This log's position in the match's monotonic sequence — stamped once,
+   * when `reduce` mints a NEW log, and never touched again by `advance`.
+   * Absent on a document written before this field existed.
+   *
+   * `left` alone cannot separate two identical consecutive plays once a buy
+   * in between is missed by a coalescing Firestore listener: both plays can
+   * land on the same card id, target, and post-play hand size. `seq` can't,
+   * because the missed buy still minted its own log and consumed a value —
+   * see `turnKind` in ui/lifeEvent.ts, which is what actually reads this.
+   */
+  seq?: number;
 }
 
 export interface LifeState {
@@ -91,6 +139,14 @@ export interface LifeState {
   stage: number;
   last: TurnLog | null;
   finished: boolean;
+  /**
+   * How many NEW logs `reduce` has minted so far. Every transition that
+   * mints one — spin, `buyCard`, `playCard`, `chooseJob`, `takeExam` —
+   * increments this and stamps the same value onto `last.seq`; `advance`
+   * touches neither, since it only walks an existing turn's reveal forward
+   * rather than opening a new one. See `TurnLog.seq` for why this exists.
+   */
+  seq: number;
 }
 
 /**
@@ -109,7 +165,9 @@ export type LifeAction =
   | { type: 'spin'; roll: number; draw: number }
   | { type: 'advance' }
   | { type: 'choose'; job: string }
-  | { type: 'exam'; roll: number };
+  | { type: 'exam'; roll: number }
+  | { type: 'buy'; draw: number }
+  | { type: 'play'; card: string; target?: number; face?: number };
 
 export const ROULETTE_MAX = 6;
 
@@ -125,12 +183,78 @@ export function createLife(names: string[]): LifeState {
       graduated: null,
       partner: 'none',
       children: 0,
+      cards: [],
+      rollDelta: 0,
+      forcedRoll: null,
+      shield: false,
     })),
     turn: 0,
     stage: 0,
     last: null,
     finished: false,
+    seq: 0,
   };
+}
+
+/**
+ * The width of the range `seq` lives in: every minted value is in
+ * `[0, SEQ_CEILING)`, and `nextSeq` wraps back to 0 rather than reaching this
+ * value. `isRenderable` (room.ts) imports this same constant, so the reducer
+ * and the validator agree on one number rather than two that could drift.
+ *
+ * `seq` exists so `turnKind` (ui/lifeEvent.ts) can tell two otherwise-
+ * identical *neighbouring* card plays apart — the missed-buy case `TurnLog.seq`
+ * documents. That only ever needs local uniqueness between adjacent turns,
+ * never a globally unique id, which is exactly what a wraparound counter
+ * still gives it: the two turns either side of a wrap are as distinct as any
+ * other two neighbours. Set to `Number.MAX_SAFE_INTEGER` so the range holds
+ * every safe integer; wrapping there instead of merely stopping short of it
+ * is what makes the accepted range closed under `reduce`'s own transition —
+ * see `nextSeq`. A real match reaching the wrap would need roughly 9e15
+ * actions, several orders of magnitude past anything short of a
+ * multi-lifetime bot.
+ */
+export const SEQ_CEILING = Number.MAX_SAFE_INTEGER;
+
+/**
+ * `state.seq`, defensively: a document written before this field existed has
+ * no such key, and Firestore rules cannot inspect it to reject a malformed
+ * value. Reading anything short of a real integer in `[0, SEQ_CEILING)` as 0
+ * is what keeps every minting site's arithmetic from ever producing NaN or
+ * an out-of-range value, which would fail `isRenderable` on every connected
+ * client the moment it synced.
+ *
+ * This function cannot assume `isRenderable`'s own bound held — only a
+ * forged document can carry a `seq` outside `[0, SEQ_CEILING)`, but if one
+ * slipped past anyway, reading it as 0 instead of trusting it keeps this
+ * function total on its own terms, the same belt this bundle already puts on
+ * `rollDeltaOf`. `nextSeq`, not this function, is what wraps a legitimate top
+ * value back to 0.
+ */
+function currentSeq(state: LifeState): number {
+  const seq = (state as { seq?: unknown }).seq;
+  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 && seq < SEQ_CEILING
+    ? seq
+    : 0;
+}
+
+/**
+ * The seq to stamp on a newly minted log: `currentSeq(state) + 1`, wrapped to
+ * 0 at `SEQ_CEILING` rather than incrementing past it.
+ *
+ * Without the wrap, whichever state happened to sit at `SEQ_CEILING - 1` —
+ * the top of the range `isRenderable` accepts — would mint a successor at
+ * exactly `SEQ_CEILING`, which `isRenderable` is bound to reject: an accepted
+ * state has to fold into another accepted state, not into one that wedges
+ * every client. Rejecting the *penultimate* value instead would not fix
+ * this, only move it — whatever the new top of the accepted range was would
+ * face the identical problem one step later. Wrapping is the only fix that
+ * terminates the class rather than relocating it, and it is safe to make
+ * because of what `seq` is actually FOR: see `SEQ_CEILING`'s own comment.
+ */
+function nextSeq(state: LifeState): number {
+  const seq = currentSeq(state) + 1;
+  return seq >= SEQ_CEILING ? 0 : seq;
 }
 
 /**
@@ -200,11 +324,13 @@ function chooseJob(state: LifeState, id: string): LifeState {
   const job = jobById(id);
   if (job === null || !canChoose(job, player.stats, player.graduated ?? null)) return state;
 
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) => (i === index ? { ...p, job: job.id } : p));
   return {
     ...state,
     players,
     turn: nextTurn(players, index),
+    seq,
     // Born closed: the choice has its own splash, not the event popup.
     last: {
       player: index,
@@ -215,6 +341,7 @@ function chooseJob(state: LifeState, id: string): LifeState {
       advancedFrom: null,
       step: 2,
       job: job.id,
+      seq,
     },
   };
 }
@@ -259,6 +386,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
   // student's board, and carry a job they never chose into 社会人, degree
   // gate and all. `isRenderable` lets such a room through deliberately, so
   // the clearing has to happen here.
+  const seq = nextSeq(state);
   const players = state.players.map((p, i) =>
     i === index ? { ...p, graduated: passed, job: null } : p,
   );
@@ -266,6 +394,7 @@ function takeExam(state: LifeState, roll: number): LifeState {
     ...state,
     players,
     turn: nextTurn(players, index),
+    seq,
     // Born closed: the result has its own splash, not the event popup.
     last: {
       player: index,
@@ -276,6 +405,176 @@ function takeExam(state: LifeState, roll: number): LifeState {
       advancedFrom: null,
       step: 2,
       exam: { roll, required, passed },
+      seq,
+    },
+  };
+}
+
+/**
+ * Whether the turn player may buy a card right now: their own pre-spin
+ * window, with room in the hand and money for the stage price. The same
+ * gates that block a spin (入試, 就職, finished) block the shop.
+ */
+export function canBuy(state: LifeState): boolean {
+  if (state.finished || mustChoose(state) || mustExam(state)) return false;
+  // The previous turn's event popup is still open (step 0 or 1) — a buy now
+  // would mint its own closed log over `state.last` and discard that reveal
+  // on every client. See canUseCards in room.ts, which makes this same check
+  // on the UI side; this is what makes it authoritative.
+  if (state.last !== null && revealStep(state.last) < 2) return false;
+
+  const player = state.players[state.turn];
+  if (player == null) return false;
+  return handOf(player).length < HAND_CAP && player.stats.money >= buyPrice(state.stage);
+}
+
+/** Sells the turn player a card. Total: an illegal buy changes nothing. */
+function buyCard(state: LifeState, draw: number): LifeState {
+  if (!canBuy(state)) return state;
+  if (typeof draw !== 'number' || !(draw >= 0 && draw <= 1)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const card = drawCard(draw, state.players.length);
+  const seq = nextSeq(state);
+  const players = state.players.map((p, i) =>
+    i === index
+      ? {
+          ...p,
+          cards: [...handOf(p), card.id],
+          stats: { ...p.stats, money: p.stats.money - buyPrice(state.stage) },
+        }
+      : p,
+  );
+  return {
+    ...state,
+    players,
+    seq,
+    // The turn does NOT pass: buying happens before the buyer's own throw.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      bought: card.id,
+      seq,
+    },
+  };
+}
+
+/**
+ * Whether the turn player may play a card right now: their own pre-spin
+ * window with at least one card in hand that could actually be played. A
+ * `self` card always qualifies; an `attack` card only qualifies when there
+ * is someone else at the table to hit — otherwise `playCard`'s target check
+ * would refuse it regardless. This matters on a legacy solo document (or
+ * one written before this fix) that already holds an attack card: without
+ * this, カード would light up over a hand where every つかう is inert. The
+ * gates before it are `canBuy`'s, minus money. Unknown hand entries — junk
+ * off the network — are skipped, not counted as playable.
+ */
+export function canPlay(state: LifeState): boolean {
+  if (state.finished || mustChoose(state) || mustExam(state)) return false;
+  // Same reveal gate as canBuy — see its comment.
+  if (state.last !== null && revealStep(state.last) < 2) return false;
+
+  const player = state.players[state.turn];
+  if (player == null) return false;
+  return handOf(player).some((id) => {
+    const card = cardById(id);
+    if (card === null) return false;
+    return card.kind === 'self' || state.players.length >= 2;
+  });
+}
+
+/** Plays one card from the turn player's hand. Total: illegal → unchanged. */
+function playCard(
+  state: LifeState,
+  action: { card: string; target?: number; face?: number },
+): LifeState {
+  if (!canPlay(state)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  const card = cardById(action.card);
+  const at = handOf(player).indexOf(action.card);
+  if (card === null || at === -1) return state;
+
+  // Each card resolves to a per-player patch; attack cards fill `hit` for
+  // the target too. Task 6 adds the attack branch — until then attack
+  // cards fall through to `return state`.
+  let self: Partial<Player> = {};
+  let hit: Partial<Player> | null = null;
+  let target: number | undefined;
+  if (card.kind === 'attack') {
+    target = action.target;
+    if (
+      typeof target !== 'number' ||
+      !Number.isInteger(target) ||
+      target < 0 ||
+      target >= state.players.length ||
+      target === index
+    ) {
+      return state;
+    }
+    const victim = state.players[target];
+    if (card.id === 'mischief') {
+      hit = { forcedRoll: 1 };
+    } else if (card.id === 'bill') {
+      // Routed through applyEffects, exactly like the ordinary event path,
+      // so a forged player already sitting at MAX_STAT_MAGNITUDE cannot be
+      // pushed past it into a successor isRenderable rejects — see
+      // applyEffects's own comment for why this has to be the one seam every
+      // stat mutation funnels through.
+      const amount = billAmount(state.stage);
+      self = { stats: applyEffects(player.stats, { money: amount }) };
+      hit = { stats: applyEffects(victim.stats, { money: -amount }) };
+    } else {
+      // stressball — the deck has no other attack ids; cardById vetted it.
+      hit = { stats: applyEffects(victim.stats, { stress: stressAmount(state.stage) }) };
+    }
+  } else if (card.id === 'boots') {
+    // Clamped so an accepted rollDelta at the bound stays accepted after
+    // this +3 — the same closure isRenderable's own ceiling depends on.
+    self = { rollDelta: Math.min(MAX_ROLL_DELTA, rollDeltaOf(player) + 3) };
+  } else if (card.id === 'charm') {
+    self = { shield: true };
+  } else if (card.id === 'aim') {
+    const face = action.face;
+    if (typeof face !== 'number' || !Number.isInteger(face) || face < 1 || face > ROULETTE_MAX) {
+      return state;
+    }
+    self = { forcedRoll: face };
+  } else {
+    return state;
+  }
+
+  const hand = handOf(player);
+  const cards = [...hand.slice(0, at), ...hand.slice(at + 1)];
+  const seq = nextSeq(state);
+  const players = state.players.map((p, i) => {
+    if (i === index) return { ...p, ...self, cards };
+    if (hit !== null && i === target) return { ...p, ...hit };
+    return p;
+  });
+  return {
+    ...state,
+    players,
+    seq,
+    // The turn does NOT pass: cards are played before the player's own throw.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      card: { id: card.id, left: cards.length, ...(target === undefined ? {} : { target }) },
+      seq,
     },
   };
 }
@@ -284,6 +583,8 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
   if (action.type === 'exam') return takeExam(state, action.roll);
+  if (action.type === 'buy') return buyCard(state, action.draw);
+  if (action.type === 'play') return playCard(state, action);
 
   // A late or duplicate spin moves no one. Deliberately not applied to
   // `advance`, as a defensive narrowing rather than one the current board
@@ -302,7 +603,9 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
 
   const index = state.turn;
   const player = state.players[index];
-  const to = Math.min(player.position + action.roll, GOAL_INDEX);
+  const forced = forcedRollOf(player);
+  const roll = forced ?? Math.max(1, action.roll + rollDeltaOf(player));
+  const to = Math.min(player.position + roll, GOAL_INDEX);
   // The event comes off the square landed *on*, so it cannot be drawn before
   // the move is resolved — which is why the action carries a raw draw rather
   // than an event the caller picked. A player with a job draws from that
@@ -317,6 +620,12 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     square.tier !== null && player.stats.stress >= STRESS_LIMIT
       ? downgradeTier(square.tier)
       : square.tier;
+  // カードマス deal a card, not an event — free, unlike the shop, which is
+  // what the tile's promise is. A full hand walks away with nothing.
+  const dealt =
+    square.card === true && handOf(player).length < HAND_CAP
+      ? drawCard(action.draw, state.players.length)
+      : null;
   // A job only means anything at 社会人. One held earlier can only have come
   // from a client predating 大学 — which reads this stage index as 社会人 and
   // will write a choice into it — and honouring it here would deal career
@@ -330,7 +639,18 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // downgraded pools — romance eligibility included.
   let romance: RomanceEvent | null = null;
   let event: LifeEvent | null = null;
-  if (tier) {
+  // おまもり blocks the tier about to be dealt, not the event it would have
+  // drawn: a bad-or-terrible landing is turned away before anything comes
+  // out of the pool, and is consumed doing it.
+  //
+  // `tier`, not `square.tier`, on purpose — stress downgrades a landing, so
+  // a good square can deal a bad event, and the charm is exactly what the
+  // player bought to be spared that one. Reading the square's promise
+  // instead would leave the charm inert on the landing it most needs to
+  // eat, and spend it on a bad square that stress had already soured past
+  // what it blocks.
+  const shielded = shieldOf(player) && (tier === 'bad' || tier === 'terrible');
+  if (tier && !shielded) {
     const base: LifeEvent[] = job ? job.events[tier] : STAGES[state.stage].events[tier];
     const pool: (LifeEvent | RomanceEvent)[] = [
       ...base,
@@ -349,6 +669,10 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     position: to,
     stats: event ? applyEffects(player.stats, event.effects) : player.stats,
     goal: to === GOAL_INDEX,
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: shielded ? false : shieldOf(player),
+    ...(dealt ? { cards: [...handOf(player), dealt.id] } : {}),
     ...(romance ? { partner: romance.sets, children: childrenOf(player) + romance.babies } : {}),
   };
   // An interaction event reaches the whole table: `others` lands on every
@@ -385,14 +709,16 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
     }));
   }
 
+  const seq = nextSeq(state);
   return {
     players,
     stage: advancing ? state.stage + 1 : state.stage,
     // Player 0 opens every stage; mid-stage the turn passes as before.
     turn: advancing ? 0 : nextTurn(players, index),
+    seq,
     last: {
       player: index,
-      roll: action.roll,
+      roll,
       from: player.position,
       to,
       event,
@@ -400,6 +726,9 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,
+      ...(shielded ? { shielded: true as const } : {}),
+      ...(dealt ? { bought: dealt.id } : {}),
+      seq,
     },
     finished: allGoal && state.stage === STAGES.length - 1,
   };

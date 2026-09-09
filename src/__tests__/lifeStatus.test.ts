@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
@@ -8,6 +9,7 @@ import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
+import { tileTexture } from '../ui/lifeTextures';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -29,6 +31,10 @@ function player(name: string): Player {
     graduated: null,
     partner: 'none',
     children: 0,
+    cards: [],
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: false,
   };
 }
 
@@ -48,7 +54,7 @@ function room(seated: [number, string][]): Room {
 }
 
 function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false, stage: 0 };
+  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0 };
 }
 
 /** A stand-in for the parts of LifeScene that eventOwnerText touches. */
@@ -234,6 +240,66 @@ describe('renderStatus', () => {
   });
 });
 
+/**
+ * A stand-in for the parts of LifeScene that paintStage touches: the layer
+ * it repaints into and the factory it draws images/badges/labels from. Real
+ * `STAGES` data drives it — this is the seam the ゴール-fallback bug lived
+ * in, so it is worth exercising against the actual board, not a trimmed one.
+ */
+function fakeBoardScene() {
+  const drawnKeys: string[] = [];
+  return {
+    drawnStage: -1,
+    boardLayer: { removeAll: vi.fn(), add: vi.fn() },
+    add: {
+      image: vi.fn((_x: number, _y: number, key: string) => {
+        drawnKeys.push(key);
+        const chip = { setDisplaySize: () => chip, setTint: () => chip };
+        return chip;
+      }),
+      circle: vi.fn(() => ({})),
+      text: vi.fn(() => ({ setOrigin: () => ({}) })),
+    },
+    drawnKeys,
+    paintStage: LifeScene.prototype['paintStage'],
+  };
+}
+
+describe('paintStage', () => {
+  // The bug this guards: a カードマス has tier: null like the endpoints do,
+  // so `square.tier ?? (index === 0 ? 'start' : 'goal')` used to paint it
+  // with the gold ゴール chip — ten of them per stage, none of them the
+  // finish line.
+  it('paints カードマス with its own chip, not the ゴール fallback', () => {
+    const scene = fakeBoardScene();
+
+    scene.paintStage(0);
+
+    // The tier-icon overlay is drawn through the same this.add.image, so
+    // only the first image per square — the tile chip itself — lines up
+    // one-to-one with board indices.
+    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+    const cardIndices = STAGES[0].board
+      .map((square, index) => (square.card ? index : -1))
+      .filter((index) => index >= 0);
+    expect(cardIndices.length).toBeGreaterThan(0);
+    for (const index of cardIndices) {
+      expect(chipKeys[index]).toBe(tileTexture('card'));
+      expect(chipKeys[index]).not.toBe(tileTexture('goal'));
+    }
+  });
+
+  it('leaves the endpoints on their own textures', () => {
+    const scene = fakeBoardScene();
+
+    scene.paintStage(0);
+
+    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+    expect(chipKeys[0]).toBe(tileTexture('start'));
+    expect(chipKeys[chipKeys.length - 1]).toBe(tileTexture('goal'));
+  });
+});
+
 /** A stand-in for the parts of LifeScene that refreshSpin reads. */
 function fakeSpinScene(overlays: {
   event?: boolean;
@@ -241,6 +307,7 @@ function fakeSpinScene(overlays: {
   status?: boolean;
   job?: boolean;
   exam?: boolean;
+  hand?: boolean;
 }) {
   const playing = room([
     [0, 'cid-a'],
@@ -260,6 +327,7 @@ function fakeSpinScene(overlays: {
     statusUi: { visible: overlays.status ?? false },
     jobUi: { visible: overlays.job ?? false },
     examUi: { visible: overlays.exam ?? false },
+    handUi: { visible: overlays.hand ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -471,6 +539,7 @@ function fakePanelScene() {
     statusUi: panel(),
     jobUi: panel(),
     examUi: panel(),
+    handUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -484,6 +553,11 @@ function fakePanelScene() {
     closeStatusButton: button(),
     boardResetButton: button(),
     statusButton: button(),
+    // closeCoveredHand retires the panel a popup or the result arrives over.
+    cardsButton: button(),
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
     renderStatus: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -497,7 +571,11 @@ function fakePanelScene() {
     // modal's own schedule — mustExamNow is false at stage 0 regardless.
     refreshExam() {},
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    // Stubbed: refreshBoardButtons hands カード its own refresh, and that
+    // button's rules are exercised where the panel is, not here.
+    refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
@@ -552,6 +630,32 @@ describe('panels that cover each other', () => {
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.statusButton.interactive).toBe(true);
+  });
+
+  // The カード panel sits at depth 20 beside the popup, so it is the same
+  // hazard as the status panel: its rows would go on taking taps over つぎへ.
+  // Reachable because `takeTurn` mints the spin without re-reading the board
+  // buttons, so カード can still be opened between なげる！ and the snapshot
+  // the popup arrives on.
+  it('closes the カード panel when an event popup opens', () => {
+    const scene = fakePanelScene();
+    scene.handUi.setVisible(true);
+
+    scene.setEventActive(true);
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+
+  // And the sharper half: the result's リセット clears the match for all four
+  // players, and it would be taking taps from underneath the hand.
+  it('closes the カード panel when the result panel opens', () => {
+    const scene = fakePanelScene();
+    scene.handUi.setVisible(true);
+
+    scene.setResultActive(true);
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.resetButton.interactive).toBe(true);
   });
 });
 
@@ -682,6 +786,7 @@ function stateAt(step: RevealStep): LifeState {
     stage: 0,
     last: turnAt(step),
     finished: false,
+    seq: 0,
   };
 }
 
@@ -754,10 +859,17 @@ function fakeAdvanceScene(clientId: string) {
     statusUi: panel(),
     jobUi: panel(),
     examUi: panel(),
+    handUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
     statusButton: eventButton(),
+    // takeTurn takes カード down with the die, and closeCoveredHand retires
+    // the panel a popup arrives over.
+    cardsButton: eventButton(),
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
     finishTurn: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -771,7 +883,11 @@ function fakeAdvanceScene(clientId: string) {
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
+    // Stubbed: refreshBoardButtons hands カード its own refresh, and that
+    // button's rules are exercised where the panel is, not here.
+    refreshCardsButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
+    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
     playTurn: LifeScene.prototype['playTurn'],
@@ -965,6 +1081,7 @@ function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
     stage: 0,
     last: turnB(event, step),
     finished: false,
+    seq: 0,
   };
 }
 
@@ -1024,6 +1141,86 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
   });
 });
 
+describe('reveal, on a shielded landing', () => {
+  // Two tabs share one clientId through localStorage, so one tab can hold
+  // カード open while the other commits the turn that shields it.
+  // `setEventActive(false)` does not reach it — `closeCoveredHand` only acts
+  // when a modal *opens* — so without this the shield splash would play and
+  // retire underneath the panel, unseen, leaving it up over stale rows. Same
+  // guard, same shape, as playCardUsed.
+  it('closes the カード panel before playing the shield splash', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    scene.handUi.setVisible(true);
+    const log: TurnLog = { ...turnAt(0), event: null, shielded: true };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+});
+
+describe('reveal, on a カードマス landing', () => {
+  // The spec's own words: a card square "draws a random card instead of an
+  // event (no event popup; the turn log announces the draw)." Before this
+  // fix, `bought` set alongside `event === null` fell straight into the
+  // silent finish below — the drawer learned only from a badge tick they
+  // might not notice until a later turn, and an observer never at all,
+  // which matters most for an attack card aimed at them.
+  it('plays the draw splash naming the card, instead of finishing silently', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.playSplash).toHaveBeenCalledWith(
+      'カードをひいた\nスピードくつ',
+      expect.any(Function),
+    );
+    expect(scene.finishTurn).not.toHaveBeenCalled();
+  });
+
+  // Same overlay hazard as the shielded landing just above: a watcher's
+  // second tab can hold カード or ステータス open while this tab commits the
+  // draw, and the splash would play and retire underneath either, unseen.
+  it('closes the カード panel and ステータス before playing the draw splash', () => {
+    const scene = {
+      ...fakeRevealScene('cid-a'),
+      playSplash: vi.fn(),
+      setStatusActive(active: boolean) {
+        this.statusUi.setVisible(active);
+      },
+    };
+    scene.handUi.setVisible(true);
+    scene.statusUi.setVisible(true);
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
+    const state: LifeState = { ...stateAt(0), last: log };
+
+    scene.reveal(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+    expect(scene.statusUi.visible).toBe(false);
+  });
+
+  // cardById is total over garbage off the network; a `bought` naming no
+  // known card must not throw, and must not draw a splash with nothing in
+  // it — the silent event === null finish is the right fallback here, the
+  // same one an ordinary eventless landing takes.
+  it('finishes silently, without an empty splash, when bought names no known card', () => {
+    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const log: TurnLog = { ...turnAt(0), event: null, bought: 'ninja' };
+    const state: LifeState = { ...stateAt(0), last: log };
+    const done = vi.fn();
+
+    expect(() => scene.reveal(log, state, done)).not.toThrow();
+
+    expect(scene.playSplash).not.toHaveBeenCalled();
+    expect(scene.finishTurn).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+});
+
 /**
  * Phaser's clock, as much of it as `commitOrRestore` uses: a delayed call
  * this test fires by hand, so the stall watchdog can be reached without
@@ -1069,10 +1266,11 @@ function fakeErrorScene(clientId: string) {
     commitAttempt: 0,
     turnText: fakeText(),
     time: fakeClock(),
-    // Stubbed: onError retires the job and exam modals, but their mechanics
-    // are not what these tests exercise.
+    // Stubbed: onError retires the job and exam modals and the カード panel,
+    // but their mechanics are not what these tests exercise.
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
+    setHandActive(_active: boolean) {},
     onError: LifeScene.prototype['onError'],
     advanceEvent: LifeScene.prototype['advanceEvent'],
     rearmNextButton: LifeScene.prototype['rearmNextButton'],
@@ -1338,6 +1536,22 @@ describe('advanceEvent, when the write never lands', () => {
 
     expect(scene.spinMode).toBe('roll');
   });
+
+  // カード goes down with the die, and for a sharper reason than tidiness:
+  // the pre-spin window is over the moment this write is minted, but nothing
+  // on this path re-reads the board buttons until the snapshot lands — so a
+  // live カード would open a panel over the very turn being committed.
+  it('takes カード down with the die when a spin is minted', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
+    scene.state = { ...stateAt(2), turn: 0 };
+    scene.cardsButton.interactive = true;
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.takeTurn();
+
+    expect(scene.cardsButton.interactive).toBe(false);
+  });
 });
 
 /**
@@ -1359,6 +1573,7 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     resultUi: { visible: false },
     jobUi: { visible: false },
     examUi: { visible: false },
+    handUi: { visible: false },
     activated: [] as boolean[],
     rendered: 0,
     setJobActive(active: boolean) {
@@ -1465,6 +1680,7 @@ function fakeExamScene(clientId: string, stage: number) {
     resultUi: { visible: false },
     jobUi: { visible: false },
     examUi: { visible: false },
+    handUi: { visible: false },
     examBar: fakeText(),
     examButton: fakeExamButton(),
     activated: [] as boolean[],
@@ -1611,5 +1827,325 @@ describe('onJobPressed', () => {
 
     expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
     expect(scene.activated).toEqual([]);
+  });
+});
+
+/** A splash's text/tween/timer stand-ins: chainable, and never fire. */
+function fakeSplashRig() {
+  const chainableText = () => {
+    const t = {
+      setOrigin() {
+        return t;
+      },
+      setAlpha() {
+        return t;
+      },
+      setDepth() {
+        return t;
+      },
+    };
+    return t;
+  };
+  return {
+    // Never invoked: onComplete never fires, so nothing past the initial
+    // tween setup runs — exactly as much of the splash as these guards
+    // need to have executed by.
+    add: { text: () => chainableText() },
+    tweens: { add: vi.fn() },
+    time: { delayedCall: vi.fn() },
+    halted: false,
+  };
+}
+
+/**
+ * A stand-in for the parts of LifeScene that `playJobChosen` touches: the
+ * two guards ahead of the splash, plus the splash rig so building it does
+ * not throw.
+ */
+function fakeJobChosenScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    ...fakeSplashRig(),
+    clientId,
+    eventUi: panel(),
+    statusUi: panel(),
+    handUi: panel(),
+    jobUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setJobActive(active: boolean) {
+      this.jobUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    playJobChosen: LifeScene.prototype['playJobChosen'],
+  };
+}
+
+describe('playJobChosen', () => {
+  // Same hazard as the shielded landing in reveal: a watcher's second tab can
+  // hold カード open while this tab commits the job choice, and the splash
+  // would play and retire underneath it, unseen.
+  it('closes the カード panel before playing the job splash', () => {
+    const scene = fakeJobChosenScene('cid-a');
+    scene.handUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      job: 'freeter',
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playJobChosen(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+
+  // playTurn returns early for a job choice without ever reaching reveal,
+  // so none of reveal's setEventActive(false) calls run for this beat. A
+  // watcher whose listener coalesced away the previous event's closing
+  // snapshot can still be showing that stale popup when this job-choice log
+  // arrives — and refreshSpin reads eventUi.visible, so a popup left open
+  // here disables ルーレット for good, same wedge as the one Codex flagged
+  // on playCardUsed.
+  it('retires a stale event popup before playing the job splash', () => {
+    const scene = fakeJobChosenScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      job: 'freeter',
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playJobChosen(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playExamResult` touches: the
+ * two guards ahead of the die throw, plus the throw itself stubbed out —
+ * its own mechanics are exercised elsewhere, and stubbing it means its
+ * callback (where the verdict splash lives) never has to run for these
+ * guards, which fire before it is ever called.
+ */
+function fakeExamResultScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    eventUi: panel(),
+    statusUi: panel(),
+    handUi: panel(),
+    examUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setExamActive(active: boolean) {
+      this.examUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    throwDie: vi.fn(),
+    playExamResult: LifeScene.prototype['playExamResult'],
+  };
+}
+
+describe('playExamResult', () => {
+  // Same hazard again: a watcher's second tab can hold カード open while this
+  // tab commits the exam result, and 合格！/不合格… would play and retire
+  // underneath it, unseen.
+  it('closes the カード panel before playing the exam splash', () => {
+    const scene = fakeExamResultScene('cid-a');
+    scene.handUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 3,
+      from: 10,
+      to: 10,
+      event: null,
+      exam: { roll: 3, required: 50, passed: true },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playExamResult(log, state, vi.fn());
+
+    expect(scene.handUi.visible).toBe(false);
+  });
+
+  // playTurn returns early for an exam result without ever reaching reveal,
+  // so none of reveal's setEventActive(false) calls run for this beat. A
+  // watcher whose listener coalesced away the previous event's closing
+  // snapshot can still be showing that stale popup when this exam-result log
+  // arrives — and refreshSpin reads eventUi.visible, so a popup left open
+  // here disables ルーレット for good, same wedge as the one Codex flagged
+  // on playCardUsed.
+  it('retires a stale event popup before playing the exam splash', () => {
+    const scene = fakeExamResultScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 3,
+      from: 10,
+      to: 10,
+      event: null,
+      exam: { roll: 3, required: 50, passed: true },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'));
+
+    scene.playExamResult(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playCardUsed` touches: the
+ * two guards ahead of the splash, plus `playSplash` stubbed out — its own
+ * mechanics (and the finishTurn it drives) are exercised elsewhere, and
+ * stubbing it keeps this harness to the guards playCardUsed itself runs.
+ */
+function fakeCardUsedScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    eventUi: panel(),
+    statusUi: panel(),
+    handUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setStatusActive(active: boolean) {
+      this.statusUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    playSplash: vi.fn(),
+    playCardUsed: LifeScene.prototype['playCardUsed'],
+  };
+}
+
+describe('playCardUsed', () => {
+  // Codex's flagged finding: playTurn returns early for a card play without
+  // ever reaching reveal, so none of reveal's setEventActive(false) calls
+  // run for this beat. A watcher whose listener coalesced away the previous
+  // event's closing snapshot can still be showing that stale popup when this
+  // card-play log arrives — and refreshSpin reads eventUi.visible, so a
+  // popup left open here disables ルーレット on every device for good, with
+  // no further snapshot ever due to close it.
+  it('retires a stale event popup before playing the card-used splash', () => {
+    const scene = fakeCardUsedScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 0,
+      from: 5,
+      to: 5,
+      event: null,
+      card: { id: 'boots', left: 0 },
+      advancedFrom: null,
+      step: 0,
+    };
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    scene.playCardUsed(log, state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `playCardBought` touches: the
+ * one guard ahead of the immediate finish — no splash, so no rig needed.
+ */
+function fakeCardBoughtScene(clientId: string) {
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+  return {
+    clientId,
+    eventUi: panel(),
+    handUi: panel(),
+    setEventActive(active: boolean) {
+      this.eventUi.setVisible(active);
+    },
+    setHandActive(active: boolean) {
+      this.handUi.setVisible(active);
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    playCardBought: LifeScene.prototype['playCardBought'],
+  };
+}
+
+describe('playCardBought', () => {
+  // Same gap as playCardUsed, on the sibling beat: playTurn returns early
+  // for a card buy without ever reaching reveal, so a stale popup left over
+  // from a coalesced snapshot stays up through this beat too, wedging
+  // refreshSpin's read of eventUi.visible the same way.
+  it('retires a stale event popup before finishing the turn', () => {
+    const scene = fakeCardBoughtScene('cid-a');
+    scene.eventUi.setVisible(true);
+    const state = stateOf(player('ひろ'), player('さくら'));
+
+    scene.playCardBought(state, vi.fn());
+
+    expect(scene.eventUi.visible).toBe(false);
   });
 });

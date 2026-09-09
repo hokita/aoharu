@@ -47,8 +47,8 @@ export const PAWN_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-pawn-${seat}`)
 const PAWN_WIDTH = 34;
 const PAWN_HEIGHT = 42;
 
-/** The chip a square of `tier` is drawn with; endpoints get their own. */
-export function tileTexture(tier: Tier | 'start' | 'goal'): string {
+/** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
+export function tileTexture(tier: Tier | 'start' | 'goal' | 'card'): string {
   return `life-tile-${tier}`;
 }
 
@@ -331,6 +331,14 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
   ensureRoundedRect(scene, tileTexture('goal'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: 0x2c2440,
     stroke: 0xffb347,
+  });
+  // カードマス: a teal chip. The four tiers run green (great/good) to red
+  // (bad/terrible), start is navy blue and goal is purple/gold — teal is
+  // the one hue none of them touch, so a card square can't be mistaken for
+  // an event tile or either endpoint at a glance.
+  ensureRoundedRect(scene, tileTexture('card'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
+    fill: 0x123b3d,
+    stroke: 0x4fd8c4,
   });
   PLAYER_COLORS.forEach((color, seat) => {
     drawPawn(scene, PAWN_TEXTURES[seat], color);

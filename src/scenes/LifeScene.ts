@@ -11,6 +11,7 @@ import {
   STRESS_LIMIT,
   type Tier,
 } from '../core/life/board';
+import { type CardKind, cardById, handOf } from '../core/life/cards';
 import {
   EXAM_SUFFIX,
   EXAM_THROW_LABEL,
@@ -34,10 +35,13 @@ import {
 import { childrenOf, familyBadge, partnerOf } from '../core/life/romance';
 import {
   applyAdvance,
+  applyBuy,
   applyChoose,
   applyExam,
+  applyPlay,
   applySpin,
   canAdvance,
+  canUseCards,
   createRoom,
   isMyTurn,
   isRenderable,
@@ -53,6 +57,7 @@ import {
 import {
   type LifeState,
   mustChoose,
+  ROULETTE_MAX,
   revealStep,
   rollRoulette,
   type TurnLog,
@@ -68,9 +73,11 @@ import {
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { handPanel, targetOptions } from '../ui/lifeCards';
 import {
   addPressEffect,
   BUTTON_LABEL_CSS,
+  type Button,
   buttonTexture,
   DIM_ALPHA,
   drawBackdrop,
@@ -165,6 +172,24 @@ const STAGE_SPLASH_HOLD = 900;
 const STAGE_RETURN_DURATION = 300;
 
 /**
+ * What a spent おまもり says over the board. The landing's event was never
+ * drawn, so without this the square reads as an empty one and the charm looks
+ * like it did nothing.
+ */
+const SHIELD_SPLASH = 'おまもりはつどう';
+/**
+ * What a カードマス landing says instead of the popup it never opens: the
+ * square deals a card, not an event, so without this the drawer's own badge
+ * tick is the only sign a card changed hands — and an attack card aimed at
+ * someone else at the table would land with no announcement at all.
+ */
+const CARD_DRAWN_PREFIX = 'カードをひいた\n';
+/** The play splash's connective: 「◯◯が(カード)をつかった」. */
+const CARD_USED_SUFFIX = 'をつかった';
+/** How that splash names an attack card's victim, on a line of its own. */
+const CARD_TARGET_ARROW = '→ ';
+
+/**
  * The HUD grid above the board: six stats, three to a row.
  *
  * The first row sits where the old single 所持金 readout's top edge did —
@@ -203,6 +228,20 @@ const STATUS_BUTTON_Y = 775;
 const STATUS_BUTTON_HEIGHT = 40;
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
+
+/**
+ * カード, in the strip ステータス leaves free on the right of the same band —
+ * same y and same height, because the band is only 54px tall and a second row
+ * of buttons would collide with either the board above or ルーレット below.
+ */
+const CARDS_BUTTON_X = 358;
+const CARDS_BUTTON_WIDTH = 108;
+/** Vertical pitch of one row in the カード panel, hand rows and shop alike. */
+const HAND_ROW_HEIGHT = 60;
+/** The topmost hand row, measured from the panel's own centre. */
+const HAND_ROW_TOP = -100;
+/** Where the shop row sits, under however few cards the hand holds. */
+const HAND_SHOP_Y = 100;
 
 /**
  * The event popup's stat grid: two columns of three, one cell per stat.
@@ -324,6 +363,43 @@ export class LifeScene extends Phaser.Scene {
   private statusButton!: Phaser.GameObjects.Image;
   private closeStatusButton!: Phaser.GameObjects.Image;
 
+  /** カード, beside ステータス: hidden outright while spectating. */
+  private cardsButton!: Phaser.GameObjects.Image;
+  private cardsLabel!: Phaser.GameObjects.Text;
+  /** The hand size badge inside that button — `3まい`. */
+  private cardsCount!: Phaser.GameObjects.Text;
+
+  private handUi!: Phaser.GameObjects.Container;
+  private handInner!: Phaser.GameObjects.Container;
+  private handDim!: Phaser.GameObjects.Rectangle;
+  private handTitle!: Phaser.GameObjects.Text;
+  /**
+   * The panel's middle, rebuilt from scratch on every open and on every mode
+   * swap. The hand holds at most HAND_CAP cards, so destroying three rows and
+   * building three more costs nothing — and it buys the panel out of any
+   * stale-cell bookkeeping, which is what every other panel here pays for a
+   * fixed row count with.
+   */
+  private handRows!: Phaser.GameObjects.Container;
+  /**
+   * Every button currently inside `handRows`. Held separately from the
+   * container because a hidden container's interactive children still land in
+   * the pointer hit-test, so each hide has to disable them one by one — see
+   * setEventActive.
+   */
+  private handButtons: Phaser.GameObjects.Image[] = [];
+  private closeHandButton!: Phaser.GameObjects.Image;
+  private closeHandLabel!: Phaser.GameObjects.Text;
+  /**
+   * Which face the one panel is wearing: the hand itself, or the picker an
+   * attack card (`target`) or ねらいうち (`face`) opens. The pickers are
+   * modes rather than panels of their own so the backdrop never blinks
+   * between the two taps of one play.
+   */
+  private handMode: 'hand' | 'target' | 'face' = 'hand';
+  /** The card a picker is collecting an argument for, or null. */
+  private pendingCard: string | null = null;
+
   private jobUi!: Phaser.GameObjects.Container;
   private jobInner!: Phaser.GameObjects.Container;
   private jobDim!: Phaser.GameObjects.Rectangle;
@@ -375,6 +451,11 @@ export class LifeScene extends Phaser.Scene {
     this.tumbling = false;
     // The previous visit's ticker died with its scene; only the ref is stale.
     this.tumbleTicker = null;
+    // Same for the previous visit's カード panel: its buttons died with the
+    // scene, and the panel is rebuilt closed on the hand's own face.
+    this.handMode = 'hand';
+    this.pendingCard = null;
+    this.handButtons = [];
     // boardLayer itself is rebuilt below, empty — without this, a new visit
     // that also starts on the previous visit's last-painted stage would find
     // paintStage's guard already satisfied and leave that fresh container
@@ -470,12 +551,45 @@ export class LifeScene extends Phaser.Scene {
       .on('pointerdown', () => this.setStatusActive(true));
     addPressEffect(this, status);
 
+    // Unlike ステータス this one does write, so it starts dead and hidden and
+    // is armed only by refreshCardsButton — which is also what keeps it off a
+    // spectator's screen entirely.
+    const cards = makeButton(
+      this,
+      CARDS_BUTTON_X,
+      STATUS_BUTTON_Y,
+      CARDS_BUTTON_WIDTH,
+      STATUS_BUTTON_HEIGHT,
+      'カード',
+      'ghost',
+      16,
+    );
+    this.cardsButton = cards.image.setVisible(false).on('pointerdown', () => this.onCardsPressed());
+    // The label hugs the left of the button so the count badge can hug the
+    // right; makeButton centres it by default.
+    this.cardsLabel = cards.label
+      .setX(CARDS_BUTTON_X - 42)
+      .setOrigin(0, 0.5)
+      .setVisible(false);
+    this.cardsCount = this.add
+      .text(CARDS_BUTTON_X + 42, STATUS_BUTTON_Y, '', {
+        ...TEXT_STYLE,
+        fontSize: '12px',
+        color: DIM,
+      })
+      .setOrigin(1, 0.5)
+      .setVisible(false);
+    addPressEffect(this, cards);
+
     this.buildEventUi();
     this.buildResultUi();
     // Before anything can call refreshBoardButtons, which reads statusUi.
     this.buildStatusUi();
     this.buildJobUi();
     this.buildExamUi();
+    // Before anything can call refreshSpin or refreshBoardButtons, both of
+    // which read handUi.
+    this.buildHandUi();
     this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
@@ -550,7 +664,11 @@ export class LifeScene extends Phaser.Scene {
       const { x, y } = tileCenter(index);
 
       this.boardLayer.add(
-        this.add.image(x, y, tileTexture(square.tier ?? (index === 0 ? 'start' : 'goal'))),
+        this.add.image(
+          x,
+          y,
+          tileTexture(square.card ? 'card' : (square.tier ?? (index === 0 ? 'start' : 'goal'))),
+        ),
       );
       if (square.tier) {
         this.boardLayer.add(this.add.image(x, y, badgeTexture(square.tier)));
@@ -695,6 +813,9 @@ export class LifeScene extends Phaser.Scene {
     this.setResultActive(false);
     this.setJobActive(false);
     this.setExamActive(false);
+    // Same reasoning as the job modal: every button in the カード panel is a
+    // write, and under this latch `this.room` *is* the corrupt document.
+    this.setHandActive(false);
     // The banner may still wear the choosing line's smaller type.
     this.turnText.setFontSize(20).setText('エラー');
     this.cancelTumble();
@@ -738,6 +859,8 @@ export class LifeScene extends Phaser.Scene {
     // see updates to.
     this.setJobActive(false);
     this.setExamActive(false);
+    // And the カード panel with them, for exactly the same reason.
+    this.setHandActive(false);
     this.turnText.setFontSize(20).setText('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
@@ -844,6 +967,28 @@ export class LifeScene extends Phaser.Scene {
         this.setEventActive(true);
       }
       done();
+      return;
+    }
+
+    // A card played: no die, no walk — the splash is the whole beat, and the
+    // log is born closed. After isSameTurn for the same reason the job splash
+    // is: `turnKind` separates a play from the spin that follows it, so a
+    // redelivered snapshot of this same play does not replay the splash.
+    if (log.card != null) {
+      this.playCardUsed(log, state, done);
+      return;
+    }
+
+    // A card bought: no splash — it is the buyer's own tap, and the panel
+    // closing over a badge that has ticked up is the feedback. But it must
+    // still be caught here rather than fall through: a buy log carries
+    // roll 0 and from === to, so the walk below would be a no-op while
+    // `throwDie` threw the board's die at a face that does not exist.
+    // `roll === 0` is what tells this from a カードマス landing, which mints
+    // `bought` on a log that really did move a token — the same test
+    // `turnKind` makes, for the same reason.
+    if (log.bought != null && log.roll === 0) {
+      this.playCardBought(state, done);
       return;
     }
 
@@ -1199,17 +1344,29 @@ export class LifeScene extends Phaser.Scene {
    *
    * A write that does not land re-arms ルーレット through `refreshSpin`,
    * which re-reads whose turn it is: if the room moved on under a slow write,
-   * the button correctly stays down.
+   * the button correctly stays down. カード is re-armed beside it through
+   * `refreshCardsButton`, which re-reads the same room the same way.
+   *
+   * Both buttons go down here, not just the die. The card window closes the
+   * moment this write is minted — `canUseCards` is the pre-spin window, and
+   * the spin has been thrown — but that is only *read* at the next
+   * `refreshBoardButtons`, which nothing on this path runs until the snapshot
+   * lands. Left live, カード would open a panel over the very turn this
+   * commits, stacked at depth 20 beside the popup it opens.
    */
   private takeTurn(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinMode('disabled');
+    this.cardsButton.disableInteractive();
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
     this.commitOrRestore(
       applySpin(this.room, { type: 'spin', roll, draw }),
-      () => this.refreshSpin(),
+      () => {
+        this.refreshSpin();
+        this.refreshCardsButton();
+      },
       'spin',
     );
   }
@@ -1446,6 +1603,51 @@ export class LifeScene extends Phaser.Scene {
     }
     this.syncTokens(state);
 
+    // おまもり ate the landing: the reducer already stripped the event and
+    // born the log closed, so there is nothing to open — the splash is the
+    // whole reveal, and it is what tells the player their charm was spent
+    // rather than that they landed on an empty square. Before the
+    // `event === null` return below, which a shielded log also satisfies.
+    if (log.shielded === true) {
+      // Same stale-popup hazard as the two returns below: an earlier turn's
+      // card may still be up, and finishTurn's refreshSpin reads it.
+      this.setEventActive(false);
+      // Two tabs share one clientId through localStorage, so one tab can
+      // hold カード open while the other commits the turn that shields it.
+      // Guarded because setHandActive re-enters refreshSpin,
+      // refreshBoardButtons and both modal refreshes; on the ordinary path
+      // there is nothing to close.
+      if (this.handUi.visible) this.setHandActive(false);
+      // A watcher may have opened ステータス while waiting on this turn, and
+      // it sits at depth 20 against the splash's 19 — so without this the
+      // whole beat would play and retire underneath it, unseen. The same
+      // guard, in the same shape, as playJobChosen, playExamResult and
+      // playCardUsed; playJobChosen spells the reasoning out in full.
+      if (this.statusUi.visible) this.setStatusActive(false);
+      this.playSplash(SHIELD_SPLASH, done);
+      return;
+    }
+
+    // カードマス dealt a card instead of an event — the spec's own words:
+    // "no event popup; the turn log announces the draw." Without this the
+    // draw showed up nowhere but the drawer's own badge, which they would
+    // not see until a later turn, and observers never at all — worst for an
+    // attack card aimed at them. Checked after `shielded` so a malformed log
+    // carrying both fields still plays the shield splash, not this one; and
+    // `cardById` is total over garbage — a `bought` naming no known card
+    // falls through to the silent `event === null` finish below rather than
+    // draw an empty splash.
+    if (log.bought != null) {
+      const label = cardById(log.bought)?.label;
+      if (label !== undefined) {
+        this.setEventActive(false);
+        if (this.handUi.visible) this.setHandActive(false);
+        if (this.statusUi.visible) this.setStatusActive(false);
+        this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
+        return;
+      }
+    }
+
     if (log.event === null) {
       // Retires whatever popup an *earlier* turn left on screen. playTurn
       // only reaches reveal on the different-turn path, so this log is not
@@ -1657,6 +1859,20 @@ export class LifeScene extends Phaser.Scene {
    */
   private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
     this.setJobActive(false);
+    // playTurn returns early for a job choice without ever reaching reveal,
+    // so none of reveal's setEventActive(false) calls run for this beat. A
+    // watcher whose listener coalesced away the previous event's closing
+    // snapshot can still be showing that stale popup when this log arrives —
+    // and finishTurn's refreshSpin reads eventUi.visible, so left stale it
+    // disables ルーレット on every device for good. Unguarded, matching the
+    // shielded branch in reveal: setEventActive already no-ops when nothing
+    // is open.
+    this.setEventActive(false);
+    // Two tabs share one clientId through localStorage, so one tab can hold
+    // カード open while the other commits the job choice. Guarded because
+    // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.handUi.visible) this.setHandActive(false);
     // A watcher may have opened ステータス while waiting on this turn, and it
     // sits at depth 20 against the splash's 19 — so without this the whole
     // beat would play and retire underneath it, unseen. `closeCoveredStatus`
@@ -1713,6 +1929,121 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * A line over the board, held, then the ordinary end-of-turn path.
+   *
+   * The shape playStageAdvance and playJobChosen each spell out for
+   * themselves, factored out here because the two card beats need it a third
+   * and fourth time: fade in, hold, fade out, `finishTurn`, `done`. Depth 19,
+   * under the overlays at 20 — a splash never covers a popup — and the same
+   * latch-mid-hold contract as the other two: an error banner set while the
+   * splash held must not be painted over, but `done()` still runs so the
+   * queue drains.
+   */
+  private playSplash(text: string, done: () => void): void {
+    const splash = this.add
+      .text(WIDTH / 2, HEIGHT / 2 - 60, text, {
+        ...TEXT_STYLE,
+        fontSize: '28px',
+        color: ACCENT_CSS,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setAlpha(0)
+      .setDepth(19);
+
+    this.tweens.add({
+      targets: splash,
+      alpha: { from: 0, to: 1 },
+      scale: { from: 0.6, to: 1 },
+      duration: 350,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
+          if (this.halted) {
+            splash.destroy();
+            done();
+            return;
+          }
+          this.tweens.add({
+            targets: splash,
+            alpha: 0,
+            duration: 300,
+            onComplete: () => {
+              splash.destroy();
+              this.finishTurn();
+              done();
+            },
+          });
+        });
+      },
+    });
+  }
+
+  /**
+   * 「◯◯が(カード)をつかった」 over the board, with the victim named
+   * underneath when the card had one. Driven off `last` like every other
+   * beat, so the player and every watcher play the same splash; on the
+   * player's own device the panel is already shut by the tap that wrote this,
+   * and the guard below is for the redraw path where it is not.
+   */
+  private playCardUsed(log: TurnLog, state: LifeState, done: () => void): void {
+    // playTurn returns early for a card play without ever reaching reveal,
+    // so none of reveal's setEventActive(false) calls run for this beat. A
+    // watcher whose listener coalesced away the previous event's closing
+    // snapshot can still be showing that stale popup when this log arrives —
+    // and finishTurn's refreshSpin reads eventUi.visible, so left stale it
+    // disables ルーレット on every device for good. Unguarded, matching the
+    // shielded branch in reveal: setEventActive already no-ops when nothing
+    // is open.
+    this.setEventActive(false);
+    // Guarded because setHandActive re-enters refreshSpin, refreshBoardButtons
+    // and both modal refreshes; on the ordinary path the tap already shut it.
+    if (this.handUi.visible) this.setHandActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19 — so without this the whole
+    // beat would play and retire underneath it, unseen. Same reasoning as
+    // playJobChosen, which spells it out in full.
+    if (this.statusUi.visible) this.setStatusActive(false);
+    this.state = state;
+    this.renderStage(state);
+    this.syncTokens(state);
+
+    const player = state.players[log.player];
+    // Total over whatever the network held, like every other read off a log.
+    const label = cardById(log.card?.id)?.label ?? '';
+    const target = log.card?.target;
+    const victim = target != null ? state.players[target] : undefined;
+    const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
+
+    this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
+  }
+
+  /**
+   * A card bought: no splash, just the state and the end-of-turn path.
+   *
+   * The buy is the buyer's own tap and nobody else's business — the badge on
+   * カード ticks up, which drain's own refreshBoardButtons does once this
+   * beat's `done()` lands, and that is the whole feedback. This exists so the
+   * beat does not fall through to the die throw: see playTurn's branch for
+   * why a roll-0 log must not reach it.
+   */
+  private playCardBought(state: LifeState, done: () => void): void {
+    // Same stale-popup hazard as playCardUsed: playTurn returns early for a
+    // card buy without ever reaching reveal, so a popup left over from a
+    // coalesced snapshot would sit through this beat too and wedge
+    // finishTurn's refreshSpin read of eventUi.visible. Unguarded, matching
+    // the shielded branch in reveal: setEventActive already no-ops when
+    // nothing is open.
+    this.setEventActive(false);
+    if (this.handUi.visible) this.setHandActive(false);
+    this.state = state;
+    this.renderStage(state);
+    this.syncTokens(state);
+    this.finishTurn();
+    done();
+  }
+
+  /**
    * Throws the board's die at the face the exam turned on, then 合格！ or
    * 不合格… over the board. Driven off `last` like every other beat, so the
    * examinee and every watcher play the same throw; on the examinee's own
@@ -1720,6 +2051,20 @@ export class LifeScene extends Phaser.Scene {
    */
   private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
     this.setExamActive(false);
+    // playTurn returns early for an exam result without ever reaching
+    // reveal, so none of reveal's setEventActive(false) calls run for this
+    // beat. A watcher whose listener coalesced away the previous event's
+    // closing snapshot can still be showing that stale popup when this log
+    // arrives — and finishTurn's refreshSpin reads eventUi.visible, so left
+    // stale it disables ルーレット on every device for good. Unguarded,
+    // matching the shielded branch in reveal: setEventActive already
+    // no-ops when nothing is open.
+    this.setEventActive(false);
+    // Two tabs share one clientId through localStorage, so one tab can hold
+    // カード open while the other commits the exam result. Guarded because
+    // `setHandActive` re-enters `refreshSpin`, `refreshBoardButtons` and
+    // both modal refreshes; on the ordinary path there is nothing to close.
+    if (this.handUi.visible) this.setHandActive(false);
     // A watcher may have opened ステータス while waiting on this turn, and it
     // sits at depth 20 against the splash's 19 — so without this the whole
     // beat would play and retire underneath it, unseen. `closeCoveredStatus`
@@ -2005,7 +2350,8 @@ export class LifeScene extends Phaser.Scene {
       this.resultUi.visible ||
       this.statusUi.visible ||
       this.jobUi.visible ||
-      this.examUi.visible
+      this.examUi.visible ||
+      this.handUi.visible
     ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
@@ -2335,6 +2681,7 @@ export class LifeScene extends Phaser.Scene {
       !this.eventUi.visible &&
       !this.resultUi.visible &&
       !this.examUi.visible &&
+      !this.handUi.visible &&
       mustChooseJob(this.room, this.clientId);
     if (open !== this.jobUi.visible) this.setJobActive(open);
     else if (open) this.renderJobChoice();
@@ -2460,6 +2807,7 @@ export class LifeScene extends Phaser.Scene {
       !this.eventUi.visible &&
       !this.resultUi.visible &&
       !this.jobUi.visible &&
+      !this.handUi.visible &&
       mustExamNow(this.room, this.clientId);
     if (open !== this.examUi.visible) this.setExamActive(open);
     else if (open) this.renderExam();
@@ -2588,6 +2936,380 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * The カード panel: the turn player's hand, the shop under it, and the two
+   * pickers a card can need before it can be played.
+   *
+   * The frame — dim, panel, title, the button along the bottom — is built
+   * once like every other panel here. Its middle is not: see `handRows` for
+   * why the hand is the one place that trade is worth making, and note that
+   * keeping the frame fixed is also what stops the backdrop blinking when the
+   * panel swaps to a picker.
+   */
+  private buildHandUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-hand', WIDTH - 60, 420, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
+    this.handTitle = this.add
+      .text(0, -170, 'カード', { ...TEXT_STYLE, fontSize: '28px' })
+      .setOrigin(0.5);
+    this.handRows = this.add.container(0, 0);
+
+    const close = makeButton(this, 0, 165, 220, 52, 'とじる', 'primary', 24);
+    this.closeHandButton = close.image.on('pointerdown', () => this.onHandBack());
+    this.closeHandLabel = close.label;
+    addPressEffect(this, close);
+
+    this.handInner = this.add.container(cx, cy, [
+      panel,
+      this.handTitle,
+      this.handRows,
+      close.image,
+      close.label,
+    ]);
+    this.handUi = this.add
+      .container(0, 0, [this.handDim, this.handInner])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /**
+   * Fills the panel's middle for whichever face it is wearing, and titles it
+   * to match. The only place `handRows` and `handButtons` are written, so the
+   * two cannot fall out of step.
+   */
+  private renderHandPanel(): void {
+    this.handRows.removeAll(true);
+    this.handButtons = [];
+    // repaintText, not setText: these swap between three strings, and a
+    // same-string set would skip the repaint after a late font load.
+    repaintText(
+      this.handTitle,
+      this.handMode === 'target' ? 'だれに？' : this.handMode === 'face' ? 'どの目？' : 'カード',
+    );
+    // とじる shuts the panel; a picker's もどる only backs out to the hand,
+    // so a mis-tapped card costs a tap rather than the whole panel.
+    repaintText(this.closeHandLabel, this.handMode === 'hand' ? 'とじる' : 'もどる');
+
+    if (this.handMode === 'target') this.buildTargetPicker();
+    else if (this.handMode === 'face') this.buildFacePicker();
+    else this.buildHandList();
+  }
+
+  /**
+   * One button into the panel's middle, live or greyed.
+   *
+   * Every button the panel draws goes through here, so none can escape
+   * `handButtons` — which is what each hide walks to disable them, because a
+   * hidden container's interactive children still land in the pointer
+   * hit-test (see setEventActive).
+   */
+  private addHandButton(spec: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    text: string;
+    fontSize: number;
+    /** Defaults to live; false greys the row the way a locked job row is. */
+    live?: boolean;
+    onPress: () => void;
+  }): Button {
+    const live = spec.live !== false;
+    const button = makeButton(
+      this,
+      spec.x,
+      spec.y,
+      spec.width,
+      spec.height,
+      spec.text,
+      'ghost',
+      spec.fontSize,
+    );
+    button.image.setAlpha(live ? 1 : 0.35);
+    button.label.setAlpha(live ? 1 : 0.5);
+    if (live) {
+      button.image.setInteractive({ useHandCursor: true }).on('pointerdown', spec.onPress);
+      addPressEffect(this, button);
+    }
+    this.handRows.add([button.image, button.label]);
+    this.handButtons.push(button.image);
+    return button;
+  }
+
+  /** The hand itself, with the shop under however few cards it holds. */
+  private buildHandList(): void {
+    const state = this.state;
+    if (state === null) return;
+    const { rows, price, canBuyNow } = handPanel(state);
+
+    rows.forEach((row, index) => {
+      const y = HAND_ROW_TOP + index * HAND_ROW_HEIGHT;
+      this.handRows.add(
+        this.add.text(-140, y, row.label, { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0, 0.5),
+      );
+      this.addHandButton({
+        x: 105,
+        y,
+        width: 110,
+        height: 44,
+        text: 'つかう',
+        fontSize: 18,
+        onPress: () => this.onCardPressed(row.id, row.kind),
+      });
+    });
+
+    // The shop is drawn whether or not it is open: a player who cannot afford
+    // a card should still be able to read what one costs. The money icon is
+    // the HUD's own, so the price needs no label of its own.
+    this.handRows.add(
+      this.add
+        .image(-140, HAND_SHOP_Y, STAT_ICONS.money)
+        .setOrigin(0, 0.5)
+        .setDisplaySize(18, 18)
+        .setTint(0xe8f4ff),
+    );
+    this.handRows.add(
+      this.add
+        .text(-114, HAND_SHOP_Y, String(price), { ...TEXT_STYLE, fontSize: '19px' })
+        .setOrigin(0, 0.5),
+    );
+    this.addHandButton({
+      x: 105,
+      y: HAND_SHOP_Y,
+      width: 110,
+      height: 44,
+      text: 'かう',
+      fontSize: 18,
+      live: canBuyNow,
+      onPress: () => this.onBuyPressed(),
+    });
+  }
+
+  /** Whom an attack card may hit: everyone at the table but the player. */
+  private buildTargetPicker(): void {
+    const state = this.state;
+    if (state === null) return;
+
+    targetOptions(state).forEach((option, index) => {
+      const button = this.addHandButton({
+        x: 0,
+        y: HAND_ROW_TOP + index * HAND_ROW_HEIGHT,
+        width: 300,
+        height: 48,
+        text: option.name,
+        fontSize: 20,
+        onPress: () => this.onTargetPressed(option.index),
+      });
+      // Each name in its owner's seat colour, as the status panel and the
+      // result rows draw theirs — the pawn on the board is the only other
+      // thing telling these four apart.
+      button.label.setColor(
+        PLAYER_COLORS_CSS[seatOfPlayer(this.room, option.index) ?? option.index],
+      );
+    });
+  }
+
+  /** The six faces ねらいうち can turn the next throw to, three to a row. */
+  private buildFacePicker(): void {
+    for (let face = 1; face <= ROULETTE_MAX; face++) {
+      const cell = face - 1;
+      this.addHandButton({
+        x: -100 + (cell % 3) * 100,
+        y: -80 + Math.floor(cell / 3) * 76,
+        width: 84,
+        height: 60,
+        text: String(face),
+        fontSize: 26,
+        onPress: () => this.onFacePressed(face),
+      });
+    }
+  }
+
+  /**
+   * Shows or hides the panel. Follows setStatusActive: fill before showing,
+   * bring the entrance to rest on the way out, and — because a hidden
+   * container's interactive children still hit-test — disable every button
+   * inside it, not just the container.
+   */
+  private setHandActive(active: boolean): void {
+    if (active) {
+      // Every open starts on the hand itself: a picker left over from the
+      // last one would be collecting an argument for a card already spent.
+      this.handMode = 'hand';
+      this.pendingCard = null;
+      this.renderHandPanel();
+    }
+    if (active && !this.handUi.visible) popIn(this, this.handDim, this.handInner);
+    if (!active) {
+      restOverlay(this, this.handDim, this.handInner);
+      // Hidden containers still hit-test — see setEventActive.
+      for (const button of this.handButtons) button.disableInteractive();
+      this.closeHandButton.disableInteractive();
+      this.handMode = 'hand';
+      this.pendingCard = null;
+    } else {
+      this.closeHandButton.setInteractive({ useHandCursor: true });
+    }
+    this.handUi.setVisible(active);
+    this.closeCoveredStatus(active);
+    // After the visibility flip, which is what both of these read.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+    // A closing panel may be uncovering a pending job choice or exam. Neither
+    // can actually be pending while カード is armed — `canBuy`/`canPlay` are
+    // shut by both — but the panel is refreshed on the same schedule as every
+    // other overlay rather than on an argument about what cannot happen.
+    if (!active) {
+      this.refreshJobChoice();
+      this.refreshExam();
+    }
+  }
+
+  /**
+   * Arms カード from the room, the queue, and what is open over the board,
+   * and re-counts the hand on its badge.
+   *
+   * Hidden outright while spectating rather than merely greyed: a watcher
+   * holds no hand, so the button would be a promise their seat cannot keep.
+   * Otherwise the rule is `canUseCards`' — the turn player's own pre-spin
+   * window, with a card to play or the price of one — narrowed by the two
+   * things that narrow ルーレット as well: nothing arms under an overlay (no
+   * dim layer is interactive, and this button sits outside all of them), and
+   * nothing arms while a beat is still playing.
+   *
+   * Run from `refreshBoardButtons` alone, which is the one call every path
+   * that could change any of that goes through: a whole-state render (through
+   * setEventActive), the end of every replay (through drain's own callback),
+   * and every panel that opens or closes over the board. The badge rides
+   * along rather than living in `renderStats` for the same reason — that
+   * method draws whoever is *acting*, and the hand is this device's own.
+   */
+  private refreshCardsButton(): void {
+    const mine = this.myPlayerIndex();
+    const seated = mine !== null;
+    this.cardsButton.setVisible(seated);
+    this.cardsLabel.setVisible(seated);
+    this.cardsCount.setVisible(seated);
+
+    // From `this.state`, the snapshot on screen, not `this.room` — the same
+    // reasoning as renderStats: during a queued replay the two are different
+    // documents, and a badge from the newer one would count cards the board
+    // has not shown being dealt yet.
+    const state = this.state;
+    const player =
+      state !== null && mine !== null && mine < state.players.length ? state.players[mine] : null;
+    this.cardsCount.setText(player === null ? '' : `${handOf(player).length}まい`);
+
+    const covered =
+      this.eventUi.visible ||
+      this.resultUi.visible ||
+      this.statusUi.visible ||
+      this.jobUi.visible ||
+      this.examUi.visible ||
+      this.handUi.visible;
+    const live =
+      seated &&
+      !this.halted &&
+      !this.animating &&
+      this.pending.length === 0 &&
+      !covered &&
+      canUseCards(this.room, this.clientId);
+
+    this.cardsButton.setAlpha(live ? 1 : 0.4);
+    this.cardsLabel.setAlpha(live ? 1 : 0.5);
+    this.cardsCount.setAlpha(live ? 1 : 0.5);
+    if (live) this.cardsButton.setInteractive({ useHandCursor: true });
+    else this.cardsButton.disableInteractive();
+  }
+
+  /** Opens the panel, if the room still says this device may use cards. */
+  private onCardsPressed(): void {
+    if (this.halted) return;
+    if (!canUseCards(this.room, this.clientId)) return;
+    this.setHandActive(true);
+  }
+
+  /**
+   * A card in the hand. A self card with no argument is played on this one
+   * tap; an attack card and ねらいうち each ask for theirs first, in a picker
+   * the same panel wears. The reducer re-checks all of it, so a row minted
+   * from a snapshot the room has since moved past is refused rather than
+   * misapplied.
+   */
+  private onCardPressed(id: string, kind: CardKind): void {
+    if (kind === 'attack' || id === 'aim') {
+      this.pendingCard = id;
+      this.handMode = kind === 'attack' ? 'target' : 'face';
+      this.renderHandPanel();
+      return;
+    }
+    this.commitCard(applyPlay(this.room, { card: id }), 'play');
+  }
+
+  private onTargetPressed(target: number): void {
+    const card = this.pendingCard;
+    if (card === null) return;
+    this.commitCard(applyPlay(this.room, { card, target }), 'play');
+  }
+
+  private onFacePressed(face: number): void {
+    const card = this.pendingCard;
+    if (card === null) return;
+    this.commitCard(applyPlay(this.room, { card, face }), 'play');
+  }
+
+  /**
+   * かう. The draw is minted here, at the call site, and passed into
+   * `applyBuy`: randomness belongs to whoever mints the action, never to the
+   * reducer that folds it — see `rollRoulette` for the whole argument.
+   */
+  private onBuyPressed(): void {
+    this.commitCard(applyBuy(this.room, Math.random()), 'buy');
+  }
+
+  /** もどる backs a picker out to the hand; とじる shuts the panel. */
+  private onHandBack(): void {
+    if (this.handMode === 'hand') {
+      this.setHandActive(false);
+      return;
+    }
+    this.handMode = 'hand';
+    this.pendingCard = null;
+    this.renderHandPanel();
+  }
+
+  /**
+   * Closes the panel and commits, the way every other control here writes:
+   * the button that started it goes dead so a double tap cannot write twice,
+   * and the snapshot the write produces brings it back.
+   *
+   * The disable comes after the close, not before — `setHandActive` runs
+   * `refreshCardsButton` on its way out, which would arm the very button this
+   * is taking away. And the restore goes through that same refresh rather
+   * than straight to `setInteractive`, for the reason `onJobPressed` spells
+   * out: on the losing side of a version race the room has moved on, and the
+   * button must be armed from what the room says now.
+   */
+  private commitCard(next: Room, what: string): void {
+    if (this.halted) return;
+    if (!canUseCards(this.room, this.clientId)) return;
+
+    this.setHandActive(false);
+    this.cardsButton.disableInteractive();
+    this.commitOrRestore(next, () => this.refreshCardsButton(), what);
+  }
+
+  /**
    * Applies `boardButtons` to what is currently open. Both of these sit
    * outside every popup and no dim layer is interactive, so without this a
    * stray tap reaches straight through whatever covers them; see the helper
@@ -2600,10 +3322,16 @@ export class LifeScene extends Phaser.Scene {
       status: this.statusUi.visible,
       job: this.jobUi.visible,
       exam: this.examUi.visible,
+      hand: this.handUi.visible,
     });
 
     if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
     else this.boardResetButton.disableInteractive();
+
+    // カード sits beside ステータス, outside every popup, so it needs the same
+    // treatment — and one more rule of its own: it is a write, so it is
+    // hidden outright while spectating.
+    this.refreshCardsButton();
 
     // `boardButtons` reads only what is *open*, so it cannot see that a beat
     // is mid-flight — and the splashes draw at depth 19, under the status
@@ -2635,6 +3363,7 @@ export class LifeScene extends Phaser.Scene {
       this.setSpinnerActive(false);
     }
     this.closeCoveredStatus(active);
+    this.closeCoveredHand(active);
     this.refreshBoardButtons();
   }
 
@@ -2656,6 +3385,7 @@ export class LifeScene extends Phaser.Scene {
       this.toMenuButton.disableInteractive();
     }
     this.closeCoveredStatus(active);
+    this.closeCoveredHand(active);
     this.refreshBoardButtons();
   }
 
@@ -2674,5 +3404,30 @@ export class LifeScene extends Phaser.Scene {
    */
   private closeCoveredStatus(active: boolean): void {
     if (active && this.statusUi.visible) this.setStatusActive(false);
+  }
+
+  /**
+   * The カード panel's half of the rule above, and it needs its own method
+   * rather than a second line inside `closeCoveredStatus`.
+   *
+   * `setHandActive` calls that helper *after* its own `setVisible`, exactly
+   * as the status panel does — so a `closeCoveredStatus` taught to close the
+   * hand panel too would close the very panel that call had just opened.
+   * Only the two panels that can genuinely arrive over an open hand call this
+   * one: an event popup and the result. Neither the job modal nor the exam
+   * can, because `refreshJobChoice` and `refreshExam` both refuse to open
+   * while `handUi` is visible.
+   *
+   * The window this closes is real, not theoretical: `takeTurn` takes
+   * ルーレット away but the カード button only goes down at the next
+   * `refreshBoardButtons`, so between なげる！ and the snapshot it produces
+   * the panel can still be opened — and it would then be sitting at depth 20
+   * beside the popup that turn opens, with its rows taking taps over つぎへ
+   * and, at the end of a match, over the result's リセット. (`takeTurn` now
+   * disables the button as well, so this is belt and braces for every other
+   * path a popup can arrive on.)
+   */
+  private closeCoveredHand(active: boolean): void {
+    if (active && this.handUi.visible) this.setHandActive(false);
   }
 }

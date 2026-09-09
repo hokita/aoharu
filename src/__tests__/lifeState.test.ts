@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import { downgradeTier, drawEvent, GOAL_INDEX, STAGES, STRESS_LIMIT } from '../core/life/board';
+import {
+  billAmount,
+  buyPrice,
+  CARDS,
+  cardById,
+  drawCard,
+  HAND_CAP,
+  MAX_ROLL_DELTA,
+  stressAmount,
+} from '../core/life/cards';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
 import { romancePool } from '../core/life/romance';
+import { isRenderable, type Room } from '../core/life/room';
 import {
+  canBuy,
+  canPlay,
   createLife,
   type LifeState,
   mustChoose,
@@ -15,9 +28,27 @@ import {
   reduce,
   revealStep,
   rollRoulette,
+  SEQ_CEILING,
   type TurnLog,
 } from '../core/life/state';
-import { applyEffects, START_STATS } from '../core/life/stats';
+import { applyEffects, MAX_STAT_MAGNITUDE, START_STATS } from '../core/life/stats';
+
+/**
+ * A minimal `Room` around `state`, well-shaped enough for `isRenderable`,
+ * which only ever reads `phase`, `state`, and `owners` off it (never
+ * `seats`/`names`) — see room.ts's own body.
+ */
+function roomFor(state: LifeState): Room {
+  const owners = state.players.map((_, i) => `cid-${i}`);
+  return {
+    phase: 'playing',
+    seats: owners,
+    names: state.players.map((p) => p.name),
+    owners,
+    state,
+    version: 0,
+  };
+}
 
 /** A spin with a fixed draw, so a test that is about movement stays about movement. */
 function spin(state: LifeState, roll: number, draw = 0): LifeState {
@@ -81,12 +112,17 @@ describe('createLife', () => {
         graduated: null,
         partner: 'none',
         children: 0,
+        cards: [],
+        rollDelta: 0,
+        forcedRoll: null,
+        shield: false,
       },
     ]);
     expect(state.turn).toBe(0);
     expect(state.stage).toBe(0);
     expect(state.last).toBeNull();
     expect(state.finished).toBe(false);
+    expect(state.seq).toBe(0);
   });
 
   it('takes as many players as it is given names', () => {
@@ -145,6 +181,7 @@ describe('reduce', () => {
       tier,
       advancedFrom: null,
       step: 0,
+      seq: state.seq,
     });
   });
 
@@ -302,6 +339,7 @@ describe('jobs', () => {
       advancedFrom: null,
       step: 2,
       job: 'freeter',
+      seq: chosen.seq,
     });
   });
 
@@ -913,6 +951,232 @@ describe('revealStep', () => {
   });
 });
 
+// The P2 fix: `left` alone cannot separate two identical consecutive plays
+// once a buy in between is missed by a coalescing Firestore listener — see
+// the regression test in lifeEvent.test.ts, which is what this monotonic
+// counter exists to fix. These tests hold state.ts to its half of the
+// contract: every NEW log gets a fresh seq, `advance` never touches it, and
+// a legacy document (no seq at all) still folds without producing NaN.
+describe('seq', () => {
+  it('createLife starts at 0', () => {
+    expect(createLife(['あなた']).seq).toBe(0);
+  });
+
+  it('a spin increments seq and stamps the same value on its log', () => {
+    const state = spin(createLife(['あなた']), 3, 0.5);
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a buy increments seq and stamps the same value on its log', () => {
+    const state = reduce(createLife(['あなた']), { type: 'buy', draw: 0 });
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a play increments seq and stamps the same value on its log', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const armed: LifeState = {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: ['charm'] } : p)),
+    };
+    const state = reduce(armed, { type: 'play', card: 'charm' });
+
+    expect(state.seq).toBe(1);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  it('a choose increments seq and stamps the same value on its log', () => {
+    const base = throughStages(JOB_STAGE);
+    const state = choose(base, 'freeter');
+
+    expect(state.seq).toBe(base.seq + 1);
+    expect(state.last?.seq).toBe(state.seq);
+  });
+
+  it('an exam increments seq and stamps the same value on its log', () => {
+    let base = createLife(['あなた']);
+    while (base.stage < UNIVERSITY_STAGE) base = spin(base, 6);
+
+    const state = reduce(base, { type: 'exam', roll: 6 });
+
+    expect(state.seq).toBe(base.seq + 1);
+    expect(state.last?.seq).toBe(state.seq);
+  });
+
+  it('advance leaves both state.seq and last.seq untouched across every reveal step', () => {
+    const zero = spin(createLife(['あなた']), 3, 0.5);
+    const one = advance(zero);
+    const two = advance(one);
+
+    expect(one.seq).toBe(zero.seq);
+    expect(one.last?.seq).toBe(zero.last?.seq);
+    expect(two.seq).toBe(zero.seq);
+    expect(two.last?.seq).toBe(zero.last?.seq);
+  });
+
+  // A document written before this field existed has no `seq` key at all.
+  // Reading that as 0 (rather than `undefined + 1`) is what keeps the
+  // increment from poisoning the state with NaN, which would fail
+  // isRenderable on every connected client.
+  it('a legacy state with no seq still folds without producing NaN', () => {
+    const base = createLife(['あなた']);
+    const { seq: _seq, ...rest } = base;
+    const legacy = rest as unknown as LifeState;
+
+    const state = spin(legacy, 3, 0.5);
+
+    expect(state.seq).toBe(1);
+    expect(Number.isNaN(state.seq)).toBe(false);
+    expect(state.last?.seq).toBe(1);
+  });
+
+  // Only a forged document reaches this value — no real match mints 9e15
+  // actions — but isRenderable's own ceiling exists precisely so that one
+  // never has to: this is the belt to that braces. currentSeq must hold the
+  // line on its own too, or a state that slipped past the validator would
+  // mint an unsafe seq and every client would reject the write forever after.
+  it('a state whose seq sits at MAX_SAFE_INTEGER still folds a spin to a safe seq', () => {
+    const base = createLife(['あなた']);
+    const forged: LifeState = { ...base, seq: Number.MAX_SAFE_INTEGER };
+
+    const state = spin(forged, 3, 0.5);
+
+    expect(Number.isSafeInteger(state.seq)).toBe(true);
+    expect(state.last?.seq).toBe(state.seq);
+  });
+});
+
+// Finding 1: a monotonically incrementing counter with a ceiling must wrap,
+// not merely be bounded — rejecting the penultimate value only relocates the
+// same problem to a new "top", forever. Wrapping is the only fix that
+// terminates the class. See SEQ_CEILING and nextSeq in state.ts.
+describe('seq rollover', () => {
+  it('a state at the top of the seq range folds a spin into one whose seq wraps to 0', () => {
+    const base = createLife(['あなた']);
+    const atCeiling: LifeState = { ...base, seq: SEQ_CEILING - 1 };
+
+    const state = spin(atCeiling, 3, 0.5);
+
+    expect(state.seq).toBe(0);
+    expect(state.last?.seq).toBe(0);
+  });
+
+  // Every action that mints a NEW log shares nextSeq, not just spin.
+  it('a play at the top of the seq range also wraps to 0', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const armed: LifeState = {
+      ...base,
+      seq: SEQ_CEILING - 1,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: ['charm'] } : p)),
+    };
+
+    const state = reduce(armed, { type: 'play', card: 'charm' });
+
+    expect(state.seq).toBe(0);
+    expect(state.last?.seq).toBe(0);
+  });
+
+  it('isRenderable accepts the wrapped successor', () => {
+    const base = createLife(['あなた']);
+    const atCeiling: LifeState = { ...base, seq: SEQ_CEILING - 1 };
+    const state = spin(atCeiling, 3, 0.5);
+
+    expect(isRenderable(roomFor(state))).toBe(true);
+  });
+});
+
+// Finding 2: an unbounded stat write on a forged player already sitting at
+// MAX_STAT_MAGNITUDE folds into a successor isRenderable rejects, wedging
+// every client. bill/stressball are the new offenders; the ordinary event
+// path (applyEffects) had the identical hazard already, and is fixed at the
+// same seam — see applyEffects's own comment.
+describe('stat mutations stay within MAX_STAT_MAGNITUDE', () => {
+  const armed = (card: string, victimStats: Record<string, number>): LifeState => {
+    const base = createLife(['あなた', 'あいて', 'だれか']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => {
+        if (i === 0) return { ...p, cards: [card] };
+        if (i === 1) return { ...p, stats: { ...p.stats, ...victimStats } };
+        return p;
+      }),
+    };
+  };
+
+  it('せいきゅう書 on a forged victim at the money bound stays within it', () => {
+    const state = armed('bill', { money: MAX_STAT_MAGNITUDE });
+
+    const after = reduce(state, { type: 'play', card: 'bill', target: 1 });
+
+    expect(Math.abs(after.players[1].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  it('せいきゅう書 on a forged player at the money bound stays within it too', () => {
+    const base = createLife(['あなた', 'あいて']);
+    const forged: LifeState = {
+      ...base,
+      players: base.players.map((p, i) =>
+        i === 0 ? { ...p, cards: ['bill'], stats: { ...p.stats, money: MAX_STAT_MAGNITUDE } } : p,
+      ),
+    };
+
+    const after = reduce(forged, { type: 'play', card: 'bill', target: 1 });
+
+    expect(Math.abs(after.players[0].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  it('ストレスだま on a forged victim at the stress bound stays within it', () => {
+    const state = armed('stressball', { stress: MAX_STAT_MAGNITUDE });
+
+    const after = reduce(state, { type: 'play', card: 'stressball', target: 1 });
+
+    expect(Math.abs(after.players[1].stats.stress)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+
+  // The event path carries the same hazard, unclamped before this fix: a
+  // forged player at the bound landing on any ordinary money event would
+  // fold into the same rejected shape. Found rather than hard-coded, like
+  // the interaction-event fixture above — a board rebalance may move the
+  // event, but this test is about the reducer's clamp, not the content.
+  const moneyGain = (() => {
+    for (let square = 1; square <= ROULETTE_MAX; square++) {
+      const tier = STAGES[0].board[square].tier;
+      if (!tier) continue;
+      const pool = STAGES[0].events[tier];
+      const index = pool.findIndex((event) => (event.effects.money ?? 0) > 0);
+      if (index !== -1) return { square, index, tier, pool };
+    }
+    return null;
+  })();
+  const moneyGainPoolLength = moneyGain
+    ? moneyGain.pool.length + romancePool(0, moneyGain.tier, 'none').length
+    : 1;
+  const moneyGainDraw = moneyGain ? (moneyGain.index + 0.5) / moneyGainPoolLength : 0;
+
+  it('ships a money-gain event within a spin of スタート, so the fixture exists', () => {
+    expect(moneyGain).not.toBeNull();
+  });
+
+  it('a forged player at the money bound stays within it after landing a money event', () => {
+    if (!moneyGain) throw new Error('no money-gain event in reach');
+    const base = createLife(['あなた']);
+    const atBound: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        stats: { ...p.stats, money: MAX_STAT_MAGNITUDE },
+      })),
+    };
+
+    const state = spin(atBound, moneyGain.square, moneyGainDraw);
+
+    expect(Math.abs(state.players[0].stats.money)).toBeLessThanOrEqual(MAX_STAT_MAGNITUDE);
+  });
+});
+
 describe('stress downgrades the landed tier', () => {
   /** Player 0 pinned to the given stress; nothing else touched. */
   const withStress = (state: LifeState, stress: number): LifeState => ({
@@ -1079,5 +1343,524 @@ describe('romance', () => {
     const start = socialite('dating');
 
     expect(spin(start, 2, 0.99)).toEqual(spin(start, 2, 0.99));
+  });
+});
+
+describe('the buy action', () => {
+  const buy = (state: LifeState, draw = 0): LifeState => reduce(state, { type: 'buy', draw });
+
+  it('sells the drawn card, charges the stage price, and keeps the turn', () => {
+    const state = buy(createLife(['あなた', 'あいて']), 0.99);
+
+    expect(state.players[0].cards).toEqual([drawCard(0.99, 2).id]);
+    expect(state.players[0].stats.money).toBe(START_STATS.money - buyPrice(0));
+    expect(state.turn).toBe(0); // still the buyer's turn — they haven't thrown
+  });
+
+  it('mints a closed log naming the card, moving nobody', () => {
+    const state = buy(createLife(['あなた']), 0);
+
+    expect(state.last).toEqual({
+      player: 0,
+      roll: 0,
+      from: 0,
+      to: 0,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      bought: drawCard(0, 1).id,
+      seq: state.seq,
+    });
+  });
+
+  it('refuses a buyer who cannot pay', () => {
+    const base = createLife(['あなた']);
+    const broke: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, stats: { ...p.stats, money: buyPrice(0) - 1 } })),
+    };
+
+    expect(buy(broke)).toBe(broke);
+    expect(canBuy(broke)).toBe(false);
+  });
+
+  it('refuses a full hand', () => {
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'boots', 'boots'] })),
+    };
+
+    expect(full.players[0].cards).toHaveLength(HAND_CAP);
+    expect(buy(full)).toBe(full);
+  });
+
+  it('refuses a bad draw and a finished match', () => {
+    const fresh = createLife(['あなた']);
+    for (const draw of [-0.1, 1.1, Number.NaN]) {
+      expect(reduce(fresh, { type: 'buy', draw })).toBe(fresh);
+    }
+    const done: LifeState = { ...fresh, finished: true };
+    expect(buy(done)).toBe(done);
+  });
+
+  it('waits its turn behind 入試 and 就職', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+
+    expect(mustExam(state)).toBe(true);
+    expect(buy(state)).toBe(state);
+    expect(canBuy(state)).toBe(false);
+  });
+
+  it('a spin log carries no bought key at all', () => {
+    const landed = spin(createLife(['あなた']), 3, 0);
+
+    expect(landed.last !== null && 'bought' in landed.last).toBe(false);
+  });
+});
+
+describe('playing self cards', () => {
+  /** A fresh two-player game with `hand` in player 0's hand. */
+  const holding = (...hand: string[]): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand } : p)),
+    };
+  };
+  const play = (state: LifeState, card: string, extra?: { target?: number; face?: number }) =>
+    reduce(state, { type: 'play', card, ...extra });
+
+  it('スピードくつ banks +3 for the next spin and stacks', () => {
+    const once = play(holding('boots', 'boots'), 'boots');
+    expect(once.players[0].rollDelta).toBe(3);
+    expect(once.players[0].cards).toEqual(['boots']);
+    expect(once.turn).toBe(0); // playing does not pass the turn
+
+    const twice = play(once, 'boots');
+    expect(twice.players[0].rollDelta).toBe(6);
+    expect(twice.players[0].cards).toEqual([]);
+  });
+
+  // A forged rollDelta sitting right at MAX_ROLL_DELTA is otherwise legal —
+  // isRenderable accepts it — so playCard has to keep it renderable too:
+  // an accepted state must stay one the reducer can advance. Without the
+  // clamp, this +3 would mint a rollDelta past the bound and every client
+  // would reject the successor forever after.
+  it('スピードくつ clamps rather than overflow the rollDelta bound', () => {
+    const state = holding('boots');
+    const forged = {
+      ...state,
+      players: state.players.map((p, i) => (i === 0 ? { ...p, rollDelta: MAX_ROLL_DELTA } : p)),
+    };
+
+    const after = play(forged, 'boots');
+
+    expect(after.players[0].rollDelta).toBe(MAX_ROLL_DELTA);
+    expect(Math.abs(after.players[0].rollDelta)).toBeLessThanOrEqual(MAX_ROLL_DELTA);
+  });
+
+  it('おまもり arms the shield', () => {
+    const state = play(holding('charm'), 'charm');
+    expect(state.players[0].shield).toBe(true);
+    expect(state.players[0].cards).toEqual([]);
+  });
+
+  it('ねらいうち forces the chosen face', () => {
+    const state = play(holding('aim'), 'aim', { face: 5 });
+    expect(state.players[0].forcedRoll).toBe(5);
+  });
+
+  it('refuses ねらいうち without a real face', () => {
+    for (const face of [undefined, 0, 7, 2.5, Number.NaN] as const) {
+      const state = holding('aim');
+      expect(play(state, 'aim', { face })).toBe(state);
+    }
+  });
+
+  it('mints a closed log naming the card and what is left', () => {
+    const state = play(holding('charm', 'boots'), 'charm');
+
+    expect(state.last).toEqual({
+      player: 0,
+      roll: 0,
+      from: 0,
+      to: 0,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      card: { id: 'charm', left: 1 },
+      seq: state.seq,
+    });
+  });
+
+  it('refuses a card not in hand, and an unknown card', () => {
+    const empty = holding();
+    expect(play(empty, 'boots')).toBe(empty);
+    const state = holding('boots');
+    expect(play(state, 'ninja')).toBe(state);
+  });
+
+  it('removes one copy, not every copy', () => {
+    const state = play(holding('boots', 'boots'), 'boots');
+    expect(state.players[0].cards).toEqual(['boots']);
+  });
+
+  it('waits its turn behind 入試, and canPlay agrees', () => {
+    let state = createLife(['あなた']);
+    while (state.stage < UNIVERSITY_STAGE) state = spin(state, 6);
+    const armed: LifeState = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, cards: ['boots'] })),
+    };
+
+    expect(play(armed, 'boots')).toBe(armed);
+    expect(canPlay(armed)).toBe(false);
+    expect(canPlay(holding('boots'))).toBe(true);
+    expect(canPlay(holding())).toBe(false);
+  });
+});
+
+describe('playing attack cards', () => {
+  const armed = (card: string): LifeState => {
+    const base = createLife(['あなた', 'あいて', 'だれか']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: [card] } : p)),
+    };
+  };
+  const play = (state: LifeState, card: string, target?: number) =>
+    reduce(state, { type: 'play', card, target });
+
+  it('いじわる forces the target to a 1', () => {
+    const state = play(armed('mischief'), 'mischief', 1);
+
+    expect(state.players[1].forcedRoll).toBe(1);
+    expect(state.players[0].forcedRoll).toBeNull();
+    expect(state.players[0].cards).toEqual([]);
+    expect(state.turn).toBe(0);
+  });
+
+  it('せいきゅう書 moves the stage price from target to player', () => {
+    const state = play(armed('bill'), 'bill', 2);
+
+    expect(state.players[0].stats.money).toBe(START_STATS.money + billAmount(0));
+    expect(state.players[2].stats.money).toBe(START_STATS.money - billAmount(0));
+    expect(state.players[1].stats.money).toBe(START_STATS.money);
+  });
+
+  it('ストレスだま lands stage-scaled stress on the target alone', () => {
+    const state = play(armed('stressball'), 'stressball', 1);
+
+    expect(state.players[1].stats.stress).toBe(stressAmount(0));
+    expect(state.players[0].stats.stress).toBe(0);
+  });
+
+  it('names the victim in the log', () => {
+    const state = play(armed('mischief'), 'mischief', 1);
+
+    expect(state.last?.card).toEqual({ id: 'mischief', target: 1, left: 0 });
+  });
+
+  it('refuses a missing, self, or out-of-range target', () => {
+    for (const target of [undefined, 0, 3, -1, 1.5] as const) {
+      const state = armed('bill');
+      expect(play(state, 'bill', target)).toBe(state);
+    }
+  });
+});
+
+// canUseCards already gates the UI on this in room.ts; these tests hold the
+// reducer itself to the same rule, since that is what makes it authoritative
+// — a stale or hand-built action reaches `reduce` directly, past the UI.
+describe('card actions wait for an open event reveal', () => {
+  /** The turn player given plenty of money and a card, so only the reveal
+   * gate — not means — can block canBuy/canPlay. */
+  const withMeans = (state: LifeState): LifeState => ({
+    ...state,
+    players: state.players.map((p, i) =>
+      i === state.turn
+        ? { ...p, stats: { ...p.stats, money: buyPrice(state.stage) + 50 }, cards: ['boots'] }
+        : p,
+    ),
+  });
+
+  /**
+   * A real event log — not hand-built — opened by spinning onto a tiered
+   * square, then walked forward to `step` with the same `advance` action the
+   * popup itself sends.
+   */
+  const openAt = (step: 0 | 1 | 2): LifeState => {
+    let state = withMeans(spin(createLife(['あなた', 'あいて']), 2, 0.1));
+    if (state.last === null || state.last.event === null) {
+      throw new Error('square 2 is expected to have an event');
+    }
+    for (let i = 0; i < step; i++) state = advance(state);
+    return state;
+  };
+
+  it('refuses a buy while the reveal is open (step 0 or 1)', () => {
+    for (const step of [0, 1] as const) {
+      const state = openAt(step);
+      expect(canBuy(state)).toBe(false);
+      expect(reduce(state, { type: 'buy', draw: 0 })).toBe(state);
+    }
+  });
+
+  it('refuses a play while the reveal is open (step 0 or 1)', () => {
+    for (const step of [0, 1] as const) {
+      const state = openAt(step);
+      expect(canPlay(state)).toBe(false);
+      expect(reduce(state, { type: 'play', card: 'boots' })).toBe(state);
+    }
+  });
+
+  it('allows both once the reveal is closed (step 2), and canBuy/canPlay agree', () => {
+    const state = openAt(2);
+    expect(canBuy(state)).toBe(true);
+    expect(canPlay(state)).toBe(true);
+
+    const turn = state.turn;
+    const bought = reduce(state, { type: 'buy', draw: 0 });
+    expect(bought).not.toBe(state);
+    expect(bought.players[turn].cards.length).toBe(state.players[turn].cards.length + 1);
+
+    const played = reduce(state, { type: 'play', card: 'boots' });
+    expect(played).not.toBe(state);
+    expect(played.players[turn].rollDelta).toBe(3);
+  });
+});
+
+describe('spins consuming card effects', () => {
+  /** Player 0 with the given pending fields, fresh board. */
+  const pending = (fields: Partial<Player>): LifeState => {
+    const base = createLife(['あなた', 'あいて']);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, ...fields } : p)),
+    };
+  };
+
+  it('adds rollDelta to the throw and clears it', () => {
+    const state = spin(pending({ rollDelta: 3 }), 2);
+
+    expect(state.players[0].position).toBe(5);
+    expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  // The seam between おまもり and the stress downgrade, decided when the two
+  // features met: the charm blocks the tier actually about to be dealt, not
+  // the one the square advertises. A stressed landing on a good square deals
+  // a bad event, and that is precisely the landing the charm was bought for
+  // — reading `square.tier` instead would leave it inert here and spend it
+  // on a bad square that stress had already soured to terrible.
+  it('おまもり fires on a good square that stress has soured to bad', () => {
+    const square = STAGES[0].board.findIndex((s, i) => i >= 1 && i <= 6 && s.tier === 'good');
+    if (square === -1) throw new Error('no good square in reach');
+    const state = spin(
+      pending({ shield: true, stats: { ...START_STATS, stress: STRESS_LIMIT } }),
+      square,
+      0.5,
+    );
+
+    expect(state.last?.shielded).toBe(true);
+    expect(state.last?.event).toBeNull();
+    expect(state.players[0].shield).toBe(false);
+  });
+
+  // The other direction of the same rule: great sours only to good, which is
+  // not what the charm blocks, so it stays armed for a landing that needs it.
+  it('おまもり stays armed when stress only sours great to good', () => {
+    const square = STAGES[0].board.findIndex((s, i) => i >= 1 && i <= 6 && s.tier === 'great');
+    if (square === -1) throw new Error('no great square in reach');
+    const state = spin(
+      pending({ shield: true, stats: { ...START_STATS, stress: STRESS_LIMIT } }),
+      square,
+      0,
+    );
+
+    expect(state.last?.event).not.toBeNull();
+    expect(state.players[0].shield).toBe(true);
+    expect(state.last !== null && 'shielded' in state.last).toBe(false);
+  });
+
+  // Regression for the P1 crash: a malformed document can carry a fractional
+  // rollDelta straight past Firestore rules (they cannot inspect individual
+  // player fields). Before rollDeltaOf required an integer, this fed
+  // `Math.max(1, action.roll + rollDeltaOf(player))` a fractional roll, which
+  // made `to` fractional and `STAGES[stage].board[to]` undefined — a throw
+  // inside the reducer's own spin path. With the fix, the fractional value
+  // reads as 0 and the spin behaves exactly as if rollDelta were absent.
+  it('a fractional rollDelta off a malformed document reads as 0 and does not throw', () => {
+    const state = pending({ rollDelta: 0.5 });
+
+    expect(() => spin(state, 2)).not.toThrow();
+    const after = spin(state, 2);
+    expect(after.players[0].position).toBe(2);
+    expect(after.players[0].rollDelta).toBe(0);
+  });
+
+  it('a forced roll wins over the thrown face and the delta, then clears', () => {
+    const state = spin(pending({ forcedRoll: 1, rollDelta: 3 }), 6);
+
+    expect(state.players[0].position).toBe(1);
+    expect(state.players[0].forcedRoll).toBeNull();
+    expect(state.players[0].rollDelta).toBe(0);
+  });
+
+  it('records the effective roll in the log, so the die animates what happened', () => {
+    const state = spin(pending({ forcedRoll: 1 }), 6);
+
+    expect(state.last?.roll).toBe(1);
+    expect(state.last?.to).toBe(1);
+  });
+
+  it('おまもり eats the event on a bad square and is consumed', () => {
+    // Find a bad-or-terrible square within one enhanced spin of スタート.
+    const square = STAGES[0].board.findIndex(
+      (s, i) => i >= 1 && i <= 6 && (s.tier === 'bad' || s.tier === 'terrible'),
+    );
+    if (square === -1) throw new Error('no bad square in reach');
+
+    const state = spin(pending({ shield: true }), square, 0.5);
+
+    expect(state.players[0].shield).toBe(false);
+    expect(state.players[0].stats).toEqual(START_STATS);
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.shielded).toBe(true);
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('おまもり ignores good squares and stays armed', () => {
+    const square = STAGES[0].board.findIndex(
+      (s, i) => i >= 1 && i <= 6 && (s.tier === 'good' || s.tier === 'great'),
+    );
+    if (square === -1) throw new Error('no good square in reach');
+
+    const state = spin(pending({ shield: true }), square, 0);
+
+    expect(state.players[0].shield).toBe(true);
+    expect(state.last?.event).not.toBeNull();
+    expect(state.last !== null && 'shielded' in state.last).toBe(false);
+  });
+});
+
+describe('カードマス', () => {
+  const cardSquare = (stage = 0): number =>
+    STAGES[stage].board.findIndex((square) => square.card === true);
+
+  it('deals the drawn card and no event', () => {
+    const square = cardSquare();
+    const state = spin(createLife(['あなた']), square, 0.99);
+
+    // Solo table: dealt from the solo (self-only) deck — see the deadlock
+    // fix in Part 1 — so this draw lands on 'aim', not the full deck's
+    // stressball at the same draw value.
+    expect(state.players[0].cards).toEqual([drawCard(0.99, 1).id]);
+    expect(state.players[0].stats).toEqual(START_STATS); // free, unlike buying
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.bought).toBe(drawCard(0.99, 1).id);
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('deals nothing over a full hand', () => {
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'charm', 'aim'] })),
+    };
+    const state = spin(full, cardSquare(), 0.5);
+
+    expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
+    expect(state.last !== null && 'bought' in state.last).toBe(false);
+  });
+});
+
+// The P2 fix: a solo match (legal — the lobby starts with one claimed seat)
+// must never deal an attack card, since playCard's attack branch can never
+// find a legal target and targetOptions offers nobody. Without this, a
+// uniform draw over all six cards eventually fills the 3-card hand with
+// attacks, and the card system deadlocks for the rest of the run.
+describe('solo tables never draw attack cards (P2 deadlock fix)', () => {
+  const draws = Array.from({ length: 25 }, (_, i) => i / 25); // sweeps [0, 1)
+  const attackIds = new Set(CARDS.filter((c) => c.kind === 'attack').map((c) => c.id));
+  const cardSquare = (stage = 0): number =>
+    STAGES[stage].board.findIndex((square) => square.card === true);
+
+  it('a solo buyer never receives an attack card, across the draw range', () => {
+    for (const draw of draws) {
+      const state = reduce(createLife(['あなた']), { type: 'buy', draw });
+      const dealt = state.players[0].cards[0];
+      expect(dealt).toBeDefined();
+      expect(attackIds.has(dealt)).toBe(false);
+    }
+  });
+
+  it('a solo player landing on カードマス never receives an attack card, across the draw range', () => {
+    const square = cardSquare();
+    for (const draw of draws) {
+      const state = spin(createLife(['あなた']), square, draw);
+      const dealt = state.players[0].cards[0];
+      expect(dealt).toBeDefined();
+      expect(attackIds.has(dealt)).toBe(false);
+    }
+  });
+
+  it('a 2-player match can still receive attack cards, across the draw range', () => {
+    const bought = draws.map(
+      (draw) => reduce(createLife(['あなた', 'あいて']), { type: 'buy', draw }).players[0].cards[0],
+    );
+    const square = cardSquare();
+    const dealt = draws.map(
+      (draw) => spin(createLife(['あなた', 'あいて']), square, draw).players[0].cards[0],
+    );
+    expect([...bought, ...dealt].some((id) => attackIds.has(id))).toBe(true);
+  });
+});
+
+describe('canPlay requires an actually-playable card (P2 deadlock fix)', () => {
+  const withCards = (names: string[], hand: string[]): LifeState => {
+    const base = createLife(names);
+    return {
+      ...base,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, cards: hand } : p)),
+    };
+  };
+
+  it('is false for a solo player holding only attack cards', () => {
+    expect(canPlay(withCards(['あなた'], ['mischief']))).toBe(false);
+    expect(canPlay(withCards(['あなた'], ['bill', 'stressball']))).toBe(false);
+  });
+
+  it('is true for a solo player once a self card joins the hand', () => {
+    expect(canPlay(withCards(['あなた'], ['mischief', 'boots']))).toBe(true);
+  });
+
+  it('is still true for a 2-player holder of an attack card', () => {
+    expect(canPlay(withCards(['あなた', 'あいて'], ['mischief']))).toBe(true);
+  });
+
+  it('skips unknown hand entries rather than counting them as playable', () => {
+    expect(canPlay(withCards(['あなた'], ['ninja', 'mischief']))).toBe(false);
+  });
+
+  // The end-to-end deadlock: a legacy solo document — written before this
+  // fix, or by an old bundle still cached in a client — can already hold a
+  // hand of nothing but attack cards. canPlay must not light up カード over
+  // it, since every つかう in it is inert.
+  it('closes the deadlock: a legacy all-attack solo hand cannot be played', () => {
+    const state = withCards(['あなた'], ['mischief', 'bill', 'stressball']);
+    expect(canPlay(state)).toBe(false);
+  });
+
+  // And per Part 1, a solo player can no longer *reach* that hand by
+  // drawing — the sweep above already proves it; this pins the specific
+  // legacy hand as unreachable going forward.
+  it('and per Part 1, a solo player cannot reach that hand by drawing', () => {
+    for (let i = 0; i < 20; i++) {
+      const draw = i / 20;
+      expect(cardById(drawCard(draw, 1).id)?.kind).toBe('self');
+    }
   });
 });
