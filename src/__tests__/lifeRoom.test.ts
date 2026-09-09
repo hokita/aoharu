@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { AWARD_BONUS, AWARDS, type Award } from '../core/life/awards';
 import { GOAL_INDEX, REST_STRESS_MIN, restRelief, STAGES, TIERS } from '../core/life/board';
 import { MAX_ROLL_DELTA } from '../core/life/cards';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
@@ -1023,22 +1024,41 @@ describe('isRenderable and the log tier', () => {
 });
 
 describe('rankPlayers', () => {
+  /** The award `id` names, for an expectation that reads as one. */
+  const award = (id: string): Award => {
+    const found = AWARDS.find((entry) => entry.id === id);
+    if (found === undefined) throw new Error(`no award ${id}`);
+    return found;
+  };
+
   it('ranks descending by score', () => {
     const state = stateWith(
       player('P1', { ...START_STATS, money: 50 }),
       player('P2', { ...START_STATS, money: 200 }),
     );
 
+    // P2 leads お金持ち; neither built a stat, so the other four go unhanded,
+    // and のんびり ties at zero stress and falls to the lower index.
     expect(rankPlayers(state)).toEqual([
-      { name: 'P2', index: 1, total: 200 },
-      { name: 'P1', index: 0, total: 50 },
+      { name: 'P2', index: 1, total: 200 + AWARD_BONUS, awards: [award('money')] },
+      { name: 'P1', index: 0, total: 50 + AWARD_BONUS, awards: [award('calm')] },
     ]);
   });
 
   // A genuine tie pins the tie-break: ascending player index, not score order.
+  // Three flat players are no longer tied — P1 would take both awards a flat
+  // table has to give — so the tie is built with the bonus counted in: P1
+  // takes お金持ち (all three hold START_STATS.money, and the tie falls to
+  // the lowest index) and のんびり, while P2 and P3 each take one category of
+  // their own and carry the 110 - 10 that makes up the difference.
   it('breaks a tie by ascending player index', () => {
-    const state = stateWith(player('P1'), player('P2'), player('P3'));
+    const state = stateWith(
+      player('P1'),
+      player('P2', { ...START_STATS, smart: 110, stress: 10 }),
+      player('P3', { ...START_STATS, art: 110, stress: 10 }),
+    );
 
+    expect(rankPlayers(state).map((entry) => entry.total)).toEqual([300, 300, 300]);
     expect(rankPlayers(state).map((entry) => entry.index)).toEqual([0, 1, 2]);
   });
 
@@ -1048,10 +1068,32 @@ describe('rankPlayers', () => {
     const parent = { ...player('P1'), partner: 'married' as const, children: 2 };
     const state = stateWith(parent, player('P2', { ...START_STATS, money: 150 }));
 
+    // P1's two children take にぎやかな家族, and the zero stress both carry
+    // hands のんびり to the lower index as well.
     expect(rankPlayers(state)).toEqual([
-      { name: 'P1', index: 0, total: START_STATS.money + 2 * CHILD_BONUS },
-      { name: 'P2', index: 1, total: 150 },
+      {
+        name: 'P1',
+        index: 0,
+        total: START_STATS.money + 2 * CHILD_BONUS + 2 * AWARD_BONUS,
+        awards: [award('calm'), award('family')],
+      },
+      { name: 'P2', index: 1, total: 150 + AWARD_BONUS, awards: [award('money')] },
     ]);
+  });
+
+  // The other half of what the awards are for: a life that lost the ranking
+  // on the six stats can still win a category and leave with something.
+  it('credits each award on top of the stats', () => {
+    const painter = player('P1', { ...START_STATS, art: 400, stress: 900 });
+    const state = stateWith(painter, player('P2', { ...START_STATS, money: 900 }));
+
+    const ranked = rankPlayers(state);
+    expect(ranked.find((entry) => entry.index === 0)).toEqual({
+      name: 'P1',
+      index: 0,
+      total: START_STATS.money + 400 - 900 + AWARD_BONUS,
+      awards: [award('art')],
+    });
   });
 
   // A document from before romance existed has no `children` key at all.
@@ -1059,7 +1101,14 @@ describe('rankPlayers', () => {
     const { partner: _partner, children: _children, ...legacy } = player('P1');
     const state = stateWith(legacy as unknown as Player);
 
-    expect(rankPlayers(state)).toEqual([{ name: 'P1', index: 0, total: START_STATS.money }]);
+    expect(rankPlayers(state)).toEqual([
+      {
+        name: 'P1',
+        index: 0,
+        total: START_STATS.money + 2 * AWARD_BONUS,
+        awards: [award('money'), award('calm')],
+      },
+    ]);
   });
 });
 

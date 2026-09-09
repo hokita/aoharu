@@ -19,6 +19,7 @@ import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '..
 import type { ToneSpec } from '../audio/sfx';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
+import { awardBadge } from '../core/life/awards';
 import {
   GOAL_INDEX,
   type LifeEvent,
@@ -2608,11 +2609,16 @@ export class LifeScene extends Phaser.Scene {
       // The family the run built, worth CHILD_BONUS a head in the total.
       const rankedPlayer = state.players[entry.index];
       const family = familyBadge(partnerOf(rankedPlayer), childrenOf(rankedPlayer));
+      // The categories this life led, worth AWARD_BONUS each in the same
+      // total — so the run that lost the six-stat race on one all-in stat
+      // still has something beside its name. Emoji like the family badge,
+      // and absent from LIFE_GLYPHS for the same reason.
+      const badges = awardBadge(entry.awards);
       // repaintText, not setText: the name is typed at runtime, so its font
       // subset may have landed only after an earlier draw — see fontReady.ts.
       repaintText(
         text,
-        `${row + 1}位  ${entry.name}${family}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
+        `${row + 1}位  ${entry.name}${family}${badges}  ${entry.total}${entry.index === mine ? '（あなた）' : ''}`,
       );
       text
         .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
