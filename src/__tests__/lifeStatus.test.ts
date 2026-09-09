@@ -877,33 +877,21 @@ describe('panels that cover each other', () => {
     expect(scene.bgmWanted).toBe(false);
   });
 
-  // A reload into a room whose match already ended reaches renderAll, whose
-  // contract is that the first snapshot is where we came in — render it,
-  // never animate it. Celebrating there throws confetti and a 1.6s fanfare
-  // for a match this device never watched.
-  it('renders a result it merely came in on, without celebrating it', () => {
+  // The celebration used to live here, fired at panel-open behind a
+  // `celebrate` flag. It belongs to 1位 now — see "the result ceremony"
+  // below, which owns the confetti, the fanfare and the once-per-transition
+  // guard that flag existed for. Opening the panel is silent.
+  it('opens the panel without spending the celebration on it', () => {
     const scene = fakePanelScene();
     vi.mocked(playSfx).mockClear();
 
-    scene.setResultActive(true, false);
+    scene.setResultActive(true);
 
     expect(scene.resultUi.visible).toBe(true);
     expect(scene.confetti.start).not.toHaveBeenCalled();
     expect(playSfx).not.toHaveBeenCalled();
-    // The run is over either way, so the music goes down regardless.
+    // The run is over however we got here, so the music goes down regardless.
     expect(scene.bgmWanted).toBe(false);
-  });
-
-  // showResult re-runs on every font repaint, and each of those calls back in
-  // here; only the transition may fire the celebration.
-  it('celebrates once, however often the result is repainted', () => {
-    const scene = fakePanelScene();
-    scene.setResultActive(true);
-    scene.confetti.start.mockClear();
-
-    scene.setResultActive(true);
-
-    expect(scene.confetti.start).not.toHaveBeenCalled();
   });
 });
 
@@ -2865,5 +2853,321 @@ describe('refreshRestButton', () => {
     scene.refreshRestButton();
 
     expect(scene.restButton.visible).toBe(false);
+  });
+});
+
+/**
+ * `showResult`'s Phaser and its four rows, hand-driven: the reveal timers and
+ * both tweens per rank are fired by the test, so the ceremony's *order* — the
+ * whole point of it — is observable without a clock.
+ *
+ * `setResultActive` is stubbed to the one thing the ceremony reads off it,
+ * the panel's visibility: the panel machinery has its own tests above, and
+ * the ceremony has no business in them.
+ */
+function fakeCeremonyScene(...names: string[]) {
+  const timers: { at: number; fire: () => void; removed: boolean }[] = [];
+  const tweenLog: {
+    config: { onUpdate?: (t: { getValue: () => number }) => void; onComplete?: () => void };
+    removed: boolean;
+  }[] = [];
+
+  const rowText = () => ({
+    text: '',
+    alpha: 1,
+    visible: false,
+    fontSize: 20,
+    get width() {
+      return this.text.length * 4;
+    },
+    setText(value: string) {
+      this.text = value;
+      return this;
+    },
+    setAlpha(alpha: number) {
+      this.alpha = alpha;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setFontSize(size: number) {
+      this.fontSize = size;
+      return this;
+    },
+    setColor() {
+      return this;
+    },
+  });
+  const medal = () => ({
+    alpha: 1,
+    visible: false,
+    setAlpha(alpha: number) {
+      this.alpha = alpha;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setTint() {
+      return this;
+    },
+  });
+
+  return {
+    timers,
+    tweenLog,
+    halted: false,
+    cue: LifeScene.prototype['cue'],
+    clientId: 'cid-a',
+    room: room([[0, 'cid-a']]),
+    state: stateOf(...names.map((name) => player(name))),
+    scene: { key: 'Life' },
+    resultRows: Array.from({ length: 4 }, rowText),
+    resultMedals: Array.from({ length: 4 }, medal),
+    bestText: rowText(),
+    resultUi: { visible: false },
+    resultDim: {
+      interactive: false,
+      handler: null as null | (() => void),
+      setInteractive() {
+        this.interactive = true;
+        return this;
+      },
+      disableInteractive() {
+        this.interactive = false;
+        return this;
+      },
+      once(_event: string, handler: () => void) {
+        this.handler = handler;
+        return this;
+      },
+      off() {
+        this.handler = null;
+        return this;
+      },
+      setAlpha() {
+        return this;
+      },
+      setScale() {
+        return this;
+      },
+    },
+    confetti: { start: vi.fn(), stop: vi.fn(), explode: vi.fn() },
+    time: {
+      delayedCall: vi.fn((at: number, fire: () => void) => {
+        const timer = { at, fire, removed: false, remove: () => {} };
+        timer.remove = () => {
+          timer.removed = true;
+        };
+        timers.push(timer);
+        return timer;
+      }),
+    },
+    tweens: {
+      add: vi.fn((config: Record<string, unknown>) => {
+        const tween = { config, removed: false, remove: () => {} };
+        tween.remove = () => {
+          tween.removed = true;
+        };
+        tweenLog.push(tween as never);
+        return tween;
+      }),
+      killTweensOf: vi.fn(),
+      addCounter: vi.fn((config: Record<string, unknown>) => {
+        const tween = { config, removed: false, remove: () => {} };
+        tween.remove = () => {
+          tween.removed = true;
+        };
+        tweenLog.push(tween as never);
+        return tween;
+      }),
+    },
+    setResultActive: vi.fn(function (this: { resultUi: { visible: boolean } }, active: boolean) {
+      this.resultUi.visible = active;
+    }),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    showResult: LifeScene.prototype['showResult'],
+    playCeremony: LifeScene.prototype['playCeremony'],
+    revealRank: LifeScene.prototype['revealRank'],
+    finishCeremony: LifeScene.prototype['finishCeremony'],
+    ceremonyTimers: [] as never[],
+    ceremonyTweens: [] as never[],
+    ceremonyRows: [] as never[],
+    /** Fires every pending timer in the order the clock would, soonest first. */
+    runClock(this: { timers: typeof timers }) {
+      const order = [...this.timers].sort((a, b) => a.at - b.at);
+      for (const timer of order) if (!timer.removed) timer.fire();
+    },
+  };
+}
+
+describe('the result ceremony', () => {
+  // The whole shape of the beat: the ranking arrives one place at a time from
+  // the bottom, so the table watches the standings build toward 1位 instead of
+  // reading a finished table all at once.
+  it('reveals the ranking from last place up to first', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+    const revealed: number[] = [];
+
+    scene.showResult();
+    // Drawn settled, then faded out: the rows are hidden by alpha, and it is
+    // the fade tween — not the reveal — that brings each one back.
+    expect(scene.resultRows.slice(0, 3).every((row) => row.alpha === 0)).toBe(true);
+
+    // So what marks the moment a rank *arrives* is its text being reset to
+    // the zero it counts up from. First occurrence only: the beat that closes
+    // the ceremony re-settles every row, which is not a fourth reveal.
+    const order = [...scene.timers].sort((a, b) => a.at - b.at);
+    for (const timer of order) {
+      const before = scene.resultRows.map((row) => row.text);
+      timer.fire();
+      scene.resultRows.forEach((row, index) => {
+        if (row.text !== before[index] && !revealed.includes(index)) revealed.push(index);
+      });
+    }
+
+    expect(revealed).toEqual([2, 1, 0]);
+  });
+
+  // The pause that makes 1位 land. Without it the winner is just the next row
+  // at the same cadence as the rest.
+  it('holds a drum roll before 1位, longer than the gap between the others', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+
+    scene.showResult();
+    const at = [...scene.timers].map((timer) => timer.at).sort((a, b) => a - b);
+
+    expect(at[2] - at[1]).toBeGreaterThan(at[1] - at[0]);
+  });
+
+  // Confetti and the fanfare used to fire the instant the panel opened, which
+  // spent them on the panel rather than on the winner.
+  it('reserves the sustained confetti and the fanfare for 1位', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+
+    scene.showResult();
+    expect(scene.confetti.start).not.toHaveBeenCalled();
+
+    scene.runClock();
+
+    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
+    expect(scene.confetti.explode).toHaveBeenCalledTimes(2); // the two runners-up
+  });
+
+  it('counts a revealed total up from zero to the score it settles on', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら');
+    scene.showResult();
+    scene.runClock();
+
+    const counter = scene.tweenLog.find((tween) => tween.config.onUpdate !== undefined);
+    if (counter === undefined) throw new Error('no count-up tween');
+    const seen: string[] = [];
+    for (const t of [0, 0.5, 1]) {
+      counter.config.onUpdate?.({ getValue: () => t });
+      seen.push(scene.resultRows[1].text);
+    }
+
+    expect(seen[0]).toContain('  0');
+    expect(seen[2]).toBe(scene.resultRows[1].text);
+    expect(seen[0]).not.toBe(seen[2]);
+  });
+
+  // The skip the issue asks for: an impatient table taps and gets the whole
+  // table at once. killTweensOf strands whatever it interrupts, so the rows
+  // have to be *pinned* settled, not merely left wherever the tweens stopped.
+  it('lands every row settled when the ceremony is skipped', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+    scene.showResult();
+    const settled = scene.resultRows.slice(0, 3).map((row) => row.text);
+
+    scene.resultDim.handler?.();
+
+    expect(scene.resultRows.slice(0, 3).map((row) => row.visible)).toEqual([true, true, true]);
+    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([1, 1, 1]);
+    expect(scene.resultRows.slice(0, 3).map((row) => row.text)).toEqual(settled);
+  });
+
+  it('retires the pending beats when it is skipped', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+    scene.showResult();
+
+    scene.resultDim.handler?.();
+
+    expect(scene.timers.every((timer) => timer.removed)).toBe(true);
+    expect(scene.resultDim.interactive).toBe(false);
+  });
+
+  // A reload into a room whose match already ended renders the standings
+  // where this device came in. Replaying the ceremony there would celebrate a
+  // match nobody at this screen watched — the same contract renderAll's
+  // `showResult(false)` already holds for the confetti.
+  it('does not run for a result merely rendered on arrival', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら');
+
+    scene.showResult(false);
+
+    expect(scene.timers).toEqual([]);
+    expect(scene.resultRows.slice(0, 2).map((row) => row.visible)).toEqual([true, true]);
+    expect(scene.resultRows.slice(0, 2).map((row) => row.alpha)).toEqual([1, 1]);
+  });
+
+  // A repaint re-enters showResult with the panel already up. It redraws
+  // every row settled, which is the skip's end state, so the pending beats
+  // must not go on firing into rows that are already standing.
+  it('retires a running ceremony when a font repaint redraws the rows', () => {
+    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
+    scene.showResult();
+
+    scene.showResult();
+
+    expect(scene.timers.every((timer) => timer.removed)).toBe(true);
+    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([1, 1, 1]);
+  });
+
+  // A hidden Phaser object still hit-tests, so a dim left interactive by an
+  // interrupted ceremony would go on swallowing taps over the board.
+  it('ends when the panel closes, releasing the skip’s hit area', () => {
+    const { setResultActive: _stubbed, ...rest } = fakeCeremonyScene('ひろ', 'さくら');
+    const live = {
+      ...rest,
+      // The real one, so the close path is the one under test.
+      setResultActive: LifeScene.prototype['setResultActive'],
+      resultInner: (() => {
+        const inner = {
+          setAlpha: () => inner,
+          setScale: () => inner,
+        };
+        return inner;
+      })(),
+      resetButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
+      toMenuButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
+      resultUi: { visible: true, setVisible: vi.fn() },
+      closeCoveredStatus: vi.fn(),
+      closeCoveredHand: vi.fn(),
+      refreshBoardButtons: vi.fn(),
+      silenceBgm: vi.fn(),
+      ceremonyRows: [
+        { row: 0, entry: { rank: 1, name: 'ひろ', badges: '', total: 5, mine: false } },
+      ],
+    };
+    live.resultDim.setInteractive();
+
+    live.setResultActive(false);
+
+    expect(live.resultDim.interactive).toBe(false);
+    expect(live.ceremonyRows).toEqual([]);
+  });
+
+  it('terminates on a solo table', () => {
+    const scene = fakeCeremonyScene('ひろ');
+
+    scene.showResult();
+    scene.runClock();
+
+    expect(scene.resultRows[0].visible).toBe(true);
+    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
   });
 });
