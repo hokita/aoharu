@@ -411,6 +411,7 @@ function fakeSpinScene(overlays: {
   job?: boolean;
   exam?: boolean;
   hand?: boolean;
+  pause?: boolean;
 }) {
   const playing = room([
     [0, 'cid-a'],
@@ -431,6 +432,9 @@ function fakeSpinScene(overlays: {
     jobUi: { visible: overlays.job ?? false },
     examUi: { visible: overlays.exam ?? false },
     handUi: { visible: overlays.hand ?? false },
+    // きゅうけい (task 11): the same tap-through hazard as every other
+    // popup here, since its dim is not interactive either.
+    pauseUi: { visible: overlays.pause ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -512,6 +516,17 @@ describe('refreshSpin', () => {
 
     expect(underEvent.mode).toBe('disabled');
     expect(underResult.mode).toBe('disabled');
+  });
+
+  // きゅうけい's dim is not interactive either (task 11), so ルーレット —
+  // which sits on the board itself, not inside the panel — would otherwise
+  // still answer a tap reaching through it.
+  it('leaves it disabled while きゅうけい is open', () => {
+    const scene = fakeSpinScene({ pause: true });
+
+    scene.refreshSpin();
+
+    expect(scene.mode).toBe('disabled');
   });
 
   it('leaves it disabled on a room this device can no longer trust', () => {
@@ -653,6 +668,10 @@ function fakePanelScene() {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshBoardButtons now reads this for
+    // boardResetButton, and refreshSpin reads it too — closed by default,
+    // same as every other panel here.
+    pauseUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
@@ -1122,6 +1141,9 @@ function fakeAdvanceScene(clientId: string) {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshBoardButtons now reads this for
+    // boardResetButton, and refreshSpin reads it too — closed by default.
+    pauseUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -2806,6 +2828,9 @@ function fakeRestScene(options: {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshRestButton's own covered check reads
+    // this too — closed by default, same as every other panel here.
+    pauseUi: panel(),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     refreshRestButton: LifeScene.prototype['refreshRestButton'],
   };

@@ -328,17 +328,19 @@ const TURN_BUTTON_HEIGHT = 62;
 /** Where the turn banner sits, between the stat HUD and the board. */
 const TURN_Y = 150;
 
-/** リセット on the board itself: a spectator's only way back to the lobby. */
-const BOARD_RESET_X = WIDTH - 56;
-
 /**
- * メニューへ on the board itself, mirroring リセット on the opposite side of
- * the turn banner. Unlike リセット, this needs no network — it is the escape
- * hatch for a listener that died on a persistent error (rules denial, an
- * App Check token it cannot refresh), where リセット would only write
- * through the same dead path and fail silently.
+ * ⏸, top-right corner: opens きゅうけい, which holds メニューへ and リセット
+ * (task 11 moved both off the board and behind this one button). Round, per
+ * the task brief, so its texture key uses PAUSE_BUTTON_SIZE for both width
+ * and height at radius = size / 2.
  */
-const BOARD_MENU_X = 56;
+const PAUSE_BUTTON_X = 386;
+const PAUSE_BUTTON_Y = 58;
+const PAUSE_BUTTON_SIZE = 44;
+/** The two bars drawn over the round button, reading as ⏸ rather than ⏺. */
+const PAUSE_BAR_WIDTH = 5;
+const PAUSE_BAR_HEIGHT = 16;
+const PAUSE_BAR_GAP = 7;
 
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
@@ -460,7 +462,18 @@ export class LifeScene extends Phaser.Scene {
   private tumbleTicker: Phaser.Time.TimerEvent | null = null;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
+  /** リセット, moved off the board and into きゅうけい by task 11 — see buildPauseUi. */
   private boardResetButton!: Phaser.GameObjects.Image;
+
+  // ⏸ itself is a local in buildPauseUi, not a field: nothing else in the
+  // scene ever reads or toggles it — that is the whole point, see there.
+  private pauseUi!: Phaser.GameObjects.Container;
+  /** The panel half of the overlay, scaled by popIn; the dim stays put. */
+  private pauseInner!: Phaser.GameObjects.Container;
+  private pauseDim!: Phaser.GameObjects.Rectangle;
+  /** メニューへ, moved off the board and into きゅうけい by task 11 — see buildPauseUi. */
+  private pauseMenuButton!: Phaser.GameObjects.Image;
+  private closePauseButton!: Phaser.GameObjects.Image;
 
   private eventUi!: Phaser.GameObjects.Container;
   /** The panel half of the overlay, scaled by popIn; the dim stays put. */
@@ -689,27 +702,8 @@ export class LifeScene extends Phaser.Scene {
     // label's actual rendered width.
     this.spinLabel = spin.label.setOrigin(0, 0.5).setX(100);
 
-    // Always live, and deliberately not part of the result panel: a spectator
-    // never sees that panel, and リセット is their only way back to the lobby.
-    const boardReset = makeButton(this, BOARD_RESET_X, TURN_Y, 88, 32, 'リセット', 'ghost', 15);
-    this.boardResetButton = boardReset.image
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.commitReset());
-    addPressEffect(this, boardReset);
-
-    // Interactive at all times — including after onError, and under a popup
-    // or the result panel — because it needs no network. Unlike
-    // boardResetButton, it is never disableInteractive'd: refreshBoardButtons
-    // exists only because a dead-tap must not reach through to リセット and
-    // reset the match for everyone, and メニューへ has no such hazard.
-    const boardMenu = makeButton(this, BOARD_MENU_X, TURN_Y, 88, 32, 'メニューへ', 'ghost', 15);
-    boardMenu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-      // Same deferred-start race as onRoom: a snapshot landing before this
-      // queued start flushes must not also queue a second scene.start.
-      this.leaving = true;
-      this.scene.start('Menu');
-    });
-    addPressEffect(this, boardMenu);
+    // リセット and メニューへ no longer sit on the board — task 11 moved both
+    // into きゅうけい, behind the ⏸ corner button; see buildPauseUi.
 
     // ステータス's own makeButton call is gone — buildStatCard, above, wires
     // the same handler onto the stat card image instead.
@@ -770,6 +764,9 @@ export class LifeScene extends Phaser.Scene {
     // Before anything can call refreshSpin or refreshBoardButtons, both of
     // which read handUi.
     this.buildHandUi();
+    // Last of the seven: refreshSpin and refreshBoardButtons both read
+    // pauseUi too, now that リセット and メニューへ live inside it.
+    this.buildPauseUi();
     this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
@@ -1223,12 +1220,18 @@ export class LifeScene extends Phaser.Scene {
    * the last snapshot to arrive was a good one, so what it shows is true,
    * and its own メニューへ needs no network to leave by.
    *
-   * Neither boardResetButton nor メニューへ is disabled here — unlike
-   * ルーレット, neither depends on this device trusting `this.room`:
-   * メニューへ needs no network at all, and リセット failing here is
-   * harmless (it only logs a rejected write). boardResetButton is only
-   * ever touched via the refreshBoardButtons that retiring the popup runs,
-   * which can enable it but never disables it on this path.
+   * Neither the ⏸ button, `pauseMenuButton` (メニューへ), nor
+   * `boardResetButton` (リセット) is touched by `halted` at all — none of
+   * the three depends on this device trusting `this.room`: メニューへ needs
+   * no network, and リセット failing here is harmless (it only logs a
+   * rejected write). ⏸ itself is never disabled by anything in this file;
+   * it is a player's only way to either button once this latches.
+   * `boardResetButton` still goes through whatever `refreshBoardButtons`
+   * computes from `live.reset` and `pauseUi.visible` — which can enable or
+   * disable it depending on whether きゅうけい happens to already be open,
+   * exactly as it would off this path — but ⏸ staying live means the player
+   * can always open the panel and let that refresh run again with
+   * `pauseUi.visible` true.
    */
   private onError(): void {
     this.halted = true;
@@ -3095,11 +3098,11 @@ export class LifeScene extends Phaser.Scene {
    * the way.
    *
    * No overlay's dim rectangle is interactive, and ルーレット sits outside
-   * all five panels, so a tap in that area reaches straight through and
-   * commits a turn behind whatever is open. That is the same hazard
-   * `refreshBoardButtons` exists for; this is its half for the one button
-   * whose enabled state is also turn-dependent, which is why the two cannot
-   * be folded together.
+   * all six panels (きゅうけい included, task 11), so a tap in that area
+   * reaches straight through and commits a turn behind whatever is open.
+   * That is the same hazard `refreshBoardButtons` exists for; this is its
+   * half for the one button whose enabled state is also turn-dependent,
+   * which is why the two cannot be folded together.
    */
   private refreshSpin(): void {
     if (
@@ -3109,7 +3112,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible
+      this.handUi.visible ||
+      this.pauseUi.visible
     ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
@@ -3945,6 +3949,143 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * きゅうけい: the ⏸ corner button and the panel it opens, holding
+   * メニューへ and リセット — moved off the board by task 11. Same shape as
+   * every other overlay in this file: a dim, an inner container, popIn on
+   * open and restOverlay on close (see buildStatusUi).
+   *
+   * The ⏸ button itself is never disableInteractive'd, for the same reason
+   * the board's old メニューへ never was: リセット is a spectator's only way
+   * back to the lobby, and メニューへ is the escape hatch for a listener
+   * that died on a persistent error (rules denial, an App Check token it
+   * cannot refresh) — see the `halted` field's own comment, and
+   * showRoomError/onError, neither of which touches ⏸ or `pauseUi`. If this
+   * button ever went dead under that latch, both escape hatches behind it
+   * would be unreachable and the player stuck in a room they cannot leave —
+   * the one outcome this task must not produce.
+   */
+  private buildPauseUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    // A plain white chip, the same texture helper every other rounded shape
+    // here uses, at radius = size / 2 for a circle.
+    const pauseKey = ensureRoundedRect(
+      this,
+      'life-btn-pause',
+      PAUSE_BUTTON_SIZE,
+      PAUSE_BUTTON_SIZE,
+      PAUSE_BUTTON_SIZE / 2,
+      { fill: 0xffffff, stroke: ACCENT, shadow: true },
+    );
+    this.add
+      .image(PAUSE_BUTTON_X, PAUSE_BUTTON_Y, pauseKey)
+      .setDepth(15)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.setPauseActive(true));
+    // Two bars over the chip, so it reads ⏸ rather than a blank disc.
+    this.add
+      .rectangle(
+        PAUSE_BUTTON_X - PAUSE_BAR_GAP / 2,
+        PAUSE_BUTTON_Y,
+        PAUSE_BAR_WIDTH,
+        PAUSE_BAR_HEIGHT,
+        PANEL_FILL,
+      )
+      .setDepth(16);
+    this.add
+      .rectangle(
+        PAUSE_BUTTON_X + PAUSE_BAR_GAP / 2,
+        PAUSE_BUTTON_Y,
+        PAUSE_BAR_WIDTH,
+        PAUSE_BAR_HEIGHT,
+        PANEL_FILL,
+      )
+      .setDepth(16);
+
+    this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
+    const panel = this.add.image(
+      0,
+      0,
+      ensureRoundedRect(this, 'life-panel-pause', WIDTH - 100, 320, 20, {
+        fill: PANEL_FILL,
+        stroke: ACCENT,
+        raised: false,
+      }),
+    );
+    const title = this.add
+      .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
+      .setOrigin(0.5);
+
+    // Verbatim from the board's old メニューへ, guard included: no guard
+    // beyond the panel's own open/close, because it needs no network.
+    const menu = makeButton(this, 0, -30, 220, 56, 'メニューへ', 'ghost', 22);
+    this.pauseMenuButton = menu.image.on('pointerdown', () => {
+      // Same deferred-start race as onRoom: a snapshot landing before this
+      // queued start flushes must not also queue a second scene.start.
+      this.leaving = true;
+      this.scene.start('Menu');
+    });
+    addPressEffect(this, menu);
+
+    // Verbatim from the board's old リセット, guard included:
+    // refreshBoardButtons still decides whether this is reachable, from the
+    // same boardButtons() rule as before this task — see there.
+    const reset = makeButton(this, 0, 40, 220, 56, 'リセット', 'ghost', 22);
+    this.boardResetButton = reset.image.on('pointerdown', () => this.commitReset());
+    addPressEffect(this, reset);
+
+    const close = makeButton(this, 0, 110, 220, 52, 'とじる', 'primary', 24);
+    this.closePauseButton = close.image.on('pointerdown', () => this.setPauseActive(false));
+    addPressEffect(this, close);
+
+    this.pauseInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      menu.image,
+      menu.label,
+      reset.image,
+      reset.label,
+      close.image,
+      close.label,
+    ]);
+    this.pauseUi = this.add
+      .container(0, 0, [this.pauseDim, this.pauseInner])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /**
+   * Toggles きゅうけい exactly like every other overlay's own setXActive:
+   * popIn on open, restOverlay on close, visibility flipped, and the
+   * panel's own buttons armed or disarmed with it. Hidden Phaser containers
+   * still hit-test their interactive children (see setEventActive), so
+   * メニューへ and リセット would otherwise go on catching taps at their
+   * panel position even while the panel itself is invisible.
+   *
+   * リセット's own guard is unchanged by this: refreshBoardButtons still
+   * decides whether it is *safe*, from the same boardButtons() rule as
+   * before this task. This call only decides whether it can be *reached* at
+   * all — which is also why refreshBoardButtons runs again below, so a
+   * リセット that was live before the panel closed does not stay
+   * interactive underneath it.
+   */
+  private setPauseActive(active: boolean): void {
+    if (active && !this.pauseUi.visible) popIn(this, this.pauseDim, this.pauseInner);
+    if (!active) restOverlay(this, this.pauseDim, this.pauseInner);
+    this.pauseUi.setVisible(active);
+    if (active) this.pauseMenuButton.setInteractive({ useHandCursor: true });
+    else this.pauseMenuButton.disableInteractive();
+    if (active) this.closePauseButton.setInteractive({ useHandCursor: true });
+    else this.closePauseButton.disableInteractive();
+    // After the visibility flip, which is what both of these read — the
+    // spin button and boardResetButton both sit under a non-interactive
+    // dim, exactly like every other overlay's own hazard.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+  }
+
+  /**
    * Arms カード from the room, the queue, and what is open over the board,
    * and re-counts the hand on its badge.
    *
@@ -3985,7 +4126,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible;
+      this.handUi.visible ||
+      this.pauseUi.visible;
     const live =
       seated &&
       !this.halted &&
@@ -4030,7 +4172,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible;
+      this.handUi.visible ||
+      this.pauseUi.visible;
     const live =
       offered &&
       !this.halted &&
@@ -4155,10 +4298,19 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Applies `boardButtons` to what is currently open. Both of these sit
+   * Applies `boardButtons` to what is currently open. ステータス sits
    * outside every popup and no dim layer is interactive, so without this a
-   * stray tap reaches straight through whatever covers them; see the helper
+   * stray tap reaches straight through whatever covers it; see the helper
    * for why the event, job, and exam popups are リセット's exceptions.
+   *
+   * `boardButtons` itself is unchanged by task 11 — `live.reset` still means
+   * exactly what it meant when リセット sat on the board. リセット now lives
+   * inside きゅうけい instead, so `live.reset` alone is no longer enough: a
+   * hidden Phaser container does not stop its interactive children from
+   * hit-testing (see setPauseActive), so `boardResetButton` also needs
+   * `pauseUi.visible` before it is safe to arm — otherwise it would come
+   * alive the moment `live.reset` turned true, long before anyone had
+   * opened the panel it sits inside.
    */
   private refreshBoardButtons(): void {
     const live = boardButtons({
@@ -4170,8 +4322,11 @@ export class LifeScene extends Phaser.Scene {
       hand: this.handUi.visible,
     });
 
-    if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
-    else this.boardResetButton.disableInteractive();
+    if (live.reset && this.pauseUi.visible) {
+      this.boardResetButton.setInteractive({ useHandCursor: true });
+    } else {
+      this.boardResetButton.disableInteractive();
+    }
 
     // カード sits beside ステータス, outside every popup, so it needs the same
     // treatment — and one more rule of its own: it is a write, so it is
@@ -4186,8 +4341,14 @@ export class LifeScene extends Phaser.Scene {
     // re-arms ステータス through this very call, and a tap during the throw
     // or the hold covers the result again. `animating` is the queue's own
     // "a turn is playing" flag, which is exactly the window to hold it shut.
-    if (live.status && !this.animating) this.statusButton.setInteractive({ useHandCursor: true });
-    else this.statusButton.disableInteractive();
+    // `pauseUi.visible` joins the same guard: きゅうけい's dim is not
+    // interactive either, so ステータス would otherwise go on answering a
+    // tap reaching through it too.
+    if (live.status && !this.animating && !this.pauseUi.visible) {
+      this.statusButton.setInteractive({ useHandCursor: true });
+    } else {
+      this.statusButton.disableInteractive();
+    }
   }
 
   // Visibility alone is not enough: a hidden container's interactive children
