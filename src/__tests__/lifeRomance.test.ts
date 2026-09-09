@@ -6,6 +6,7 @@ import {
   CHILD_BONUS,
   childrenOf,
   familyBadge,
+  heartPool,
   partnerOf,
   ROMANCE_GLYPHS,
   ROMANCE_STAGES,
@@ -241,5 +242,55 @@ describe('ROMANCE_GLYPHS', () => {
     const missing = [...new Set(labels)].filter((char) => !ROMANCE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
+  });
+});
+
+// ハートマス draw from every tier at once: the whole of what the player's
+// standing qualifies for, tagged with the tier each event came from so the
+// popup can still colour a heartbreak as the disaster it is.
+describe('heartPool', () => {
+  it('offers only what the player qualifies for', () => {
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      for (const partner of ['none', 'dating', 'married'] as const) {
+        for (const { event } of heartPool(stage, partner)) {
+          expect(event.requires).toBe(partner);
+        }
+      }
+    }
+  });
+
+  it('tags each event with the tier it came from', () => {
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      for (const partner of ['none', 'dating', 'married'] as const) {
+        for (const { event, tier } of heartPool(stage, partner)) {
+          expect(ROMANCE_STAGES[stage][tier]).toContain(event);
+        }
+      }
+    }
+  });
+
+  // The gamble, and the whole point of the square: a dating player stands to
+  // be proposed to or dumped by the same landing.
+  it('deals a dating 社会人 both the wedding and the breakup', () => {
+    const last = ROMANCE_STAGES.length - 1;
+    const dating = heartPool(last, 'dating');
+
+    expect(dating.some(({ event }) => event.sets === 'married')).toBe(true);
+    expect(dating.some(({ event }) => event.sets === 'none')).toBe(true);
+  });
+
+  // A single player has nothing to lose — every 失恋 requires 'dating' — so
+  // the square is pure upside for them, on every stage.
+  it('never deals a single player heartbreak', () => {
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      const single = heartPool(stage, 'none');
+
+      expect(single.length).toBeGreaterThan(0);
+      for (const { event } of single) expect(event.sets).toBe('dating');
+    }
+  });
+
+  it('answers a stage off the end with nothing', () => {
+    expect(heartPool(ROMANCE_STAGES.length, 'none')).toEqual([]);
   });
 });

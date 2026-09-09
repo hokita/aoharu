@@ -453,4 +453,23 @@ describe('dealtTier / luckDowngraded', () => {
     expect(luckDowngraded(log('good'), square('good'))).toBe(false);
     expect(luckDowngraded(log(), square('good'))).toBe(false);
   });
+
+  // A ハートマス promises no tier, so it has none to be downgraded from: its
+  // log carries the drawn romance's *source* tier purely so the popup can
+  // colour itself. Read as a downgrade, that mismatch would put
+  // 「ストレスで運がにげた…」 under every heart event, calm player or not.
+  it('never calls a ハートマス downgraded, whatever tier it dealt', () => {
+    const heart: Square = { label: '', tier: null, heart: true };
+
+    expect(luckDowngraded(log('terrible'), heart)).toBe(false);
+    expect(luckDowngraded(log('great'), heart)).toBe(false);
+  });
+
+  // The colour still comes off the log: a heartbreak drawn on a pink square
+  // must read as the disaster it is.
+  it('still colours a ハートマス by the tier it dealt', () => {
+    const heart: Square = { label: '', tier: null, heart: true };
+
+    expect(dealtTier(log('terrible'), heart)).toBe('terrible');
+  });
 });

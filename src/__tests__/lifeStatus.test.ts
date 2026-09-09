@@ -9,7 +9,8 @@ import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
-import { tileTexture } from '../ui/lifeTextures';
+import { badgeTexture, tileTexture } from '../ui/lifeTextures';
+import { HEART_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -302,6 +303,37 @@ describe('paintStage', () => {
     for (const index of cardIndices) {
       expect(chipKeys[index]).toBe(tileTexture('card'));
       expect(chipKeys[index]).not.toBe(tileTexture('goal'));
+    }
+  });
+
+  // The same fallback trap as カードマス, plus its own: a ハートマス has no
+  // tier, so it must be dressed from HEART_THEME rather than falling through
+  // to the ゴール chip or to a label nobody wrote.
+  it('paints ハートマス with its own chip and icon, on every stage', () => {
+    for (let stage = 0; stage < STAGES.length; stage++) {
+      const scene = fakeBoardScene();
+
+      scene.paintStage(stage);
+
+      const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
+      const heartIndices = STAGES[stage].board
+        .map((square, index) => (square.heart ? index : -1))
+        .filter((index) => index >= 0);
+
+      expect(heartIndices.length).toBeGreaterThan(0);
+      for (const index of heartIndices) {
+        expect(chipKeys[index]).toBe(tileTexture('heart'));
+      }
+      // One badge and one icon per heart square, the way a tier's chip is
+      // dressed — and no text, since the square carries no label.
+      expect(scene.drawnKeys.filter((key) => key === badgeTexture('heart'))).toHaveLength(
+        heartIndices.length,
+      );
+      expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
+        heartIndices.length,
+      );
+      // スタート, ゴール and the two lettered カードマス — no heart among them.
+      expect(scene.add.text).toHaveBeenCalledTimes(4);
     }
   });
 
