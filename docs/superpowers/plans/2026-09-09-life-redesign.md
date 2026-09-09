@@ -89,6 +89,16 @@ Card and heart counts go to three:
 
 (the same `toHaveLength(3)` change in the heart-squares block)
 
+Three カードマス still carry the label `カード` at this point, so the
+labelled-square count rises with them. Task 4 takes that label away and drops
+this to 2; until then it is five:
+
+```ts
+    it('labels only the endpoints and the card squares', () => {
+      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(5);
+    });
+```
+
 And the halves rule becomes a thirds rule. Replace the whole `puts one in each half of the board` test with this one, and add its twin for card squares in the card-squares describe block:
 
 ```ts
@@ -235,18 +245,21 @@ describe('tileCenter', () => {
   });
 
   // The whole point of walking the curve by arc length: a token that moves
-  // three squares should travel the same distance wherever it is on the
-  // board, corners included.
+  // three squares travels the same distance wherever it is on the board.
+  //
+  // Measured as a chord, not as arc length, because that is all two centres
+  // can tell you — and a chord across a corner is shorter than the arc it
+  // subtends (2·52·sin(55/104) ≈ 52.5 against 55 on the straights). So the
+  // assertion is a band, not an equality. A spacing bug big enough to matter
+  // still fails it, and the no-overlap test below catches the rest.
   it('spaces every square evenly along the path', () => {
-    const gaps: number[] = [];
     for (let index = 0; index < STAGE_LENGTH - 1; index++) {
       const a = tileCenter(index);
       const b = tileCenter(index + 1);
-      gaps.push(Math.hypot(b.x - a.x, b.y - a.y));
-    }
+      const gap = Math.hypot(b.x - a.x, b.y - a.y);
 
-    for (const gap of gaps) {
-      expect(gap).toBeCloseTo(gaps[0], 0);
+      expect(gap).toBeGreaterThan(TILE_SIZE - 6);
+      expect(gap).toBeLessThan(TILE_SIZE + 2);
     }
   });
 
@@ -376,6 +389,7 @@ Expected: FAIL — `tileAngle` is not exported, and `spaces every square evenly 
 // squares travels the same distance wherever it is, corners included.
 
 import { STAGE_LENGTH } from '../core/life/board';
+import { WIDTH } from '../gameConfig';
 
 interface Point {
   x: number;
@@ -529,17 +543,20 @@ export function tokenCenter(index: number, seat: number): Point {
   const { x, y, angle } = SLOTS[index];
   const nx = Math.cos(angle + Math.PI / 2);
   const ny = Math.sin(angle + Math.PI / 2);
-  const along = seat < 2 ? -TOKEN_RADIUS : TOKEN_RADIUS;
+  // Seats 0/1 sit back along the path, 2/3 ahead. 20 rather than TOKEN_RADIUS
+  // so same-side seats clear 2·TOKEN_RADIUS with room, instead of landing
+  // exactly on it.
+  const along = seat < 2 ? -20 : 20;
 
-  let side = seat % 2 === 0 ? 1 : -1;
-  if (x + nx * TOKEN_OFFSET * side < EDGE || x + nx * TOKEN_OFFSET * side > 420 - EDGE) {
-    side = -side;
-  }
-
-  return {
+  const at = (side: number) => ({
     x: x + nx * TOKEN_OFFSET * side + Math.cos(angle) * along,
     y: y + ny * TOKEN_OFFSET * side + Math.sin(angle) * along,
-  };
+  });
+
+  const spot = at(seat % 2 === 0 ? 1 : -1);
+  // Test the point actually returned, not just the perpendicular term: near a
+  // corner the along-path offset is what pushes it over the edge.
+  return spot.x < EDGE || spot.x > WIDTH - EDGE ? at(seat % 2 === 0 ? -1 : 1) : spot;
 }
 
 /** Midpoint of the gap between square `index` and `index + 1`. */
@@ -760,6 +777,11 @@ The `gives every tier its own fill` and `its own stroke` tests will now fail: al
     expect(badges.size).toBe(TIERS.length);
   });
 ```
+
+The `gives every tier its own stroke` test beside it breaks identically —
+every chip now shares one stroke. **Delete that test** rather than move it:
+strokes are deliberately shared, and the badge test above already guards the
+thing it was guarding (two tiers reading the same).
 
 Then set the values:
 
@@ -1101,10 +1123,30 @@ This needs `drawBackdrop` and `STAGE_NAMES` added to the file's imports.
 Run: `pnpm vitest run src/__tests__/lifeChrome.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Build**
+- [ ] **Step 5: Build, and make the backdrop follow the stage**
 
 Run: `pnpm build`
-Expected: FAIL, at `LifeScene` and `LifeLobbyScene` — both call `drawBackdrop(this)`. Pass `this.state?.stage ?? 0` and `0` respectively. Then it passes.
+Expected: FAIL, at `LifeScene` and `LifeLobbyScene` — both call `drawBackdrop(this)`.
+
+`LifeLobbyScene` passes `0`. `LifeScene` needs more than an argument: it calls
+`drawBackdrop` once in `create()`, so passing the stage there would paint
+高校1年's sky and keep it for the whole game — five backdrops shipping as one.
+
+Give the backdrop the same treatment the board already has. `LifeScene` tracks
+`drawnStage` and rebuilds `boardLayer` in `paintStage` when it changes; put the
+backdrop in its own container beneath it and rebuild it in the same place, on
+the same condition:
+
+```ts
+  private backdropLayer!: Phaser.GameObjects.Container;
+```
+
+In `create`, build the container before everything else so it sits at the
+bottom of the display list. In `paintStage`, when the stage differs from
+`drawnStage`, `removeAll(true)` the container and draw into it — the same
+teardown the board layer does, for the same reason.
+
+Then `pnpm build` passes.
 
 - [ ] **Step 6: Commit**
 
