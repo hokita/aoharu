@@ -5,6 +5,7 @@ import { STAT_KEYS } from '../core/life/stats';
 import { tileTexture } from '../ui/lifeTextures';
 import {
   dieIcon,
+  HEART_THEME,
   LIFE_ICON_FILES,
   MEDAL_ICON,
   RANK_MEDAL_TINTS,
@@ -49,6 +50,21 @@ describe('STAT_ICONS', () => {
     expect(icons.size).toBe(STAT_KEYS.length);
     for (const icon of icons) {
       expect(LIFE_ICON_FILES[icon]).toMatch(/\.svg$/);
+    }
+  });
+});
+
+// ハートマス wear an icon like a tier's chip does, but belong to no tier: the
+// square promises a gamble, so its dress must not read as any one outcome.
+describe('HEART_THEME', () => {
+  it('gives the heart square a loadable icon texture', () => {
+    expect(LIFE_ICON_FILES[HEART_THEME.icon]).toMatch(/\.svg$/);
+  });
+
+  it('shares no fill or stroke with any tier', () => {
+    for (const tier of TIERS) {
+      expect(HEART_THEME.fill).not.toBe(TIER_THEME[tier].fill);
+      expect(HEART_THEME.stroke).not.toBe(TIER_THEME[tier].stroke);
     }
   });
 });

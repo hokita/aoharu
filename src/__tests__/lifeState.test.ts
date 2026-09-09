@@ -13,7 +13,7 @@ import {
 } from '../core/life/cards';
 import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
 import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
-import { romancePool } from '../core/life/romance';
+import { heartPool, romancePool } from '../core/life/romance';
 import { isRenderable, type Room } from '../core/life/room';
 import {
   canBuy,
@@ -1773,6 +1773,146 @@ describe('カードマス', () => {
     const state = spin(full, cardSquare(), 0.5);
 
     expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
+    expect(state.last !== null && 'bought' in state.last).toBe(false);
+  });
+});
+
+// ハートマス deal romance off no tier of their own: every event the player's
+// standing qualifies for, drawn from one pool. What makes it a gamble is that
+// the good and the bad share that pool — but only once the player has
+// something to lose.
+describe('ハートマス', () => {
+  const heartSquare = (stage = 0): number =>
+    STAGES[stage].board.findIndex((square) => square.heart === true);
+
+  /** A player parked one square short of `to`, so a roll of 1 lands them on it. */
+  const waitingAt = (state: LifeState, to: number, patch: Partial<Player> = {}): LifeState => ({
+    ...state,
+    players: state.players.map((p, i) => (i === 0 ? { ...p, position: to - 1, ...patch } : p)),
+  });
+
+  it('brings a single player a 恋人 and leaves them dating', () => {
+    const square = heartSquare();
+    const state = spin(createLife(['あなた']), square, 0);
+
+    const [dealt] = heartPool(0, 'none');
+    expect(state.last?.event?.label).toBe(dealt.event.label);
+    expect(state.last?.tier).toBe(dealt.tier);
+    expect(state.players[0].partner).toBe('dating');
+    expect(state.last?.step).toBe(0); // an event popup, unlike カードマス
+  });
+
+  // The gamble proper: the same square, the same standing, two draws — one
+  // marries them, the other leaves them single again.
+  it('lets the last stage both marry and dump a dating player', () => {
+    const last = STAGES.length - 1;
+    const square = heartSquare(last);
+    const base: LifeState = {
+      ...createLife(['あなた']),
+      stage: last,
+      players: createLife(['あなた']).players.map((p) => ({
+        ...p,
+        partner: 'dating' as const,
+        job: 'office',
+      })),
+    };
+    const pool = heartPool(last, 'dating');
+    const wedding = pool.findIndex(({ event }) => event.sets === 'married');
+    const breakup = pool.findIndex(({ event }) => event.sets === 'none');
+
+    const married = spin(waitingAt(base, square), 1, wedding / pool.length);
+    const dumped = spin(waitingAt(base, square), 1, breakup / pool.length);
+
+    expect(married.players[0].partner).toBe('married');
+    expect(dumped.players[0].partner).toBe('none');
+    // The popup colours by where the event came from, not by the square.
+    expect(dumped.last?.tier).toBe(pool[breakup].tier);
+  });
+
+  it('delivers a married player a baby', () => {
+    const last = STAGES.length - 1;
+    const square = heartSquare(last);
+    const base: LifeState = {
+      ...createLife(['あなた']),
+      stage: last,
+      players: createLife(['あなた']).players.map((p) => ({
+        ...p,
+        partner: 'married' as const,
+        job: 'office',
+      })),
+    };
+
+    const state = spin(waitingAt(base, square), 1, 0);
+
+    expect(state.players[0].children).toBe(1);
+    expect(state.players[0].partner).toBe('married');
+  });
+
+  // Married before 社会人 is unreachable by play — no earlier stage deals a
+  // wedding — but a forged document can hold it, and an empty pool must land
+  // like an endpoint rather than index off the end of one.
+  it('deals nothing when the standing qualifies for no romance', () => {
+    const base = createLife(['あなた']);
+    const married: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, partner: 'married' as const })),
+    };
+    expect(heartPool(0, 'married')).toEqual([]);
+
+    const state = spin(married, heartSquare(), 0.99);
+
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.step).toBe(2); // no popup to pace
+    expect(state.players[0].stats).toEqual(START_STATS);
+    expect(state.players[0].partner).toBe('married');
+  });
+
+  // おまもり buys protection from an unlucky *square*; a ハートマス is not one
+  // — it promises a gamble and has no tier to block. So the charm neither
+  // fires nor is spent, and survives to eat the bad landing it was bought for.
+  it('leaves おまもり armed and unfired, even on a heartbreak', () => {
+    const last = STAGES.length - 1;
+    const square = heartSquare(last);
+    const pool = heartPool(last, 'dating');
+    const breakup = pool.findIndex(({ event }) => event.sets === 'none');
+    const base: LifeState = {
+      ...createLife(['あなた']),
+      stage: last,
+      players: createLife(['あなた']).players.map((p) => ({
+        ...p,
+        partner: 'dating' as const,
+        job: 'office',
+        shield: true,
+      })),
+    };
+
+    const state = spin(waitingAt(base, square), 1, breakup / pool.length);
+
+    expect(state.players[0].partner).toBe('none');
+    expect(state.players[0].shield).toBe(true);
+    expect(state.last !== null && 'shielded' in state.last).toBe(false);
+  });
+
+  // Stress sours a tier; a ハートマス has none to sour. The gamble it promises
+  // is the gamble it deals, however badly the run is going.
+  it('deals the same pool to a stressed player', () => {
+    const square = heartSquare();
+    const base = createLife(['あなた']);
+    const calm = spin(base, square, 0);
+    const stressed = spin(
+      waitingAt(base, square, { stats: { ...START_STATS, stress: STRESS_LIMIT } }),
+      1,
+      0,
+    );
+
+    expect(stressed.last?.event?.label).toBe(calm.last?.event?.label);
+    expect(stressed.last?.tier).toBe(calm.last?.tier);
+  });
+
+  it('never deals a card', () => {
+    const state = spin(createLife(['あなた']), heartSquare(), 0.99);
+
+    expect(state.players[0].cards).toEqual([]);
     expect(state.last !== null && 'bought' in state.last).toBe(false);
   });
 });

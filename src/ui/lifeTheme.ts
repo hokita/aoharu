@@ -54,6 +54,23 @@ export const TIER_THEME: Record<
   },
 };
 
+/**
+ * How a ハートマス reads on the board.
+ *
+ * Shaped like a tier's entry so `paintStage` can dress it the same way, but
+ * deliberately outside TIER_THEME: the square belongs to no tier, and the
+ * pink is the point. The four tiers run green (great/good) to red
+ * (bad/terrible), start is navy, goal purple/gold and カードマス teal — pink
+ * is the last hue left, so the gamble can't be misread as any one outcome.
+ */
+export const HEART_THEME = {
+  icon: 'life-icon-heart',
+  iconTint: 0xff9ec4,
+  fill: 0x3a1730,
+  stroke: 0xff9ec4,
+  badge: 0x572343,
+};
+
 /** One icon texture per stat, for the HUD pills. */
 export const STAT_ICONS: Record<StatKey, string> = {
   money: 'life-icon-money',
@@ -112,6 +129,7 @@ export const LIFE_ICON_FILES: Record<string, string> = {
   'life-icon-art': 'life-icons/palette.svg',
   'life-icon-sport': 'life-icons/soccer-ball.svg',
   'life-icon-stress': 'life-icons/lightning-storm.svg',
+  'life-icon-heart': 'life-icons/heart.svg',
   'life-icon-medal': 'life-icons/award.svg',
   'life-icon-die-blank': 'life-icons/die-blank.svg',
   'life-icon-die-1': 'life-icons/die-1.svg',
