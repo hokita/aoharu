@@ -20,7 +20,13 @@ interface Slot extends Point {
   angle: number;
 }
 
-/** Spacing between stops. lifeTextures derives CHIP_SIZE from it. */
+/**
+ * A hand-tuned nominal for the spacing between stops — not a measured one.
+ * Equal arc length only holds the *cumulative* distance walked constant; the
+ * chord between two adjacent centres still varies with how a corner fillet
+ * falls between them, and measures 51.46–55.39px across a stage, not exactly
+ * 54. lifeTextures derives CHIP_SIZE from this nominal value.
+ */
 export const TILE_SIZE = 54;
 export const TOKEN_RADIUS = 15;
 

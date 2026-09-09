@@ -53,7 +53,7 @@ export function downgradeTier(tier: Tier): Tier {
 export interface Square {
   /** Drawn on the tile. Only the endpoints have one. */
   label: string;
-  /** Which pool this square draws from; null on the endpoints and カードマス. */
+  /** Which pool this square draws from; null on the endpoints, カードマス, ハートマス and 給料マス. */
   tier: Tier | null;
   /** Landing here deals a card instead of an event. */
   card?: true;

@@ -55,7 +55,7 @@ export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | '
   return `life-tile-${tier}`;
 }
 
-/** The recessed disc behind a tier chip's icon; ハートマス wear one too. */
+/** The recessed disc behind a tier chip's icon; ハートマス, カードマス and 給料マス wear one too. */
 export function badgeTexture(tier: Tier | 'heart' | 'card' | 'payday'): string {
   return `life-badge-${tier}`;
 }
@@ -273,8 +273,11 @@ const SPINNER_SIZE = 24;
  * The ring that turns on a button while its write is in flight.
  *
  * Three quarters of a circle, not a whole one: the gap is the only thing that
- * makes the rotation readable. Drawn in the primary button's label colour,
- * since that is the one place it is ever shown.
+ * makes the rotation readable. Drawn in 0x06121f — night ink, and once the
+ * primary button's own label colour to match it. The day palette's primary
+ * label is #5a4310 now; this stayed the older value, so the two have drifted
+ * apart. Left as a value nobody has retuned, not corrected here — this is a
+ * comment fix, not a colour change.
  */
 function drawSpinner(scene: Phaser.Scene): void {
   if (scene.textures.exists(SPINNER_TEXTURE)) return;

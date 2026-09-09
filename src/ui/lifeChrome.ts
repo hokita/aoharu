@@ -1,6 +1,7 @@
-// The chrome both life scenes share: the night backdrop, the buttons, and
-// the overlay entrance. Textures come from lifeTextures; this file is about
-// placing them, so the lobby and the board keep one visual language.
+// The chrome both life scenes share: the five daytime scene palettes, the
+// buttons, and the overlay entrance. Textures come from lifeTextures; this
+// file is about placing them, so the lobby and the board keep one visual
+// language.
 
 import type Phaser from 'phaser';
 
@@ -19,7 +20,13 @@ export const DAY_INK_CSS = cssColor(DAY_INK);
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 
-/** Where the sky meets the ground; the whole 196–636 board band sits on grass beneath it. */
+/**
+ * Where the sky meets the ground. The board band — 189–643, the endpoint
+ * caps' half-height (CHIP_SIZE+14, from lifeTextures) out from the first and
+ * last tile centres at y=218/614 — sits on grass beneath it, except スタート's
+ * cap: its top (189) sits about 2.5px above the grass curve at x=44, which
+ * only reaches y≈191.5 there. See drawGrass's own comment.
+ */
 const HORIZON = 205;
 
 /** One stage's colours and which of the three scenes it stands in front of. */
@@ -350,9 +357,14 @@ function drawTrees(
  *
  * Both endpoints and the crest sit at HORIZON - 12 or higher, so by the
  * convex-hull property of a quadratic Bezier the whole curve stays at or
- * above HORIZON - 12 — comfortably above y=196, which is what actually
- * guarantees the board band (196–636) lands on grass, rather than trusting
- * the mockup's own asymmetric curve (whose midpoint only reaches ~203).
+ * above HORIZON - 12 (y=193) — which lands on grass under most of the board
+ * band (189–643) and is still far closer than the mockup's own asymmetric
+ * curve (whose midpoint only reaches ~203). Not quite all of it, though:
+ * that guarantee is a bound, not the curve's actual low point, and at x=44
+ * the curve only reaches y≈191.5 — 2.5px short of 189, スタート's cap's own
+ * top edge, so that one corner pokes into the sky. Known and accepted, not
+ * fixed here: the geometry stays put, only the comment that used to claim
+ * this was watertight got corrected.
  */
 function drawGrass(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: number): void {
   const edgeY = horizon - 12;
