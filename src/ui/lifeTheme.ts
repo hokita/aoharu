@@ -71,6 +71,23 @@ export const HEART_THEME = {
   badge: 0x572343,
 };
 
+/**
+ * How a カードマス reads on the board.
+ *
+ * Shaped like a tier's entry so `paintStage` can dress it the same way. It
+ * wore a text label until the board became a path of icons; now it carries a
+ * glyph like every other square, and purple is the hue left once the four
+ * tiers, both endpoints, the pink ハートマス and the teal 給料マス have taken
+ * theirs.
+ */
+export const CARD_THEME = {
+  icon: 'life-icon-card',
+  iconTint: 0xffffff,
+  fill: 0xfbf6ec,
+  stroke: 0xe6dbc6,
+  badge: 0xb39bea,
+};
+
 /** One icon texture per stat, for the HUD pills. */
 export const STAT_ICONS: Record<StatKey, string> = {
   money: 'life-icon-money',
@@ -148,6 +165,7 @@ export const LIFE_ICON_FILES: Record<string, string> = {
   'life-icon-sport': 'life-icons/soccer-ball.svg',
   'life-icon-stress': 'life-icons/lightning-storm.svg',
   'life-icon-heart': 'life-icons/heart.svg',
+  'life-icon-card': 'life-icons/card-pickup.svg',
   'life-icon-medal': 'life-icons/award.svg',
   'life-icon-die-blank': 'life-icons/die-blank.svg',
   'life-icon-die-1': 'life-icons/die-1.svg',

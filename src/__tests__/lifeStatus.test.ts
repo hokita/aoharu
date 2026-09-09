@@ -360,12 +360,17 @@ describe('paintStage', () => {
       expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
         heartIndices.length,
       );
-      // スタート, ゴール and every lettered カードマス — no heart among them,
-      // and no 給料マス either: both wear an icon instead of a label. Derived
-      // from the board itself rather than a fixed count, since the per-stage
-      // カードマス count is board.ts's call, not this test's.
-      const labelledCount = STAGES[stage].board.filter((square) => square.label.length > 0).length;
-      expect(scene.add.text).toHaveBeenCalledTimes(labelledCount);
+      // スタート, ゴール and every カードマス fall to paintStage's text
+      // branch: a ハートマス and a 給料マス are dressed from their own THEME,
+      // but nothing dresses カードマス yet (its badge is Task 6's job), so it
+      // still takes the same branch the endpoints do — drawing empty text
+      // rather than its old label. Derived from the board itself rather than
+      // a fixed count, since the per-stage カードマス count is board.ts's
+      // call, not this test's.
+      const undressedCount = STAGES[stage].board.filter(
+        (square) => !square.tier && !square.heart && !square.payday,
+      ).length;
+      expect(scene.add.text).toHaveBeenCalledTimes(undressedCount);
     }
   });
 

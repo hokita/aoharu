@@ -56,8 +56,8 @@ describe('STAGES', () => {
       expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 8 - paydays);
     });
 
-    it('labels only the endpoints and the card squares', () => {
-      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(5);
+    it('labels only the endpoints', () => {
+      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(2);
     });
 
     it('uses all four tiers', () => {
@@ -74,8 +74,8 @@ describe('STAGES', () => {
     });
   });
 
-  // カードマス deal a card, not an event: tier stays null and the label is
-  // drawn on the tile the way the endpoints' labels are.
+  // カードマス deal a card, not an event: tier stays null. Its icon is drawn
+  // the way a tier's and ハートマス's are, so it wears no label of its own.
   describe.each(stageCases)('%s card squares', (_name, stage) => {
     const cardSquares = stage.board.filter((square) => square.card === true);
 
@@ -85,9 +85,9 @@ describe('STAGES', () => {
       expect(stage.board[GOAL_INDEX].card).toBeUndefined();
     });
 
-    it('labels them カード with no tier', () => {
+    it('leaves them unlabelled with no tier', () => {
       for (const square of cardSquares) {
-        expect(square.label).toBe('カード');
+        expect(square.label).toBe('');
         expect(square.tier).toBeNull();
       }
     });
@@ -105,7 +105,7 @@ describe('STAGES', () => {
 
   // ハートマス deal romance, not an event off the square's own tier: like the
   // endpoints and カードマス it carries none. Its icon is drawn the way a
-  // tier's is, so unlike カードマス it wears no label.
+  // tier's and カードマス's are.
   describe.each(stageCases)('%s heart squares', (_name, stage) => {
     const heartSquares = stage.board.filter((square) => square.heart === true);
 

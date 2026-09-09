@@ -51,7 +51,7 @@ export function downgradeTier(tier: Tier): Tier {
 }
 
 export interface Square {
-  /** Drawn on the tile. The endpoints and カードマス have one. */
+  /** Drawn on the tile. Only the endpoints have one. */
   label: string;
   /** Which pool this square draws from; null on the endpoints and カードマス. */
   tier: Tier | null;
@@ -85,7 +85,9 @@ export interface LifeEvent {
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
-const cardTile = (): Square => ({ label: 'カード', tier: null, card: true });
+// カードマス wear an icon rather than a label, the way a tier's chip and
+// ハートマス do, so they carry no text of their own.
+const cardTile = (): Square => ({ label: '', tier: null, card: true });
 
 // ハートマス wear an icon rather than a label, the way a tier's chip does, so
 // unlike カードマス they carry no text of their own.
