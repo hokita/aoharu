@@ -56,9 +56,18 @@ describe('ROMANCE_STAGES', () => {
     }
   });
 
-  it('moves the heart or delivers a baby — never neither', () => {
+  // Was "moves the heart or delivers a baby — never neither". That is what
+  // made a school 恋人's ハートマス a guaranteed 失恋: paired with "no
+  // weddings in school" it left `dating` exactly one legal destination —
+  // 'none' — so every event a dating student could be dealt was a breakup.
+  // A date that goes well is a real romance and belongs here; what does not
+  // is an event the unattached are dealt that leaves them unattached and
+  // childless, which is a flat stage event wearing romance's clothes and
+  // belongs in board.ts's pools instead.
+  it('moves the heart, delivers a baby, or at least needs one', () => {
     for (const event of allEvents) {
-      expect(event.sets !== event.requires || event.babies > 0).toBe(true);
+      const moves = event.sets !== event.requires || event.babies > 0;
+      expect(moves || event.requires !== 'none').toBe(true);
     }
   });
 
@@ -287,6 +296,38 @@ describe('heartPool', () => {
 
       expect(single.length).toBeGreaterThan(0);
       for (const { event } of single) expect(event.sets).toBe('dating');
+    }
+  });
+
+  // The bug this guards: ROMANCE_STAGES[0..3] each held exactly one great
+  // (requires 'none') and one terrible (requires 'dating'), so `heartPool`
+  // filtered by standing left a single entry and the draw could not matter.
+  // A 恋人 walking onto the pink square in 高校1年/2年/3年/大学 was dumped —
+  // every time, on four of the five stages, two squares per board.
+  it('is a gamble, not a verdict, for a dating player on every stage', () => {
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      const dating = heartPool(stage, 'dating');
+
+      expect(dating.length).toBeGreaterThan(1);
+      expect(dating.some(({ event }) => worth(event) > 0)).toBe(true);
+      expect(dating.some(({ event }) => worth(event) < 0)).toBe(true);
+    }
+  });
+
+  // The draw has to be able to reach both halves. `heartPool` walks TIERS in
+  // board order, and the reducer indexes it with floor(draw * length), so a
+  // pool whose entries the draw range cannot separate is the same bug wearing
+  // a longer pool.
+  it('lets the draw reach both the upside and the heartbreak', () => {
+    const drawn = (pool: ReturnType<typeof heartPool>, draw: number): RomanceEvent =>
+      pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))].event;
+
+    for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
+      const dating = heartPool(stage, 'dating');
+      const reached = [0, 0.25, 0.5, 0.75, 0.999].map((draw) => worth(drawn(dating, draw)));
+
+      expect(reached.some((value) => value > 0)).toBe(true);
+      expect(reached.some((value) => value < 0)).toBe(true);
     }
   });
 

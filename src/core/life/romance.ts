@@ -39,7 +39,13 @@ export const CHILD_BONUS = 100;
  *
  * The pools obey board.ts's own tier promises, children counted: a great
  * square's romance is good news, a terrible square's is heartbreak. Weddings
- * and births belong to 社会人 alone; school deals only 恋人 and 失恋.
+ * and births belong to 社会人 alone.
+ *
+ * School therefore deals 恋人, a date, and 失恋 — and the date is not padding.
+ * Marriage being 社会人's alone leaves 'none' as the only other standing a
+ * school event could set, so without an event that *keeps* 'dating' every
+ * romance a 恋人 could be dealt at school was a breakup, and the ハートマス
+ * — whose whole character is that the draw decides — decided nothing.
  */
 type RomanceStage = Record<Tier, RomanceEvent[]>;
 
@@ -57,7 +63,15 @@ export const ROMANCE_STAGES: RomanceStage[] = [
         babies: 0,
       },
     ],
-    good: [],
+    good: [
+      {
+        label: 'はじめてのデート',
+        effects: { beauty: 30, stress: -20 },
+        requires: 'dating',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
     terrible: [
       {
         label: '初恋やぶれる',
@@ -79,7 +93,15 @@ export const ROMANCE_STAGES: RomanceStage[] = [
         babies: 0,
       },
     ],
-    good: [],
+    good: [
+      {
+        label: '文化祭をふたりで',
+        effects: { beauty: 35, stress: -25 },
+        requires: 'dating',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
     terrible: [
       {
         label: '大失恋',
@@ -101,7 +123,15 @@ export const ROMANCE_STAGES: RomanceStage[] = [
         babies: 0,
       },
     ],
-    good: [],
+    good: [
+      {
+        label: 'いっしょに勉強する',
+        effects: { smart: 90, stress: -50 },
+        requires: 'dating',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
     terrible: [
       {
         label: '受験前に破局',
@@ -123,7 +153,15 @@ export const ROMANCE_STAGES: RomanceStage[] = [
         babies: 0,
       },
     ],
-    good: [],
+    good: [
+      {
+        label: 'デートがうまくいく',
+        effects: { beauty: 120, stress: -50 },
+        requires: 'dating',
+        sets: 'dating',
+        babies: 0,
+      },
+    ],
     terrible: [
       {
         label: '大失恋する',
@@ -273,6 +311,13 @@ export interface HeartDraw {
  * the draw decides. A single player still cannot be dealt heartbreak — every
  * 失恋 requires 'dating' — so the gamble is real only once there is
  * something to lose.
+ *
+ * For that to be more than a promise, every stage a 恋人 can stand on needs
+ * both halves in reach. Each chapter carries one for them — a date and a
+ * 失恋 in school, the wedding and the breakup at 社会人 — because a pool
+ * filtered down to a single entry is a verdict the draw cannot touch, which
+ * is exactly what a dating player used to walk into. `lifeRomance.test.ts`
+ * holds that as an invariant across every stage.
  */
 export function heartPool(stage: number, partner: Partner): HeartDraw[] {
   const chapter = ROMANCE_STAGES[stage];
