@@ -4190,9 +4190,14 @@ export class LifeScene extends Phaser.Scene {
    * holds no hand, so the button would be a promise their seat cannot keep.
    * Otherwise the rule is `canUseCards`' — the turn player's own pre-spin
    * window, with a card to play or the price of one — narrowed by the two
-   * things that narrow ルーレット as well: nothing arms under an overlay (no
-   * dim layer is interactive, and this button sits outside all of them), and
-   * nothing arms while a beat is still playing.
+   * things that narrow ルーレット as well: nothing arms under an overlay.
+   * This button sits outside every one of their containers, so it is the
+   * `covered` check below, not a dim, that has to shut it — six of those
+   * dims are still non-interactive, since those panels are mutually
+   * exclusive with one another and never need to stop a tap reaching what
+   * they cover from outside; きゅうけい's own dim is the one exception,
+   * interactive precisely because it has to open *over* another panel (see
+   * setPauseActive). And nothing arms while a beat is still playing.
    *
    * Run from `refreshBoardButtons` alone, which is the one call every path
    * that could change any of that goes through: a whole-state render (through
@@ -4396,9 +4401,12 @@ export class LifeScene extends Phaser.Scene {
 
   /**
    * Applies `boardButtons` to what is currently open. ステータス sits
-   * outside every popup and no dim layer is interactive, so without this a
-   * stray tap reaches straight through whatever covers it; see the helper
-   * for why the event, job, and exam popups are リセット's exceptions.
+   * outside every popup, and every popup's dim but きゅうけい's own is
+   * non-interactive — those six are mutually exclusive with one another and
+   * never need to stop a tap reaching what they cover from outside — so
+   * without this a stray tap would reach straight through whatever covers
+   * it; see the helper for why the event, job, and exam popups are
+   * リセット's exceptions.
    *
    * `boardButtons` itself is unchanged by task 11 — `live.reset` still means
    * exactly what it meant when リセット sat on the board. リセット now lives
@@ -4438,9 +4446,13 @@ export class LifeScene extends Phaser.Scene {
     // re-arms ステータス through this very call, and a tap during the throw
     // or the hold covers the result again. `animating` is the queue's own
     // "a turn is playing" flag, which is exactly the window to hold it shut.
-    // `pauseUi.visible` joins the same guard: きゅうけい's dim is not
-    // interactive either, so ステータス would otherwise go on answering a
-    // tap reaching through it too.
+    // `pauseUi.visible` joins the same guard for its own reason, not this
+    // one: きゅうけい's own dim is interactive (see setPauseActive) and
+    // already stops a tap from physically reaching this far while it is
+    // open, but that is a property of one dim among seven, not something
+    // this method can lean on for the other six — so ステータス's own
+    // arm/disarm still checks pauseUi.visible directly here, the same way
+    // it already checks every other overlay above.
     if (live.status && !this.animating && !this.pauseUi.visible) {
       this.statusButton.setInteractive({ useHandCursor: true });
     } else {
@@ -4561,11 +4573,15 @@ export class LifeScene extends Phaser.Scene {
   /**
    * きゅうけい's half of the same rule. ⏸ is deliberately never
    * disableInteractive'd (see buildPauseUi), so a snapshot can open any of
-   * the five panels above while パウズ already sits on top of the board —
-   * and because no dim layer is interactive and `makeButton` images claim
-   * their whole padded canvas as their hit rect, a tap inside the visible
-   * pause panel can land on whatever this panel's buttons overlap
-   * underneath instead: リセット, メニューへ, or つぎへ. Without this, that
+   * the five panels above while パウズ already sits on top of them in the
+   * display list (see buildPauseUi's own doc comment). `pauseDim` being
+   * interactive (see setPauseActive) stops a tap in パウズ's own empty space
+   * from falling through to whatever just opened underneath it — but it
+   * does nothing about パウズ's own buttons, which sit above that dim and,
+   * like every `makeButton` image, claim their whole padded canvas as their
+   * hit rect regardless of what is behind them: a tap meant for つぎへ on
+   * the panel now open beneath can still land on リセット or メニューへ
+   * instead, if they happen to share a screen position. Without this, that
    * tap reaches a write the player never intended — see the task note this
    * method was added for.
    */
