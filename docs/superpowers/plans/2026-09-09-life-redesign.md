@@ -973,6 +973,22 @@ git add src/ui/lifeTextures.ts src/__tests__/lifeTextures.test.ts
 git commit -m "人生ゲーム: こまをせいとにする"
 ```
 
+- [ ] **Step 6 (added by ruling D13): give カードマス its badge**
+
+`badgeTexture`'s parameter type is `Tier | 'heart' | 'payday'` — it never
+accepted `'card'`, because until Task 4 that square wore a text label instead
+of an icon. Widen it to `Tier | 'heart' | 'card' | 'payday'`, and draw the
+badge in the same texture pass that draws the others:
+
+```ts
+  drawBadge(scene, badgeTexture('card'), CARD_THEME.badge);
+```
+
+Import `CARD_THEME` from `./lifeTheme` alongside the themes already imported.
+
+Without this the scene has no disc to put the カード glyph on. Task 9 wires the
+square into `paintStage`'s dress lookup; this is the half that belongs here.
+
 ---
 
 ### Task 7: Three scenes behind the board
@@ -1243,6 +1259,42 @@ Play a stage. Check: chips follow the curve, icons stay upright, ゴール reads
 git add src/scenes/LifeScene.ts
 git commit -m "人生ゲーム: ますをみちにそってならべる"
 ```
+
+- [ ] **Step 6 (added by ruling D13): dress カードマス**
+
+Task 4 gave カードマス a glyph and emptied its label, but nothing ever taught
+`paintStage` to draw it. Its `dress` lookup covers tier, heart and payday and
+falls through to a text branch for everything else — so a card square is
+currently rendering `''`: a blank chip with no icon and no text. Fix that here.
+
+Add the card branch to the lookup and to the badge key:
+
+```ts
+      const dress = square.tier
+        ? TIER_THEME[square.tier]
+        : square.heart
+          ? HEART_THEME
+          : square.card
+            ? CARD_THEME
+            : square.payday
+              ? PAYDAY_THEME
+              : null;
+      if (dress) {
+        const key = square.tier ?? (square.heart ? 'heart' : square.card ? 'card' : 'payday');
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(key)));
+```
+
+Update the comment above the lookup: it currently says "only the endpoints and
+カードマス are lettered", which stopped being true in Task 4. Only the endpoints
+are lettered now.
+
+Then fix the test that was pinned to the broken behaviour.
+`src/__tests__/lifeStatus.test.ts` derives its expected `scene.add.text` count
+from squares that are *not* dressed — `!sq.tier && !sq.heart && !sq.payday` —
+which currently counts the three blank card squares. Add `&& !sq.card` so it
+tracks the real branch again. The expected count drops from 5 to 2, the two
+endpoints, which is the point: it should have been 2 ever since Task 4, and the
+derivation was measuring the bug rather than the intent.
 
 ---
 
