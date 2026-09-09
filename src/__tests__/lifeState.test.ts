@@ -62,6 +62,14 @@ function spinTimes(state: LifeState, roll: number, times: number): LifeState {
   return next;
 }
 
+/**
+ * Enough spins of 6 to clear one stage from スタート: short of this many, a
+ * roll of 6 every turn still falls short of `GOAL_INDEX`; at this many it
+ * overshoots and clamps there instead. Derived rather than hardcoded so a
+ * future board-length change doesn't quietly desync this from `GOAL_INDEX`.
+ */
+const SPINS_PER_STAGE = Math.ceil(GOAL_INDEX / 6);
+
 function advance(state: LifeState): LifeState {
   return reduce(state, { type: 'advance' });
 }
@@ -230,7 +238,7 @@ describe('reduce', () => {
   it('skips a player who has already reached the goal', () => {
     // a walks to the goal on their own turns; b stays near the start.
     let state = createLife(['a', 'b']);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < SPINS_PER_STAGE; i++) {
       state = spin(state, 6); // a
       if (!state.finished) state = spin(state, 1); // b
     }
@@ -246,24 +254,25 @@ describe('reduce', () => {
 });
 
 /**
- * Walks a fresh single-player game to the end of `stages` stages (4 spins of
- * 6 each), choosing フリーター wherever 社会人 demands it — except after the
- * final spin, so `throughStages(JOB_STAGE)` hands back the un-chosen state
- * the job tests are about.
+ * Walks a fresh single-player game to the end of `stages` stages
+ * (`SPINS_PER_STAGE` spins of 6 each), choosing フリーター wherever 社会人
+ * demands it — except after the final spin, so `throughStages(JOB_STAGE)`
+ * hands back the un-chosen state the job tests are about.
  */
 function throughStages(stages: number): LifeState {
   let state = createLife(['あなた']);
-  for (let i = 0; i < 4 * stages; i++) {
+  for (let i = 0; i < SPINS_PER_STAGE * stages; i++) {
     state = spin(state, 6);
-    if (i < 4 * stages - 1) state = enrolled(employed(state));
+    if (i < SPINS_PER_STAGE * stages - 1) state = enrolled(employed(state));
   }
   return state;
 }
 
 describe('stages', () => {
   it('clamps at the goal rather than running off the board', () => {
-    // 3 spins of 6 reach square 18; the 4th would overshoot 23 and clamps.
-    const atGoalSpin = spinTimes(createLife(['あなた']), 6, 4);
+    // SPINS_PER_STAGE - 1 spins of 6 leave the walker short of GOAL_INDEX;
+    // one more overshoots it and clamps there instead.
+    const atGoalSpin = spinTimes(createLife(['あなた']), 6, SPINS_PER_STAGE);
 
     expect(atGoalSpin.last?.to).toBe(GOAL_INDEX);
   });
@@ -284,7 +293,7 @@ describe('stages', () => {
   it('waits at the goal until every player arrives', () => {
     // a walks to the goal; b crawls. Until b lands on ゴール, no advance.
     let state = createLife(['a', 'b']);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < SPINS_PER_STAGE; i++) {
       state = spin(state, 6); // a
       if (!state.finished && state.turn === 1) state = spin(state, 1); // b
     }

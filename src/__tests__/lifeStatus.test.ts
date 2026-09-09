@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { REST_STRESS_MIN, STAGES } from '../core/life/board';
+import { GOAL_INDEX, REST_STRESS_MIN, STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
@@ -360,9 +360,14 @@ describe('paintStage', () => {
       expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
         heartIndices.length,
       );
-      // スタート, ゴール and the two lettered カードマス — no heart among them,
-      // and no 給料マス either: both wear an icon instead of a label.
-      expect(scene.add.text).toHaveBeenCalledTimes(4);
+      // スタート, ゴール and every lettered カードマス — no heart among them,
+      // and no 給料マス either: both wear an icon instead of a label. Derived
+      // from the board itself rather than a fixed count, since the per-stage
+      // カードマス count is board.ts's call, not this test's.
+      const labelledCount = STAGES[stage].board.filter(
+        (square) => square.label.length > 0,
+      ).length;
+      expect(scene.add.text).toHaveBeenCalledTimes(labelledCount);
     }
   });
 
@@ -1157,10 +1162,21 @@ describe('isSameTurn', () => {
     const scene = fakeAdvanceScene('cid-a');
     // Drawn: the stage-0-closing spin. state.stage reads 1 (already
     // advanced), but this log's own walked stage — advancedFrom — is 0.
+    // `from` sits one roll short of overshooting GOAL_INDEX, the same
+    // overshoot-and-clamp shape the old hardcoded 18→23 pair stood for.
+    const closingFrom = GOAL_INDEX - 5;
     scene.state = {
       ...stateAt(2),
       stage: 1,
-      last: { player: 0, roll: 6, from: 18, to: 23, event: null, advancedFrom: 0, step: 2 },
+      last: {
+        player: 0,
+        roll: 6,
+        from: closingFrom,
+        to: GOAL_INDEX,
+        event: null,
+        advancedFrom: 0,
+        step: 2,
+      },
     };
     // Incoming: a genuine new turn on stage 1, P0's again, sharing the
     // closing spin's tuple by coincidence — advancedFrom null, since this
@@ -1168,8 +1184,8 @@ describe('isSameTurn', () => {
     const closingSpinTuple: TurnLog = {
       player: 0,
       roll: 6,
-      from: 18,
-      to: 23,
+      from: closingFrom,
+      to: GOAL_INDEX,
       event: null,
       advancedFrom: null,
       step: 0,

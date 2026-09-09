@@ -99,7 +99,7 @@ const paydayTile = (): Square => ({ label: '', tier: null, payday: true });
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
 /** Every stage board is exactly this long; lifeLayout's geometry assumes it. */
-export const STAGE_LENGTH = 24;
+export const STAGE_LENGTH = 30;
 export const GOAL_INDEX = STAGE_LENGTH - 1;
 
 /**
@@ -137,8 +137,8 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('bad'),
       tile('good'),
-      tile('bad'),
       tile('good'),
+      tile('bad'),
       tile('great'),
       tile('good'),
       heartTile(),
@@ -149,6 +149,12 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('good'),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      cardTile(),
+      tile('good'),
+      tile('great'),
     ]),
     events: {
       great: [
@@ -212,6 +218,12 @@ export const STAGES: Stage[] = [
       heartTile(),
       tile('good'),
       tile('terrible'),
+      tile('good'),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -282,6 +294,12 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('terrible'),
       tile('good'),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      tile('good'),
       tile('bad'),
       tile('great'),
     ]),
@@ -349,6 +367,12 @@ export const STAGES: Stage[] = [
       tile('terrible'),
       tile('good'),
       tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      tile('good'),
+      tile('great'),
       tile('bad'),
     ]),
     events: {
@@ -407,6 +431,7 @@ export const STAGES: Stage[] = [
       tile('bad'),
       heartTile(),
       tile('terrible'),
+      tile('good'),
       tile('great'),
       tile('bad'),
       paydayTile(),
@@ -417,6 +442,11 @@ export const STAGES: Stage[] = [
       tile('great'),
       cardTile(),
       tile('good'),
+      paydayTile(),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
       paydayTile(),
       tile('great'),
       tile('bad'),

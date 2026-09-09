@@ -38,7 +38,7 @@ describe('STAGES', () => {
   });
 
   describe.each(stageCases)('%s board', (_name, stage) => {
-    it('runs from スタート to ゴール over 24 squares', () => {
+    it('runs from スタート to ゴール over 30 squares', () => {
       expect(stage.board).toHaveLength(STAGE_LENGTH);
       expect(stage.board[0].label).toBe('スタート');
       expect(stage.board[GOAL_INDEX].label).toBe('ゴール');
@@ -50,14 +50,14 @@ describe('STAGES', () => {
     it('leaves the endpoints, card, heart and payday squares eventless, tiers on the rest', () => {
       expect(stage.board[0].tier).toBeNull();
       expect(stage.board[GOAL_INDEX].tier).toBeNull();
-      // Two endpoints, two カードマス and two ハートマス on every board, plus
-      // however many 給料マス this stage carries — 社会人 alone has any.
+      // Two endpoints, three カードマス and three ハートマス on every board,
+      // plus however many 給料マス this stage carries — 社会人 alone has any.
       const paydays = stage.board.filter((square) => square.payday === true).length;
-      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 6 - paydays);
+      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 8 - paydays);
     });
 
     it('labels only the endpoints and the card squares', () => {
-      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(4);
+      expect(stage.board.filter((square) => square.label.length > 0)).toHaveLength(5);
     });
 
     it('uses all four tiers', () => {
@@ -79,8 +79,8 @@ describe('STAGES', () => {
   describe.each(stageCases)('%s card squares', (_name, stage) => {
     const cardSquares = stage.board.filter((square) => square.card === true);
 
-    it('has exactly two, neither at an endpoint', () => {
-      expect(cardSquares).toHaveLength(2);
+    it('has exactly three, neither at an endpoint', () => {
+      expect(cardSquares).toHaveLength(3);
       expect(stage.board[0].card).toBeUndefined();
       expect(stage.board[GOAL_INDEX].card).toBeUndefined();
     });
@@ -91,6 +91,16 @@ describe('STAGES', () => {
         expect(square.tier).toBeNull();
       }
     });
+
+    // One per third: see the heart squares' twin of this test for why.
+    it('puts one in each third of the board', () => {
+      const at = stage.board.flatMap((square, index) => (square.card === true ? [index] : []));
+      const third = STAGE_LENGTH / 3;
+
+      expect(at.filter((index) => index < third)).toHaveLength(1);
+      expect(at.filter((index) => index >= third && index < third * 2)).toHaveLength(1);
+      expect(at.filter((index) => index >= third * 2)).toHaveLength(1);
+    });
   });
 
   // ハートマス deal romance, not an event off the square's own tier: like the
@@ -99,8 +109,8 @@ describe('STAGES', () => {
   describe.each(stageCases)('%s heart squares', (_name, stage) => {
     const heartSquares = stage.board.filter((square) => square.heart === true);
 
-    it('has exactly two, neither at an endpoint', () => {
-      expect(heartSquares).toHaveLength(2);
+    it('has exactly three, neither at an endpoint', () => {
+      expect(heartSquares).toHaveLength(3);
       expect(stage.board[0].heart).toBeUndefined();
       expect(stage.board[GOAL_INDEX].heart).toBeUndefined();
     });
@@ -113,14 +123,17 @@ describe('STAGES', () => {
       }
     });
 
-    // One in each half: a player who rolls badly early and one who sprints
+    // One per third: a player who rolls badly early and one who sprints
     // should each pass a heart square, or the romance is decided by the die
-    // rather than the board.
-    it('puts one in each half of the board', () => {
+    // rather than the board. Three squares over three thirds says that more
+    // evenly than two over two halves did.
+    it('puts one in each third of the board', () => {
       const at = stage.board.flatMap((square, index) => (square.heart === true ? [index] : []));
+      const third = STAGE_LENGTH / 3;
 
-      expect(at.filter((index) => index < STAGE_LENGTH / 2)).toHaveLength(1);
-      expect(at.filter((index) => index >= STAGE_LENGTH / 2)).toHaveLength(1);
+      expect(at.filter((index) => index < third)).toHaveLength(1);
+      expect(at.filter((index) => index >= third && index < third * 2)).toHaveLength(1);
+      expect(at.filter((index) => index >= third * 2)).toHaveLength(1);
     });
   });
 
