@@ -26,10 +26,15 @@ vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
   stopBgm: vi.fn(),
+  unlockAudio: vi.fn(),
+  // The gesture is the module's business, not the scene's; these tests are
+  // about what the scene does once the output is open.
+  audioReady: () => true,
 }));
 
 const { LifeScene } = await import('../scenes/LifeScene');
-const { playSfx } = await import('../audio/player');
+const { playSfx, startBgm } = await import('../audio/player');
+const { lifeBgmLoop } = await import('../audio/music');
 
 function player(name: string): Player {
   return {
@@ -547,7 +552,7 @@ function fakePanelScene() {
     confetti: { start: vi.fn(), stop: vi.fn() },
     // The result panel takes the music down with it; the real method runs
     // here, and the player it calls is a no-op with no AudioContext to reach.
-    bgmOn: true,
+    bgmWanted: true,
     bgmTheme: 0,
     silenceBgm: LifeScene.prototype['silenceBgm'],
     eventUi: panel(),
@@ -598,6 +603,70 @@ function fakePanelScene() {
     setResultActive: LifeScene.prototype['setResultActive'],
   };
 }
+
+/** A stand-in for the parts of LifeScene its BGM lifecycle touches. */
+function fakeBgmScene(stage: number) {
+  return {
+    state: { ...stateOf(player('ひろ')), stage },
+    bgmWanted: true,
+    bgmTheme: -1,
+    onPointerDown: LifeScene.prototype['onPointerDown'],
+    syncBgm: LifeScene.prototype['syncBgm'],
+    silenceBgm: LifeScene.prototype['silenceBgm'],
+  };
+}
+
+describe('the board’s music', () => {
+  it('starts on the first tap, at the stage the board is on', () => {
+    const scene = fakeBgmScene(4);
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+
+    expect(startBgm).toHaveBeenCalledTimes(1);
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(4));
+  });
+
+  // Three school years share one tune; restarting it from the top on every
+  // turn would make the board sound like it kept beginning again.
+  it('leaves a tune alone while the stage keeps its theme', () => {
+    const scene = fakeBgmScene(0);
+    scene.onPointerDown();
+    vi.mocked(startBgm).mockClear();
+
+    scene.syncBgm(1);
+    scene.syncBgm(2);
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+
+  it('swaps the tune where the stage turns the theme over', () => {
+    const scene = fakeBgmScene(2);
+    scene.onPointerDown();
+    vi.mocked(startBgm).mockClear();
+
+    scene.syncBgm(3);
+
+    expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
+  });
+
+  // The result's fanfare is the last thing anyone should hear. Every tap
+  // reaches the pointer handler, including one on an inert part of the result
+  // panel, so "the run is over" cannot be the same flag as "a gesture has
+  // happened" — or the next tap starts the final theme underneath it.
+  it('stays down once the result has silenced it, however often the board is tapped', () => {
+    const scene = fakeBgmScene(4);
+    scene.onPointerDown();
+    scene.silenceBgm();
+    vi.mocked(startBgm).mockClear();
+
+    scene.onPointerDown();
+    scene.onPointerDown();
+    scene.syncBgm(4);
+
+    expect(startBgm).not.toHaveBeenCalled();
+  });
+});
 
 describe('panels that cover each other', () => {
   // No dim layer is interactive, so つぎへ and the result's リセット keep
@@ -681,7 +750,7 @@ describe('panels that cover each other', () => {
 
     scene.setResultActive(true);
 
-    expect(scene.bgmOn).toBe(false);
+    expect(scene.bgmWanted).toBe(false);
   });
 
   // showResult re-runs on every font repaint, and each of those calls back in

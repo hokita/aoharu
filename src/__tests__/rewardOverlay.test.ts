@@ -7,6 +7,8 @@ vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
   stopBgm: vi.fn(),
+  unlockAudio: vi.fn(),
+  audioReady: () => true,
 }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, score: number) => score }));
 vi.mock('../firebase', () => ({ fetchTop: vi.fn(), submitScoreOnline: vi.fn() }));

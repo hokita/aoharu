@@ -108,6 +108,8 @@ const cues: Record<string, ToneSpec[]> = {
 let playSfx: (tones: ToneSpec[]) => void;
 let startBgm: (loop?: Melody) => void;
 let stopBgm: () => void;
+let unlockAudio: () => void;
+let audioReady: () => boolean;
 
 beforeEach(async () => {
   // player.ts caches its AudioContext for the life of the module, so each
@@ -116,7 +118,8 @@ beforeEach(async () => {
   FakeAudioContext.last = null;
   vi.stubGlobal('window', {});
   vi.stubGlobal('AudioContext', FakeAudioContext);
-  ({ playSfx, startBgm, stopBgm } = await import('../audio/player'));
+  ({ playSfx, startBgm, stopBgm, unlockAudio, audioReady } = await import('../audio/player'));
+  unlockAudio(); // the gesture every game makes before its first sound
 });
 
 afterEach(() => {
@@ -180,6 +183,55 @@ describe('playSfx', () => {
     const { playSfx: silent } = await import('../audio/player');
 
     expect(() => silent(lifeSfx.GOAL_FANFARE)).not.toThrow();
+  });
+});
+
+// The autoplay policy is not the whole of it. A context built outside a
+// gesture is born suspended and its clock does not advance, so anything
+// scheduled against it queues at the same instant and fires together the
+// moment a tap resumes it. 人生ゲーム reaches this: a reload into a room
+// already playing opens the board with no tap at all, and Firestore
+// snapshots then replay every throw, hop and stinger of a turn nobody here
+// touched. So the output stays shut until a gesture opens it, and the cues
+// that would have piled up are simply not scheduled.
+describe('before a gesture', () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    FakeAudioContext.last = null;
+    ({ playSfx, startBgm, stopBgm, unlockAudio, audioReady } = await import('../audio/player'));
+  });
+
+  it('reports the output shut, and opens it only on the gesture', () => {
+    expect(audioReady()).toBe(false);
+
+    unlockAudio();
+
+    expect(audioReady()).toBe(true);
+  });
+
+  it('builds no AudioContext at all for a replayed cue', () => {
+    playSfx(lifeSfx.THROW);
+    playSfx(lifeSfx.HOP);
+    playSfx(lifeSfx.TIER_STINGER.terrible);
+
+    expect(FakeAudioContext.last).toBeNull();
+  });
+
+  it('starts no loop either', () => {
+    startBgm(lifeBgmLoop(0));
+
+    expect(FakeAudioContext.last).toBeNull();
+  });
+
+  // The cues that were dropped stay dropped: the gesture opens the output for
+  // what comes next, it does not flush a backlog into one burst.
+  it('plays only what comes after the gesture', () => {
+    playSfx(lifeSfx.RESULT_FANFARE);
+    unlockAudio();
+
+    playSfx(lifeSfx.HOP);
+
+    expect(FakeAudioContext.last?.oscillators).toHaveLength(lifeSfx.HOP.length);
   });
 });
 

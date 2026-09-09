@@ -8,12 +8,34 @@ const BGM_NOTE_GAP = 0.02; // shave note tails so the melody stays plucky
 
 let ctx: AudioContext | null = null;
 
-// Lazily create and resume on first use; callers only invoke this from user
-// gestures (tap to flap/start), which satisfies the autoplay policy.
-function context(): AudioContext | null {
-  if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return null;
+/**
+ * Opens the audio output. Call only from a user gesture — a tap, a press.
+ *
+ * Nothing else in this module creates the context, and that is the point. A
+ * context built outside a gesture is born suspended and its clock does not
+ * advance, so everything scheduled against it queues at the same instant and
+ * fires together the moment a later tap resumes it. 人生ゲーム reaches
+ * exactly that: a reload into a room already playing opens the board with no
+ * tap at all, and Firestore snapshots then replay a turn — throw, hops,
+ * stinger — that nobody at this device touched. Sounds asked for before the
+ * gesture are dropped rather than deferred; there is no backlog to flush.
+ *
+ * Idempotent, and safe to call on every gesture: after the first it only
+ * resumes a context the browser suspended behind our back (a backgrounded
+ * tab, an iOS interruption).
+ */
+export function unlockAudio(): void {
+  if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return;
   ctx ??= new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
+}
+
+/** Whether a gesture has opened the output — see `unlockAudio`. */
+export function audioReady(): boolean {
+  return ctx !== null;
+}
+
+function context(): AudioContext | null {
   return ctx;
 }
 

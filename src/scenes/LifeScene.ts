@@ -15,7 +15,7 @@ import {
   TIER_STINGER,
 } from '../audio/lifeSfx';
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
-import { playSfx, startBgm, stopBgm } from '../audio/player';
+import { audioReady, playSfx, startBgm, stopBgm, unlockAudio } from '../audio/player';
 import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import {
@@ -334,15 +334,17 @@ export class LifeScene extends Phaser.Scene {
   private commitAttempt = 0;
 
   /**
-   * Whether the scene wants music at all: false until the first tap, and
-   * false again once the run is over.
+   * Whether the run still wants music: true through the match, false from the
+   * moment the result is up.
    *
-   * An AudioContext created before a user gesture is born suspended, and its
-   * clock does not run — a loop started there would schedule its whole first
-   * pass against a frozen `currentTime` and burst it on resume. So the music
-   * waits for a real gesture, exactly as the bird game's does.
+   * Deliberately *not* the same flag as "a gesture has opened the output",
+   * which `audioReady` answers for the whole page. Every tap reaches
+   * `onPointerDown`, including one on an inert part of the result panel, so
+   * folding the two together would let that tap start the final stage's theme
+   * underneath the result — over the fanfare that is meant to be the last
+   * thing anyone hears.
    */
-  private bgmOn = false;
+  private bgmWanted = true;
   /** Which of the stage themes is playing; -1 when nothing is. */
   private bgmTheme = -1;
 
@@ -480,8 +482,9 @@ export class LifeScene extends Phaser.Scene {
     this.leaving = false;
     this.tumbling = false;
     // The previous visit's loop was stopped on its shutdown; only the two
-    // flags are stale, and a new visit waits for its own first tap.
-    this.bgmOn = false;
+    // flags are stale. A new match wants music again — the previous one's
+    // result took it down — and waits for this visit's own first tap.
+    this.bgmWanted = true;
     this.bgmTheme = -1;
     // The previous visit's ticker died with its scene; only the ref is stale.
     this.tumbleTicker = null;
@@ -630,12 +633,10 @@ export class LifeScene extends Phaser.Scene {
       (room) => this.onRoom(room),
       () => this.onError(),
     );
-    // The music starts on the first touch of the board, whatever it lands on
-    // — a spectator never presses ルーレット, and hanging the gesture off
-    // that one button would leave them watching in silence. Idempotent, so
-    // `on` rather than `once` costs nothing and survives a tap that arrives
-    // before the first snapshot, when there is no stage to score yet.
-    this.input.on('pointerdown', () => this.unlockAudio());
+    // Every touch of the board, whatever it lands on — a spectator never
+    // presses ルーレット, and hanging the gesture off that one button would
+    // leave them watching in silence.
+    this.input.on('pointerdown', () => this.onPointerDown());
 
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
@@ -644,10 +645,18 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  /** The first gesture: from here on the scene may play music. */
-  private unlockAudio(): void {
-    if (this.bgmOn) return;
-    this.bgmOn = true;
+  /**
+   * Any tap on the board: the gesture that opens the audio output, and the
+   * moment to put the music on if it is not already.
+   *
+   * Runs on every tap rather than only the first. `unlockAudio` is idempotent
+   * — after the first it only resumes a context the browser suspended behind
+   * our back — and `syncBgm` is a no-op once the right theme is playing, so
+   * the repeat costs nothing and buys back the music on a tab that returned
+   * from the background.
+   */
+  private onPointerDown(): void {
+    unlockAudio();
     // A tap can beat the first snapshot in; the schoolyard is where every
     // match opens, and the next renderStage corrects a rejoin mid-run.
     this.syncBgm(this.state?.stage ?? 0);
@@ -658,12 +667,17 @@ export class LifeScene extends Phaser.Scene {
    * turns the theme over — three school years share one tune, so an ordinary
    * turn must not restart the music from the top.
    *
-   * `stopBgm` first: `startBgm` returns early while anything is playing, so
-   * without it the swap would be a no-op and 大学 would keep the schoolyard's
-   * tune for the rest of the match.
+   * Silent until a gesture has opened the output: without that check the
+   * theme would be *recorded* as playing on the first snapshot, while
+   * `startBgm` quietly did nothing, and the tap that followed would find
+   * nothing left to swap.
+   *
+   * `stopBgm` first: `startBgm` refuses to start over a loop already playing,
+   * so without it the swap would be a no-op and 大学 would keep the
+   * schoolyard's tune for the rest of the match.
    */
   private syncBgm(stage: number): void {
-    if (!this.bgmOn) return;
+    if (!this.bgmWanted || !audioReady()) return;
     const theme = lifeThemeForStage(stage);
     if (theme === this.bgmTheme) return;
     this.bgmTheme = theme;
@@ -673,12 +687,12 @@ export class LifeScene extends Phaser.Scene {
 
   /**
    * Quiet for the rest of the run — the result is up, and the fanfare is the
-   * last thing anyone should hear. `bgmOn` goes down with it so the next
-   * snapshot's `renderStage` cannot start the music again underneath the
-   * panel; a fresh match arrives through `create()`, which re-arms the tap.
+   * last thing anyone should hear. Neither a later snapshot's `renderStage`
+   * nor a tap on the panel can bring the tune back: `bgmWanted` is what both
+   * paths read, and only a fresh match through `create()` sets it again.
    */
   private silenceBgm(): void {
-    this.bgmOn = false;
+    this.bgmWanted = false;
     this.bgmTheme = -1;
     stopBgm();
   }
