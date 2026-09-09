@@ -3739,6 +3739,14 @@ export class LifeScene extends Phaser.Scene {
     this.statusUi.setVisible(active);
     if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
     else this.closeStatusButton.disableInteractive();
+    // Not exploitable today — refreshBoardButtons only re-arms statusButton
+    // when !pauseUi.visible, so there is no frame where きゅうけい is open
+    // and ステータス is reachable to open over it — but that safety lives in
+    // a different function from this invariant. Calling closeCoveredPause
+    // here too (a no-op today) keeps the guard local: if refreshBoardButtons
+    // ever changes when statusButton re-arms, this line is what still closes
+    // きゅうけい rather than a distant guard nobody remembers to check.
+    this.closeCoveredPause(active);
     // Set after the visibility flip, which is what refreshSpin reads.
     this.refreshSpin();
     this.refreshBoardButtons();

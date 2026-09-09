@@ -683,6 +683,15 @@ function fakePanelScene() {
     jobDim: overlayPiece(),
     jobInner: overlayPiece(),
     jobRows: [] as { button: ReturnType<typeof button> }[],
+    examDim: overlayPiece(),
+    examInner: overlayPiece(),
+    examButton: button(),
+    handDim: overlayPiece(),
+    handInner: overlayPiece(),
+    handButtons: [] as ReturnType<typeof button>[],
+    closeHandButton: button(),
+    handMode: 'hand' as 'hand' | 'target' | 'shield',
+    pendingCard: null as unknown,
     nextButton: button(),
     eventSpinner: fakeSpinner(),
     resetButton: button(),
@@ -694,9 +703,12 @@ function fakePanelScene() {
     statusButton: button(),
     // closeCoveredHand retires the panel a popup or the result arrives over.
     cardsButton: button(),
-    setHandActive(active: boolean) {
-      this.handUi.setVisible(active);
-    },
+    // Stubbed like renderStatus below: these tests exercise the panel
+    // handover, not what renderExam/renderHandPanel actually paint.
+    renderExam: vi.fn(),
+    renderHandPanel: vi.fn(),
+    setExamActive: LifeScene.prototype['setExamActive'],
+    setHandActive: LifeScene.prototype['setHandActive'],
     renderStatus: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -961,40 +973,32 @@ describe('panels that cover each other', () => {
   // interactive, so a tap inside the still-visible pause panel could reach
   // whatever button of the *covered* panel happens to share its screen
   // position — resetButton, toMenuButton, or つぎへ — none of which the
-  // player meant to press. These three pin the fix: every panel that can
-  // arrive over an open きゅうけい must close it first.
-  it('closes きゅうけい when an event popup opens', () => {
+  // player meant to press. Every panel that can arrive over an open
+  // きゅうけい must close it first — all six of the panels
+  // onPausePressed gates against in the other direction below, so this
+  // it.each mirrors that one.
+  //
+  // setStatusActive's own closeCoveredPause call is a no-op today —
+  // refreshBoardButtons only re-arms statusButton while !pauseUi.visible,
+  // so ステータス can never actually open over きゅうけい as things stand —
+  // but this case still pins it: the invariant belongs at this call site,
+  // not only in whatever currently keeps it from being exercised.
+  it.each([
+    ['event', 'setEventActive'],
+    ['result', 'setResultActive'],
+    ['status', 'setStatusActive'],
+    ['job', 'setJobActive'],
+    ['exam', 'setExamActive'],
+    ['hand', 'setHandActive'],
+  ] as const)('closes きゅうけい when the %s panel opens', (_name, method) => {
     const scene = fakePanelScene();
     scene.setPauseActive(true);
 
-    scene.setEventActive(true);
+    scene[method](true);
 
     expect(scene.pauseUi.visible).toBe(false);
     expect(scene.pauseMenuButton.interactive).toBe(false);
     expect(scene.closePauseButton.interactive).toBe(false);
-  });
-
-  // The sharpest instance of the bug: リセット sits inside きゅうけい, and
-  // the result panel has its own resetButton at a different position —
-  // stacked, a tap meant for one panel's chrome could land on the other's
-  // write.
-  it('closes きゅうけい when the result panel opens', () => {
-    const scene = fakePanelScene();
-    scene.setPauseActive(true);
-
-    scene.setResultActive(true);
-
-    expect(scene.pauseUi.visible).toBe(false);
-    expect(scene.resultUi.visible).toBe(true);
-  });
-
-  it('closes きゅうけい when the job modal opens', () => {
-    const scene = fakePanelScene();
-    scene.setPauseActive(true);
-
-    scene.setJobActive(true);
-
-    expect(scene.pauseUi.visible).toBe(false);
   });
 
   // Closing きゅうけい must not reopen it: symmetrical with "does not reopen
