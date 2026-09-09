@@ -364,9 +364,7 @@ describe('paintStage', () => {
       // and no 給料マス either: both wear an icon instead of a label. Derived
       // from the board itself rather than a fixed count, since the per-stage
       // カードマス count is board.ts's call, not this test's.
-      const labelledCount = STAGES[stage].board.filter(
-        (square) => square.label.length > 0,
-      ).length;
+      const labelledCount = STAGES[stage].board.filter((square) => square.label.length > 0).length;
       expect(scene.add.text).toHaveBeenCalledTimes(labelledCount);
     }
   });
