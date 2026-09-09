@@ -1777,6 +1777,45 @@ describe('カードマス', () => {
     expect(state.players[0].cards).toEqual(['boots', 'charm', 'aim']);
     expect(state.last !== null && 'bought' in state.last).toBe(false);
   });
+
+  // The rule is that a full hand walks away with nothing; the bug was that
+  // the log said nothing either, so the landing was indistinguishable from a
+  // dead square on every client. `handFull` is what the splash reads.
+  it('marks the log handFull so the landing announces itself', () => {
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'charm', 'aim'] })),
+    };
+    const state = spin(full, cardSquare(), 0.5);
+
+    expect(state.last?.handFull).toBe(true);
+    // Still no event to pop: the marker replaces the silence, not the rule.
+    expect(state.last?.event).toBeNull();
+    expect(state.last?.step).toBe(2);
+  });
+
+  it('carries no handFull key when the card was actually dealt', () => {
+    const state = spin(createLife(['あなた']), cardSquare(), 0.99);
+
+    expect(state.last !== null && 'handFull' in state.last).toBe(false);
+  });
+
+  // Every other square: the key is absent, not false — Firestore rejects
+  // undefined and the log is written verbatim.
+  it('carries no handFull key on an ordinary landing', () => {
+    const ordinary = STAGES[0].board.findIndex(
+      (square) => square.card !== true && square.tier !== null,
+    );
+    const base = createLife(['あなた']);
+    const full: LifeState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, cards: ['boots', 'charm', 'aim'] })),
+    };
+    const state = spin(full, ordinary, 0.5);
+
+    expect(state.last !== null && 'handFull' in state.last).toBe(false);
+  });
 });
 
 // ハートマス deal romance off no tier of their own: every event the player's

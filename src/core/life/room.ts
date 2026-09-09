@@ -805,6 +805,11 @@ export function isRenderable(room: Room): boolean {
     if (bought !== undefined && cardById(bought) === null) return false;
     const logShielded = (l as { shielded?: unknown }).shielded;
     if (logShielded !== undefined && logShielded !== true) return false;
+    // The full-hand カードマス marker. Bounded exactly like `shielded`: the
+    // reducer only ever mints it as the literal `true`, and the scene keys a
+    // splash off it.
+    const logHandFull = (l as { handFull?: unknown }).handFull;
+    if (logHandFull !== undefined && logHandFull !== true) return false;
   }
 
   return true;
