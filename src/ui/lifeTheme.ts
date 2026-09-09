@@ -26,31 +26,31 @@ export const TIER_THEME: Record<
 > = {
   great: {
     icon: 'life-icon-great',
-    iconTint: 0x54d98c,
-    fill: 0x0e3b2e,
-    stroke: 0x54d98c,
-    badge: 0x1c5a44,
+    iconTint: 0xffffff,
+    fill: 0xfbf6ec,
+    stroke: 0xe6dbc6,
+    badge: 0xf6c344,
   },
   good: {
     icon: 'life-icon-good',
-    iconTint: 0x7fd9a6,
-    fill: 0x16331e,
-    stroke: 0x3f7f5c,
-    badge: 0x24503a,
+    iconTint: 0xffffff,
+    fill: 0xfbf6ec,
+    stroke: 0xe6dbc6,
+    badge: 0x79cf9b,
   },
   bad: {
     icon: 'life-icon-bad',
-    iconTint: 0xe98a97,
-    fill: 0x33202c,
-    stroke: 0x7f4550,
-    badge: 0x4a2f3d,
+    iconTint: 0xffffff,
+    fill: 0xfbf6ec,
+    stroke: 0xe6dbc6,
+    badge: 0x9fb3cc,
   },
   terrible: {
     icon: 'life-icon-terrible',
-    iconTint: 0xff8a8a,
-    fill: 0x38151d,
-    stroke: 0xff8a8a,
-    badge: 0x552430,
+    iconTint: 0xffffff,
+    fill: 0xfbf6ec,
+    stroke: 0xe6dbc6,
+    badge: 0xe8695f,
   },
 };
 
@@ -59,16 +59,17 @@ export const TIER_THEME: Record<
  *
  * Shaped like a tier's entry so `paintStage` can dress it the same way, but
  * deliberately outside TIER_THEME: the square belongs to no tier, and the
- * pink is the point. The four tiers run green (great/good) to red
- * (bad/terrible), start is navy, goal purple/gold and カードマス teal — pink
- * is the last hue left, so the gamble can't be misread as any one outcome.
+ * pink is the point. The day palette has eight hues on its cream ground: the
+ * four tiers take gold, green, blue and red, カードマス takes purple and
+ * 給料マス teal — pink is the one left, so the gamble can't be misread as any
+ * one outcome.
  */
 export const HEART_THEME = {
   icon: 'life-icon-heart',
-  iconTint: 0xff9ec4,
-  fill: 0x3a1730,
-  stroke: 0xff9ec4,
-  badge: 0x572343,
+  iconTint: 0xffffff,
+  fill: 0xfbf6ec,
+  stroke: 0xe6dbc6,
+  badge: 0xff9ab8,
 };
 
 /**
@@ -77,8 +78,8 @@ export const HEART_THEME = {
  * Shaped like a tier's entry so `paintStage` can dress it the same way. It
  * wore a text label until the board became a path of icons; now it carries a
  * glyph like every other square, and purple is the hue left once the four
- * tiers, both endpoints, the pink ハートマス and the teal 給料マス have taken
- * theirs.
+ * tiers (gold, green, blue, red), the pink ハートマス and the teal 給料マス
+ * have taken theirs of the day palette's eight.
  */
 export const CARD_THEME = {
   icon: 'life-icon-card',
@@ -102,18 +103,19 @@ export const STAT_ICONS: Record<StatKey, string> = {
  * How a 給料マス reads on the board.
  *
  * Shaped like HEART_THEME, and outside TIER_THEME for the same reason: the
- * square belongs to no tier. Amber, because the hues are all spoken for —
- * green and red are the tiers, navy スタート, purple/gold ゴール, teal
- * カードマス and pink ハートマス — and because it is the one square that pays
- * in お金, whose icon it borrows. Declared below STAT_ICONS on purpose: it
- * reads that map at module load, so the order is load-bearing.
+ * square belongs to no tier. Teal, because the rest of the day palette's
+ * eight hues are spoken for — gold, green, blue and red are the tiers,
+ * purple is カードマス and pink is ハートマス — and because it is the one
+ * square that pays in お金, whose icon it borrows. Declared below STAT_ICONS
+ * on purpose: it reads that map at module load, so the order is
+ * load-bearing.
  */
 export const PAYDAY_THEME = {
   icon: STAT_ICONS.money,
-  iconTint: 0xffd479,
-  fill: 0x3a2e12,
-  stroke: 0xffd479,
-  badge: 0x574524,
+  iconTint: 0xffffff,
+  fill: 0xfbf6ec,
+  stroke: 0xe6dbc6,
+  badge: 0x6fc9c0,
 };
 
 /** The one medal texture the result panel tints per rank. */
@@ -125,9 +127,9 @@ export const MEDAL_ICON = 'life-icon-medal';
  * is not the tone.
  */
 export const RANK_MEDAL_TINTS: readonly [number, number, number, null] = [
-  0xffb347,
-  0xc9d4e8,
-  0xd9905e,
+  0xe0a92b,
+  0x9aa6bd,
+  0xc07a45,
   null,
 ];
 

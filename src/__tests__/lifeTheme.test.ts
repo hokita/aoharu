@@ -20,25 +20,20 @@ describe('TIER_THEME', () => {
     }
   });
 
-  // The icon is the only thing a tile says; colour repeats it. Two tiers
-  // sharing a fill would make the repeat a lie.
-  it('gives every tier its own fill', () => {
-    const fills = new Set(TIERS.map((tier) => TIER_THEME[tier].fill));
+  // The icon is the only thing a square says; the disc behind it repeats
+  // that. Two tiers sharing a disc would make the repeat a lie.
+  it('gives every tier its own badge', () => {
+    const badges = new Set(TIERS.map((tier) => TIER_THEME[tier].badge));
 
-    expect(fills.size).toBe(TIERS.length);
+    expect(badges.size).toBe(TIERS.length);
   });
 
-  it('gives every tier its own stroke', () => {
-    const strokes = new Set(TIERS.map((tier) => TIER_THEME[tier].stroke));
-
-    expect(strokes.size).toBe(TIERS.length);
-  });
-
-  // The SVGs are white glyphs; the tint is what makes a skull read red and a
-  // star read green, so an untinted (white) icon means a slot was missed.
-  it('tints every tier icon', () => {
+  // The SVGs are white glyphs, and the day palette puts the glyph on a
+  // coloured badge rather than colouring the glyph itself — a tinted icon
+  // would fight the badge underneath it for the same job.
+  it('leaves every tier icon untinted, letting the badge carry the colour', () => {
     for (const tier of TIERS) {
-      expect(TIER_THEME[tier].iconTint).not.toBe(0xffffff);
+      expect(TIER_THEME[tier].iconTint).toBe(0xffffff);
     }
   });
 });
@@ -61,10 +56,11 @@ describe('HEART_THEME', () => {
     expect(LIFE_ICON_FILES[HEART_THEME.icon]).toMatch(/\.svg$/);
   });
 
-  it('shares no fill or stroke with any tier', () => {
+  // fill and stroke are the shared cream chip now; the square's identity
+  // lives in badge, so that is what must not collide with a tier's.
+  it('shares no badge with any tier', () => {
     for (const tier of TIERS) {
-      expect(HEART_THEME.fill).not.toBe(TIER_THEME[tier].fill);
-      expect(HEART_THEME.stroke).not.toBe(TIER_THEME[tier].stroke);
+      expect(HEART_THEME.badge).not.toBe(TIER_THEME[tier].badge);
     }
   });
 });
