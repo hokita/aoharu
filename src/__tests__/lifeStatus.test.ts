@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { STAGES } from '../core/life/board';
+import { REST_STRESS_MIN, STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
@@ -493,6 +493,9 @@ function fakeTumbleScene(tumbling: boolean) {
     tumbling,
     stopTumbleTicker: vi.fn(),
     hideDie: vi.fn(),
+    // Stubbed: cancelTumble hands やすむ its own refresh, whose rules are
+    // exercised in that button's own describe.
+    refreshRestButton() {},
     cancelTumble: LifeScene.prototype['cancelTumble'],
   };
 }
@@ -604,8 +607,10 @@ function fakePanelScene() {
     refreshExam() {},
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     // Stubbed: refreshBoardButtons hands カード its own refresh, and that
-    // button's rules are exercised where the panel is, not here.
+    // button's rules are exercised where the panel is, not here. やすむ's own
+    // refresh is exercised in its own describe, against its own stand-in.
     refreshCardsButton() {},
+    refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
@@ -916,8 +921,10 @@ function fakeAdvanceScene(clientId: string) {
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     // Stubbed: refreshBoardButtons hands カード its own refresh, and that
-    // button's rules are exercised where the panel is, not here.
+    // button's rules are exercised where the panel is, not here. やすむ's own
+    // refresh is exercised in its own describe, against its own stand-in.
     refreshCardsButton() {},
+    refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
     setEventActive: LifeScene.prototype['setEventActive'],
@@ -1296,6 +1303,14 @@ function fakeErrorScene(clientId: string) {
     generation: 1,
     leaving: false,
     commitAttempt: 0,
+    // takeTurn takes やすむ down with the die, for カード's reason.
+    restButton: {
+      interactive: false,
+      disableInteractive() {
+        this.interactive = false;
+        return this;
+      },
+    },
     turnText: fakeText(),
     time: fakeClock(),
     // Stubbed: onError retires the job and exam modals and the カード panel,
@@ -1583,6 +1598,21 @@ describe('advanceEvent, when the write never lands', () => {
     scene.takeTurn();
 
     expect(scene.cardsButton.interactive).toBe(false);
+  });
+
+  // やすむ is the same hazard on the other side of ステータス: its window is
+  // over the moment the spin is minted, and a live button would write a
+  // break into the turn already being committed.
+  it('takes やすむ down with the die when a spin is minted', () => {
+    const scene = fakeErrorScene('cid-a');
+    scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
+    scene.state = { ...stateAt(2), turn: 0 };
+    scene.restButton.interactive = true;
+    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+
+    scene.takeTurn();
+
+    expect(scene.restButton.interactive).toBe(false);
   });
 });
 
@@ -2179,5 +2209,160 @@ describe('playCardBought', () => {
     scene.playCardBought(state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
+  });
+});
+
+/** A stand-in for the parts of LifeScene that refreshRestButton touches. */
+function fakeRestScene(options: {
+  stress: number;
+  clientId?: string;
+  turn?: number;
+  tumbling?: boolean;
+  animating?: boolean;
+  halted?: boolean;
+}) {
+  const control = () => ({
+    visible: false,
+    alpha: 1,
+    interactive: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setAlpha(alpha: number) {
+      this.alpha = alpha;
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  });
+  const panel = () => ({
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  });
+
+  const resting = player('ひろ');
+  const state: LifeState = {
+    ...stateOf({ ...resting, stats: { ...START_STATS, stress: options.stress } }, player('さくら')),
+    turn: options.turn ?? 0,
+  };
+  const seated: Room = {
+    phase: 'playing',
+    seats: ['cid-a', 'cid-b', null, null],
+    names: [null, null, null, null],
+    owners: ['cid-a', 'cid-b'],
+    state,
+    version: 1,
+  };
+
+  return {
+    room: seated,
+    clientId: options.clientId ?? 'cid-a',
+    state,
+    pending: [] as LifeState[],
+    halted: options.halted ?? false,
+    animating: options.animating ?? false,
+    tumbling: options.tumbling ?? false,
+    restButton: control(),
+    restLabel: control(),
+    eventUi: panel(),
+    resultUi: panel(),
+    statusUi: panel(),
+    jobUi: panel(),
+    examUi: panel(),
+    handUi: panel(),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    refreshRestButton: LifeScene.prototype['refreshRestButton'],
+  };
+}
+
+/**
+ * Arms the button before a refresh that should take it away, so a refresh
+ * that did nothing at all cannot pass a test about it going dead.
+ */
+function live(scene: ReturnType<typeof fakeRestScene>): void {
+  scene.restButton.setVisible(true).setInteractive();
+  scene.restLabel.setVisible(true);
+}
+
+describe('refreshRestButton', () => {
+  it('stays off screen while there is too little stress to be worth shedding', () => {
+    const scene = fakeRestScene({ stress: REST_STRESS_MIN - 1 });
+    live(scene);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.visible).toBe(false);
+  });
+
+  it('offers the break on your own turn once stress reaches the threshold', () => {
+    const scene = fakeRestScene({ stress: REST_STRESS_MIN });
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.visible).toBe(true);
+    expect(scene.restButton.interactive).toBe(true);
+  });
+
+  // Visible but dead: the table can see that someone is stressed enough to
+  // be thinking about it, without being able to rest on their behalf.
+  it('shows it dead on someone else’s turn', () => {
+    const scene = fakeRestScene({ stress: 90, turn: 1 });
+    live(scene);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.visible).toBe(true);
+    expect(scene.restButton.interactive).toBe(false);
+  });
+
+  // It sits outside every popup, so without this a tap reaches straight
+  // through whatever covers it — the same hazard カード and ステータス have.
+  it('goes dead under a panel', () => {
+    const scene = fakeRestScene({ stress: 90 });
+    live(scene);
+    scene.statusUi.setVisible(true);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.interactive).toBe(false);
+  });
+
+  it('goes dead while a die is already in hand', () => {
+    const scene = fakeRestScene({ stress: 90, tumbling: true });
+    live(scene);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.interactive).toBe(false);
+  });
+
+  it('goes dead while a turn is still playing out', () => {
+    const scene = fakeRestScene({ stress: 90, animating: true });
+    live(scene);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.interactive).toBe(false);
+  });
+
+  // It writes, so a spectator never gets it at all — the same rule カード
+  // lives under.
+  it('keeps it off a spectator’s screen', () => {
+    const scene = fakeRestScene({ stress: 90, clientId: 'cid-watcher' });
+    live(scene);
+
+    scene.refreshRestButton();
+
+    expect(scene.restButton.visible).toBe(false);
   });
 });

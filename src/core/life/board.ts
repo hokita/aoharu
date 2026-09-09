@@ -16,6 +16,33 @@ export type Tier = (typeof TIERS)[number];
 export const STRESS_LIMIT = 100;
 
 /**
+ * Stress at or above this offers やすむ instead of a spin — half the bar
+ * `STRESS_LIMIT` sets, so the way out shows up while stress is still on its
+ * way to souring your luck rather than only once it already has.
+ *
+ * That it sits *below* every `restRelief` is what keeps the table moving. A
+ * stage only turns over once everyone reaches ゴール, so a table that never
+ * spins would never end one — but every legal rest sheds at least this much
+ * stress (the relief is larger, and the floor only bites at a stress already
+ * this high), and nothing but a *spin* — someone's landing, or a card bought
+ * with a spin's winnings — puts stress back. Resting therefore runs a player
+ * dry in a handful of turns and hands the button back to ルーレット.
+ */
+export const REST_STRESS_MIN = STRESS_LIMIT / 2;
+
+/**
+ * How much stress one やすむ sheds at `stage`.
+ *
+ * Scaled per stage for the same reason `stressAmount` (cards.ts) is: the
+ * pools' own numbers grow with the years — 高校1年 deals at most +80, 受験 and
+ * after deal +150 — so a flat relief would quietly stop being worth the turn
+ * it costs. This keeps one rest worth roughly one bad landing throughout.
+ */
+export function restRelief(stage: number): number {
+  return 60 * (stage + 1);
+}
+
+/**
  * One step down the TIERS ladder — what landing while stressed does to a
  * square. terrible is already the floor.
  */

@@ -155,6 +155,10 @@ export function boardButtons(open: OpenPanels): { reset: boolean; status: boolea
  * throw. Anything unrecognizable reads as a spin — the kind with no splash
  * of its own to miss.
  *
+ * A やすむ is a beat of its own for the same reason: it mints roll 0 on the
+ * resting player's own square, which is exactly the shape a buy has, so
+ * without a kind the break after a buy would read as that buy redelivered.
+ *
  * A played card and a bought one are beats of their own too, each with a
  * splash the scene must not swallow as a redelivered spin. `bought` is not
  * enough by itself, though: a カードマス landing also mints it, on a log that
@@ -189,6 +193,9 @@ function turnKindBase(log: TurnLog): string {
   const { job, exam } = log as { job?: unknown; exam?: unknown };
   if (typeof job === 'string') return `choose:${job}`;
   if (exam !== null && typeof exam === 'object') return 'exam';
+
+  const { rest } = log as { rest?: unknown };
+  if (rest !== null && typeof rest === 'object') return 'rest';
 
   const { card, bought } = log as { card?: unknown; bought?: unknown };
   if (card !== null && typeof card === 'object') {
