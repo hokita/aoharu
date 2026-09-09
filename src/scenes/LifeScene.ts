@@ -167,15 +167,17 @@ const ICON_TEXTURE_SIZE = 96;
 const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 /**
- * Where the die rests: beside サイコロを振る's label, inside the button, not
- * above it — left of the label, a few px above the button's own centre
- * (869) so the shadow ellipse below it (DIE_Y + DIE_SIZE/2 + 8) stays closer
- * to the canvas edge (HEIGHT=912). Only the rest point moved — every tween
- * below still drives the same `this.die`/`this.dieShadow` pair through the
- * same poses.
+ * Where the die rests: beside サイコロを振る's label, its own left edge flush
+ * with the button's (20). DIE_SIZE (72) is taller than the button (62) and
+ * is shared with the whole throw/tumble animation (see every `DIE_SCALE`
+ * use below), so it cannot also fit inside the button vertically without
+ * shrinking the thrown die too — solved for canvas safety instead: DIE_Y is
+ * the highest value that keeps the shadow's own bottom (DIE_Y + DIE_SIZE/2
+ * + 8 + 9) at least 3px inside HEIGHT (912). That leaves the die overflowing
+ * the button's top by 18px — see the task-10 report for the trade-off.
  */
-const DIE_X = 62;
-const DIE_Y = 864;
+const DIE_X = 56;
+const DIE_Y = 856;
 const DIE_SHADOW_ALPHA = 0.35;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
@@ -674,12 +676,18 @@ export class LifeScene extends Phaser.Scene {
       TURN_BUTTON_HEIGHT,
       'サイコロを振る',
       'primary',
-      18,
+      // Dropped from 18 to 16: at 18 the label only fit by pushing the die
+      // past the button's own left edge (DIE_X=39, die_left=3) — see the
+      // task-10 report. 16 keeps the die flush with the button (DIE_X=56,
+      // die_left=20) with the same 8px gap and comfortable margins either
+      // side.
+      16,
     );
     this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
-    // Shifted right of the button's own centre (120) to x=155, clear of the
-    // die at DIE_X=62.
-    this.spinLabel = spin.label.setX(155);
+    // Left edge anchored 8px clear of the die's right edge (DIE_X + 36 = 92),
+    // not centred — a fixed anchor keeps the gap exact regardless of the
+    // label's actual rendered width.
+    this.spinLabel = spin.label.setOrigin(0, 0.5).setX(100);
 
     // Always live, and deliberately not part of the result panel: a spectator
     // never sees that panel, and リセット is their only way back to the lobby.
@@ -1031,9 +1039,15 @@ export class LifeScene extends Phaser.Scene {
         .image(x - 40, y, discKey)
         .setTint(STAT_DISC_TINTS[key])
         .setAlpha(DISC_TINT_ALPHA);
-      // The icon files are already white glyphs — see lifeTheme's own note —
-      // so no tint is needed to read as "its white icon" on the tinted disc.
-      this.add.image(x - 40, y, STAT_ICONS[key]).setDisplaySize(17, 17);
+      // Corrected per the coordinator: on the stat card (unlike the board's
+      // tiles) the glyph itself carries the stat's colour at full strength,
+      // over the same colour's disc at DISC_TINT_ALPHA behind it — the icon
+      // files are white assets, so this tint is what gives each one its
+      // colour rather than leaving it white-on-white.
+      this.add
+        .image(x - 40, y, STAT_ICONS[key])
+        .setDisplaySize(17, 17)
+        .setTint(STAT_DISC_TINTS[key]);
       this.add
         .text(x - 16, y - 12, STAT_LABELS[key], {
           ...TEXT_STYLE,
