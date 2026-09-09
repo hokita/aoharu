@@ -15,6 +15,7 @@ import { CHILD_BONUS, childrenOf } from './romance';
 import {
   canBuy,
   canPlay,
+  canRest,
   createLife,
   type LifeAction,
   type LifeState,
@@ -251,6 +252,24 @@ export function applyPlay(
   if (room.phase !== 'playing' || room.state === null) return room;
 
   return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'play', ...play }) };
+}
+
+/** Rests the turn player; names normalized as in `applySpin`. */
+export function applyRest(room: Room): Room {
+  if (room.phase !== 'playing' || room.state === null) return room;
+
+  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'rest' }) };
+}
+
+/**
+ * Whether `clientId` may take a break right now — what puts やすむ on their
+ * screen. UI gating only: the reducer re-checks everything. `isMyTurn`
+ * already covers phase, state, finished, and ownership, exactly as
+ * `mustChooseJob` leans on it.
+ */
+export function canRestNow(room: Room, clientId: string): boolean {
+  if (!isMyTurn(room, clientId)) return false;
+  return canRest(room.state as LifeState);
 }
 
 /**
@@ -764,6 +783,24 @@ export function isRenderable(room: Room): boolean {
         return false;
       }
     }
+    // A rest log names the stress it shed; the splash draws that number, so
+    // it is bounded like every other value that reaches the screen — and,
+    // being a magnitude the reducer only ever mints from `restRelief` and a
+    // player's own stress, a whole non-negative one.
+    const logRest = (l as { rest?: unknown }).rest;
+    if (logRest !== undefined && logRest !== null) {
+      if (typeof logRest !== 'object') return false;
+      const shed = (logRest as { stress?: unknown }).stress;
+      if (
+        typeof shed !== 'number' ||
+        !Number.isInteger(shed) ||
+        shed < 0 ||
+        shed > MAX_STAT_MAGNITUDE
+      ) {
+        return false;
+      }
+    }
+
     const bought = (l as { bought?: unknown }).bought;
     if (bought !== undefined && cardById(bought) === null) return false;
     const logShielded = (l as { shielded?: unknown }).shielded;

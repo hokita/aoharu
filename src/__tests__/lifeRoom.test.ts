@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GOAL_INDEX, STAGES, TIERS } from '../core/life/board';
+import { GOAL_INDEX, REST_STRESS_MIN, restRelief, STAGES, TIERS } from '../core/life/board';
 import { MAX_ROLL_DELTA } from '../core/life/cards';
 import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
@@ -11,8 +11,10 @@ import {
   applyChoose,
   applyExam,
   applyPlay,
+  applyRest,
   applySpin,
   canAdvance,
+  canRestNow,
   canStart,
   canUseCards,
   claimSeat,
@@ -35,7 +37,7 @@ import {
   startMatch,
 } from '../core/life/room';
 import { type LifeState, type Player, SEQ_CEILING, type TurnLog } from '../core/life/state';
-import { START_STATS } from '../core/life/stats';
+import { MAX_STAT_MAGNITUDE, START_STATS } from '../core/life/stats';
 
 /** A player fixture with `START_STATS`, overridden by `stats` when given. */
 function player(name: string, stats = START_STATS): Player {
@@ -1778,5 +1780,75 @@ describe('isRenderable and seq', () => {
     const state = { ...(room.state as LifeState), seq: SEQ_CEILING };
 
     expect(isRenderable({ ...room, state })).toBe(false);
+  });
+});
+
+describe('rest through the room', () => {
+  /** A live match whose turn player is carrying `stress`. */
+  const stressed = (stress: number): Room => {
+    const room = playing([0, 'cid-a'], [1, 'cid-b']);
+    return {
+      ...room,
+      state: room.state && {
+        ...room.state,
+        players: room.state.players.map((p, i) =>
+          i === 0 ? { ...p, stats: { ...p.stats, stress } } : p,
+        ),
+      },
+    };
+  };
+
+  it('sheds the turn player’s stress and passes the turn', () => {
+    const rested = applyRest(stressed(90));
+
+    expect(rested.state?.players[0].stats.stress).toBe(90 - restRelief(0));
+    expect(rested.state?.turn).toBe(1);
+  });
+
+  it('leaves a lobby alone', () => {
+    const lobby = lobbyWith([0, 'cid-a']);
+
+    expect(applyRest(lobby)).toBe(lobby);
+  });
+
+  it('writes a room every client still accepts', () => {
+    expect(isRenderable(applyRest(stressed(90)))).toBe(true);
+  });
+
+  it('offers やすむ to the turn player once stress reaches the threshold', () => {
+    const room = stressed(REST_STRESS_MIN);
+
+    expect(canRestNow(room, 'cid-a')).toBe(true);
+    expect(canRestNow(room, 'cid-b')).toBe(false); // not their turn
+    expect(canRestNow(room, 'cid-nobody')).toBe(false);
+  });
+
+  it('holds やすむ back below the threshold', () => {
+    expect(canRestNow(stressed(REST_STRESS_MIN - 1), 'cid-a')).toBe(false);
+  });
+});
+
+describe('isRenderable with a rest log', () => {
+  const withRest = (rest: unknown): Room => {
+    const room = playing([0, 'cid-a']);
+    return {
+      ...room,
+      state: room.state && { ...room.state, last: lastLike({ roll: 0, rest }) },
+    } as Room;
+  };
+
+  it('accepts the relief a rest actually mints', () => {
+    expect(isRenderable(withRest({ stress: restRelief(0) }))).toBe(true);
+  });
+
+  // The splash draws this number on every client, so it carries the same
+  // bounds as every other value that reaches the screen.
+  it('rejects a malformed relief', () => {
+    expect(isRenderable(withRest('nope'))).toBe(false);
+    expect(isRenderable(withRest({}))).toBe(false);
+    expect(isRenderable(withRest({ stress: -1 }))).toBe(false);
+    expect(isRenderable(withRest({ stress: 1.5 }))).toBe(false);
+    expect(isRenderable(withRest({ stress: Number.NaN }))).toBe(false);
+    expect(isRenderable(withRest({ stress: MAX_STAT_MAGNITUDE + 1 }))).toBe(false);
   });
 });

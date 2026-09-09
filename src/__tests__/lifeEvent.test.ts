@@ -319,6 +319,16 @@ describe('turnKind', () => {
     }
   });
 
+  // A buy and the rest that follows it share player, square and roll 0 — the
+  // only fields the scene's isSameTurn compares — so without a kind of its
+  // own the break reads as a redelivery of the buy and its splash never plays.
+  it('separates a rest from the buy and the spin around it', () => {
+    const rest: TurnLog = { ...base, rest: { stress: 60 } };
+
+    expect(turnKind(rest)).not.toBe(turnKind({ ...base, bought: 'boots' }));
+    expect(turnKind(rest)).not.toBe(turnKind({ ...base, roll: 4, to: 4 }));
+  });
+
   it('separates plays, buys, and the spins around them', () => {
     const play: TurnLog = { ...base, card: { id: 'boots', left: 1 } };
     const buy: TurnLog = { ...base, bought: 'boots' };

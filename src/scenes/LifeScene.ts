@@ -5,6 +5,7 @@ import { saveBest } from '../core/highScore';
 import {
   GOAL_INDEX,
   type LifeEvent,
+  REST_STRESS_MIN,
   STAGE_LENGTH,
   STAGE_NAMES,
   STAGES,
@@ -39,8 +40,10 @@ import {
   applyChoose,
   applyExam,
   applyPlay,
+  applyRest,
   applySpin,
   canAdvance,
+  canRestNow,
   canUseCards,
   createRoom,
   isMyTurn,
@@ -189,6 +192,8 @@ const CARD_DRAWN_PREFIX = 'カードをひいた\n';
 const CARD_USED_SUFFIX = 'をつかった';
 /** How that splash names an attack card's victim, on a line of its own. */
 const CARD_TARGET_ARROW = '→ ';
+/** The rest splash: 「◯◯はひとやすみ」 over what the break shed. */
+const REST_SPLASH_SUFFIX = 'はひとやすみ';
 
 /**
  * The HUD grid above the board: six stats, three to a row.
@@ -237,6 +242,13 @@ const STATUS_ROW_HEIGHT = 76;
  */
 const CARDS_BUTTON_X = 358;
 const CARDS_BUTTON_WIDTH = 108;
+/**
+ * やすむ, in the strip ステータス leaves free on the *left* of that same band —
+ * カード's mirror, at the same y and the same height, for the same reason: the
+ * band is 54px tall and there is no room for a second row of buttons.
+ */
+const REST_BUTTON_X = WIDTH - CARDS_BUTTON_X;
+const REST_BUTTON_WIDTH = CARDS_BUTTON_WIDTH;
 /** Vertical pitch of one row in the カード panel, hand rows and shop alike. */
 const HAND_ROW_HEIGHT = 60;
 /** The topmost hand row, measured from the panel's own centre. */
@@ -369,6 +381,13 @@ export class LifeScene extends Phaser.Scene {
   private cardsLabel!: Phaser.GameObjects.Text;
   /** The hand size badge inside that button — `3まい`. */
   private cardsCount!: Phaser.GameObjects.Text;
+
+  /**
+   * やすむ, カード's mirror on the left: hidden while spectating, and hidden
+   * again whenever this device's own stress is too low to be worth shedding.
+   */
+  private restButton!: Phaser.GameObjects.Image;
+  private restLabel!: Phaser.GameObjects.Text;
 
   private handUi!: Phaser.GameObjects.Container;
   private handInner!: Phaser.GameObjects.Container;
@@ -581,6 +600,25 @@ export class LifeScene extends Phaser.Scene {
       .setOrigin(1, 0.5)
       .setVisible(false);
     addPressEffect(this, cards);
+
+    // Like カード this writes, so it starts dead and hidden and is armed only
+    // by refreshRestButton — which is also what keeps it off a spectator's
+    // screen, and off the screen of anyone with no stress to shed.
+    const breather = makeButton(
+      this,
+      REST_BUTTON_X,
+      STATUS_BUTTON_Y,
+      REST_BUTTON_WIDTH,
+      STATUS_BUTTON_HEIGHT,
+      'やすむ',
+      'ghost',
+      16,
+    );
+    this.restButton = breather.image
+      .setVisible(false)
+      .on('pointerdown', () => this.onRestPressed());
+    this.restLabel = breather.label.setVisible(false);
+    addPressEffect(this, breather);
 
     this.buildEventUi();
     this.buildResultUi();
@@ -999,6 +1037,15 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
+    // A break: no die, no walk — the splash is the whole beat, and the log is
+    // born closed. Caught here for the same reason a buy is: it carries roll
+    // 0 with from === to, so the walk below would be a no-op while `throwDie`
+    // threw the board's die at a face that does not exist.
+    if (log.rest != null) {
+      this.playRested(log, state, done);
+      return;
+    }
+
     // A job choice: no die, no walk — the splash is the whole beat. After
     // isSameTurn on purpose, so a coalesced redelivery of the same choose
     // log does not replay the splash.
@@ -1365,6 +1412,7 @@ export class LifeScene extends Phaser.Scene {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinMode('disabled');
     this.cardsButton.disableInteractive();
+    this.restButton.disableInteractive();
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
@@ -1373,6 +1421,7 @@ export class LifeScene extends Phaser.Scene {
       () => {
         this.refreshSpin();
         this.refreshCardsButton();
+        this.refreshRestButton();
       },
       'spin',
     );
@@ -1395,6 +1444,9 @@ export class LifeScene extends Phaser.Scene {
     this.showDie();
     this.startTumbleTicker();
     this.setSpinMode('throw');
+    // やすむ reads `tumbling`: a die in hand is a spin already under way, and
+    // the break must go dead until it is thrown or taken back.
+    this.refreshRestButton();
   }
 
   /**
@@ -1408,6 +1460,9 @@ export class LifeScene extends Phaser.Scene {
     this.tumbling = false;
     this.stopTumbleTicker();
     this.hideDie();
+    // The other half of startTumble's refresh: the die is back in the box, so
+    // やすむ is on offer again if the room still allows it.
+    this.refreshRestButton();
   }
 
   private showDie(): void {
@@ -2023,6 +2078,42 @@ export class LifeScene extends Phaser.Scene {
     const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
 
     this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
+  }
+
+  /**
+   * 「◯◯はひとやすみ」 over the board, with what the break shed underneath.
+   * Driven off `last` like every other beat, so the resting player and every
+   * watcher play the same splash — a turn where nobody moves needs one, or
+   * the table sees only the turn banner change hands.
+   */
+  private playRested(log: TurnLog, state: LifeState, done: () => void): void {
+    // Same stale-popup hazard as playCardUsed, which spells it out: playTurn
+    // returns early for a rest without ever reaching reveal, so a popup left
+    // over from a coalesced snapshot would sit through this beat and wedge
+    // finishTurn's refreshSpin read of eventUi.visible.
+    this.setEventActive(false);
+    // Two tabs share one clientId through localStorage, so one tab can hold
+    // カード open while the other commits the break. Guarded because
+    // setHandActive re-enters refreshSpin, refreshBoardButtons and both modal
+    // refreshes; on the ordinary path there is nothing to close.
+    if (this.handUi.visible) this.setHandActive(false);
+    // A watcher may have opened ステータス while waiting on this turn, and it
+    // sits at depth 20 against the splash's 19. Same reasoning as
+    // playJobChosen, which spells it out in full.
+    if (this.statusUi.visible) this.setStatusActive(false);
+    this.state = state;
+    this.renderStage(state);
+    this.syncTokens(state);
+
+    const player = state.players[log.player];
+    // Total over whatever the network held, like every other read off a log:
+    // `isRenderable` has already refused a malformed one, but this is the
+    // same defensive style its neighbours are written in.
+    const shed = log.rest?.stress ?? 0;
+    this.playSplash(
+      `${player?.name ?? ''}${REST_SPLASH_SUFFIX}\n${STAT_LABELS.stress} ${signed(-shed)}`,
+      done,
+    );
   }
 
   /**
@@ -3246,6 +3337,82 @@ export class LifeScene extends Phaser.Scene {
     else this.cardsButton.disableInteractive();
   }
 
+  /**
+   * やすむ: on screen whenever this device's own player is carrying enough
+   * stress to shed, live only inside the window `canRestNow` describes.
+   *
+   * Visibility reads the stress off `this.state` — the snapshot on screen,
+   * not `this.room` — for the same reason the カード badge does: during a
+   * queued replay the two are different documents, and a button that appeared
+   * off the newer one would offer a break for stress the board has not shown
+   * being dealt yet. Whether the tap is *allowed* still reads the room, which
+   * is what the write will be judged against.
+   *
+   * Being visible-but-dead off-turn is deliberate: a table can see that
+   * someone is stressed enough to be thinking about it.
+   */
+  private refreshRestButton(): void {
+    const mine = this.myPlayerIndex();
+    const state = this.state;
+    const player =
+      state !== null && mine !== null && mine < state.players.length ? state.players[mine] : null;
+    const offered = player !== null && player.stats.stress >= REST_STRESS_MIN;
+    this.restButton.setVisible(offered);
+    this.restLabel.setVisible(offered);
+
+    const covered =
+      this.eventUi.visible ||
+      this.resultUi.visible ||
+      this.statusUi.visible ||
+      this.jobUi.visible ||
+      this.examUi.visible ||
+      this.handUi.visible;
+    const live =
+      offered &&
+      !this.halted &&
+      !this.animating &&
+      // A die already up over the board is a spin this player started; the
+      // break is not a second thing they can be doing at the same time.
+      !this.tumbling &&
+      this.pending.length === 0 &&
+      !covered &&
+      canRestNow(this.room, this.clientId);
+
+    this.restButton.setAlpha(live ? 1 : 0.4);
+    this.restLabel.setAlpha(live ? 1 : 0.5);
+    if (live) this.restButton.setInteractive({ useHandCursor: true });
+    else this.restButton.disableInteractive();
+  }
+
+  /**
+   * Commits a break. Nothing animates here: this device waits for its own
+   * snapshot like every other, exactly as `takeTurn` does.
+   *
+   * Both writing buttons go down for the same reason they do there — the
+   * window they each read is closed by this write, but that is only *read* at
+   * the next refresh, which nothing on this path runs until the snapshot
+   * lands. The restore goes back through the refreshes rather than straight
+   * to `setInteractive`: on the losing side of a version race the room has
+   * moved on, and each button must be armed from what the room says now.
+   */
+  private onRestPressed(): void {
+    if (this.halted) return;
+    if (!canRestNow(this.room, this.clientId)) return;
+
+    this.restButton.disableInteractive();
+    this.cardsButton.disableInteractive();
+    this.setSpinMode('disabled');
+    this.commitOrRestore(
+      applyRest(this.room),
+      () => {
+        this.refreshSpin();
+        this.refreshRestButton();
+        this.refreshCardsButton();
+      },
+      'rest',
+    );
+  }
+
   /** Opens the panel, if the room still says this device may use cards. */
   private onCardsPressed(): void {
     if (this.halted) return;
@@ -3344,8 +3511,10 @@ export class LifeScene extends Phaser.Scene {
 
     // カード sits beside ステータス, outside every popup, so it needs the same
     // treatment — and one more rule of its own: it is a write, so it is
-    // hidden outright while spectating.
+    // hidden outright while spectating. やすむ is its mirror on the left and
+    // lives under the same rules.
     this.refreshCardsButton();
+    this.refreshRestButton();
 
     // `boardButtons` reads only what is *open*, so it cannot see that a beat
     // is mid-flight — and the splashes draw at depth 19, under the status

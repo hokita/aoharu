@@ -9,6 +9,8 @@ import {
   downgradeTier,
   GOAL_INDEX,
   type LifeEvent,
+  REST_STRESS_MIN,
+  restRelief,
   STAGES,
   STRESS_LIMIT,
   type Tier,
@@ -123,6 +125,36 @@ export interface TurnLog {
    */
   advancedFrom: number | null;
   step: RevealStep;
+  /**
+   * The stress this turn's やすむ shed, as a positive magnitude — present
+   * only on a rest log, absent on every other kind (never `undefined`-valued:
+   * Firestore rejects that).
+   *
+   * Stored rather than recomputed from `restRelief(stage)`, for the reason
+   * `exam.required` is: the splash prints this number, the floor at zero
+   * means it is not always the stage's full rate, and stress can move again
+   * before another client renders this log.
+   *
+   * What a client from *before* やすむ makes of this log is a deliberate,
+   * bounded degradation — the `LEGACY_STEP` tradeoff pointing the other way.
+   * Such a client accepts the room (its `isRenderable` validates known log
+   * fields and ignores unknown ones) and folds the state correctly, but its
+   * `playTurn` has no rest branch, so the log falls through to the walk: it
+   * throws the board's die at `roll: 0`, which `dieIcon` draws as the blank
+   * face, then walks `from === to`, which moves nobody. The result is a
+   * silent blank throw where the break's splash should be, and the turn ends
+   * normally with every client agreeing on the state.
+   *
+   * The alternatives are both worse. Dressing the break up as a beat the old
+   * bundle already knows means forging the field that names it — a `bought`
+   * card id, a `job`, an `exam` — and its `isRenderable` rejects a `bought`
+   * or `job` that names nothing real, which would wedge the very clients this
+   * is meant to spare; a *real* id would leave a lie in a synced document
+   * that this bundle then has to special-case forever. Gating the button on
+   * every client's version needs a version handshake the room has no field
+   * for. A blank die for the length of one deploy is the cheaper cost.
+   */
+  rest?: { stress: number };
   /** おまもり fired on this landing: the square's event was never drawn. */
   shielded?: true;
   /**
@@ -162,8 +194,9 @@ export interface LifeState {
  * the landing square's pool. Both are minted by the caller for the same
  * reason: see `rollRoulette`.
  *
- * `advance` carries nothing: it walks the popup one step forward, and which
- * step that is comes from the state being folded, not from the caller.
+ * `advance` and `rest` carry nothing, for the same reason: what each does is
+ * fixed by the state being folded — the popup's next step, the stage's own
+ * relief — not by the caller.
  *
  * `choose` carries only the job's id — whether the chooser qualifies is the
  * reducer's own check, so a stale or hand-built action cannot buy a job the
@@ -171,6 +204,7 @@ export interface LifeState {
  */
 export type LifeAction =
   | { type: 'spin'; roll: number; draw: number }
+  | { type: 'rest' }
   | { type: 'advance' }
   | { type: 'choose'; job: string }
   | { type: 'exam'; roll: number }
@@ -617,8 +651,74 @@ function playCard(
   };
 }
 
+/**
+ * Whether the turn player may take a break instead of spinning: their own
+ * pre-spin window — the same gates `canBuy` and `canPlay` sit behind — with
+ * stress at or over `REST_STRESS_MIN`.
+ *
+ * The threshold is the whole of what makes やすむ a decision rather than a
+ * second button: below it there is nothing to shed, and above it the turn a
+ * rest costs is paid to whoever keeps spinning. See `REST_STRESS_MIN` for why
+ * it cannot stall the table.
+ */
+export function canRest(state: LifeState): boolean {
+  if (state.finished || mustChoose(state) || mustExam(state)) return false;
+  // Same reveal gate as canBuy — see its comment: a rest now would mint its
+  // own closed log over `state.last` and discard that reveal on every client.
+  if (state.last !== null && revealStep(state.last) < 2) return false;
+
+  const player = state.players[state.turn];
+  if (player == null) return false;
+  return player.stats.stress >= REST_STRESS_MIN;
+}
+
+/**
+ * Sheds the turn player's stress and passes the turn. Total: an illegal rest
+ * changes nothing.
+ *
+ * Nobody moves, so — unlike the spin branch — there is no stage to advance
+ * and no goal to reach: a rest cannot be the turn that ends a stage, because
+ * the player taking it is by definition still short of ゴール.
+ */
+function restTurn(state: LifeState): LifeState {
+  if (!canRest(state)) return state;
+
+  const index = state.turn;
+  const player = state.players[index];
+  // Floored at the stress actually carried: `score` subtracts stress, so a
+  // rest that ran past zero would mint points rather than undo damage — and
+  // unlike an event's own relief, this one is a move the player can reach for.
+  const shed = Math.min(restRelief(state.stage), player.stats.stress);
+
+  const seq = nextSeq(state);
+  // Routed through applyEffects like every other stat mutation — see its own
+  // comment for why that is the one seam they all funnel through.
+  const players = state.players.map((p, i) =>
+    i === index ? { ...p, stats: applyEffects(p.stats, { stress: -shed }) } : p,
+  );
+  return {
+    ...state,
+    players,
+    turn: nextTurn(players, index),
+    seq,
+    // Born closed: the break has its own splash, not the event popup.
+    last: {
+      player: index,
+      roll: 0,
+      from: player.position,
+      to: player.position,
+      event: null,
+      advancedFrom: null,
+      step: 2,
+      rest: { stress: shed },
+      seq,
+    },
+  };
+}
+
 export function reduce(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
+  if (action.type === 'rest') return restTurn(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
   if (action.type === 'exam') return takeExam(state, action.roll);
   if (action.type === 'buy') return buyCard(state, action.draw);
