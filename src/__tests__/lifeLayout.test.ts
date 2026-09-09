@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { STAGE_LENGTH } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import {
-  connectorAngle,
-  connectorCenter,
-  TILE_SIZE,
-  TOKEN_RADIUS,
-  tileAngle,
-  tileCenter,
-  tokenCenter,
-} from '../ui/lifeLayout';
+import { TILE_SIZE, TOKEN_RADIUS, tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 
 const CHIP = TILE_SIZE - 10;
 
@@ -114,43 +106,6 @@ describe('tokenCenter', () => {
 
   it('moves with its square', () => {
     expect(tokenCenter(1, 0).x).not.toBe(tokenCenter(0, 0).x);
-  });
-});
-
-describe('connectorCenter', () => {
-  it('sits midway between the two squares it joins', () => {
-    const a = tileCenter(0);
-    const b = tileCenter(1);
-    const joint = connectorCenter(0);
-
-    expect(joint.x).toBeCloseTo((a.x + b.x) / 2);
-    expect(joint.y).toBeCloseTo((a.y + b.y) / 2);
-  });
-
-  it('has one joint per gap, all on the canvas', () => {
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      const { x, y } = connectorCenter(index);
-
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(WIDTH);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(HEIGHT);
-    }
-  });
-});
-
-describe('connectorAngle', () => {
-  it('points right along the first row', () => {
-    expect(connectorAngle(0)).toBeCloseTo(0);
-  });
-
-  it('turns through the whole path', () => {
-    const angles = new Set<number>();
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      angles.add(Math.round(connectorAngle(index) * 10));
-    }
-
-    expect(angles.size).toBeGreaterThan(3);
   });
 });
 

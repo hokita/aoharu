@@ -186,19 +186,3 @@ export function tokenCenter(index: number, seat: number): Point {
     y: y + ny * (TOKEN_OFFSET + across) * side + Math.sin(angle) * along,
   };
 }
-
-/** Midpoint of the gap between square `index` and `index + 1`. */
-export function connectorCenter(index: number): Point {
-  const a = SLOTS[index];
-  const b = SLOTS[index + 1];
-
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-/** Which way the path runs through that gap, as a rotation for the arrow. */
-export function connectorAngle(index: number): number {
-  const a = SLOTS[index];
-  const b = SLOTS[index + 1];
-
-  return Math.atan2(b.y - a.y, b.x - a.x);
-}

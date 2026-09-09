@@ -60,7 +60,6 @@ export function badgeTexture(tier: Tier | 'heart' | 'card' | 'payday'): string {
   return `life-badge-${tier}`;
 }
 
-export const ARROW_TEXTURE = 'life-arrow';
 export const STAR_TEXTURE = 'life-star';
 export const SPARK_TEXTURE = 'life-spark';
 export const CONFETTI_TEXTURE = 'life-confetti';
@@ -71,7 +70,7 @@ const CHIP_PAD = 8;
 const CHIP_RADIUS = 13;
 /**
  * The chip drawn inside a tile cell — smaller than TILE_SIZE on purpose, so
- * the path ribbon and its arrows stay visible in the gaps between squares.
+ * the path ribbon stays visible in the gaps between squares.
  */
 export const CHIP_SIZE = TILE_SIZE - 10;
 
@@ -267,20 +266,6 @@ function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
   g.destroy();
 }
 
-function drawArrow(scene: Phaser.Scene): void {
-  if (scene.textures.exists(ARROW_TEXTURE)) return;
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  // A chevron pointing right; the scene rotates it along the path.
-  g.lineStyle(3, 0x8fa8d8, 0.9);
-  g.beginPath();
-  g.moveTo(3, 3);
-  g.lineTo(10, 8);
-  g.lineTo(3, 13);
-  g.strokePath();
-  g.generateTexture(ARROW_TEXTURE, 14, 16);
-  g.destroy();
-}
-
 /** The waiting ring's canvas, square so it turns about its own middle. */
 const SPINNER_SIZE = 24;
 
@@ -380,7 +365,6 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
   PLAYER_COLORS.forEach((color, seat) => {
     drawPawn(scene, PAWN_TEXTURES[seat], color);
   });
-  drawArrow(scene);
   drawGrains(scene);
   drawSpinner(scene);
 }
