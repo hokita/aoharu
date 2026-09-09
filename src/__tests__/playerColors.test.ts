@@ -6,8 +6,14 @@ import { SEAT_COUNT } from '../core/life/room';
 // see their own doc comments there. Importing the scene needs the same mocks
 // lifeStatus.test.ts already carries for the same import — vi.mock calls are
 // hoisted above every import in this file, static or not.
-import { DIM_COLOR, PANEL_ALPHA } from '../scenes/LifeScene';
+import {
+  CARD_STRESS_WARN,
+  CARD_STRESS_WARN_HEX,
+  DIM_COLOR,
+  PANEL_ALPHA,
+} from '../scenes/LifeScene';
 import { DIM_ALPHA } from '../ui/lifeChrome';
+import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
@@ -162,5 +168,17 @@ describe('player text colours', () => {
         expect(Math.min(hueDelta, 360 - hueDelta)).toBeGreaterThan(20);
       }
     }
+  });
+});
+
+// CARD_STRESS_WARN drives ストレス's number on the stat card; the bare
+// 0xd64545 six lines away in LifeScene.ts used to drive the bar right beside
+// it — one signal in two hand-typed spellings, with nothing making sure a
+// retune of one reached the other. Both are now derived from
+// CARD_STRESS_WARN_HEX, so this can only fail again if a future edit
+// reintroduces a second literal.
+describe('CARD_STRESS_WARN', () => {
+  it('agrees with the number the bar beside it reads directly', () => {
+    expect(CARD_STRESS_WARN).toBe(cssColor(CARD_STRESS_WARN_HEX));
   });
 });

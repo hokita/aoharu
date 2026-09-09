@@ -5,9 +5,19 @@
 import type Phaser from 'phaser';
 
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { ensureRoundedRect } from './lifeTextures';
+import { cssColor, ensureRoundedRect } from './lifeTextures';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
+/**
+ * The day palette's ink — every scene's body text, in one value. Both
+ * spellings (Phaser text styles want the `#rrggbb` string; fills, tints and
+ * strokes want the packed number) derive from this one constant so retuning
+ * it can never desync the two, the way `CARD_STRESS_WARN` and its bare
+ * `0xd64545` twin once could in `LifeScene`.
+ */
+export const DAY_INK = 0x22406b;
+export const DAY_INK_CSS = cssColor(DAY_INK);
+
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 
 /** Where the sky meets the ground; the whole 196–636 board band sits on grass beneath it. */
 const HORIZON = 205;

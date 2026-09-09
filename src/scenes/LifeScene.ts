@@ -101,6 +101,8 @@ import {
   BUTTON_LABEL_CSS,
   type Button,
   buttonTexture,
+  DAY_INK,
+  DAY_INK_CSS,
   DIM_ALPHA,
   drawBackdrop,
   fitFontSize,
@@ -126,6 +128,7 @@ import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
   badgeTexture,
   CONFETTI_TEXTURE,
+  cssColor,
   ensureLifeTextures,
   ensureRoundedRect,
   PAWN_TEXTURES,
@@ -147,7 +150,7 @@ import {
 } from '../ui/lifeTheme';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
 const ACCENT_CSS = '#ffb347';
 /** A gain's delta, on the event popup's white stat grid — darkened from the old night-panel mint so it still holds contrast on white. */
@@ -170,8 +173,16 @@ export const PANEL_ALPHA = 0.96;
  * test has to measure against that, not against pure white.
  */
 export const DIM_COLOR = 0x06121f;
-/** ストレス's value on the white stat card, once it reaches STRESS_LIMIT — LOSS alone reads too pale there even at its darkened value. */
-const CARD_STRESS_WARN = '#d64545';
+/**
+ * ストレス's value on the white stat card, once it reaches STRESS_LIMIT —
+ * LOSS alone reads too pale there even at its darkened value. Both spellings
+ * derive from one number so the stat text and the bar beside it, which reads
+ * the number directly, cannot drift apart. Exported, like DIM_COLOR and
+ * PANEL_ALPHA above, so a test can pin the two spellings against each other
+ * rather than trusting a copy that could drift.
+ */
+export const CARD_STRESS_WARN_HEX = 0xd64545;
+export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
 /**
  * Every life icon is rasterised at this square size and scaled down where it
@@ -357,7 +368,7 @@ const PAUSE_BAR_WIDTH = 5;
 const PAUSE_BAR_HEIGHT = 16;
 const PAUSE_BAR_GAP = 7;
 /** The bars' own colour — ink, same as body text, not PANEL_FILL: the chip beneath them is white. */
-const PAUSE_BAR_FILL = 0x22406b;
+const PAUSE_BAR_FILL = DAY_INK;
 
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
@@ -1066,11 +1077,11 @@ export class LifeScene extends Phaser.Scene {
         .text(x - 16, y - 12, STAT_LABELS[key], {
           ...TEXT_STYLE,
           fontSize: '11px',
-          color: '#7f93b3',
+          color: DIM,
         })
         .setOrigin(0, 0.5);
       texts[key] = this.add
-        .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: '#22406b' })
+        .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: DAY_INK_CSS })
         .setOrigin(0, 0.5);
 
       // ストレスだけ、値の右に小さいバーを描く: how close this device's own
@@ -1080,7 +1091,7 @@ export class LifeScene extends Phaser.Scene {
           .rectangle(x + 24, y + 9, STRESS_BAR_WIDTH, STRESS_BAR_HEIGHT, 0xe4e9f0)
           .setOrigin(0, 0.5);
         this.stressBarFill = this.add
-          .rectangle(x + 24, y + 9, 0, STRESS_BAR_HEIGHT, 0x22406b)
+          .rectangle(x + 24, y + 9, 0, STRESS_BAR_HEIGHT, DAY_INK)
           .setOrigin(0, 0.5);
       }
     });
@@ -1560,12 +1571,15 @@ export class LifeScene extends Phaser.Scene {
       this.statTexts[key].setText(`${stats[key]}`);
     }
     // Warn before it bites: at the limit every landing deals one tier down.
-    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN : '#22406b');
+    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN : DAY_INK_CSS);
     // The bar beside the value: how full ストレス is against the same limit.
+    // Same signal as the number above, so it reads CARD_STRESS_WARN_HEX —
+    // CARD_STRESS_WARN's own spelling — rather than a second literal that
+    // could drift from it.
     const stressRatio = Math.max(0, Math.min(1, stats.stress / STRESS_LIMIT));
     this.stressBarFill
       .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
-      .setFillStyle(stats.stress >= STRESS_LIMIT ? 0xd64545 : 0x22406b);
+      .setFillStyle(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN_HEX : DAY_INK);
 
     // A turn can animate underneath an open panel; without this it would show
     // the stats from before the event that just resolved.
@@ -2789,7 +2803,7 @@ export class LifeScene extends Phaser.Scene {
       const cell = this.statCells[index];
       cell.value
         .setText(`${STAT_LABELS[line.key]} ${line.value}`)
-        .setColor(line.delta === null ? DIM : '#22406b');
+        .setColor(line.delta === null ? DIM : DAY_INK_CSS);
 
       if (line.delta === null) {
         cell.delta.setText('').setVisible(false);
@@ -3880,7 +3894,7 @@ export class LifeScene extends Phaser.Scene {
         .image(-140, HAND_SHOP_Y, STAT_ICONS.money)
         .setOrigin(0, 0.5)
         .setDisplaySize(18, 18)
-        .setTint(0x22406b),
+        .setTint(DAY_INK),
     );
     this.handRows.add(
       this.add

@@ -23,6 +23,7 @@ import {
   addPressEffect,
   BUTTON_LABEL_CSS,
   buttonTexture,
+  DAY_INK_CSS,
   drawBackdrop,
   makeButton,
 } from '../ui/lifeChrome';
@@ -30,7 +31,7 @@ import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/life
 import { promptName } from '../ui/nameInput';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#22406b' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT_CSS = '#ffb347';
 const DIM = '#7f93b3';
 
@@ -259,7 +260,7 @@ export class LifeLobbyScene extends Phaser.Scene {
       // repaintText, not setText: a name arrives at runtime, so its
       // Zen Maru Gothic subset may still be loading — see onRoom's ensureGlyphs.
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
-      this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#22406b');
+      this.seatNames[seat].setColor(mine ? ACCENT_CSS : DAY_INK_CSS);
       this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 

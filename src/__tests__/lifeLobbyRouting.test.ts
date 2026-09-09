@@ -16,6 +16,7 @@ vi.mock('../ui/fontReady', () => ({
 vi.mock('../ui/lifeChrome', () => ({
   BUTTON_LABEL_CSS: { primary: '#000', disabled: '#666' },
   buttonTexture: () => 'button-texture',
+  DAY_INK_CSS: '#22406b',
 }));
 vi.mock('../ui/lifeTextures', () => ({
   ensureRoundedRect: (_scene: unknown, key: string) => key,
