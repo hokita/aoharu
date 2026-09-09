@@ -221,13 +221,24 @@ const RESULT_ROW_SIZE = 20;
  * only a row carrying a full name, a large family and several awards at once
  * ever reaches it.
  */
-const RESULT_ROW_MIN_SIZE = 12;
+const RESULT_ROW_MIN_SIZE = 10;
+/** Where the rank medal sits, and how big, in the result panel's own space. */
+const RESULT_MEDAL_X = -150;
+const RESULT_MEDAL_SIZE = 24;
+/** Clear air between the medal and the row that starts after it. */
+const RESULT_MEDAL_GAP = 8;
 /**
- * The width a result row is fitted to: the result panel's own, which is
- * `WIDTH - 80`, less a small margin so the longest row stops short of the
- * rounded corners rather than touching them.
+ * The width a result row is fitted to.
+ *
+ * Not the panel's own width: the rows are centred on x=0 while the medal
+ * hangs off to the left at RESULT_MEDAL_X, and the medals are added to the
+ * container *after* the rows, so they draw on top. A row fitted to the full
+ * panel spans far enough left to run under the medal, which then covers the
+ * rank it belongs to. Fitting to twice the distance from centre to the
+ * medal's inner edge reserves that column, so the two never overlap however
+ * long the name, family and awards run.
  */
-const RESULT_ROW_WIDTH = WIDTH - 100;
+const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
 /**
  * The HUD grid above the board: six stats, three to a row.
@@ -3191,8 +3202,8 @@ export class LifeScene extends Phaser.Scene {
     // texture, tinted gold, silver or bronze per rank when the panel shows.
     this.resultMedals = Array.from({ length: SEAT_COUNT }, (_, row) =>
       this.add
-        .image(-150, -100 + row * 34, MEDAL_ICON)
-        .setDisplaySize(24, 24)
+        .image(RESULT_MEDAL_X, -100 + row * 34, MEDAL_ICON)
+        .setDisplaySize(RESULT_MEDAL_SIZE, RESULT_MEDAL_SIZE)
         .setVisible(false),
     );
 
