@@ -168,11 +168,12 @@ const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 /**
  * Where the die rests: beside サイコロを振る's label, inside the button, not
- * above it. Only the rest point moved — every tween below still drives the
- * same `this.die`/`this.dieShadow` pair through the same poses.
+ * above it — left of the label, centred on the button's own y. Only the rest
+ * point moved — every tween below still drives the same
+ * `this.die`/`this.dieShadow` pair through the same poses.
  */
 const DIE_X = 62;
-const DIE_Y = 858;
+const DIE_Y = 869;
 const DIE_SHADOW_ALPHA = 0.35;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
@@ -299,6 +300,17 @@ const CARD_HINT_Y = 800;
 /** ストレス's own small bar, right of its value — how close it sits to STRESS_LIMIT. */
 const STRESS_BAR_WIDTH = 38;
 const STRESS_BAR_HEIGHT = 6;
+/** Each stat disc's colour, from the approved mockup, in STAT_KEYS order. */
+const STAT_DISC_TINTS: Record<StatKey, number> = {
+  money: 0xf0b429,
+  smart: 0x5b9bd8,
+  beauty: 0xf07aa0,
+  art: 0xc08457,
+  sport: 0x5aab7a,
+  stress: 0x8a93b8,
+};
+/** How faint each disc's tint sits behind its white icon. */
+const DISC_TINT_ALPHA = 0.3;
 
 /** The three turn actions: 20px margins, 10px gaps. */
 const SPIN_BUTTON_Y = 869;
@@ -658,18 +670,14 @@ export class LifeScene extends Phaser.Scene {
       SPIN_BUTTON_Y,
       SPIN_BUTTON_WIDTH,
       TURN_BUTTON_HEIGHT,
-      // BLOCKED: the brief renames this to サイコロを振る, but that pulls
-      // in the glyph 振, which is not in LIFE_GLYPHS (src/core/life/board.ts)
-      // — a file this task may not touch. Left as ルーレット; see the task
-      // report for the decision this needs.
-      'ルーレット',
+      'サイコロを振る',
       'primary',
-      24,
+      18,
     );
     this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
-    // Shifted right of centre so the die (DIE_X, left of the button's own
-    // midpoint) has room to sit beside it rather than under it.
-    this.spinLabel = spin.label.setX(SPIN_BUTTON_X + 24);
+    // Shifted right of the button's own centre (120) to x=155, clear of the
+    // die at DIE_X=62.
+    this.spinLabel = spin.label.setX(155);
 
     // Always live, and deliberately not part of the result panel: a spectator
     // never sees that panel, and リセット is their only way back to the lobby.
@@ -1003,10 +1011,11 @@ export class LifeScene extends Phaser.Scene {
     });
     const card = this.add.image(CARD_X, CARD_Y, cardKey);
 
-    // One tint for every disc: the six stats are told apart by icon and
-    // label, not by colour.
+    // One disc texture, tinted per stat (STAT_DISC_TINTS) at DISC_TINT_ALPHA
+    // — opaque white so setTint reproduces each colour exactly rather than
+    // mixing with whatever the texture itself was drawn in.
     const discKey = ensureRoundedRect(this, 'life-stat-disc', 32, 32, 16, {
-      fill: 0x9fc6ef,
+      fill: 0xffffff,
       shadow: false,
     });
 
@@ -1016,7 +1025,10 @@ export class LifeScene extends Phaser.Scene {
       const x = CARD_X + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
       const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
 
-      this.add.image(x - 40, y, discKey);
+      this.add
+        .image(x - 40, y, discKey)
+        .setTint(STAT_DISC_TINTS[key])
+        .setAlpha(DISC_TINT_ALPHA);
       // The icon files are already white glyphs — see lifeTheme's own note —
       // so no tint is needed to read as "its white icon" on the tinted disc.
       this.add.image(x - 40, y, STAT_ICONS[key]).setDisplaySize(17, 17);
