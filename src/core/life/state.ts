@@ -28,7 +28,14 @@ import {
 } from './cards';
 import { examPasses, examRequiredRoll, UNIVERSITY_STAGE } from './exam';
 import { canChoose, JOB_STAGE, jobById } from './jobs';
-import { childrenOf, type Partner, partnerOf, type RomanceEvent, romancePool } from './romance';
+import {
+  childrenOf,
+  heartPool,
+  type Partner,
+  partnerOf,
+  type RomanceEvent,
+  romancePool,
+} from './romance';
 import { applyEffects, START_STATS, type Stats } from './stats';
 
 export interface Player {
@@ -639,6 +646,10 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // downgraded pools — romance eligibility included.
   let romance: RomanceEvent | null = null;
   let event: LifeEvent | null = null;
+  // The tier the log records. Usually the square's own (downgraded or not),
+  // but a ハートマス has none and borrows the drawn romance's instead, so the
+  // popup still colours a heartbreak as the disaster it is.
+  let dealtTier: Tier | null = tier;
   // おまもり blocks the tier about to be dealt, not the event it would have
   // drawn: a bad-or-terrible landing is turned away before anything comes
   // out of the pool, and is consumed doing it.
@@ -650,7 +661,23 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   // eat, and spend it on a bad square that stress had already soured past
   // what it blocks.
   const shielded = shieldOf(player) && (tier === 'bad' || tier === 'terrible');
-  if (tier && !shielded) {
+  // ハートマス deal romance and nothing else: one pool holding every event
+  // the player's standing qualifies for, across all four tiers at once. The
+  // square has no tier of its own, which is the whole of how it differs from
+  // the merged pool below — stress has nothing to downgrade and おまもり
+  // nothing to block, so neither touches this landing. An empty pool (a
+  // standing with no romance left to deal) lands like an endpoint.
+  if (square.heart === true) {
+    const pool = heartPool(state.stage, partnerOf(player));
+    if (pool.length > 0) {
+      // Clamped like every other draw off the network: exactly 1 would
+      // otherwise index past the pool.
+      const drawn = pool[Math.min(pool.length - 1, Math.floor(action.draw * pool.length))];
+      romance = drawn.event;
+      dealtTier = drawn.tier;
+      event = { label: romance.label, effects: romance.effects };
+    }
+  } else if (tier && !shielded) {
     const base: LifeEvent[] = job ? job.events[tier] : STAGES[state.stage].events[tier];
     const pool: (LifeEvent | RomanceEvent)[] = [
       ...base,
@@ -722,7 +749,7 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
       from: player.position,
       to,
       event,
-      ...(event && tier ? { tier } : {}),
+      ...(event && dealtTier ? { tier: dealtTier } : {}),
       advancedFrom: advancing ? state.stage : null,
       // A square with no event has no popup to pace, so it is born closed.
       step: event ? 0 : 2,

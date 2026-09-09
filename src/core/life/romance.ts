@@ -5,10 +5,11 @@
 // it requires and the standing it leaves behind, so a single player can fall
 // in love, a dating one can be proposed to, and only the married are dealt a
 // birth. The reducer merges whichever of these the turn player qualifies for
-// into the landed square's pool — data-and-arithmetic only, like jobs.ts, and
-// importing board.ts by type alone, so the module tree stays a tree.
+// into the landed square's pool — data-and-arithmetic only, like jobs.ts. It
+// takes TIERS from board.ts to walk the pools in board order, and board.ts
+// imports nothing back, so the module tree stays a tree.
 
-import type { Tier } from './board';
+import { TIERS, type Tier } from './board';
 import type { Effects } from './stats';
 
 /** Where a heart stands. Every player starts at 'none'. */
@@ -224,3 +225,29 @@ export const ROMANCE_GLYPHS = ROMANCE_STAGES.map((stage) =>
     .map((event) => event.label)
     .join(''),
 ).join('');
+
+/** One romance event as a ハートマス deals it: the event and where it came from. */
+export interface HeartDraw {
+  event: RomanceEvent;
+  /** The tier whose pool holds it — what the popup colours itself by. */
+  tier: Tier;
+}
+
+/**
+ * Everything a ハートマス can deal `partner` on this stage: every tier's
+ * romance at once, rather than the one tier a square promises.
+ *
+ * That mix is the square's whole character. `romancePool` is filtered by the
+ * tier the board landed on, so heartbreak only ever reaches a player who
+ * lands somewhere terrible; here the good and the bad sit in one pool and
+ * the draw decides. A single player still cannot be dealt heartbreak — every
+ * 失恋 requires 'dating' — so the gamble is real only once there is
+ * something to lose.
+ */
+export function heartPool(stage: number, partner: Partner): HeartDraw[] {
+  const chapter = ROMANCE_STAGES[stage];
+  if (chapter === undefined) return [];
+  return TIERS.flatMap((tier) =>
+    chapter[tier].filter((event) => event.requires === partner).map((event) => ({ event, tier })),
+  );
+}

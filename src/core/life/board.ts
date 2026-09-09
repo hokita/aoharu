@@ -30,6 +30,8 @@ export interface Square {
   tier: Tier | null;
   /** Landing here deals a card instead of an event. */
   card?: true;
+  /** Landing here deals romance instead of an event. */
+  heart?: true;
 }
 
 export interface LifeEvent {
@@ -47,6 +49,10 @@ export interface LifeEvent {
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
 const cardTile = (): Square => ({ label: 'カード', tier: null, card: true });
+
+// ハートマス wear an icon rather than a label, the way a tier's chip does, so
+// unlike カードマス they carry no text of their own.
+const heartTile = (): Square => ({ label: '', tier: null, heart: true });
 
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
@@ -85,7 +91,7 @@ export const STAGES: Stage[] = [
       cardTile(),
       tile('good'),
       tile('terrible'),
-      tile('good'),
+      heartTile(),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -93,7 +99,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('good'),
-      tile('bad'),
+      heartTile(),
       cardTile(),
       tile('terrible'),
       tile('good'),
@@ -153,7 +159,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      heartTile(),
       tile('bad'),
       tile('great'),
       tile('good'),
@@ -161,7 +167,7 @@ export const STAGES: Stage[] = [
       cardTile(),
       tile('bad'),
       tile('great'),
-      tile('bad'),
+      heartTile(),
       tile('good'),
       tile('terrible'),
       tile('great'),
@@ -220,7 +226,7 @@ export const STAGES: Stage[] = [
       tile('bad'),
       cardTile(),
       tile('terrible'),
-      tile('good'),
+      heartTile(),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -230,7 +236,7 @@ export const STAGES: Stage[] = [
       tile('bad'),
       cardTile(),
       tile('great'),
-      tile('bad'),
+      heartTile(),
       tile('good'),
       tile('terrible'),
       tile('good'),
@@ -288,7 +294,7 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('bad'),
       tile('great'),
-      tile('good'),
+      heartTile(),
       tile('bad'),
       tile('good'),
       tile('terrible'),
@@ -296,7 +302,7 @@ export const STAGES: Stage[] = [
       tile('bad'),
       cardTile(),
       tile('great'),
-      tile('bad'),
+      heartTile(),
       tile('good'),
       tile('terrible'),
       tile('good'),
@@ -357,13 +363,13 @@ export const STAGES: Stage[] = [
       cardTile(),
       tile('great'),
       tile('bad'),
-      tile('good'),
+      heartTile(),
       tile('terrible'),
       tile('great'),
       tile('bad'),
       tile('good'),
       tile('great'),
-      tile('bad'),
+      heartTile(),
       tile('terrible'),
       tile('good'),
       tile('great'),

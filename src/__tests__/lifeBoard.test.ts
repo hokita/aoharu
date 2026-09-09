@@ -47,10 +47,10 @@ describe('STAGES', () => {
     // The two endpoints are where a stage begins and ends; drawing an event
     // on either would fire a popup nobody asked for, before the first spin
     // or over the stage advance.
-    it('leaves the endpoints and card squares eventless, tiers on the rest', () => {
+    it('leaves the endpoints, card and heart squares eventless, tiers on the rest', () => {
       expect(stage.board[0].tier).toBeNull();
       expect(stage.board[GOAL_INDEX].tier).toBeNull();
-      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 4);
+      expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 6);
     });
 
     it('labels only the endpoints and the card squares', () => {
@@ -87,6 +87,37 @@ describe('STAGES', () => {
         expect(square.label).toBe('カード');
         expect(square.tier).toBeNull();
       }
+    });
+  });
+
+  // ハートマス deal romance, not an event off the square's own tier: like the
+  // endpoints and カードマス it carries none. Its icon is drawn the way a
+  // tier's is, so unlike カードマス it wears no label.
+  describe.each(stageCases)('%s heart squares', (_name, stage) => {
+    const heartSquares = stage.board.filter((square) => square.heart === true);
+
+    it('has exactly two, neither at an endpoint', () => {
+      expect(heartSquares).toHaveLength(2);
+      expect(stage.board[0].heart).toBeUndefined();
+      expect(stage.board[GOAL_INDEX].heart).toBeUndefined();
+    });
+
+    it('leaves them unlabelled with no tier, and never also a card square', () => {
+      for (const square of heartSquares) {
+        expect(square.label).toBe('');
+        expect(square.tier).toBeNull();
+        expect(square.card).toBeUndefined();
+      }
+    });
+
+    // One in each half: a player who rolls badly early and one who sprints
+    // should each pass a heart square, or the romance is decided by the die
+    // rather than the board.
+    it('puts one in each half of the board', () => {
+      const at = stage.board.flatMap((square, index) => (square.heart === true ? [index] : []));
+
+      expect(at.filter((index) => index < STAGE_LENGTH / 2)).toHaveLength(1);
+      expect(at.filter((index) => index >= STAGE_LENGTH / 2)).toHaveLength(1);
     });
   });
 
