@@ -28,6 +28,7 @@ import {
   STAGE_LENGTH,
   STAGE_NAMES,
   STAGES,
+  STALLED_SUFFIX,
   STRESS_LIMIT,
   type Tier,
 } from '../core/life/board';
@@ -139,6 +140,7 @@ import {
   tokenCenter,
 } from '../ui/lifeLayout';
 import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
+import { tableStalled } from '../ui/lifeStall';
 import {
   badgeTexture,
   CONFETTI_TEXTURE,
@@ -301,6 +303,15 @@ const TUMBLE_TICK = 90;
 const PRE_THROW_TUMBLE = TUMBLE_FLOOR_MS;
 /** The settled face holds this long before the die fades and the walk starts. */
 const THROW_HOLD = 380;
+/**
+ * How often the board re-asks whether the table has gone quiet.
+ *
+ * A poll rather than an event because the condition *is* the absence of
+ * events: nothing fires when nothing happens. One second is far finer than
+ * STALL_MS needs and costs a comparison, so the banner turns over within a
+ * second of the threshold rather than up to a threshold late.
+ */
+const STALL_TICK = 1000;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
 
@@ -685,6 +696,18 @@ export class LifeScene extends Phaser.Scene {
   private turnPortraitRing!: Phaser.GameObjects.Arc;
   private die!: Phaser.GameObjects.Image;
   private dieShadow!: Phaser.GameObjects.Ellipse;
+  /**
+   * The room version this device has seen, and the scene-clock time it
+   * arrived — the two `tableStalled` measures the table's silence with.
+   * Version rather than object identity: the listener redelivers the same
+   * document, and a redelivery is not the room moving.
+   */
+  private seenVersion = -1;
+  private roomChangedAt = 0;
+  /** Whether the banner is currently saying the table has stopped. */
+  private stalled = false;
+  private stallTicker: Phaser.Time.TimerEvent | null = null;
+
   /** True from ルーレット's press until the throw begins or is cancelled. */
   private tumbling = false;
   /**
@@ -848,6 +871,13 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.leaving = false;
     this.tumbling = false;
+    // Per-visit like every flag above: a new visit has seen no version yet,
+    // and its silence starts now rather than carrying the last visit's.
+    this.seenVersion = -1;
+    this.roomChangedAt = this.time.now;
+    this.stalled = false;
+    // The previous visit's ticker died with its scene; only the ref is stale.
+    this.stallTicker = null;
     // The previous visit's loop was stopped on its shutdown; only the two
     // flags are stale. A new match wants music again — the previous one's
     // result took it down — and waits for this visit's own first tap.
@@ -1024,9 +1054,19 @@ export class LifeScene extends Phaser.Scene {
     // Both outputs, not just the tune: a cue is up to 1.6s of voices already
     // handed to the clock, and メニューへ or リセット during the result's
     // fanfare would otherwise carry it into the menu behind the next scene.
+    // Every second, ask whether the table has gone quiet — there is no event
+    // for "nothing happened", which is the whole condition being watched.
+    this.stallTicker = this.time.addEvent({
+      delay: STALL_TICK,
+      loop: true,
+      callback: () => this.refreshStall(),
+    });
+
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribe = null;
+      this.stallTicker?.remove();
+      this.stallTicker = null;
       stopBgm();
       stopSfx();
     });
@@ -1450,6 +1490,21 @@ export class LifeScene extends Phaser.Scene {
       this.leaving = true;
       this.scene.start('LifeLobby');
       return;
+    }
+
+    // Before isRenderable's early return: a corrupt document is still the
+    // room moving, and `halted` is what speaks for the board from there —
+    // leaving the clock to run under it would have a recovered board come
+    // back already claiming to be stalled.
+    if (room.version !== this.seenVersion) {
+      this.seenVersion = room.version;
+      this.roomChangedAt = this.time.now;
+      if (this.stalled) {
+        this.stalled = false;
+        // Not renderTurn() directly: `this.state` is still the previous
+        // snapshot here, and every path below re-renders the banner from the
+        // new one. Clearing the flag is enough for them to draw it right.
+      }
     }
 
     this.room = room;
@@ -2025,6 +2080,67 @@ export class LifeScene extends Phaser.Scene {
     );
   }
 
+  /**
+   * Which player the board is actually waiting on.
+   *
+   * Not `state.turn`. A spin hands the turn to the next player in the same
+   * write that opens the popup, so from the moment a card is up `state.turn`
+   * names somebody who cannot do anything yet — while the popup, and the
+   * only button that can close it, belong to the player who threw. Reading
+   * `state.turn` here had the thrower's own device decide it was waiting on
+   * itself and stay quiet, and everyone else's decide the same in reverse.
+   *
+   * `last.player` while a card is up, `state.turn` otherwise — which covers
+   * the 大学受験 and 就職 modals too, since both hold the turn they belong to.
+   */
+  private waitingOn(state: LifeState): number {
+    if (this.eventUi.visible && state.last !== null) return state.last.player;
+    return state.turn;
+  }
+
+  /**
+   * Asks whether the table has stopped, and repaints the banner when the
+   * answer changes.
+   *
+   * Only on a change: this runs every second for the length of a match, and
+   * repaintText clears and re-sets the string every time it is called (see
+   * ui/fontReady), so repainting an unchanged banner would be a needless
+   * canvas re-raster once a second forever.
+   *
+   * `waitingOnOther` is read the way renderTurn reads ownership — through
+   * `playerIndexOf` against `this.state`, the snapshot on screen, not
+   * `this.room` — so the banner cannot say the table is waiting on a turn
+   * the board has not caught up to drawing yet. Who that is comes from
+   * `waitingOn`, not `state.turn`; see there.
+   */
+  private refreshStall(): void {
+    const state = this.state;
+    const next =
+      state !== null &&
+      tableStalled({
+        quietFor: this.time.now - this.roomChangedAt,
+        animating: this.animating,
+        queued: this.pending.length,
+        halted: this.halted,
+        waitingOnOther: playerIndexOf(this.room, this.clientId) !== this.waitingOn(state),
+      });
+
+    if (next === this.stalled) return;
+    this.stalled = next;
+    this.renderTurn();
+  }
+
+  /**
+   * 「◯◯が\nとまっています」, on the same 14px two-line type the 大学受験 and
+   * 就職 waits use — the three are one banner state answering one question,
+   * and only one of them is ever on screen.
+   */
+  private renderStalledBanner(state: LifeState): void {
+    const waited = state.players[this.waitingOn(state)]?.name ?? '';
+    this.turnText.setFontSize(14);
+    repaintText(this.turnText, `${waited}${STALLED_SUFFIX}`);
+  }
+
   private renderTurn(): void {
     const state = this.state;
     if (state === null) return;
@@ -2035,7 +2151,24 @@ export class LifeScene extends Phaser.Scene {
     this.updateTurnPortrait(state);
 
     if (this.myPlayerIndex() === null) {
+      // A watcher waits on the same silence a player does, so the stall line
+      // wins here too — かんせん中 is who *they* are, not what the table is
+      // doing, and it is the board being stuck that they need told.
+      if (this.stalled) {
+        this.renderStalledBanner(state);
+        return;
+      }
       this.turnText.setText('かんせん中');
+      return;
+    }
+    // Ahead of the 大学受験 and 就職 waits below, which it supersedes rather
+    // than competes with: both name a player the table is waiting on, and
+    // once nothing has moved for STALL_MS 「じゅけんしています」 is claiming
+    // an activity this device has no evidence of. The stall line makes the
+    // weaker, true claim instead. Behind the spectator branch only because
+    // that one needs its own copy of this — see there.
+    if (this.stalled) {
+      this.renderStalledBanner(state);
       return;
     }
     // Someone else's pending 大学受験: name what the table is waiting on, the

@@ -55,6 +55,13 @@ function fakeRoomScene(halted: boolean) {
     state: null as LifeState | null,
     drain: vi.fn(),
     syncBgm: vi.fn(),
+    // onRoom restarts the silence clock `ui/lifeStall` measures against on
+    // every snapshot that really moves the room, so the stand-in needs the
+    // scene clock it reads and the two fields it writes.
+    time: { now: 0 },
+    seenVersion: -1,
+    roomChangedAt: 0,
+    stalled: false,
     onRoom: LifeScene.prototype['onRoom'],
   };
 }

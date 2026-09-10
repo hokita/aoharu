@@ -504,6 +504,22 @@ export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
   return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
 }
 
+/**
+ * The turn banner's line for a table that has stopped moving — 「◯◯が\n
+ * とまっています」, drawn once `ui/lifeStall`'s threshold passes.
+ *
+ * Two lines, and 'が' + suffix on the first, exactly as EXAM_SUFFIX and
+ * CHOOSING_SUFFIX are: the three replace one another in the same banner, on
+ * the same 14px type, and a fourth shape would make them read as unrelated
+ * states rather than three answers to "what is the table waiting on".
+ *
+ * Deliberately about the board, not the player: this device cannot tell a
+ * player who is thinking from one whose phone locked (see STALL_MS), so the
+ * line says what is observably true — nothing has moved — rather than
+ * accusing anyone of having left.
+ */
+export const STALLED_SUFFIX = 'が\nとまっています';
+
 /** Every fixed string the game and its menu card draw, outside the events. */
 const UI_TEXT =
   '人生ゲームサイコロをふって、ゴールへ' +
@@ -529,6 +545,8 @@ const UI_TEXT =
   'みんな' +
   // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
+  // The turn banner's line for a table nothing has moved on in a while.
+  STALLED_SUFFIX +
   // The カード button, hand panel and pickers.
   'カードつかうかうまいえらんでだれにどの目？もどる' +
   // The two card splashes: 「◯◯が(カード)をつかった」→(だれ), and the one
