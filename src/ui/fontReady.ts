@@ -2,20 +2,24 @@ import type Phaser from 'phaser';
 
 export const FACE = '16px "Zen Maru Gothic"';
 /**
- * The same face at weight 700. Exported alongside `FACE` so main.ts's
- * pre-boot gate can await both from one place — LifeScene's 青春 wordmark
- * (`fontStyle: 'bold'`) is the only label anywhere that draws this weight,
- * and a canvas rasterisation of it done before this subset lands keeps the
- * fallback face for the whole session exactly like a missed regular-weight
- * subset would.
+ * The same face at weight 700. `ensureGlyphs` below does not await this —
+ * it gates *runtime-typed* text (player names, leaderboard entries), and
+ * every one of those call sites (`LifeLobbyScene`, `LifeScene`, `MenuScene`,
+ * `BirdScene`) draws at the default weight; the only `fontStyle: 'bold'`
+ * anywhere in this codebase is `LifeScene`'s 青春 wordmark, which is a fixed
+ * label painted once at scene creation, not a name `ensureGlyphs` ever
+ * touches. Awaiting it here too would make every production visitor to the
+ * *released* bird game — whose leaderboard also goes through
+ * `ensureGlyphs` — download a 700-weight subset for a game (人生ゲーム)
+ * they cannot even reach. `main.ts`'s pre-boot gate awaits this instead,
+ * behind `isDebug`, before the wordmark can ever paint.
  */
 export const BOLD_FACE = `bold ${FACE}`;
 /** Long enough for a subset on a slow link, short enough not to stall a panel. */
 const TIMEOUT_MS = 1500;
 
 /**
- * Waits until Zen Maru Gothic — both weights this game ever requests — can
- * draw `text`, or until the timeout.
+ * Waits until Zen Maru Gothic can draw `text`, or until the timeout.
  *
  * Phaser paints text onto canvas and never reflows it, and Google Fonts
  * splits Japanese into unicode-range subsets that only download when
@@ -23,15 +27,11 @@ const TIMEOUT_MS = 1500;
  * in main.ts, but player names arrive at runtime — without this they draw
  * in the fallback font and stay there. Never rejects: a blocked fonts CDN
  * must degrade to the fallback glyphs, not stop the board from rendering.
- * Both weights race the same single timeout rather than one each — one slow
- * subset must not double the worst-case wait.
  */
 export function ensureGlyphs(text: string): Promise<void> {
   if (text === '') return Promise.resolve();
   return Promise.race([
-    Promise.all([document.fonts.load(FACE, text), document.fonts.load(BOLD_FACE, text)]).then(
-      () => undefined,
-    ),
+    document.fonts.load(FACE, text).then(() => undefined),
     new Promise<void>((resolve) => {
       setTimeout(resolve, TIMEOUT_MS);
     }),
