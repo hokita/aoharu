@@ -143,6 +143,44 @@ function nameSlots(room: Room): (string | null)[] {
 }
 
 /**
+ * `state.players` with any `goal` cleared that disagrees with its own
+ * `position` — the exact same `state` reference when nothing needs it.
+ *
+ * `advance` (state.ts) only ever writes `goal: to === GOAL_INDEX`, so on any
+ * document this client wrote the two never disagree and this is a no-op. A
+ * document a pre-24-square client wrote mid-deploy can hold an early
+ * finisher at `position: 23, goal: true` — GOAL_INDEX moved to 29 and 23
+ * stopped being it. `nextTurn` and the stage's own `allGoal` check (both
+ * state.ts, both reading `goal` at face value) would otherwise skip that
+ * player forever and advance everyone else's stage without them.
+ *
+ * Cleared here, alongside the `reduce` call rather than inside it — the
+ * same place `names` is normalized (see nameSlots) — so the player rejoins
+ * the turn rotation and walks their remaining squares, keeping every stat
+ * already earned. Halting the room instead would be safe but would destroy
+ * a game already in progress over what is, from the table's point of view,
+ * nothing more than a deploy.
+ *
+ * The early return is not an optimisation: this module's own contract is
+ * that a refused transition returns the identical `state` reference (see
+ * this file's header comment), and every apply* caller here feeds this
+ * function's result straight into `reduce`. Building a new object
+ * unconditionally would hand `reduce` a fresh reference even on a refusal,
+ * so a caller comparing `before.state !== after.state` to tell "refused"
+ * from "accepted" would misread every refusal as an accepted no-op change.
+ */
+function withCurrentGoal(state: LifeState): LifeState {
+  if (state.players.every((p) => !p.goal || p.position === GOAL_INDEX)) return state;
+
+  return {
+    ...state,
+    players: state.players.map((p) =>
+      p.goal && p.position !== GOAL_INDEX ? { ...p, goal: false } : p,
+    ),
+  };
+}
+
+/**
  * Claims `seat` for `clientId`.
  *
  * A client holds at most one seat, so claiming a second releases the first —
@@ -223,8 +261,11 @@ export function applySpin(room: Room, action: LifeAction): Room {
 
   // names is normalized here for the same reason as in startMatch: a match
   // opened by a client from before names existed would leave every later
-  // spin unwritable.
-  return { ...room, names: nameSlots(room), state: reduce(room.state, action) };
+  // spin unwritable. `state.players` is normalized the same way, against a
+  // stale `goal` (see withCurrentGoal) — a spin is the one action whose
+  // reducer branch can both skip a player past ゴール (`nextTurn`) and
+  // advance the whole stage without them (`allGoal`).
+  return { ...room, names: nameSlots(room), state: reduce(withCurrentGoal(room.state), action) };
 }
 
 /**
@@ -235,7 +276,13 @@ export function applySpin(room: Room, action: LifeAction): Room {
 export function applyChoose(room: Room, job: string): Room {
   if (room.phase !== 'playing' || room.state === null) return room;
 
-  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'choose', job }) };
+  // withCurrentGoal for the same reason as applySpin: choosing a job also
+  // passes the turn through `nextTurn`, which reads `goal` at face value.
+  return {
+    ...room,
+    names: nameSlots(room),
+    state: reduce(withCurrentGoal(room.state), { type: 'choose', job }),
+  };
 }
 
 /** Buys for the turn player; names normalized as in `applySpin`. */
@@ -259,7 +306,13 @@ export function applyPlay(
 export function applyRest(room: Room): Room {
   if (room.phase !== 'playing' || room.state === null) return room;
 
-  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'rest' }) };
+  // withCurrentGoal for the same reason as applySpin: a rest also passes the
+  // turn through `nextTurn`, which reads `goal` at face value.
+  return {
+    ...room,
+    names: nameSlots(room),
+    state: reduce(withCurrentGoal(room.state), { type: 'rest' }),
+  };
 }
 
 /**
@@ -294,7 +347,13 @@ export function canUseCards(room: Room, clientId: string): boolean {
 export function applyExam(room: Room, roll: number): Room {
   if (room.phase !== 'playing' || room.state === null) return room;
 
-  return { ...room, names: nameSlots(room), state: reduce(room.state, { type: 'exam', roll }) };
+  // withCurrentGoal for the same reason as applySpin: an exam also passes
+  // the turn through `nextTurn`, which reads `goal` at face value.
+  return {
+    ...room,
+    names: nameSlots(room),
+    state: reduce(withCurrentGoal(room.state), { type: 'exam', roll }),
+  };
 }
 
 /**

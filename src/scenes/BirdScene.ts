@@ -36,7 +36,7 @@ import { promptName } from '../ui/nameInput';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
 
 const REWARD_KEY = 'reward';
 const REWARD_URL = 'reward.webp';

@@ -4,10 +4,12 @@ import { TIERS } from '../core/life/board';
 import { STAT_KEYS } from '../core/life/stats';
 import { tileTexture } from '../ui/lifeTextures';
 import {
+  CARD_THEME,
   dieIcon,
   HEART_THEME,
   LIFE_ICON_FILES,
   MEDAL_ICON,
+  PAYDAY_THEME,
   RANK_MEDAL_TINTS,
   STAT_ICONS,
   TIER_THEME,
@@ -20,25 +22,20 @@ describe('TIER_THEME', () => {
     }
   });
 
-  // The icon is the only thing a tile says; colour repeats it. Two tiers
-  // sharing a fill would make the repeat a lie.
-  it('gives every tier its own fill', () => {
-    const fills = new Set(TIERS.map((tier) => TIER_THEME[tier].fill));
+  // The icon is the only thing a square says; the disc behind it repeats
+  // that. Two tiers sharing a disc would make the repeat a lie.
+  it('gives every tier its own badge', () => {
+    const badges = new Set(TIERS.map((tier) => TIER_THEME[tier].badge));
 
-    expect(fills.size).toBe(TIERS.length);
+    expect(badges.size).toBe(TIERS.length);
   });
 
-  it('gives every tier its own stroke', () => {
-    const strokes = new Set(TIERS.map((tier) => TIER_THEME[tier].stroke));
-
-    expect(strokes.size).toBe(TIERS.length);
-  });
-
-  // The SVGs are white glyphs; the tint is what makes a skull read red and a
-  // star read green, so an untinted (white) icon means a slot was missed.
-  it('tints every tier icon', () => {
+  // The SVGs are white glyphs, and the day palette puts the glyph on a
+  // coloured badge rather than colouring the glyph itself — a tinted icon
+  // would fight the badge underneath it for the same job.
+  it('leaves every tier icon untinted, letting the badge carry the colour', () => {
     for (const tier of TIERS) {
-      expect(TIER_THEME[tier].iconTint).not.toBe(0xffffff);
+      expect(TIER_THEME[tier].iconTint).toBe(0xffffff);
     }
   });
 });
@@ -61,11 +58,55 @@ describe('HEART_THEME', () => {
     expect(LIFE_ICON_FILES[HEART_THEME.icon]).toMatch(/\.svg$/);
   });
 
-  it('shares no fill or stroke with any tier', () => {
+  // fill and stroke are the shared cream chip now; the square's identity
+  // lives in badge, so that is what must not collide with a tier's.
+  it('shares no badge with any tier', () => {
     for (const tier of TIERS) {
-      expect(HEART_THEME.fill).not.toBe(TIER_THEME[tier].fill);
-      expect(HEART_THEME.stroke).not.toBe(TIER_THEME[tier].stroke);
+      expect(HEART_THEME.badge).not.toBe(TIER_THEME[tier].badge);
     }
+  });
+});
+
+// カードマス's icon is the one brand-new asset this branch ships
+// (card-pickup.svg). Nothing else asserted it is registered — a typo in its
+// key would put Phaser's missing-texture checkerboard on three squares per
+// stage across all five stages, and `paintStage`'s own test would stay green
+// because it compares CARD_THEME.icon to itself.
+describe('CARD_THEME', () => {
+  it('gives the card square a loadable icon texture', () => {
+    expect(LIFE_ICON_FILES[CARD_THEME.icon]).toMatch(/\.svg$/);
+  });
+
+  it('shares no badge with any tier', () => {
+    for (const tier of TIERS) {
+      expect(CARD_THEME.badge).not.toBe(TIER_THEME[tier].badge);
+    }
+  });
+});
+
+describe('PAYDAY_THEME', () => {
+  it('gives the payday square a loadable icon texture', () => {
+    expect(LIFE_ICON_FILES[PAYDAY_THEME.icon]).toMatch(/\.svg$/);
+  });
+
+  it('shares no badge with any tier', () => {
+    for (const tier of TIERS) {
+      expect(PAYDAY_THEME.badge).not.toBe(TIER_THEME[tier].badge);
+    }
+  });
+});
+
+// lifeTheme.ts tells an "eight hues, one each" story in three comments —
+// HEART_THEME, CARD_THEME and PAYDAY_THEME — but the tier tests above only
+// ever check a theme against TIERS. Nothing enforced these three against
+// each other: CARD_THEME.badge and PAYDAY_THEME.badge could be set equal
+// today and the whole suite would stay green while two square kinds became
+// indistinguishable on the board.
+describe('the non-tier square themes', () => {
+  it('give every one of ハートマス, カードマス and 給料マス its own badge', () => {
+    const badges = [HEART_THEME.badge, CARD_THEME.badge, PAYDAY_THEME.badge];
+
+    expect(new Set(badges).size).toBe(badges.length);
   });
 });
 

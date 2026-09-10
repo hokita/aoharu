@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { REST_STRESS_MIN, STAGES } from '../core/life/board';
+import { GOAL_INDEX, REST_STRESS_MIN, STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
+import { HEIGHT } from '../gameConfig';
+import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
-import { badgeTexture, tileTexture } from '../ui/lifeTextures';
-import { HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
+import { tileCenter } from '../ui/lifeLayout';
+import { badgeTexture, CHIP_PAD, CHIP_SIZE, tileTexture } from '../ui/lifeTextures';
+import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
 // the status panel writes into its rows — is pure enough to exercise directly:
@@ -34,7 +37,8 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { LifeScene } = await import('../scenes/LifeScene');
+const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } =
+  await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -230,8 +234,8 @@ describe('renderStatus', () => {
 
     scene.renderStatus();
 
-    expect(scene.statusRows[0].name.color).toBe('#ffb347');
-    expect(scene.statusRows[1].name.color).toBe('#8fc7ff');
+    expect(scene.statusRows[0].name.color).toBe('#a56100');
+    expect(scene.statusRows[1].name.color).toBe('#006edd');
     // The row's pawn wears the same seat's colour as the name.
     expect(scene.statusRows[0].pawn.texture).toBe('life-pawn-0');
     expect(scene.statusRows[1].pawn.texture).toBe('life-pawn-2');
@@ -267,17 +271,27 @@ describe('renderStatus', () => {
  */
 function fakeBoardScene() {
   const drawnKeys: string[] = [];
+  // paintStage now repaints backdropLayer too, via drawBackdrop — a Proxy
+  // swallows whatever Graphics calls the scene builders make without this
+  // file having to know their names, the same trick lifeChrome.test.ts uses.
+  const graphics = new Proxy({}, { get: () => () => graphics });
   return {
     drawnStage: -1,
+    backdropLayer: { removeAll: vi.fn(), add: vi.fn() },
     boardLayer: { removeAll: vi.fn(), add: vi.fn() },
     add: {
       image: vi.fn((_x: number, _y: number, key: string) => {
         drawnKeys.push(key);
-        const chip = { setDisplaySize: () => chip, setTint: () => chip };
+        const chip = {
+          setDisplaySize: () => chip,
+          setTint: () => chip,
+          setRotation: () => chip,
+        };
         return chip;
       }),
       circle: vi.fn(() => ({})),
       text: vi.fn(() => ({ setOrigin: () => ({}) })),
+      graphics: vi.fn(() => graphics),
     },
     drawnKeys,
     paintStage: LifeScene.prototype['paintStage'],
@@ -306,6 +320,16 @@ describe('paintStage', () => {
       expect(chipKeys[index]).toBe(tileTexture('card'));
       expect(chipKeys[index]).not.toBe(tileTexture('goal'));
     }
+    // One badge and one icon per card square, the way a tier's chip is
+    // dressed — and no text, since the square carries no label (Task 4
+    // emptied it; Task 9 is the one that finally draws the icon in its
+    // place).
+    expect(scene.drawnKeys.filter((key) => key === badgeTexture('card'))).toHaveLength(
+      cardIndices.length,
+    );
+    expect(scene.drawnKeys.filter((key) => key === CARD_THEME.icon)).toHaveLength(
+      cardIndices.length,
+    );
   });
 
   // The third tierless square, and the same fallback trap: a 給料マス dressed
@@ -360,9 +384,15 @@ describe('paintStage', () => {
       expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
         heartIndices.length,
       );
-      // スタート, ゴール and the two lettered カードマス — no heart among them,
-      // and no 給料マス either: both wear an icon instead of a label.
-      expect(scene.add.text).toHaveBeenCalledTimes(4);
+      // Only the two endpoints fall to paintStage's text branch: a
+      // ハートマス, a 給料マス and a カードマス are each dressed from their
+      // own THEME. Derived from the board itself rather than a fixed count,
+      // since the per-stage endpoint count is board.ts's call, not this
+      // test's.
+      const undressedCount = STAGES[stage].board.filter(
+        (square) => !square.tier && !square.heart && !square.payday && !square.card,
+      ).length;
+      expect(scene.add.text).toHaveBeenCalledTimes(undressedCount);
     }
   });
 
@@ -385,6 +415,7 @@ function fakeSpinScene(overlays: {
   job?: boolean;
   exam?: boolean;
   hand?: boolean;
+  pause?: boolean;
 }) {
   const playing = room([
     [0, 'cid-a'],
@@ -405,6 +436,9 @@ function fakeSpinScene(overlays: {
     jobUi: { visible: overlays.job ?? false },
     examUi: { visible: overlays.exam ?? false },
     handUi: { visible: overlays.hand ?? false },
+    // きゅうけい (task 11): the same tap-through hazard as every other
+    // popup here, since its dim is not interactive either.
+    pauseUi: { visible: overlays.pause ?? false },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -486,6 +520,17 @@ describe('refreshSpin', () => {
 
     expect(underEvent.mode).toBe('disabled');
     expect(underResult.mode).toBe('disabled');
+  });
+
+  // きゅうけい's dim is not interactive either (task 11), so ルーレット —
+  // which sits on the board itself, not inside the panel — would otherwise
+  // still answer a tap reaching through it.
+  it('leaves it disabled while きゅうけい is open', () => {
+    const scene = fakeSpinScene({ pause: true });
+
+    scene.refreshSpin();
+
+    expect(scene.mode).toBe('disabled');
   });
 
   it('leaves it disabled on a room this device can no longer trust', () => {
@@ -599,6 +644,14 @@ function fakePanelScene() {
     },
   });
 
+  // きゅうけい's dim is the one dim in this file that setPauseActive also
+  // arms and disarms (see its own doc comment) — everything overlayPiece
+  // tracks, plus button()'s interactive flag.
+  const dimPiece = () => ({
+    ...overlayPiece(),
+    ...button(),
+  });
+
   return {
     // Cues run through the scene's own output, which `halted` mutes.
     cue: LifeScene.prototype['cue'],
@@ -627,24 +680,47 @@ function fakePanelScene() {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshBoardButtons now reads this for
+    // boardResetButton, and refreshSpin reads it too — closed by default,
+    // same as every other panel here.
+    pauseUi: panel(),
+    pauseDim: dimPiece(),
+    pauseInner: overlayPiece(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
     resultInner: overlayPiece(),
     statusDim: overlayPiece(),
     statusInner: overlayPiece(),
+    jobDim: overlayPiece(),
+    jobInner: overlayPiece(),
+    jobRows: [] as { button: ReturnType<typeof button> }[],
+    examDim: overlayPiece(),
+    examInner: overlayPiece(),
+    examButton: button(),
+    handDim: overlayPiece(),
+    handInner: overlayPiece(),
+    handButtons: [] as ReturnType<typeof button>[],
+    closeHandButton: button(),
+    handMode: 'hand' as 'hand' | 'target' | 'shield',
+    pendingCard: null as unknown,
     nextButton: button(),
     eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
     closeStatusButton: button(),
     boardResetButton: button(),
+    pauseMenuButton: button(),
+    closePauseButton: button(),
     statusButton: button(),
     // closeCoveredHand retires the panel a popup or the result arrives over.
     cardsButton: button(),
-    setHandActive(active: boolean) {
-      this.handUi.setVisible(active);
-    },
+    // Stubbed like renderStatus below: these tests exercise the panel
+    // handover, not what renderExam/renderHandPanel actually paint.
+    renderExam: vi.fn(),
+    renderHandPanel: vi.fn(),
+    setExamActive: LifeScene.prototype['setExamActive'],
+    setHandActive: LifeScene.prototype['setHandActive'],
     renderStatus: vi.fn(),
     setSpinMode(mode: SpinMode) {
       this.spinMode = mode;
@@ -665,10 +741,17 @@ function fakePanelScene() {
     refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
+    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
+    setPauseActive: LifeScene.prototype['setPauseActive'],
+    // Stubbed like renderStatus above: setJobActive's own render path is
+    // exercised by refreshJobChoice's tests, not here — this describe is
+    // about what opening the modal does to whatever else is on screen.
+    renderJobChoice: vi.fn(),
+    setJobActive: LifeScene.prototype['setJobActive'],
   };
 }
 
@@ -893,6 +976,144 @@ describe('panels that cover each other', () => {
     // The run is over however we got here, so the music goes down regardless.
     expect(scene.bgmWanted).toBe(false);
   });
+
+  // きゅうけい (task 11) shipped with only the inbound half of this rule:
+  // refreshSpin/refreshCardsButton/refreshRestButton/refreshBoardButtons all
+  // treat pauseUi.visible as covering the board, but nothing closed パウズ
+  // itself back. ⏸ is never disableInteractive'd, and — at the time this
+  // rule was written — no dim layer was interactive either (pauseDim is,
+  // now; see "panels ⏸ can open over" below), so a tap inside the
+  // still-visible pause panel could reach whatever button of the *covered*
+  // panel happens to share its screen position — resetButton, toMenuButton,
+  // or つぎへ — none of which the player meant to press. Every panel that
+  // can arrive over an open きゅうけい must close it first — all six of the
+  // panels きゅうけい can now open over in the other direction (see below),
+  // so this it.each mirrors that one.
+  //
+  // setStatusActive's own closeCoveredPause call is a no-op today —
+  // refreshBoardButtons only re-arms statusButton while !pauseUi.visible,
+  // so ステータス can never actually open over きゅうけい as things stand —
+  // but this case still pins it: the invariant belongs at this call site,
+  // not only in whatever currently keeps it from being exercised.
+  it.each([
+    ['event', 'setEventActive'],
+    ['result', 'setResultActive'],
+    ['status', 'setStatusActive'],
+    ['job', 'setJobActive'],
+    ['exam', 'setExamActive'],
+    ['hand', 'setHandActive'],
+  ] as const)('closes きゅうけい when the %s panel opens', (_name, method) => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene[method](true);
+
+    expect(scene.pauseUi.visible).toBe(false);
+    expect(scene.pauseMenuButton.interactive).toBe(false);
+    expect(scene.closePauseButton.interactive).toBe(false);
+  });
+
+  // Closing きゅうけい must not reopen it: symmetrical with "does not reopen
+  // the status panel when a popup closes" above.
+  it('does not reopen きゅうけい when a popup closes', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+    scene.setEventActive(true);
+
+    scene.setEventActive(false);
+
+    expect(scene.pauseUi.visible).toBe(false);
+  });
+
+  // ⏸ is never disableInteractive'd, and an earlier revision refused to open
+  // きゅうけい at all while another overlay was visible — which fixed the
+  // click-through below by making the panel unreachable, and broke
+  // boardButtons' own recovery path in the process (see the next describe
+  // block). The fix is not gating the open; it is `pauseDim` itself: once
+  // armed, it sits above every other depth-20 overlay and swallows any tap
+  // that is not one of きゅうけい's own buttons, so ⏸ can safely open over
+  // any of these six panels.
+  it.each([
+    ['event', 'eventUi'],
+    ['status', 'statusUi'],
+    ['hand', 'handUi'],
+    ['job', 'jobUi'],
+    ['exam', 'examUi'],
+    ['result', 'resultUi'],
+  ] as const)('opens きゅうけい over the %s panel, arming its dim', (_name, key) => {
+    const scene = fakePanelScene();
+    scene[key].setVisible(true);
+
+    scene.setPauseActive(true);
+
+    expect(scene.pauseUi.visible).toBe(true);
+    expect(scene.pauseDim.interactive).toBe(true);
+  });
+
+  it('opens きゅうけい normally when nothing else is open', () => {
+    const scene = fakePanelScene();
+
+    scene.setPauseActive(true);
+
+    expect(scene.pauseUi.visible).toBe(true);
+  });
+
+  // The dim must not out-live the panel it guards: left armed after close it
+  // would go on swallowing every tap on the ⏸ button that is meant to
+  // reopen it.
+  it('disarms the dim when きゅうけい closes', () => {
+    const scene = fakePanelScene();
+    scene.setPauseActive(true);
+
+    scene.setPauseActive(false);
+
+    expect(scene.pauseDim.interactive).toBe(false);
+  });
+});
+
+describe('きゅうけい keeps the recovery reset reachable', () => {
+  // boardButtons deliberately keeps リセット live while an event, job, or
+  // exam modal is stuck open — its thrower is the only one who can act on
+  // it, so if that client leaves mid-match the remaining players need a way
+  // out. リセット itself now lives inside きゅうけい, so reaching it needs
+  // two things to both hold: boardButtons' own `reset: true`, and the panel
+  // that holds the button actually being open. An earlier revision gated ⏸
+  // itself shut behind "no other overlay is visible" — exactly the
+  // condition that fails here, since the stuck modal is an overlay — which
+  // made this recovery path unreachable from the client side. ⏸ opening
+  // unconditionally (previous describe block) is what restores it.
+  it.each([
+    ['event', 'eventUi'],
+    ['job', 'jobUi'],
+    ['exam', 'examUi'],
+  ] as const)('arms リセット through きゅうけい while the %s modal is stuck open', (_name, key) => {
+    const scene = fakePanelScene();
+    scene[key].setVisible(true);
+
+    scene.setPauseActive(true);
+
+    expect(scene.pauseUi.visible).toBe(true);
+    expect(scene.boardResetButton.interactive).toBe(true);
+  });
+
+  // The mirror: boardButtons turns リセット off under result/status/hand, so
+  // even with きゅうけい open over one of those, the button must stay dead.
+  it.each([
+    ['result', 'resultUi'],
+    ['status', 'statusUi'],
+    ['hand', 'handUi'],
+  ] as const)(
+    'leaves リセット dead through きゅうけい while the %s panel covers it',
+    (_name, key) => {
+      const scene = fakePanelScene();
+      scene[key].setVisible(true);
+
+      scene.setPauseActive(true);
+
+      expect(scene.pauseUi.visible).toBe(true);
+      expect(scene.boardResetButton.interactive).toBe(false);
+    },
+  );
 });
 
 /** A stand-in for the parts of LifeScene that renderEventStats touches. */
@@ -950,8 +1171,8 @@ describe('renderEventStats', () => {
       effects: { money: -40, stress: -10 },
     });
 
-    expect(scene.statCells[0].delta.color).toBe('#ff8a8a');
-    expect(scene.statCells[5].delta.color).toBe('#7ddf8f');
+    expect(scene.statCells[0].delta.color).toBe(LOSS);
+    expect(scene.statCells[5].delta.color).toBe(GAIN);
   });
 
   // Six equally-bright numbers would bury the two that just moved.
@@ -963,8 +1184,8 @@ describe('renderEventStats', () => {
       effects: { money: 300 },
     });
 
-    expect(scene.statCells[0].value.color).toBe('#e8f4ff');
-    expect(scene.statCells[1].value.color).toBe('#9fb4d8');
+    expect(scene.statCells[0].value.color).toBe('#22406b');
+    expect(scene.statCells[1].value.color).toBe(DIM_INK_CSS);
   });
 
   // A stale row from the previous event would otherwise read as this one's.
@@ -1096,6 +1317,9 @@ function fakeAdvanceScene(clientId: string) {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshBoardButtons now reads this for
+    // boardResetButton, and refreshSpin reads it too — closed by default.
+    pauseUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     boardResetButton: eventButton(),
@@ -1126,6 +1350,7 @@ function fakeAdvanceScene(clientId: string) {
     refreshRestButton() {},
     closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
     closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
+    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
     playTurn: LifeScene.prototype['playTurn'],
@@ -1157,10 +1382,21 @@ describe('isSameTurn', () => {
     const scene = fakeAdvanceScene('cid-a');
     // Drawn: the stage-0-closing spin. state.stage reads 1 (already
     // advanced), but this log's own walked stage — advancedFrom — is 0.
+    // `from` sits one roll short of overshooting GOAL_INDEX, the same
+    // overshoot-and-clamp shape the old hardcoded 18→23 pair stood for.
+    const closingFrom = GOAL_INDEX - 5;
     scene.state = {
       ...stateAt(2),
       stage: 1,
-      last: { player: 0, roll: 6, from: 18, to: 23, event: null, advancedFrom: 0, step: 2 },
+      last: {
+        player: 0,
+        roll: 6,
+        from: closingFrom,
+        to: GOAL_INDEX,
+        event: null,
+        advancedFrom: 0,
+        step: 2,
+      },
     };
     // Incoming: a genuine new turn on stage 1, P0's again, sharing the
     // closing spin's tuple by coincidence — advancedFrom null, since this
@@ -1168,8 +1404,8 @@ describe('isSameTurn', () => {
     const closingSpinTuple: TurnLog = {
       player: 0,
       roll: 6,
-      from: 18,
-      to: 23,
+      from: closingFrom,
+      to: GOAL_INDEX,
       event: null,
       advancedFrom: null,
       step: 0,
@@ -2769,6 +3005,9 @@ function fakeRestScene(options: {
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
+    // きゅうけい (task 11): refreshRestButton's own covered check reads
+    // this too — closed by default, same as every other panel here.
+    pauseUi: panel(),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     refreshRestButton: LifeScene.prototype['refreshRestButton'],
   };
@@ -3188,6 +3427,7 @@ describe('the result ceremony', () => {
       resultUi: { visible: true, setVisible: vi.fn() },
       closeCoveredStatus: vi.fn(),
       closeCoveredHand: vi.fn(),
+      closeCoveredPause: vi.fn(),
       refreshBoardButtons: vi.fn(),
       silenceBgm: vi.fn(),
       ceremonyRows: [
@@ -3230,6 +3470,7 @@ describe('the result ceremony', () => {
       resultUi: { visible: true, setVisible: vi.fn() },
       closeCoveredStatus: vi.fn(),
       closeCoveredHand: vi.fn(),
+      closeCoveredPause: vi.fn(),
       refreshBoardButtons: vi.fn(),
       silenceBgm: vi.fn(),
     };
@@ -3248,5 +3489,47 @@ describe('the result ceremony', () => {
 
     expect(scene.resultRows[0].visible).toBe(true);
     expect(scene.confetti.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+// FIX E: the turn buttons regressed into the home-indicator gesture area
+// when task 10 replaced `HEIGHT - 82`/56px buttons with today's coordinate
+// and a 62px button, dropping the "safe-area clearance lives in-scene"
+// comment along with the number it explained. These are the constraints the
+// coordinator asked for, checked directly against the shipped constants
+// rather than by eye — the whole reason to add this is that hand-derived
+// coordinates in this exact file have been wrong twice in one session.
+describe('turn button / stat card layout (FIX E)', () => {
+  // `ensureRoundedRect` pads every texture's canvas by CHIP_PAD a side for
+  // the baked drop shadow (see lifeTextures.ts), so a button's real
+  // footprint — the thing a system gesture area actually has to clear — is
+  // taller than its own logical height. The old `HEIGHT - 82`/56px layout
+  // reserved 46px below that padded footprint; this must match or beat it.
+  it('reserves at least as much clearance below the turn buttons’ padded texture as the pre-task-10 layout did (46px)', () => {
+    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
+    expect(HEIGHT - paddedBottom).toBeGreaterThanOrEqual(46);
+  });
+
+  // The regression the coordinator actually hit trying it by eye: 869 with
+  // a 62px button left only 4px here, not 46.
+  it('is not the shipped-then-reverted 869/4px regression', () => {
+    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
+    expect(HEIGHT - paddedBottom).toBeGreaterThan(4);
+  });
+
+  it('keeps at least 16px between the stat card and the turn buttons', () => {
+    const cardBottom = CARD_Y + CARD_HEIGHT / 2;
+    const buttonTop = SPIN_BUTTON_Y - TURN_BUTTON_HEIGHT / 2;
+    expect(buttonTop - cardBottom).toBeGreaterThanOrEqual(16);
+  });
+
+  // The board's real bottom is the goal cap's bottom edge, not the last
+  // row's centre — an endpoint cap is CHIP_SIZE+14 (see lifeTextures.ts),
+  // half of that further down than tileCenter says.
+  it('does not let the stat card overlap the board’s own goal cap', () => {
+    const goalCapHalf = (CHIP_SIZE + 14) / 2;
+    const goalCapBottom = tileCenter(GOAL_INDEX).y + goalCapHalf;
+    const cardTop = CARD_Y - CARD_HEIGHT / 2;
+    expect(cardTop).toBeGreaterThanOrEqual(goalCapBottom);
   });
 });

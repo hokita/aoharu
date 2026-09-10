@@ -18,9 +18,9 @@ export interface SpinControl {
 export function spinControl(mode: SpinMode): SpinControl {
   switch (mode) {
     case 'disabled':
-      return { label: 'ルーレット', style: 'disabled', enabled: false };
+      return { label: 'サイコロを振る', style: 'disabled', enabled: false };
     case 'roll':
-      return { label: 'ルーレット', style: 'primary', enabled: true };
+      return { label: 'サイコロを振る', style: 'primary', enabled: true };
     case 'throw':
       return { label: 'なげる！', style: 'primary', enabled: true };
   }

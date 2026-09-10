@@ -330,6 +330,61 @@ describe('applySpin', () => {
       null,
     ]);
   });
+
+  // Codex FIX 2: a room the 24-square client wrote mid-deploy can hold an
+  // early finisher at `position: 23, goal: true` — GOAL_INDEX moved to 29,
+  // and 23 stopped being it. `nextTurn` reads `goal` at face value and would
+  // otherwise skip player 1 forever, handing the turn straight back to
+  // player 0 below rather than rotating to them.
+  it('clears a stale goal flag that disagrees with position, so the player rejoins rotation', () => {
+    const base = playing([0, 'cid-a'], [1, 'cid-b']);
+    const legacyState = base.state as LifeState;
+    const legacy = {
+      ...base,
+      state: {
+        ...legacyState,
+        turn: 0,
+        players: [
+          { ...legacyState.players[0], position: 0, goal: false },
+          { ...legacyState.players[1], position: 23, goal: true },
+        ],
+      },
+    };
+
+    const next = applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5 });
+
+    expect(next.state?.turn).toBe(1);
+    // The flag heals in the same write; the position it disagreed with is
+    // untouched, so the player keeps every stat already earned rather than
+    // being reset or halted.
+    expect(next.state?.players[1].goal).toBe(false);
+    expect(next.state?.players[1].position).toBe(23);
+  });
+
+  // The mirror: a document this client wrote never disagrees, so a genuine
+  // arrival at ゴール must still be honoured — nextTurn still skips them.
+  it('leaves a genuine goal flag alone', () => {
+    const base = playing([0, 'cid-a'], [1, 'cid-b']);
+    const legacyState = base.state as LifeState;
+    const room = {
+      ...base,
+      state: {
+        ...legacyState,
+        turn: 0,
+        players: [
+          { ...legacyState.players[0], position: 0, goal: false },
+          { ...legacyState.players[1], position: GOAL_INDEX, goal: true },
+        ],
+      },
+    };
+
+    const next = applySpin(room, { type: 'spin', roll: 3, draw: 0.5 });
+
+    // Two players, so nextTurn from index 0 either lands on 1 or loops back
+    // to 0 — with player 1 genuinely at ゴール it must loop back.
+    expect(next.state?.turn).toBe(0);
+    expect(next.state?.players[1].goal).toBe(true);
+  });
 });
 
 describe('resetRoom', () => {

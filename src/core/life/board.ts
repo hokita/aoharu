@@ -51,9 +51,9 @@ export function downgradeTier(tier: Tier): Tier {
 }
 
 export interface Square {
-  /** Drawn on the tile. The endpoints and カードマス have one. */
+  /** Drawn on the tile. Only the endpoints have one. */
   label: string;
-  /** Which pool this square draws from; null on the endpoints and カードマス. */
+  /** Which pool this square draws from; null on the endpoints, カードマス, ハートマス and 給料マス. */
   tier: Tier | null;
   /** Landing here deals a card instead of an event. */
   card?: true;
@@ -85,10 +85,14 @@ export interface LifeEvent {
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
-const cardTile = (): Square => ({ label: 'カード', tier: null, card: true });
+// カードマス wear an icon rather than a label, the way a tier's chip and
+// ハートマス do, so they carry no text of their own.
+const cardTile = (): Square => ({ label: '', tier: null, card: true });
 
-// ハートマス wear an icon rather than a label, the way a tier's chip does, so
-// unlike カードマス they carry no text of their own.
+// ハートマス wear an icon rather than a label, the way a tier's chip and
+// カードマス do: an icon already says what kind of square it is, so a label
+// would only repeat it. Only the endpoints still carry text, because they
+// mark where a stage begins and ends rather than what a landing deals.
 const heartTile = (): Square => ({ label: '', tier: null, heart: true });
 
 // 給料マス wear the お金 icon, for the same reason ハートマス wear theirs: the
@@ -99,7 +103,7 @@ const paydayTile = (): Square => ({ label: '', tier: null, payday: true });
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
 /** Every stage board is exactly this long; lifeLayout's geometry assumes it. */
-export const STAGE_LENGTH = 24;
+export const STAGE_LENGTH = 30;
 export const GOAL_INDEX = STAGE_LENGTH - 1;
 
 /**
@@ -137,8 +141,8 @@ export const STAGES: Stage[] = [
       tile('great'),
       tile('bad'),
       tile('good'),
-      tile('bad'),
       tile('good'),
+      tile('bad'),
       tile('great'),
       tile('good'),
       heartTile(),
@@ -149,6 +153,12 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('great'),
       tile('good'),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      cardTile(),
+      tile('good'),
+      tile('great'),
     ]),
     events: {
       great: [
@@ -212,6 +222,12 @@ export const STAGES: Stage[] = [
       heartTile(),
       tile('good'),
       tile('terrible'),
+      tile('good'),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
       tile('great'),
       tile('bad'),
       tile('good'),
@@ -282,6 +298,12 @@ export const STAGES: Stage[] = [
       tile('good'),
       tile('terrible'),
       tile('good'),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      tile('good'),
       tile('bad'),
       tile('great'),
     ]),
@@ -349,6 +371,12 @@ export const STAGES: Stage[] = [
       tile('terrible'),
       tile('good'),
       tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
+      tile('good'),
+      tile('good'),
+      tile('great'),
       tile('bad'),
     ]),
     events: {
@@ -407,6 +435,7 @@ export const STAGES: Stage[] = [
       tile('bad'),
       heartTile(),
       tile('terrible'),
+      tile('good'),
       tile('great'),
       tile('bad'),
       paydayTile(),
@@ -417,6 +446,11 @@ export const STAGES: Stage[] = [
       tile('great'),
       cardTile(),
       tile('good'),
+      paydayTile(),
+      tile('great'),
+      cardTile(),
+      heartTile(),
+      tile('bad'),
       paydayTile(),
       tile('great'),
       tile('bad'),
@@ -472,11 +506,14 @@ export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
 
 /** Every fixed string the game and its menu card draw, outside the events. */
 const UI_TEXT =
-  '人生ゲームルーレットをまわして、ゴールへ' +
+  '人生ゲームサイコロをふって、ゴールへ' +
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
+  // The header's 青春 wordmark (LifeScene.ts's buildHeader).
+  '青春' +
   // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
-  // The spin button's throw phase.
+  // The spin button's resting/roll phase, and its throw phase.
+  'サイコロを振る' +
   'なげる！' +
   // The lobby's line for a finished match nobody has cleared yet.
   'まえのゲームをリセットしてください' +
@@ -507,12 +544,12 @@ const UI_TEXT =
  *
  * Derived from the pools rather than written out by hand: Phaser paints text
  * onto canvas, and canvas never reflows when a webfont arrives late, so a
- * label whose DotGothic16 subset was not preloaded keeps the fallback font for
- * the whole session. A hand-written sample would rot the first time anyone
- * edited an event.
+ * label whose Zen Maru Gothic subset was not preloaded keeps the fallback font
+ * for the whole session. A hand-written sample would rot the first time
+ * anyone edited an event.
  *
  * The tier emoji are deliberately absent: they come from the OS emoji font,
- * which DotGothic16 has nothing to say about.
+ * which Zen Maru Gothic has nothing to say about.
  */
 export const LIFE_GLYPHS =
   STAGES.map(

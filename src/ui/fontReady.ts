@@ -1,11 +1,25 @@
 import type Phaser from 'phaser';
 
-const FACE = '16px "DotGothic16"';
+export const FACE = '16px "Zen Maru Gothic"';
+/**
+ * The same face at weight 700. `ensureGlyphs` below does not await this —
+ * it gates *runtime-typed* text (player names, leaderboard entries), and
+ * every one of those call sites (`LifeLobbyScene`, `LifeScene`, `MenuScene`,
+ * `BirdScene`) draws at the default weight; the only `fontStyle: 'bold'`
+ * anywhere in this codebase is `LifeScene`'s 青春 wordmark, which is a fixed
+ * label painted once at scene creation, not a name `ensureGlyphs` ever
+ * touches. Awaiting it here too would make every production visitor to the
+ * *released* bird game — whose leaderboard also goes through
+ * `ensureGlyphs` — download a 700-weight subset for a game (人生ゲーム)
+ * they cannot even reach. `main.ts`'s pre-boot gate awaits this instead,
+ * behind `isDebug`, before the wordmark can ever paint.
+ */
+export const BOLD_FACE = `bold ${FACE}`;
 /** Long enough for a subset on a slow link, short enough not to stall a panel. */
 const TIMEOUT_MS = 1500;
 
 /**
- * Waits until DotGothic16 can draw `text`, or until the timeout.
+ * Waits until Zen Maru Gothic can draw `text`, or until the timeout.
  *
  * Phaser paints text onto canvas and never reflows it, and Google Fonts
  * splits Japanese into unicode-range subsets that only download when

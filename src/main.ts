@@ -17,6 +17,7 @@ import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
 import { showCrashNotice } from './ui/crashNotice';
+import { BOLD_FACE, FACE } from './ui/fontReady';
 
 /**
  * How long a visible page may go without a finished frame before the loop is
@@ -89,7 +90,7 @@ function boot(): void {
 }
 
 // Phaser paints text onto canvas, which never reflows when a webfont lands
-// later — boot only after DotGothic16 is ready, or every label would keep
+// later — boot only after Zen Maru Gothic is ready, or every label would keep
 // the fallback font forever. The sample text matters: Google Fonts splits
 // Japanese fonts into unicode-range subsets, and load() without text pulls
 // only the subset covering " " — the kana/kanji the UI actually renders
@@ -97,25 +98,37 @@ function boot(): void {
 // dev session (or a blocked fonts CDN) from bricking the game: after 2s we
 // boot regardless.
 Promise.race([
-  document.fonts
-    .load(
-      '16px "DotGothic16"',
-      'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
-        'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
-        `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +
-        // 人生ゲーム is unreleased: its glyphs cost every production visitor
-        // font budget they can never spend on a game they cannot reach, and
-        // that risk is exactly what this preload-before-boot race exists to
-        // avoid. Only a debug load — the one path that can actually see the
-        // board — pays for them.
-        (isDebug(window.location.search)
-          ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS
-          : ''),
-    )
-    // A rejected load (stylesheet reachable, font files blocked) must not
-    // win the race with a rejection — that would leave the app blank, the
-    // exact failure the race exists to prevent.
-    .catch(() => undefined),
+  Promise.all([
+    document.fonts
+      .load(
+        FACE,
+        'あおはる青鳥空をとべ、どこまでもタップでスタートゲームオーバーベスト: 0123456789もう一度メニューへ' +
+          'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
+          `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +
+          // 人生ゲーム is unreleased: its glyphs cost every production visitor
+          // font budget they can never spend on a game they cannot reach, and
+          // that risk is exactly what this preload-before-boot race exists to
+          // avoid. Only a debug load — the one path that can actually see the
+          // board — pays for them.
+          (isDebug(window.location.search)
+            ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS
+            : ''),
+      )
+      // A rejected load (stylesheet reachable, font files blocked) must not
+      // win the race with a rejection — that would leave the app blank, the
+      // exact failure the race exists to prevent.
+      .catch(() => undefined),
+    // 青春 — LifeScene's wordmark, the one label anywhere that draws this
+    // weight (`fontStyle: 'bold'`) — is itself behind isDebug the same as
+    // the rest of 人生ゲーム, so production never pays for a bold subset it
+    // can never draw. Loaded regardless of debug when non-empty: an empty
+    // `text` pulls Google Fonts' default subset instead of skipping the
+    // request, which would cost the same budget this gate exists to spend
+    // only behind isDebug.
+    isDebug(window.location.search)
+      ? document.fonts.load(BOLD_FACE, '青春').catch(() => undefined)
+      : undefined,
+  ]),
   new Promise((resolve) => {
     setTimeout(resolve, 2000);
   }),

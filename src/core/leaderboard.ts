@@ -75,7 +75,7 @@ export function highlightIndexOf(
 
 /**
  * Every character a rendered board draws. Player names are arbitrary text,
- * so their DotGothic16 unicode-range subsets cannot be preloaded from a
+ * so their Zen Maru Gothic unicode-range subsets cannot be preloaded from a
  * fixed sample the way the UI labels are — they have to be loaded per board.
  */
 export function glyphsOf(entries: Entry[]): string {

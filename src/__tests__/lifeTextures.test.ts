@@ -20,7 +20,7 @@ describe('cssColor', () => {
 });
 
 describe('chipGradient', () => {
-  const base = 0x0e3b2e;
+  const base = 0xfbf6ec;
   const channels = (color: number) => [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
 
   it('lightens every channel for the top stop', () => {

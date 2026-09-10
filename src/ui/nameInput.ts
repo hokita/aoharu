@@ -1,6 +1,68 @@
 import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
-const FONT = '"DotGothic16", sans-serif';
+const FONT = '"Zen Maru Gothic", sans-serif';
+
+/**
+ * `promptName` is shared by both games — 青鳥's own high-score prompt (which
+ * keeps its night sky by design) and 人生ゲーム's lobby (repainted for
+ * daylight) — so its palette cannot be hardcoded to either one. `'night'` is
+ * the default: it is what every caller got before the day palette existed,
+ * and 青鳥 must keep getting it without asking for anything.
+ */
+export type NamePromptTheme = 'night' | 'day';
+
+interface PromptPalette {
+  overlayBg: string;
+  panelBg: string;
+  panelBorder: string;
+  ink: string;
+  inputBorder: string;
+  inputBg: string;
+  primaryBg: string;
+  primaryInk: string;
+  secondaryInk: string;
+  secondaryBorder: string;
+}
+
+/** 青鳥's night sky, and every caller's palette before the day theme existed. */
+const NIGHT_PALETTE: PromptPalette = {
+  overlayBg: 'rgba(11,18,38,0.6)',
+  panelBg: '#0b1226',
+  panelBorder: '#4da6ff',
+  ink: '#e8f4ff',
+  inputBorder: '#9fb4d8',
+  inputBg: '#131d36',
+  primaryBg: '#4da6ff',
+  primaryInk: '#06121f',
+  secondaryInk: '#e8f4ff',
+  secondaryBorder: '#9fb4d8',
+};
+
+/**
+ * 人生ゲーム's daylight palette. Same tokens as
+ * BUTTON_STYLE.primary/BUTTON_LABEL_CSS.primary and the ghost variant in
+ * lifeChrome.ts — this is a DOM control, not a Phaser one, so the values are
+ * copied by hand rather than imported, but the confirm control reads as the
+ * same accent everywhere else in the redesign. `secondaryInk` is darkened
+ * from lifeChrome.ts's ghost ink — #4a7bb0 at the time this was tuned, since
+ * retuned again to #4573a6 for the same reason (see BUTTON_LABEL_CSS's own
+ * comment) — to #3d6690, same hue and saturation, 6.0:1 on white. This
+ * modal's text is held to 4.5:1 because it is a form a player reads and
+ * types into, not decoration. Do not weaken that: it is what this palette
+ * was tuned to.
+ */
+const DAY_PALETTE: PromptPalette = {
+  overlayBg: 'rgba(11,18,38,0.6)',
+  panelBg: '#ffffff',
+  panelBorder: '#ffb347',
+  ink: '#22406b',
+  inputBorder: '#b8d9f7',
+  inputBg: '#ffffff',
+  primaryBg: '#f7c948',
+  primaryInk: '#5a4310',
+  secondaryInk: '#3d6690',
+  secondaryBorder: '#b8d9f7',
+};
 
 /**
  * The presses Phaser listens for on `window`, which a modal keeps to itself.
@@ -77,6 +139,8 @@ export interface NamePromptOptions {
    * outlived has to be able to take it back.
    */
   signal?: AbortSignal;
+  /** Which game's palette to wear. Defaults to `'night'` — see NamePromptTheme. */
+  theme?: NamePromptTheme;
 }
 
 /**
@@ -90,19 +154,21 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
       return;
     }
 
+    const palette = options.theme === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
+
     const overlay = document.createElement('div');
     // A modal covers the game, so the game must not also receive what the
     // modal is handed — see swallowGameInput.
     swallowGameInput(overlay);
     overlay.style.cssText =
       'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
-      'justify-content:center;background:rgba(11,18,38,0.6)';
+      `justify-content:center;background:${palette.overlayBg}`;
 
     const panel = document.createElement('div');
     panel.style.cssText =
-      'background:#0b1226;border:2px solid #4da6ff;border-radius:8px;' +
+      `background:${palette.panelBg};border:2px solid ${palette.panelBorder};border-radius:8px;` +
       'padding:24px;display:flex;flex-direction:column;gap:16px;' +
-      `width:min(320px,85vw);font-family:${FONT};color:#e8f4ff;text-align:center`;
+      `width:min(320px,85vw);font-family:${FONT};color:${palette.ink};text-align:center`;
 
     const label = document.createElement('div');
     label.textContent = options.label ?? 'ランキング入り！なまえを入力';
@@ -114,8 +180,8 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     // even though ten code points are allowed. The input handler below
     // enforces the real limit instead.
     input.style.cssText =
-      'font-size:20px;padding:8px;border-radius:4px;border:1px solid #9fb4d8;' +
-      `background:#131d36;color:#e8f4ff;text-align:center;font-family:${FONT}`;
+      `font-size:20px;padding:8px;border-radius:4px;border:1px solid ${palette.inputBorder};` +
+      `background:${palette.inputBg};color:${palette.ink};text-align:center;font-family:${FONT}`;
     input.value = clampFieldValue(options.value ?? '');
 
     const makeButton = (text: string, primary: boolean): HTMLButtonElement => {
@@ -126,8 +192,8 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
         'font-size:18px;padding:10px 0;border-radius:4px;cursor:pointer;' +
         `font-family:${FONT};` +
         (primary
-          ? 'background:#4da6ff;color:#06121f;border:none'
-          : 'background:transparent;color:#e8f4ff;border:1px solid #9fb4d8');
+          ? `background:${palette.primaryBg};color:${palette.primaryInk};border:none`
+          : `background:transparent;color:${palette.secondaryInk};border:1px solid ${palette.secondaryBorder}`);
       return b;
     };
 

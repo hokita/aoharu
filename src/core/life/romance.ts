@@ -285,7 +285,7 @@ export function familyBadge(partner: Partner, children: number): string {
  * Every character romance adds to the drawable set, appended to LIFE_GLYPHS
  * wherever it is preloaded — derived from the pools so it cannot rot, same as
  * JOB_GLYPHS. The badges are deliberately absent: emoji come from the OS
- * emoji font, which DotGothic16 has nothing to say about.
+ * emoji font, which Zen Maru Gothic has nothing to say about.
  */
 export const ROMANCE_GLYPHS = ROMANCE_STAGES.map((stage) =>
   Object.values(stage)

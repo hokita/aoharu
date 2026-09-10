@@ -23,16 +23,28 @@ import {
   addPressEffect,
   BUTTON_LABEL_CSS,
   buttonTexture,
+  DAY_INK_CSS,
+  DIM_FLOAT_CSS,
+  DIM_INK_CSS,
   drawBackdrop,
+  FLOAT_STROKE_CSS,
+  floatStrokeWidth,
   makeButton,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
-import { PLAYER_COLORS_CSS } from '../ui/playerColors';
+import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
-const ACCENT_CSS = '#ffb347';
-const DIM = '#9fb4d8';
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
+// Was a bare '#7f93b3' literal, hand-typed here and again in LifeScene —
+// the duplication CARD_STRESS_WARN_HEX's own comment in LifeScene warns
+// against, just for a different value. See DIM_INK_CSS's own comment in
+// lifeChrome.ts for the contrast numbers behind the retune.
+//
+// For a label on this scene's own idle-seat white fill only — the
+// subtitle and statusText float directly over the backdrop instead, and
+// use DIM_FLOAT_CSS plus a stroke; see that constant's own comment.
+const DIM = DIM_INK_CSS;
 
 const SEAT_TOP = 268;
 const SEAT_HEIGHT = 66;
@@ -89,17 +101,24 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.generation += 1;
 
     ensureLifeTextures(this);
-    drawBackdrop(this);
+    // The lobby never walks a stage, so it always shows 高校1年's scene.
+    drawBackdrop(this, 0);
 
     this.add
       .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
       .setShadow(0, 3, '#000000', 6)
       .setOrigin(0.5);
     this.add
+      // Sits directly over drawBackdrop's own sky/building art, straddling
+      // both at this x — DIM_FLOAT_CSS and a stroke, not DIM, for the same
+      // reason LifeScene's stageText carries one. See DIM_FLOAT_CSS's own
+      // comment in lifeChrome.ts.
       .text(WIDTH / 2, 184, 'プレイヤーをえらぶ', {
         ...TEXT_STYLE,
         fontSize: '19px',
-        color: DIM,
+        color: DIM_FLOAT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(19),
       })
       .setOrigin(0.5);
 
@@ -127,8 +146,16 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
     addPressEffect(this, menu);
 
+    // Sits over the board's own grass with no panel behind it — same
+    // treatment as the subtitle above.
     this.statusText = this.add
-      .text(WIDTH / 2, RESET_Y - 46, '', { ...TEXT_STYLE, fontSize: '16px', color: DIM })
+      .text(WIDTH / 2, RESET_Y - 46, '', {
+        ...TEXT_STYLE,
+        fontSize: '16px',
+        color: DIM_FLOAT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(16),
+      })
       .setOrigin(0.5);
 
     this.render();
@@ -154,14 +181,25 @@ export class LifeLobbyScene extends Phaser.Scene {
   /** The texture a seat row wears: its own when yours, the shared idle one otherwise. */
   private seatTexture(mine: boolean): string {
     if (mine) {
+      // A pale wash of the accent, not plain white — the pill still needs to
+      // read as "yours" once idle is white too, not only by its border.
+      //
+      // Lightened from 0xfff3d9: PLAYER_TEXT_CSS's four inks (the seat label
+      // and, since this fill's own introduction, the name and あなた state
+      // once a seat is yours — see render()) sat at 4.42-4.46:1 against it,
+      // just under the 4.5 floor this branch holds everywhere else. This
+      // fill is warmer than the white panels those inks were tuned against;
+      // nudging it this much lighter — still the same cream, not white —
+      // clears 4.5:1 for all four with a little headroom (4.50-4.54) rather
+      // than singling out one ink to darken.
       return ensureRoundedRect(this, 'life-seat-mine', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-        fill: 0x1d2b4d,
+        fill: 0xfff6e2,
         stroke: 0xffb347,
       });
     }
     return ensureRoundedRect(this, 'life-seat-idle', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-      fill: 0x14213d,
-      stroke: 0x2c3c63,
+      fill: 0xffffff,
+      stroke: 0xe4e9f0,
     });
   }
 
@@ -185,7 +223,7 @@ export class LifeLobbyScene extends Phaser.Scene {
         .text(WIDTH / 2 - SEAT_WIDTH / 2 + 52, y, SEAT_LABELS[seat], {
           ...TEXT_STYLE,
           fontSize: '24px',
-          color: PLAYER_COLORS_CSS[seat],
+          color: PLAYER_TEXT_CSS[seat],
         })
         .setOrigin(0, 0.5);
       this.seatNames.push(
@@ -209,7 +247,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.offline = false;
     this.room = room ?? createRoom();
 
-    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // Names are typed at runtime, so their Zen Maru Gothic subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
     // lands late. Load, then repaint through render().
     const generation = this.generation;
@@ -254,10 +292,14 @@ export class LifeLobbyScene extends Phaser.Scene {
       else if (holder !== null) state = '使用中';
 
       // repaintText, not setText: a name arrives at runtime, so its
-      // DotGothic16 subset may still be loading — see onRoom's ensureGlyphs.
+      // Zen Maru Gothic subset may still be loading — see onRoom's ensureGlyphs.
       repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
-      this.seatNames[seat].setColor(mine ? ACCENT_CSS : '#e8f4ff');
-      this.seatStates[seat].setText(state).setColor(mine ? ACCENT_CSS : DIM);
+      // PLAYER_TEXT_CSS, not PLAYER_COLORS_CSS: this is ink on the seat's own
+      // pale fill (see seatTexture), exactly the surface PLAYER_TEXT_CSS
+      // exists for — PLAYER_COLORS_CSS's bright seat colours read at well
+      // under 4.5:1 there.
+      this.seatNames[seat].setColor(mine ? PLAYER_TEXT_CSS[seat] : DAY_INK_CSS);
+      this.seatStates[seat].setText(state).setColor(mine ? PLAYER_TEXT_CSS[seat] : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
       // Visibility alone is never enough in Phaser: an interactive object
@@ -296,6 +338,9 @@ export class LifeLobbyScene extends Phaser.Scene {
       label: 'なまえを入力',
       value: loadPlayerName(),
       signal: controller.signal,
+      // 人生ゲーム's lobby is daylight; promptName defaults to 青鳥's night
+      // palette, so this is the one caller that has to opt out of it.
+      theme: 'day',
     });
     if (this.promptAbort === controller) this.promptAbort = null;
     if (name === null) return;

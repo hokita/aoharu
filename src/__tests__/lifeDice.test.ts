@@ -5,7 +5,7 @@ import { spinControl, throwPose } from '../ui/lifeDice';
 describe('spinControl', () => {
   it('waits disabled when it is not this device turn', () => {
     expect(spinControl('disabled')).toEqual({
-      label: 'ルーレット',
+      label: 'サイコロを振る',
       style: 'disabled',
       enabled: false,
     });
@@ -13,7 +13,7 @@ describe('spinControl', () => {
 
   it('offers to start the roll on this device turn', () => {
     expect(spinControl('roll')).toEqual({
-      label: 'ルーレット',
+      label: 'サイコロを振る',
       style: 'primary',
       enabled: true,
     });

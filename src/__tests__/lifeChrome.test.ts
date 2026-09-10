@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DIM_ALPHA, fitFontSize, popIn, restOverlay } from '../ui/lifeChrome';
+import { STAGE_NAMES } from '../core/life/board';
+import { DIM_ALPHA, drawBackdrop, fitFontSize, popIn, restOverlay } from '../ui/lifeChrome';
 
 // The dim rectangle carries DIM_ALPHA as its *fill* alpha at construction.
 // Phaser multiplies fill alpha by object alpha, so the entrance must drive
@@ -93,5 +94,67 @@ describe('fitFontSize', () => {
 
   it('never returns a size above the preferred one', () => {
     expect(fitFontSize(measure(1), 10_000, 20, 12)).toBe(20);
+  });
+});
+
+/**
+ * Records every Graphics call drawBackdrop makes, in order.
+ *
+ * A Proxy rather than a hand-written stub: the three scene builders each use
+ * a different slice of the Graphics API, and a stub would have to grow every
+ * time one of them reached for a new method.
+ */
+function recordingScene(): { scene: unknown; calls: string[] } {
+  const calls: string[] = [];
+  const graphics = new Proxy(
+    {},
+    {
+      get:
+        () =>
+        (...args: unknown[]) => {
+          calls.push(args.map((a) => JSON.stringify(a)).join(','));
+          return graphics;
+        },
+    },
+  );
+
+  return { scene: { add: { graphics: () => graphics } }, calls };
+}
+
+describe('drawBackdrop', () => {
+  // 高校1年 and 社会人 are a school and a skyline. If they draw the same
+  // calls, one of them is a tint of the other, which is the thing this
+  // redesign set out to stop.
+  it('draws a different scene for 高校1年 than for 社会人', () => {
+    const school = recordingScene();
+    const city = recordingScene();
+
+    drawBackdrop(school.scene as Parameters<typeof drawBackdrop>[0], 0);
+    drawBackdrop(city.scene as Parameters<typeof drawBackdrop>[0], 4);
+
+    expect(city.calls).not.toEqual(school.calls);
+  });
+
+  // The backdrop must not twinkle differently on every visit: clouds, trees
+  // and lit windows are all seeded. Math.random anywhere in a builder fails
+  // exactly here.
+  it('draws the same picture every time', () => {
+    const first = recordingScene();
+    const second = recordingScene();
+
+    drawBackdrop(first.scene as Parameters<typeof drawBackdrop>[0], 4);
+    drawBackdrop(second.scene as Parameters<typeof drawBackdrop>[0], 4);
+
+    expect(second.calls).toEqual(first.calls);
+  });
+
+  it('draws every stage without reaching past the table', () => {
+    for (let stage = 0; stage < STAGE_NAMES.length; stage++) {
+      const { scene, calls } = recordingScene();
+
+      drawBackdrop(scene as Parameters<typeof drawBackdrop>[0], stage);
+
+      expect(calls.length).toBeGreaterThan(0);
+    }
   });
 });

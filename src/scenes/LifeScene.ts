@@ -101,9 +101,15 @@ import {
   BUTTON_LABEL_CSS,
   type Button,
   buttonTexture,
+  DAY_INK,
+  DAY_INK_CSS,
   DIM_ALPHA,
+  DIM_FLOAT_CSS,
+  DIM_INK_CSS,
   drawBackdrop,
+  FLOAT_STROKE_CSS,
   fitFontSize,
+  floatStrokeWidth,
   makeButton,
   popIn,
   restOverlay,
@@ -121,12 +127,22 @@ import {
   type TapPhase,
   turnKind,
 } from '../ui/lifeEvent';
-import { connectorAngle, connectorCenter, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import {
+  FEET_UNITS,
+  HEAD_CENTER_UNITS,
+  PAWN_HEIGHT,
+  PAWN_ORIGIN_X,
+  PAWN_ORIGIN_Y,
+  PAWN_SCALE,
+  tileAngle,
+  tileCenter,
+  tokenCenter,
+} from '../ui/lifeLayout';
 import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
-  ARROW_TEXTURE,
   badgeTexture,
   CONFETTI_TEXTURE,
+  cssColor,
   ensureLifeTextures,
   ensureRoundedRect,
   PAWN_TEXTURES,
@@ -136,6 +152,7 @@ import {
   tileTexture,
 } from '../ui/lifeTextures';
 import {
+  CARD_THEME,
   dieIcon,
   HEART_THEME,
   LIFE_ICON_FILES,
@@ -145,16 +162,96 @@ import {
   STAT_ICONS,
   TIER_THEME,
 } from '../ui/lifeTheme';
-import { PLAYER_COLORS_CSS } from '../ui/playerColors';
+import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
-const TEXT_STYLE = { fontFamily: '"DotGothic16", sans-serif', color: '#e8f4ff' };
+const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
-const ACCENT_CSS = '#ffb347';
-const GAIN = '#7ddf8f';
-const LOSS = '#ff8a8a';
-const DIM = '#9fb4d8';
-/** The dark plum every panel and pill sits on. */
-const PANEL_FILL = 0x0d1730;
+/**
+ * The bright accent's CSS spelling — for every border/fill/stroke use here
+ * (via the numeric ACCENT above) and, since the floating splashes below
+ * grew a stroke of their own, for their text too. It no longer needs its
+ * own darkened stand-in there: a stroke (`FLOAT_STROKE_CSS`, from
+ * `lifeChrome.ts`) now makes the *stroke colour* the effective background
+ * behind that text, not whatever grass or sky the board happens to be
+ * showing, so the fill is free to stay this bright. See `ACCENT_TEXT_CSS`
+ * below for the one place that still needs a darker ink instead.
+ */
+export const ACCENT_CSS = '#ffb347';
+/**
+ * ACCENT_CSS as ink, for the two sites that set it as *text* colour on a
+ * real panel with nothing else behind it — 入試's required-score bar and
+ * ゴール！'s own title, both on `PANEL_FILL`. ACCENT_CSS itself measured
+ * 1.78:1 there, the same fill-doubles-as-ink defect PLAYER_TEXT_CSS exists
+ * to close for the seat colours, just for the board's own accent.
+ *
+ * This used to also cover the four floating splashes (stage-advance, 就職,
+ * カード/きゅうけい/給料, 入試's verdict), which draw no stroke, shadow or
+ * backing plate — bare `add.text`/`add.container` calls straight over
+ * whatever the board is showing (checked, not assumed). Against those,
+ * ACCENT_CSS measured 1.06–2.27:1 across the five stage palettes, and no
+ * ink held to a *panel* target (this one) can also clear 4.5:1 against
+ * 社会人's own dusk-olive grass without going practically black
+ * (`#1f1200`-ish) — which stops reading as amber at all. That is a missing
+ * *surface*, not a colour problem: the splashes now carry `FLOAT_STROKE_CSS`
+ * instead, and read `ACCENT_CSS` directly (see its own comment above).
+ *
+ * Freed from also having to survive grass, this can go back to reading as
+ * amber: clears 4.5:1 against plain white (4.96:1) and the worst-case
+ * composited panel (4.61:1), both with real margin, at a much brighter
+ * value than the `#603800` this used to be forced to.
+ */
+export const ACCENT_TEXT_CSS = '#a36000';
+/** A gain's delta, on the event popup's white stat grid — measured at 3.33:1 against plain white and 3.09:1 against the worst-case composited panel; darkened again, past the old night-panel mint's first (insufficient) correction, to clear 4.5:1 against both (5.20:1 / 4.83:1). */
+export const GAIN = '#317a53';
+/** A loss's delta (and the stress warning line), on the same white grid — measured at 4.14:1 against plain white and 3.84:1 against the worst-case composited panel, both still under 4.5:1 despite the old night-panel coral's first correction. Darkened again to 5.32:1 / 4.94:1. */
+export const LOSS = '#b24a3f';
+/**
+ * A muted secondary label sitting on a real panel or a button's own opaque
+ * fill — `cardsCount`, the stat card, every modal's dim labels. Was a bare
+ * `#7f93b3` literal, hand-typed here and again in `LifeLobbyScene` — the
+ * exact duplication `CARD_STRESS_WARN_HEX`'s own comment above warns
+ * against, just for a different value, and it was never retuned when this
+ * file's panels went from a dark theme to a near-white one: measured at
+ * 3.12:1 against plain white and 2.90:1 against the worst-case composited
+ * panel. `DIM_INK_CSS` (see lifeChrome.ts) clears both; imported here
+ * instead of redeclared so the two files can no longer drift apart.
+ *
+ * Not for a label that floats directly over board art with nothing else
+ * behind it — the exam splash's own detail line uses `DIM_FLOAT_CSS` and a
+ * stroke instead; see that constant's own comment. (`stageText` used to as
+ * well, before it moved onto the header's own white banner — see
+ * `buildHeader`.)
+ */
+const DIM = DIM_INK_CSS;
+/** The near-white every panel sits on. */
+const PANEL_FILL = 0xffffff;
+/**
+ * How opaque a panel reads over its dim — just short of solid, matching
+ * every other panel in this file. Exported so a colour-contrast test can
+ * composite against the real value rather than a copy that could drift.
+ */
+export const PANEL_ALPHA = 0.96;
+/**
+ * The scrim behind every overlay, at DIM_ALPHA (see lifeChrome.ts) —
+ * exported for the same reason as PANEL_ALPHA: a panel never actually sits
+ * on the raw backdrop, it sits on this composited over it, and a contrast
+ * test has to measure against that, not against pure white.
+ */
+export const DIM_COLOR = 0x06121f;
+/**
+ * ストレス's value on the white stat card, once it reaches STRESS_LIMIT —
+ * LOSS alone reads too pale there even at its darkened value. Both spellings
+ * derive from one number so the stat text and the bar beside it, which reads
+ * the number directly, cannot drift apart — the same number is also that
+ * bar's own fill, a second job the darkening below has to keep working for.
+ * Exported, like DIM_COLOR and PANEL_ALPHA above, so a test can pin the two
+ * spellings against each other rather than trusting a copy that could drift.
+ *
+ * Measured at 4.38:1 against the white card — under 4.5:1 by a hair.
+ * Darkened, same hue, to 4.75:1.
+ */
+export const CARD_STRESS_WARN_HEX = 0xcc4242;
+export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
 /**
  * Every life icon is rasterised at this square size and scaled down where it
@@ -164,8 +261,21 @@ const ICON_TEXTURE_SIZE = 96;
 /** The thrown die at rest over the board, in display pixels. */
 const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
-/** Where the die rests: the board's centre, midway down its six rows. */
-const DIE_Y = 459;
+/**
+ * Where the die rests: over サイコロを振る, its own left edge flush with the
+ * button's (20). The button's label is centred and the die is
+ * setVisible(false) at rest, so the overlap only shows during the
+ * tumble/throw — the animation is exactly what excuses it. DIE_SIZE (72) is
+ * taller than the button (62) and is shared with the whole throw/tumble
+ * animation (see every `DIE_SCALE` use below), so it cannot also fit inside
+ * the button vertically without shrinking the thrown die too — solved for
+ * canvas safety instead: DIE_Y is the highest value that keeps the shadow's
+ * own bottom (DIE_Y + DIE_SIZE/2 + 8 + 9) at least 3px inside HEIGHT (912).
+ * That leaves the die overflowing the button's top by 18px — see the
+ * task-10 report for the trade-off.
+ */
+const DIE_X = 56;
+const DIE_Y = 856;
 const DIE_SHADOW_ALPHA = 0.35;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
@@ -179,6 +289,11 @@ const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
 
+/** The path ribbon's stroke width, in board pixels. */
+const RIBBON_WIDTH = 54;
+/** How solid the ribbon reads against the backdrop — a wash, not a stroke. */
+const RIBBON_ALPHA = 0.38;
+
 /**
  * How long a write may be in flight before the button that started it comes
  * back. Well past any round trip a phone on a working connection makes, and
@@ -191,8 +306,50 @@ const COMMIT_STALLED_MS = 6000;
 /** One full turn of the waiting ring. */
 const SPINNER_TURN = 900;
 
-/** Where the stage name sits, in the band between the stat HUD and TURN_Y. */
-const STAGE_LABEL_Y = 124;
+/**
+ * The header: 青春 wordmark top-left, the stage name in a white banner with
+ * a pink underline, and the turn banner below it — per the redesign spec's
+ * HUD section. All three sit above the board band and below ⏸
+ * (PAUSE_BUTTON_X/Y below): the wordmark and both banners are centred or
+ * left-aligned well clear of ⏸'s own x-range (364–408), so the two never
+ * compete for the same pixels even though their y-ranges overlap.
+ *
+ * The header's own bottom edge (TURN_BANNER_Y + TURN_BANNER_HEIGHT/2 = 150)
+ * sits 39px clear of the board's own top edge — tileCenter(0) is (44, 218)
+ * and スタート's cap is CHIP_SIZE+14 (58) across, so its top edge is 189.
+ */
+const WORDMARK_X = 20;
+const WORDMARK_Y = 30;
+
+/** The stage name's own banner, and the pink bar directly under it. */
+const STAGE_BANNER_Y = 66;
+const STAGE_BANNER_WIDTH = 200;
+const STAGE_BANNER_HEIGHT = 32;
+const STAGE_UNDERLINE_HEIGHT = 4;
+/**
+ * ゴール's own pink (see lifeTextures.ts's endpoint fills) — the one pink
+ * already in the day palette, reused here rather than inventing a second.
+ */
+const STAGE_UNDERLINE_FILL = 0xef6f8e;
+
+/** The turn banner: the portrait on the left, the existing turn text to its right. */
+const TURN_BANNER_Y = 122;
+const TURN_BANNER_WIDTH = 260;
+const TURN_BANNER_HEIGHT = 56;
+/** The portrait's own circle, inset from the turn banner's left edge. */
+const PORTRAIT_RADIUS = 19;
+const PORTRAIT_X = WIDTH / 2 - TURN_BANNER_WIDTH / 2 + 16 + PORTRAIT_RADIUS;
+const PORTRAIT_Y = TURN_BANNER_Y;
+/** How much bigger than its native size the portrait draws the pawn — a
+ *  close-up crop needs more scale than the on-board token does. */
+const PORTRAIT_SCALE = 1.4;
+/** The ring around the portrait, tinted to the seat whose turn it is. */
+const PORTRAIT_RING_WIDTH = 3;
+/** Where the turn text sits: centred in the banner's own remaining width,
+ *  right of the portrait, not the banner's full centre. */
+const TURN_TEXT_X =
+  (PORTRAIT_X + PORTRAIT_RADIUS + 12 + (WIDTH / 2 + TURN_BANNER_WIDTH / 2 - 16)) / 2;
+
 /** How long the stage splash holds before the new board fades in under it. */
 const STAGE_SPLASH_HOLD = 900;
 /** Tokens glide back to スタート under the splash in this long. */
@@ -275,59 +432,106 @@ const RESULT_MEDAL_GAP = 8;
 const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
 /**
- * The HUD grid above the board: six stats, three to a row.
+ * The stat card: six stats, three to a row, on one white panel.
  *
- * The first row sits where the old single 所持金 readout's top edge did —
- * safe-area clearance lives in-scene, and two rows of small text start higher
- * than one row of large text would.
+ * CARD_Y/CARD_HEIGHT (and, below, STAT_ROW_Y/CARD_HINT_Y, which are
+ * absolute y-coordinates rather than offsets from CARD_Y and so have to
+ * move with it by hand) were shrunk and raised together from the values
+ * task 10 shipped (CARD_Y 740, CARD_HEIGHT 148, STAT_ROW_Y [702, 770],
+ * CARD_HINT_Y 800) to make room below for the turn buttons' own safe-area
+ * fix — see SPIN_BUTTON_Y's comment for the numbers that forced this.
+ * Internal offsets (row positions, the hint) are the old ones scaled by
+ * the new/old half-height ratio (60/74 ≈ 0.81), not independently chosen,
+ * so the card's internal proportions read the same, just smaller.
+ *
+ * Top edge (655) sits 12px clear of the board's own goal cap (see
+ * lifeChrome.ts's board-band comment: the last tile centres at y=614, and
+ * an endpoint cap is CHIP_SIZE+14 — 58 — so its bottom edge is 643, not
+ * 614). Bottom edge (775) sits 18px clear of the turn buttons' own visible
+ * top face (793) — 2px past the 16px this file's own layout asks for
+ * elsewhere.
  */
+const CARD_X = 210;
+export const CARD_Y = 715;
+const CARD_WIDTH = 380;
+export const CARD_HEIGHT = 120;
 const STAT_COLUMNS = 3;
-const STAT_COLUMN_GAP = 136;
-const STAT_ROW_Y = [56, 92];
-
-/** Inset from the bottom of the canvas — safe-area clearance lives in-scene. */
-const SPIN_BUTTON_Y = HEIGHT - 82;
-
-/** Where the turn banner sits, between the stat HUD and the board. */
-const TURN_Y = 150;
-
-/** リセット on the board itself: a spectator's only way back to the lobby. */
-const BOARD_RESET_X = WIDTH - 56;
-
-/**
- * メニューへ on the board itself, mirroring リセット on the opposite side of
- * the turn banner. Unlike リセット, this needs no network — it is the escape
- * hatch for a listener that died on a persistent error (rules denial, an
- * App Check token it cannot refresh), where リセット would only write
- * through the same dead path and fail silently.
- */
-const BOARD_MENU_X = 56;
+const STAT_COLUMN_GAP = 126;
+const STAT_ROW_Y = [684, 739];
+/** The tap hint, inside the card's lower edge. */
+const CARD_HINT_Y = 764;
+/** ストレス's own small bar, right of its value — how close it sits to STRESS_LIMIT. */
+const STRESS_BAR_WIDTH = 38;
+const STRESS_BAR_HEIGHT = 6;
+/** Each stat disc's colour, from the approved mockup, in STAT_KEYS order. */
+const STAT_DISC_TINTS: Record<StatKey, number> = {
+  money: 0xf0b429,
+  smart: 0x5b9bd8,
+  beauty: 0xf07aa0,
+  art: 0xc08457,
+  sport: 0x5aab7a,
+  stress: 0x8a93b8,
+};
+/** How faint each disc's tint sits behind its white icon. */
+const DISC_TINT_ALPHA = 0.16;
 
 /**
- * ステータス, centred in the band between the board's bottom edge (748: the
- * last row's centre at 704 plus half a tile) and the ルーレット button's top
- * (802). Safe-area clearance lives in-scene, so this is an absolute y like
- * the rest, and the band is only 54px — hence the shorter button.
+ * The three turn actions: 20px margins, 10px gaps.
+ *
+ * SPIN_BUTTON_Y is an inset from the bottom of the canvas — safe-area
+ * clearance lives in-scene, same as every other bottom-anchored constant
+ * in this file — and task 10 (which replaced the old `HEIGHT - 82`/56px
+ * layout with today's card-plus-buttons one) dropped that comment along
+ * with the coordinate, without working out what the old placement had
+ * actually reserved. Reconstructed here: `HEIGHT - 82` with a 56px button
+ * centred the button 41px from the bottom (830 of 912); its *visible*
+ * face (half-height 28) then sat 54px clear of the bottom edge, and its
+ * *padded* texture — `ensureRoundedRect` pads every button's canvas by
+ * `CHIP_PAD` (8px, `lifeTextures.ts`) a side, for the baked drop shadow —
+ * sat 46px clear.
+ *
+ * Today's button is 62px, not 56 (a second, separate change task 10 also
+ * made), so matching the *same* 830 no longer reserves the same clearance:
+ * a 62px button's half-height is 31, six more than 56's 28, eating six of
+ * those 46/54px straight away, before whatever moved the button down
+ * further ate the rest. Measured against the *padded* texture (the tighter
+ * of the two — a real shadow, not just the button's visible face, is what
+ * a system gesture area actually has to clear): the shipped 869 reserved
+ * only 4px (869 + 31 + 8 = 908 of 912), not 46.
+ *
+ * 824 reserves 49 (824 + 31 + 8 = 863 of 912) — 3px more than the old
+ * layout's own 46, not merely matching it. It is also the highest this
+ * button can sit and still clear CARD_Y/CARD_HEIGHT (above) by the 16px
+ * this file's layout holds elsewhere: 824 − 31 (visible top) − 16 (gap) =
+ * 777, one past the card's own bottom edge (775).
  */
-const STATUS_BUTTON_Y = 775;
-const STATUS_BUTTON_HEIGHT = 40;
+export const SPIN_BUTTON_Y = 824;
+const SPIN_BUTTON_X = 120;
+const SPIN_BUTTON_WIDTH = 200;
+const CARDS_BUTTON_X = 270;
+const REST_BUTTON_X = 360;
+const SMALL_BUTTON_WIDTH = 80;
+export const TURN_BUTTON_HEIGHT = 62;
+
+/**
+ * ⏸, top-right corner: opens きゅうけい, which holds メニューへ and リセット
+ * (task 11 moved both off the board and behind this one button). Round, per
+ * the task brief, so its texture key uses PAUSE_BUTTON_SIZE for both width
+ * and height at radius = size / 2.
+ */
+const PAUSE_BUTTON_X = 386;
+const PAUSE_BUTTON_Y = 58;
+const PAUSE_BUTTON_SIZE = 44;
+/** The two bars drawn over the round button, reading as ⏸ rather than ⏺. */
+const PAUSE_BAR_WIDTH = 5;
+const PAUSE_BAR_HEIGHT = 16;
+const PAUSE_BAR_GAP = 7;
+/** The bars' own colour — ink, same as body text, not PANEL_FILL: the chip beneath them is white. */
+const PAUSE_BAR_FILL = DAY_INK;
+
 /** Vertical pitch of one player's block in the status panel. */
 const STATUS_ROW_HEIGHT = 76;
 
-/**
- * カード, in the strip ステータス leaves free on the right of the same band —
- * same y and same height, because the band is only 54px tall and a second row
- * of buttons would collide with either the board above or ルーレット below.
- */
-const CARDS_BUTTON_X = 358;
-const CARDS_BUTTON_WIDTH = 108;
-/**
- * やすむ, in the strip ステータス leaves free on the *left* of that same band —
- * カード's mirror, at the same y and the same height, for the same reason: the
- * band is 54px tall and there is no room for a second row of buttons.
- */
-const REST_BUTTON_X = WIDTH - CARDS_BUTTON_X;
-const REST_BUTTON_WIDTH = CARDS_BUTTON_WIDTH;
 /** Vertical pitch of one row in the カード panel, hand rows and shop alike. */
 const HAND_ROW_HEIGHT = 60;
 /** The topmost hand row, measured from the panel's own centre. */
@@ -424,12 +628,28 @@ export class LifeScene extends Phaser.Scene {
   private bgmTheme = -1;
 
   private tokens!: Phaser.GameObjects.Image[];
+  /**
+   * The stage's scene — sky, clouds, building, grass — beneath the board.
+   * Built empty first thing in create() so it sits at the bottom of the
+   * display list; paintStage rebuilds its contents alongside boardLayer's.
+   */
+  private backdropLayer!: Phaser.GameObjects.Container;
   private boardLayer!: Phaser.GameObjects.Container;
-  /** Which stage boardLayer currently shows; -1 before the first paint. */
+  /** Which stage boardLayer and backdropLayer currently show; -1 before the first paint. */
   private drawnStage = -1;
   private stageText!: Phaser.GameObjects.Text;
   private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
+  /** The fill half of ストレス's small bar; the track beside it never changes. */
+  private stressBarFill!: Phaser.GameObjects.Rectangle;
   private turnText!: Phaser.GameObjects.Text;
+  /**
+   * The turn banner's portrait — drawPawn's own art, reused rather than
+   * redrawn (see buildHeader) — and the ring around it that carries the
+   * seat's colour. Both are updated wherever turnText itself is: see
+   * renderTurn's own call to updateTurnPortrait.
+   */
+  private turnPortrait!: Phaser.GameObjects.Image;
+  private turnPortraitRing!: Phaser.GameObjects.Arc;
   private die!: Phaser.GameObjects.Image;
   private dieShadow!: Phaser.GameObjects.Ellipse;
   /** True from ルーレット's press until the throw begins or is cancelled. */
@@ -437,7 +657,18 @@ export class LifeScene extends Phaser.Scene {
   private tumbleTicker: Phaser.Time.TimerEvent | null = null;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
+  /** リセット, moved off the board and into きゅうけい by task 11 — see buildPauseUi. */
   private boardResetButton!: Phaser.GameObjects.Image;
+
+  // ⏸ itself is a local in buildPauseUi, not a field: nothing else in the
+  // scene ever reads or toggles it — that is the whole point, see there.
+  private pauseUi!: Phaser.GameObjects.Container;
+  /** The panel half of the overlay, scaled by popIn; the dim stays put. */
+  private pauseInner!: Phaser.GameObjects.Container;
+  private pauseDim!: Phaser.GameObjects.Rectangle;
+  /** メニューへ, moved off the board and into きゅうけい by task 11 — see buildPauseUi. */
+  private pauseMenuButton!: Phaser.GameObjects.Image;
+  private closePauseButton!: Phaser.GameObjects.Image;
 
   private eventUi!: Phaser.GameObjects.Container;
   /** The panel half of the overlay, scaled by popIn; the dim stays put. */
@@ -600,33 +831,24 @@ export class LifeScene extends Phaser.Scene {
     this.generation += 1;
 
     ensureLifeTextures(this);
-    drawBackdrop(this);
+    // Built empty, before anything else, so it stays at the bottom of the
+    // display list; paintStage(0) below fills it in for the starting stage.
+    this.backdropLayer = this.add.container(0, 0);
     this.drawBoardChrome();
     this.boardLayer = this.add.container(0, 0);
     this.paintStage(0);
-    this.stageText = this.add
-      .text(WIDTH / 2, STAGE_LABEL_Y, STAGE_NAMES[0], {
-        ...TEXT_STYLE,
-        fontSize: '15px',
-        color: DIM,
-      })
-      .setOrigin(0.5);
-    this.buildStatHud();
+    this.buildHeader();
+    this.buildStatCard();
 
-    this.turnText = this.add
-      // Centre-aligned for the one two-line string it ever shows, the
-      // choosing banner; single lines are unaffected.
-      .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
-      .setOrigin(0.5);
     // Hidden until someone rolls. Depth sits between the tokens (10) and
     // the overlays (20): the die is thrown over the board, never over a
     // popup.
     this.dieShadow = this.add
-      .ellipse(WIDTH / 2, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
+      .ellipse(DIE_X, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
       .setDepth(15)
       .setVisible(false);
     this.die = this.add
-      .image(WIDTH / 2, DIE_Y, 'life-icon-die-blank')
+      .image(DIE_X, DIE_Y, 'life-icon-die-blank')
       .setScale(DIE_SCALE)
       .setTint(ACCENT)
       .setDepth(15)
@@ -637,54 +859,41 @@ export class LifeScene extends Phaser.Scene {
       this.add
         .image(start.x, start.y, PAWN_TEXTURES[0])
         // The pawn stands on its spot rather than being centred over it, so
-        // the base — not the head — marks the corner it holds.
-        .setOrigin(0.5, 0.78)
+        // the base — not the head — marks the corner it holds. Imported
+        // from lifeLayout.ts rather than hand-typed here a second time:
+        // that file's head/body clearance geometry converts drawPawn's
+        // canvas-local coordinates using this exact anchor.
+        .setOrigin(PAWN_ORIGIN_X, PAWN_ORIGIN_Y)
         .setDepth(10)
         .setVisible(false),
     );
 
-    const spin = makeButton(this, WIDTH / 2, SPIN_BUTTON_Y, 220, 56, 'ルーレット', 'primary', 24);
+    const spin = makeButton(
+      this,
+      SPIN_BUTTON_X,
+      SPIN_BUTTON_Y,
+      SPIN_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
+      'サイコロを振る',
+      'primary',
+      // The label used to sit off-centre, anchored clear of the die's right
+      // edge — but the die is setVisible(false) at rest and only appears
+      // during the tumble/throw, so at rest that was an empty gutter for no
+      // reason. 18 (up from the 16 that compromise forced) fits centred:
+      // seven full-width characters at 18px is ≈126px against the button's
+      // 200, leaving comfortable margins either side. The die overlays the
+      // centred label transiently during a throw, which is what the
+      // animation is for.
+      18,
+    );
     this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
     this.spinLabel = spin.label;
 
-    // Always live, and deliberately not part of the result panel: a spectator
-    // never sees that panel, and リセット is their only way back to the lobby.
-    const boardReset = makeButton(this, BOARD_RESET_X, TURN_Y, 88, 32, 'リセット', 'ghost', 15);
-    this.boardResetButton = boardReset.image
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.commitReset());
-    addPressEffect(this, boardReset);
+    // リセット and メニューへ no longer sit on the board — task 11 moved both
+    // into きゅうけい, behind the ⏸ corner button; see buildPauseUi.
 
-    // Interactive at all times — including after onError, and under a popup
-    // or the result panel — because it needs no network. Unlike
-    // boardResetButton, it is never disableInteractive'd: refreshBoardButtons
-    // exists only because a dead-tap must not reach through to リセット and
-    // reset the match for everyone, and メニューへ has no such hazard.
-    const boardMenu = makeButton(this, BOARD_MENU_X, TURN_Y, 88, 32, 'メニューへ', 'ghost', 15);
-    boardMenu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-      // Same deferred-start race as onRoom: a snapshot landing before this
-      // queued start flushes must not also queue a second scene.start.
-      this.leaving = true;
-      this.scene.start('Menu');
-    });
-    addPressEffect(this, boardMenu);
-
-    // Needs no network, so it stays live offline and under `halted`: a player
-    // frozen on an error banner can still read the stats they had.
-    const status = makeButton(
-      this,
-      WIDTH / 2,
-      STATUS_BUTTON_Y,
-      180,
-      STATUS_BUTTON_HEIGHT,
-      'ステータス',
-      'ghost',
-      19,
-    );
-    this.statusButton = status.image
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.setStatusActive(true));
-    addPressEffect(this, status);
+    // ステータス's own makeButton call is gone — buildStatCard, above, wires
+    // the same handler onto the stat card image instead.
 
     // Unlike ステータス this one does write, so it starts dead and hidden and
     // is armed only by refreshCardsButton — which is also what keeps it off a
@@ -692,27 +901,25 @@ export class LifeScene extends Phaser.Scene {
     const cards = makeButton(
       this,
       CARDS_BUTTON_X,
-      STATUS_BUTTON_Y,
-      CARDS_BUTTON_WIDTH,
-      STATUS_BUTTON_HEIGHT,
+      SPIN_BUTTON_Y,
+      SMALL_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
       'カード',
       'ghost',
       16,
     );
     this.cardsButton = cards.image.setVisible(false).on('pointerdown', () => this.onCardsPressed());
-    // The label hugs the left of the button so the count badge can hug the
-    // right; makeButton centres it by default.
-    this.cardsLabel = cards.label
-      .setX(CARDS_BUTTON_X - 42)
-      .setOrigin(0, 0.5)
-      .setVisible(false);
+    // Stacked rather than side-by-side, now that the button is narrow (80px)
+    // but tall (62px): the label rides above centre, the hand-size badge
+    // below it.
+    this.cardsLabel = cards.label.setY(SPIN_BUTTON_Y - 12).setVisible(false);
     this.cardsCount = this.add
-      .text(CARDS_BUTTON_X + 42, STATUS_BUTTON_Y, '', {
+      .text(CARDS_BUTTON_X, SPIN_BUTTON_Y + 14, '', {
         ...TEXT_STYLE,
         fontSize: '12px',
         color: DIM,
       })
-      .setOrigin(1, 0.5)
+      .setOrigin(0.5)
       .setVisible(false);
     addPressEffect(this, cards);
 
@@ -722,11 +929,11 @@ export class LifeScene extends Phaser.Scene {
     const breather = makeButton(
       this,
       REST_BUTTON_X,
-      STATUS_BUTTON_Y,
-      REST_BUTTON_WIDTH,
-      STATUS_BUTTON_HEIGHT,
+      SPIN_BUTTON_Y,
+      SMALL_BUTTON_WIDTH,
+      TURN_BUTTON_HEIGHT,
       'やすむ',
-      'ghost',
+      'rest',
       16,
     );
     this.restButton = breather.image
@@ -744,6 +951,9 @@ export class LifeScene extends Phaser.Scene {
     // Before anything can call refreshSpin or refreshBoardButtons, both of
     // which read handUi.
     this.buildHandUi();
+    // Last of the seven: refreshSpin and refreshBoardButtons both read
+    // pauseUi too, now that リセット and メニューへ live inside it.
+    this.buildPauseUi();
     this.setSpinMode('disabled');
 
     this.unsubscribe = subscribeRoom(
@@ -858,37 +1068,33 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Everything about the board that is the same on every stage: the snake
-   * ribbon, the direction arrows, and the breathing ゴール glow. Drawn once;
-   * only the tiles above it change when the stage turns over.
+   * Everything about the board that is the same on every stage: the path
+   * ribbon and the breathing ゴール glow. Drawn once; only the tiles above it
+   * change when the stage turns over.
    */
   private drawBoardChrome(): void {
-    // The path ribbon first, under everything: the snake is the board's
-    // shape, and drawing it makes the walking order legible at a glance.
-    // Two passes — a dark casing under a lighter fill — so it reads as a
-    // road rather than a stroke; the circles round the joints of each pass.
+    // The path ribbon first, under everything: one translucent stroke
+    // through every tile centre, so the route reads as a single road rather
+    // than thirty separate stones. Continuous by construction, which is why
+    // the old per-gap direction arrows were removed along with this — a
+    // ribbon already says which way the road runs.
     const ribbon = this.add.graphics();
-    const passes = [
-      { width: 20, radius: 10, color: 0x101a34 },
-      { width: 12, radius: 6, color: 0x2b3c6b },
-    ];
-    for (const pass of passes) {
-      ribbon.lineStyle(pass.width, pass.color, 1);
-      for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-        const a = tileCenter(index);
-        const b = tileCenter(index + 1);
-        ribbon.lineBetween(a.x, a.y, b.x, b.y);
-      }
-      ribbon.fillStyle(pass.color, 1);
-      for (let index = 0; index < STAGE_LENGTH; index++) {
-        const { x, y } = tileCenter(index);
-        ribbon.fillCircle(x, y, pass.radius);
-      }
+    ribbon.lineStyle(RIBBON_WIDTH, 0xffffff, RIBBON_ALPHA);
+    ribbon.beginPath();
+    const first = tileCenter(0);
+    ribbon.moveTo(first.x, first.y);
+    for (let index = 1; index < STAGE_LENGTH; index++) {
+      const { x, y } = tileCenter(index);
+      ribbon.lineTo(x, y);
     }
-    for (let index = 0; index < STAGE_LENGTH - 1; index++) {
-      const { x, y } = connectorCenter(index);
-      this.add.image(x, y, ARROW_TEXTURE).setRotation(connectorAngle(index)).setAlpha(0.95);
-    }
+    ribbon.strokePath();
+    // Round caps at both ends of the road; the interior joints are already
+    // filled by Phaser's own per-vertex join quads, so no extra circles are
+    // needed there.
+    ribbon.fillStyle(0xffffff, RIBBON_ALPHA);
+    ribbon.fillCircle(first.x, first.y, RIBBON_WIDTH / 2);
+    const last = tileCenter(STAGE_LENGTH - 1);
+    ribbon.fillCircle(last.x, last.y, RIBBON_WIDTH / 2);
 
     // ゴール breathes: the one square worth walking toward.
     const goal = tileCenter(GOAL_INDEX);
@@ -913,41 +1119,52 @@ export class LifeScene extends Phaser.Scene {
   private paintStage(stage: number): void {
     if (this.drawnStage === stage) return;
     this.drawnStage = stage;
+    // Same teardown as boardLayer, for the same reason: a repaint must leave
+    // exactly one stage's worth of graphics behind, never a stale one under it.
+    this.backdropLayer.removeAll(true);
+    this.backdropLayer.add(drawBackdrop(this, stage));
     this.boardLayer.removeAll(true);
 
     STAGES[stage].board.forEach((square, index) => {
       const { x, y } = tileCenter(index);
 
+      // The chip follows the path's tangent — it is the road surface, so it
+      // turns with the curve. Nothing drawn on top of it (badge, icon, or an
+      // endpoint's label) rotates: a tilted skull or an upside-down ゴール
+      // both read as a rendering bug, not as a road.
       this.boardLayer.add(
-        this.add.image(
-          x,
-          y,
-          tileTexture(
-            square.card
-              ? 'card'
-              : square.heart
-                ? 'heart'
-                : square.payday
-                  ? 'payday'
-                  : (square.tier ?? (index === 0 ? 'start' : 'goal')),
-          ),
-        ),
+        this.add
+          .image(
+            x,
+            y,
+            tileTexture(
+              square.card
+                ? 'card'
+                : square.heart
+                  ? 'heart'
+                  : square.payday
+                    ? 'payday'
+                    : (square.tier ?? (index === 0 ? 'start' : 'goal')),
+            ),
+          )
+          .setRotation(tileAngle(index)),
       );
-      // A ハートマス and a 給料マス each say what they are with an icon,
-      // exactly as a tier's chip does; only the endpoints and カードマス are
-      // lettered. Both are tierless, so without their own dress they would
-      // fall through to the ゴール chip and an empty label.
+      // A ハートマス, a 給料マス and a カードマス each say what they are with
+      // an icon, exactly as a tier's chip does; only the endpoints are
+      // lettered now. All three are tierless, so without their own dress
+      // they would fall through to the ゴール chip and an empty label.
       const dress = square.tier
         ? TIER_THEME[square.tier]
         : square.heart
           ? HEART_THEME
-          : square.payday
-            ? PAYDAY_THEME
-            : null;
+          : square.card
+            ? CARD_THEME
+            : square.payday
+              ? PAYDAY_THEME
+              : null;
       if (dress) {
-        this.boardLayer.add(
-          this.add.image(x, y, badgeTexture(square.tier ?? (square.heart ? 'heart' : 'payday'))),
-        );
+        const key = square.tier ?? (square.heart ? 'heart' : square.card ? 'card' : 'payday');
+        this.boardLayer.add(this.add.image(x, y, badgeTexture(key)));
         this.boardLayer.add(
           this.add.image(x, y, dress.icon).setDisplaySize(28, 28).setTint(dress.iconTint),
         );
@@ -966,32 +1183,207 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  /** The six stat readouts as pills, three to a row, in STAT_KEYS order. */
-  private buildStatHud(): void {
-    const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
-    const pill = ensureRoundedRect(this, 'life-pill', 126, 32, 12, {
-      fill: PANEL_FILL,
-      stroke: 0x31436b,
+  /**
+   * The header, per the redesign spec's HUD section: 青春 wordmark top-left,
+   * the stage name in a white banner with a pink underline, and the turn
+   * banner below it carrying the current player's portrait.
+   *
+   * The portrait is `drawPawn`'s own art (`PAWN_TEXTURES`, already one
+   * texture per seat), not new art: scaled up, clipped to a circle, framed
+   * with a ring in the seat's own colour. No turn logic lives here or in
+   * `updateTurnPortrait` below — both only read `state.turn`, exactly what
+   * `turnText` already reads, and are called from the same place
+   * (`renderTurn`) on the same path.
+   */
+  private buildHeader(): void {
+    this.add
+      .text(WORDMARK_X, WORDMARK_Y, '青春', { ...TEXT_STYLE, fontSize: '26px', fontStyle: 'bold' })
+      .setOrigin(0, 0.5);
+
+    // The stage banner: white, with a pink underline peeking out from
+    // beneath its bottom edge.
+    this.add.rectangle(
+      WIDTH / 2,
+      STAGE_BANNER_Y + STAGE_BANNER_HEIGHT / 2,
+      STAGE_BANNER_WIDTH,
+      STAGE_UNDERLINE_HEIGHT,
+      STAGE_UNDERLINE_FILL,
+    );
+    this.add.image(
+      WIDTH / 2,
+      STAGE_BANNER_Y,
+      ensureRoundedRect(
+        this,
+        'life-header-stage-banner',
+        STAGE_BANNER_WIDTH,
+        STAGE_BANNER_HEIGHT,
+        10,
+        {
+          fill: PANEL_FILL,
+          raised: false,
+        },
+      ),
+    );
+    this.stageText = this.add
+      .text(WIDTH / 2, STAGE_BANNER_Y, STAGE_NAMES[0], { ...TEXT_STYLE, fontSize: '15px' })
+      .setOrigin(0.5);
+
+    // The turn banner: the portrait on the left, the turn text to its
+    // right — both updated together in updateTurnPortrait/renderTurn.
+    this.add.image(
+      WIDTH / 2,
+      TURN_BANNER_Y,
+      ensureRoundedRect(
+        this,
+        'life-header-turn-banner',
+        TURN_BANNER_WIDTH,
+        TURN_BANNER_HEIGHT,
+        14,
+        {
+          fill: PANEL_FILL,
+          raised: false,
+        },
+      ),
+    );
+    this.turnPortrait = this.add
+      .image(PORTRAIT_X, PORTRAIT_Y, PAWN_TEXTURES[0])
+      // Origin, not a container offset: (0.5, headCentreFraction) puts the
+      // *head's* centre — not the whole sprite's — at (PORTRAIT_X,
+      // PORTRAIT_Y), regardless of PORTRAIT_SCALE (Phaser scales a game
+      // object about its own origin). headCentreLocalY is drawPawn's own
+      // head-centre landmark (see lifeLayout.ts's HEAD_CENTER_UNITS),
+      // computed here rather than re-derived, so a future pawn rescale
+      // carries this crop with it instead of leaving it pointed at the
+      // old head position.
+      .setOrigin(
+        0.5,
+        (PAWN_HEIGHT - FEET_UNITS * PAWN_SCALE - HEAD_CENTER_UNITS * PAWN_SCALE) / PAWN_HEIGHT,
+      )
+      .setScale(PORTRAIT_SCALE);
+    // Added (not `make.graphics`, which this file's other Graphics uses only
+    // ever bake into a texture and then destroy) and hidden, not left
+    // untracked: a GeometryMask's source only supplies geometry — Phaser
+    // never renders it through the normal display-list pass regardless of
+    // `visible` — so hiding it costs nothing, and adding it means Phaser's
+    // own scene-shutdown destroys it on the next visit exactly the way it
+    // already destroys stageText/turnText/the tokens, rather than leaking
+    // one Graphics object per visit to this scene.
+    const portraitMask = this.add.graphics().setVisible(false);
+    portraitMask.fillStyle(0xffffff);
+    portraitMask.fillCircle(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_RADIUS);
+    this.turnPortrait.setMask(portraitMask.createGeometryMask());
+    this.turnPortraitRing = this.add.circle(
+      PORTRAIT_X,
+      PORTRAIT_Y,
+      PORTRAIT_RADIUS + PORTRAIT_RING_WIDTH / 2,
+    );
+    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[0]);
+
+    this.turnText = this.add
+      // Centre-aligned for the one two-line string it ever shows, the
+      // choosing banner; single lines are unaffected.
+      .text(TURN_TEXT_X, TURN_BANNER_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
+      .setOrigin(0.5);
+  }
+
+  /**
+   * Sets the turn banner's portrait to whoever `state.turn` is — the same
+   * player `renderTurn` (its only caller) already names in `turnText`, read
+   * the same way (`seatOfPlayer`, falling back to the player index) every
+   * other per-seat visual in this file does (see `syncTokens`/`renderStatus`).
+   * No turn logic: this only chooses which already-drawn texture to show.
+   */
+  private updateTurnPortrait(state: LifeState): void {
+    const seat = seatOfPlayer(this.room, state.turn) ?? state.turn;
+    this.turnPortrait.setTexture(PAWN_TEXTURES[seat]);
+    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[seat]);
+  }
+
+  /**
+   * The stat card: six stats, three to a row, on one white panel — and,
+   * doubling as ステータス, the tap that opens everyone's.
+   *
+   * Needs no network, so it stays live offline and under `halted`: a player
+   * frozen on an error banner can still read the stats they had. (This was
+   * `statusButton`'s own comment, carried onto the card unchanged along with
+   * its guard — see `refreshBoardButtons` for where that guard lives now.)
+   */
+  private buildStatCard(): void {
+    const shadowKey = ensureRoundedRect(this, 'life-card-shadow', CARD_WIDTH, CARD_HEIGHT, 20, {
+      fill: 0x0d1730,
+      shadow: false,
+    });
+    this.add.image(CARD_X, CARD_Y + 4, shadowKey).setAlpha(0.16);
+    const cardKey = ensureRoundedRect(this, 'life-card', CARD_WIDTH, CARD_HEIGHT, 20, {
+      fill: 0xffffff,
+      stroke: 0xe4e9f0,
+      shadow: false,
+    });
+    const card = this.add.image(CARD_X, CARD_Y, cardKey);
+
+    // One disc texture, tinted per stat (STAT_DISC_TINTS) at DISC_TINT_ALPHA
+    // — opaque white so setTint reproduces each colour exactly rather than
+    // mixing with whatever the texture itself was drawn in.
+    const discKey = ensureRoundedRect(this, 'life-stat-disc', 32, 32, 16, {
+      fill: 0xffffff,
       shadow: false,
     });
 
+    const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
     STAT_KEYS.forEach((key, index) => {
       const column = index % STAT_COLUMNS;
-      const x = WIDTH / 2 + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
+      const x = CARD_X + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
       const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
 
-      this.add.image(x, y, pill);
       this.add
-        .image(x - 52, y, STAT_ICONS[key])
-        .setOrigin(0, 0.5)
-        .setDisplaySize(15, 15)
-        .setTint(0xe8f4ff);
-      texts[key] = this.add
-        .text(x - 31, y, '', { ...TEXT_STYLE, fontSize: '14px' })
+        .image(x - 40, y, discKey)
+        .setTint(STAT_DISC_TINTS[key])
+        .setAlpha(DISC_TINT_ALPHA);
+      // Corrected per the coordinator: on the stat card (unlike the board's
+      // tiles) the glyph itself carries the stat's colour at full strength,
+      // over the same colour's disc at DISC_TINT_ALPHA behind it — the icon
+      // files are white assets, so this tint is what gives each one its
+      // colour rather than leaving it white-on-white.
+      this.add
+        .image(x - 40, y, STAT_ICONS[key])
+        .setDisplaySize(17, 17)
+        .setTint(STAT_DISC_TINTS[key]);
+      this.add
+        .text(x - 16, y - 12, STAT_LABELS[key], {
+          ...TEXT_STYLE,
+          fontSize: '11px',
+          color: DIM,
+        })
         .setOrigin(0, 0.5);
+      texts[key] = this.add
+        .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: DAY_INK_CSS })
+        .setOrigin(0, 0.5);
+
+      // ストレスだけ、値の右に小さいバーを描く: how close this device's own
+      // player sits to STRESS_LIMIT, at a glance, beside the number itself.
+      if (key === 'stress') {
+        this.add
+          .rectangle(x + 24, y + 9, STRESS_BAR_WIDTH, STRESS_BAR_HEIGHT, 0xe4e9f0)
+          .setOrigin(0, 0.5);
+        this.stressBarFill = this.add
+          .rectangle(x + 24, y + 9, 0, STRESS_BAR_HEIGHT, DAY_INK)
+          .setOrigin(0, 0.5);
+      }
     });
 
     this.statTexts = texts;
+
+    this.statusButton = card
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.setStatusActive(true));
+
+    this.add
+      .text(CARD_X, CARD_HINT_Y, 'タップでみんなのステータス', {
+        ...TEXT_STYLE,
+        fontSize: '11px',
+        color: DIM,
+      })
+      .setOrigin(0.5);
   }
 
   private onRoom(room: Room | null): void {
@@ -1037,7 +1429,7 @@ export class LifeScene extends Phaser.Scene {
     // it to the board repaint under the splash rather than to the arrival.
     if (recovered) this.syncBgm(state.stage);
 
-    // Names are typed at runtime, so their DotGothic16 subsets cannot come
+    // Names are typed at runtime, so their Zen Maru Gothic subsets cannot come
     // from main.ts's fixed sample — and canvas text never reflows when a font
     // lands late. The lobby starts this load before it starts this scene, but
     // in flight is not finished, and a spectator can land here mid-match
@@ -1131,12 +1523,18 @@ export class LifeScene extends Phaser.Scene {
    * the last snapshot to arrive was a good one, so what it shows is true,
    * and its own メニューへ needs no network to leave by.
    *
-   * Neither boardResetButton nor メニューへ is disabled here — unlike
-   * ルーレット, neither depends on this device trusting `this.room`:
-   * メニューへ needs no network at all, and リセット failing here is
-   * harmless (it only logs a rejected write). boardResetButton is only
-   * ever touched via the refreshBoardButtons that retiring the popup runs,
-   * which can enable it but never disables it on this path.
+   * Neither the ⏸ button, `pauseMenuButton` (メニューへ), nor
+   * `boardResetButton` (リセット) is touched by `halted` at all — none of
+   * the three depends on this device trusting `this.room`: メニューへ needs
+   * no network, and リセット failing here is harmless (it only logs a
+   * rejected write). ⏸ itself is never disabled by anything in this file;
+   * it is a player's only way to either button once this latches.
+   * `boardResetButton` still goes through whatever `refreshBoardButtons`
+   * computes from `live.reset` and `pauseUi.visible` — which can enable or
+   * disable it depending on whether きゅうけい happens to already be open,
+   * exactly as it would off this path — but ⏸ staying live means the player
+   * can always open the panel and let that refresh run again with
+   * `pauseUi.visible` true.
    */
   private onError(): void {
     this.halted = true;
@@ -1443,10 +1841,20 @@ export class LifeScene extends Phaser.Scene {
       mine !== null && mine < state.players.length ? mine : (state.last?.player ?? state.turn);
     const { stats } = state.players[index];
     for (const key of STAT_KEYS) {
-      this.statTexts[key].setText(`${STAT_LABELS[key]} ${stats[key]}`);
+      // Label and value are two separate texts on the card now — see
+      // buildStatCard — so only the number goes here.
+      this.statTexts[key].setText(`${stats[key]}`);
     }
     // Warn before it bites: at the limit every landing deals one tier down.
-    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? LOSS : '#e8f4ff');
+    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN : DAY_INK_CSS);
+    // The bar beside the value: how full ストレス is against the same limit.
+    // Same signal as the number above, so it reads CARD_STRESS_WARN_HEX —
+    // CARD_STRESS_WARN's own spelling — rather than a second literal that
+    // could drift from it.
+    const stressRatio = Math.max(0, Math.min(1, stats.stress / STRESS_LIMIT));
+    this.stressBarFill
+      .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
+      .setFillStyle(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN_HEX : DAY_INK);
 
     // A turn can animate underneath an open panel; without this it would show
     // the stats from before the event that just resolved.
@@ -1481,13 +1889,13 @@ export class LifeScene extends Phaser.Scene {
       const turn = index === state.turn ? '▶ ' : '';
       const you = index === mine ? '（あなた）' : '';
       // The one place the board says a life found love. OS emoji, so the
-      // DotGothic16 preload owes it nothing.
+      // Zen Maru Gothic preload owes it nothing.
       const family = familyBadge(partnerOf(player), childrenOf(player));
       // repaintText: this render is also how an open panel picks up a name's
       // font subset once it lands, and setText alone would paint nothing when
       // the string has not changed.
       repaintText(row.name, `${turn}${player.name}${family}${you}`);
-      row.name.setColor(PLAYER_COLORS_CSS[seat]).setVisible(true);
+      row.name.setColor(PLAYER_TEXT_CSS[seat]).setVisible(true);
       row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
       row.job.setText(jobById(player.job)?.label ?? '').setVisible(true);
 
@@ -1518,6 +1926,11 @@ export class LifeScene extends Phaser.Scene {
   private renderTurn(): void {
     const state = this.state;
     if (state === null) return;
+
+    // Always whoever state.turn is, regardless of which of the branches
+    // below turnText itself takes — the portrait names whose turn it is,
+    // the same thing every one of those branches is already about.
+    this.updateTurnPortrait(state);
 
     if (this.myPlayerIndex() === null) {
       this.turnText.setText('かんせん中');
@@ -2078,7 +2491,7 @@ export class LifeScene extends Phaser.Scene {
     // repaintText: the name is typed at runtime, so its font subset may have
     // landed only after an earlier draw — see ui/fontReady.ts.
     repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
-    this.eventOwner.setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
+    this.eventOwner.setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
     const tier = dealtTier(log, square);
     if (tier) {
       this.eventIcon
@@ -2183,6 +2596,8 @@ export class LifeScene extends Phaser.Scene {
         ...TEXT_STYLE,
         fontSize: '40px',
         color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(40),
       })
       .setOrigin(0.5)
       .setAlpha(0);
@@ -2282,6 +2697,8 @@ export class LifeScene extends Phaser.Scene {
         ...TEXT_STYLE,
         fontSize: '30px',
         color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(30),
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2359,6 +2776,8 @@ export class LifeScene extends Phaser.Scene {
         ...TEXT_STYLE,
         fontSize: '28px',
         color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(28),
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2564,11 +2983,17 @@ export class LifeScene extends Phaser.Scene {
       }
 
       this.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
+      // Both lines float over the board like every other splash — no panel
+      // behind either — so both carry FLOAT_STROKE_CSS and read their
+      // "floating" ink (ACCENT_CSS/DIM_FLOAT_CSS), not the panel-only
+      // ACCENT_TEXT_CSS/DIM. See those constants' own comments.
       const verdict = this.add
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
           fontSize: '38px',
-          color: exam.passed ? ACCENT_CSS : DIM,
+          color: exam.passed ? ACCENT_CSS : DIM_FLOAT_CSS,
+          stroke: FLOAT_STROKE_CSS,
+          strokeThickness: floatStrokeWidth(38),
           align: 'center',
         })
         .setOrigin(0.5);
@@ -2581,7 +3006,9 @@ export class LifeScene extends Phaser.Scene {
         .text(0, 26, `${examBarLine(exam.required)}\n${examRollText(exam.roll)}`, {
           ...TEXT_STYLE,
           fontSize: '18px',
-          color: DIM,
+          color: DIM_FLOAT_CSS,
+          stroke: FLOAT_STROKE_CSS,
+          strokeThickness: floatStrokeWidth(18),
           align: 'center',
         })
         .setOrigin(0.5)
@@ -2670,7 +3097,7 @@ export class LifeScene extends Phaser.Scene {
       const cell = this.statCells[index];
       cell.value
         .setText(`${STAT_LABELS[line.key]} ${line.value}`)
-        .setColor(line.delta === null ? DIM : '#e8f4ff');
+        .setColor(line.delta === null ? DIM : DAY_INK_CSS);
 
       if (line.delta === null) {
         cell.delta.setText('').setVisible(false);
@@ -2840,7 +3267,7 @@ export class LifeScene extends Phaser.Scene {
         ),
       );
       text
-        .setColor(PLAYER_COLORS_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
+        .setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
         .setVisible(true);
       // Alpha is the ceremony's to drive while it runs: a row it has not
       // reached yet is deliberately at zero, and forcing it up here would
@@ -2996,11 +3423,11 @@ export class LifeScene extends Phaser.Scene {
    * the way.
    *
    * No overlay's dim rectangle is interactive, and ルーレット sits outside
-   * all five panels, so a tap in that area reaches straight through and
-   * commits a turn behind whatever is open. That is the same hazard
-   * `refreshBoardButtons` exists for; this is its half for the one button
-   * whose enabled state is also turn-dependent, which is why the two cannot
-   * be folded together.
+   * all six panels (きゅうけい included, task 11), so a tap in that area
+   * reaches straight through and commits a turn behind whatever is open.
+   * That is the same hazard `refreshBoardButtons` exists for; this is its
+   * half for the one button whose enabled state is also turn-dependent,
+   * which is why the two cannot be folded together.
    */
   private refreshSpin(): void {
     if (
@@ -3010,7 +3437,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible
+      this.handUi.visible ||
+      this.pauseUi.visible
     ) {
       // An overlay opening mid-tumble takes the die with it: なげる！ is
       // dead under a panel, and a die left flicking behind the dim would
@@ -3039,7 +3467,9 @@ export class LifeScene extends Phaser.Scene {
 
   private setSpinMode(mode: SpinMode): void {
     const control = spinControl(mode);
-    this.spinButton.setTexture(buttonTexture(this, control.style, 220, 56));
+    this.spinButton.setTexture(
+      buttonTexture(this, control.style, SPIN_BUTTON_WIDTH, TURN_BUTTON_HEIGHT),
+    );
     this.spinLabel.setColor(BUTTON_LABEL_CSS[control.style]);
     // repaintText, not setText: the label swaps between the modes' texts,
     // and a same-string set would skip the repaint after a late font load.
@@ -3080,16 +3510,18 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     this.eventBand = this.add.image(0, -124, this.bandTexture('good'));
     this.eventOwner = this.add
       .text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' })
@@ -3190,16 +3622,18 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
       .setOrigin(0.5);
@@ -3253,16 +3687,18 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
@@ -3321,6 +3757,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.jobUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3380,21 +3817,23 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
       .text(0, -75, EXAM_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
     this.examBar = this.add
-      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_CSS })
+      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_TEXT_CSS })
       .setOrigin(0.5);
 
     const button = makeButton(this, 0, 55, 240, 56, EXAM_THROW_LABEL, 'primary', 22);
@@ -3447,6 +3886,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.examUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3494,18 +3934,20 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     const title = this.add
-      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_CSS })
+      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_TEXT_CSS })
       .setOrigin(0.5);
 
     // One row per seat: a four-player ranking is the result now, not one
@@ -3588,6 +4030,14 @@ export class LifeScene extends Phaser.Scene {
     this.statusUi.setVisible(active);
     if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
     else this.closeStatusButton.disableInteractive();
+    // Not exploitable today — refreshBoardButtons only re-arms statusButton
+    // when !pauseUi.visible, so there is no frame where きゅうけい is open
+    // and ステータス is reachable to open over it — but that safety lives in
+    // a different function from this invariant. Calling closeCoveredPause
+    // here too (a no-op today) keeps the guard local: if refreshBoardButtons
+    // ever changes when statusButton re-arms, this line is what still closes
+    // きゅうけい rather than a distant guard nobody remembers to check.
+    this.closeCoveredPause(active);
     // Set after the visibility flip, which is what refreshSpin reads.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3610,16 +4060,18 @@ export class LifeScene extends Phaser.Scene {
     const cx = WIDTH / 2;
     const cy = HEIGHT / 2;
 
-    this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, 0x06121f, DIM_ALPHA);
-    const panel = this.add.image(
-      0,
-      0,
-      ensureRoundedRect(this, 'life-panel-hand', WIDTH - 60, 420, 20, {
-        fill: PANEL_FILL,
-        stroke: ACCENT,
-        raised: false,
-      }),
-    );
+    this.handDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-hand', WIDTH - 60, 420, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
     this.handTitle = this.add
       .text(0, -170, 'カード', { ...TEXT_STYLE, fontSize: '28px' })
       .setOrigin(0.5);
@@ -3744,7 +4196,7 @@ export class LifeScene extends Phaser.Scene {
         .image(-140, HAND_SHOP_Y, STAT_ICONS.money)
         .setOrigin(0, 0.5)
         .setDisplaySize(18, 18)
-        .setTint(0xe8f4ff),
+        .setTint(DAY_INK),
     );
     this.handRows.add(
       this.add
@@ -3781,9 +4233,7 @@ export class LifeScene extends Phaser.Scene {
       // Each name in its owner's seat colour, as the status panel and the
       // result rows draw theirs — the pawn on the board is the only other
       // thing telling these four apart.
-      button.label.setColor(
-        PLAYER_COLORS_CSS[seatOfPlayer(this.room, option.index) ?? option.index],
-      );
+      button.label.setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, option.index) ?? option.index]);
     });
   }
 
@@ -3830,6 +4280,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.handUi.setVisible(active);
     this.closeCoveredStatus(active);
+    this.closeCoveredPause(active);
     // After the visibility flip, which is what both of these read.
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -3844,6 +4295,185 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
+   * きゅうけい: the ⏸ corner button and the panel it opens, holding
+   * メニューへ and リセット — moved off the board by task 11. Same shape as
+   * every other overlay in this file: a dim, an inner container, popIn on
+   * open and restOverlay on close (see buildStatusUi).
+   *
+   * The ⏸ button itself is never disableInteractive'd, for the same reason
+   * the board's old メニューへ never was: リセット is a spectator's only way
+   * back to the lobby, and メニューへ is the escape hatch for a listener
+   * that died on a persistent error (rules denial, an App Check token it
+   * cannot refresh) — see the `halted` field's own comment, and
+   * showRoomError/onError, neither of which touches ⏸ or `pauseUi`. If this
+   * button ever went dead under that latch, both escape hatches behind it
+   * would be unreachable and the player stuck in a room they cannot leave —
+   * the one outcome this task must not produce.
+   *
+   * ⏸ opens unconditionally — over any of the other six overlays included —
+   * because `boardButtons` deliberately keeps リセット reachable while an
+   * event, job, or exam modal is stuck open (its thrower gone), and that is
+   * the exact moment the remaining players most need this button to work.
+   * An earlier revision gated the open instead and made that recovery path
+   * unreachable; see the PR history for why that was wrong.
+   *
+   * Opening over a live panel instead of refusing to means きゅうけい can
+   * legitimately sit at depth 20 above another depth-20 overlay, so taps
+   * inside it must not reach the buttons of whatever is underneath —
+   * `makeButton` images claim their whole padded canvas as their hit rect,
+   * so a corner of some button behind the panel can sit under empty-looking
+   * panel space. Every other overlay in this file solves the equivalent
+   * problem by being mutually exclusive with the others, so a
+   * non-interactive dim was always enough; きゅうけい is the one overlay
+   * that must open over another, so its dim is the one that is made
+   * interactive (see setPauseActive) — it consumes every pointer event
+   * inside the full-screen rectangle that is not one of きゅうけい's own
+   * buttons, stopping it there rather than letting it fall through to
+   * whatever is behind. Phaser's default `topOnly` input behaviour (only the
+   * topmost interactive object under the pointer fires) is what makes this
+   * sufficient; nothing in this project overrides it.
+   */
+  private buildPauseUi(): void {
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2;
+
+    // A plain white chip, the same texture helper every other rounded shape
+    // here uses, at radius = size / 2 for a circle.
+    const pauseKey = ensureRoundedRect(
+      this,
+      'life-btn-pause',
+      PAUSE_BUTTON_SIZE,
+      PAUSE_BUTTON_SIZE,
+      PAUSE_BUTTON_SIZE / 2,
+      { fill: 0xffffff, stroke: ACCENT, shadow: true },
+    );
+    this.add
+      .image(PAUSE_BUTTON_X, PAUSE_BUTTON_Y, pauseKey)
+      .setDepth(15)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.setPauseActive(true));
+    // Two bars over the chip, so it reads ⏸ rather than a blank disc. Ink,
+    // not PANEL_FILL: the chip is white and PANEL_FILL is now white too, so
+    // the panel token would paint the bars invisible on their own chip.
+    this.add
+      .rectangle(
+        PAUSE_BUTTON_X - PAUSE_BAR_GAP / 2,
+        PAUSE_BUTTON_Y,
+        PAUSE_BAR_WIDTH,
+        PAUSE_BAR_HEIGHT,
+        PAUSE_BAR_FILL,
+      )
+      .setDepth(16);
+    this.add
+      .rectangle(
+        PAUSE_BUTTON_X + PAUSE_BAR_GAP / 2,
+        PAUSE_BUTTON_Y,
+        PAUSE_BAR_WIDTH,
+        PAUSE_BAR_HEIGHT,
+        PAUSE_BAR_FILL,
+      )
+      .setDepth(16);
+
+    this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+    const panel = this.add
+      .image(
+        0,
+        0,
+        ensureRoundedRect(this, 'life-panel-pause', WIDTH - 100, 320, 20, {
+          fill: PANEL_FILL,
+          stroke: ACCENT,
+          raised: false,
+        }),
+      )
+      .setAlpha(PANEL_ALPHA);
+    const title = this.add
+      .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
+      .setOrigin(0.5);
+
+    // Verbatim from the board's old メニューへ, guard included: no guard
+    // beyond the panel's own open/close, because it needs no network.
+    const menu = makeButton(this, 0, -30, 220, 56, 'メニューへ', 'ghost', 22);
+    this.pauseMenuButton = menu.image.on('pointerdown', () => {
+      // Same deferred-start race as onRoom: a snapshot landing before this
+      // queued start flushes must not also queue a second scene.start.
+      this.leaving = true;
+      this.scene.start('Menu');
+    });
+    addPressEffect(this, menu);
+
+    // Verbatim from the board's old リセット, guard included:
+    // refreshBoardButtons still decides whether this is reachable, from the
+    // same boardButtons() rule as before this task — see there.
+    const reset = makeButton(this, 0, 40, 220, 56, 'リセット', 'ghost', 22);
+    this.boardResetButton = reset.image.on('pointerdown', () => this.commitReset());
+    addPressEffect(this, reset);
+
+    const close = makeButton(this, 0, 110, 220, 52, 'とじる', 'primary', 24);
+    this.closePauseButton = close.image.on('pointerdown', () => this.setPauseActive(false));
+    addPressEffect(this, close);
+
+    this.pauseInner = this.add.container(cx, cy, [
+      panel,
+      title,
+      menu.image,
+      menu.label,
+      reset.image,
+      reset.label,
+      close.image,
+      close.label,
+    ]);
+    this.pauseUi = this.add
+      .container(0, 0, [this.pauseDim, this.pauseInner])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  /**
+   * Toggles きゅうけい exactly like every other overlay's own setXActive:
+   * popIn on open, restOverlay on close, visibility flipped, and the
+   * panel's own buttons armed or disarmed with it. Hidden Phaser containers
+   * still hit-test their interactive children (see setEventActive), so
+   * メニューへ and リセット would otherwise go on catching taps at their
+   * panel position even while the panel itself is invisible — and the same
+   * trap applies to `pauseDim` itself, which is why its interactivity is
+   * toggled here on the same schedule as the two buttons, not left armed
+   * once and forgotten: armed while closed, it would swallow every tap on
+   * the ⏸ button that is meant to open the panel in the first place.
+   *
+   * `pauseDim` being interactive at all is what lets きゅうけい open over
+   * another live overlay (see buildPauseUi's doc comment): armed, it
+   * catches every pointer event across the full screen except the panel's
+   * own buttons (which sit above it and, per Phaser's default `topOnly`
+   * input behaviour, claim the event first), so a tap meant for whatever
+   * this panel is covering stops at the dim instead of falling through to a
+   * live button underneath.
+   *
+   * リセット's own guard is unchanged by this: refreshBoardButtons still
+   * decides whether it is *safe*, from the same boardButtons() rule as
+   * before this task. This call only decides whether it can be *reached* at
+   * all — which is also why refreshBoardButtons runs again below, so a
+   * リセット that was live before the panel closed does not stay
+   * interactive underneath it.
+   */
+  private setPauseActive(active: boolean): void {
+    if (active && !this.pauseUi.visible) popIn(this, this.pauseDim, this.pauseInner);
+    if (!active) restOverlay(this, this.pauseDim, this.pauseInner);
+    this.pauseUi.setVisible(active);
+    if (active) this.pauseDim.setInteractive();
+    else this.pauseDim.disableInteractive();
+    if (active) this.pauseMenuButton.setInteractive({ useHandCursor: true });
+    else this.pauseMenuButton.disableInteractive();
+    if (active) this.closePauseButton.setInteractive({ useHandCursor: true });
+    else this.closePauseButton.disableInteractive();
+    // After the visibility flip, which is what both of these read — the
+    // spin button and boardResetButton both sit under whichever dim
+    // currently covers the board (this one included, now that it is
+    // interactive), exactly like every other overlay's own hazard.
+    this.refreshSpin();
+    this.refreshBoardButtons();
+  }
+
+  /**
    * Arms カード from the room, the queue, and what is open over the board,
    * and re-counts the hand on its badge.
    *
@@ -3851,9 +4481,14 @@ export class LifeScene extends Phaser.Scene {
    * holds no hand, so the button would be a promise their seat cannot keep.
    * Otherwise the rule is `canUseCards`' — the turn player's own pre-spin
    * window, with a card to play or the price of one — narrowed by the two
-   * things that narrow ルーレット as well: nothing arms under an overlay (no
-   * dim layer is interactive, and this button sits outside all of them), and
-   * nothing arms while a beat is still playing.
+   * things that narrow ルーレット as well: nothing arms under an overlay.
+   * This button sits outside every one of their containers, so it is the
+   * `covered` check below, not a dim, that has to shut it — six of those
+   * dims are still non-interactive, since those panels are mutually
+   * exclusive with one another and never need to stop a tap reaching what
+   * they cover from outside; きゅうけい's own dim is the one exception,
+   * interactive precisely because it has to open *over* another panel (see
+   * setPauseActive). And nothing arms while a beat is still playing.
    *
    * Run from `refreshBoardButtons` alone, which is the one call every path
    * that could change any of that goes through: a whole-state render (through
@@ -3884,7 +4519,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible;
+      this.handUi.visible ||
+      this.pauseUi.visible;
     const live =
       seated &&
       !this.halted &&
@@ -3929,7 +4565,8 @@ export class LifeScene extends Phaser.Scene {
       this.statusUi.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
-      this.handUi.visible;
+      this.handUi.visible ||
+      this.pauseUi.visible;
     const live =
       offered &&
       !this.halted &&
@@ -4054,10 +4691,22 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Applies `boardButtons` to what is currently open. Both of these sit
-   * outside every popup and no dim layer is interactive, so without this a
-   * stray tap reaches straight through whatever covers them; see the helper
-   * for why the event, job, and exam popups are リセット's exceptions.
+   * Applies `boardButtons` to what is currently open. ステータス sits
+   * outside every popup, and every popup's dim but きゅうけい's own is
+   * non-interactive — those six are mutually exclusive with one another and
+   * never need to stop a tap reaching what they cover from outside — so
+   * without this a stray tap would reach straight through whatever covers
+   * it; see the helper for why the event, job, and exam popups are
+   * リセット's exceptions.
+   *
+   * `boardButtons` itself is unchanged by task 11 — `live.reset` still means
+   * exactly what it meant when リセット sat on the board. リセット now lives
+   * inside きゅうけい instead, so `live.reset` alone is no longer enough: a
+   * hidden Phaser container does not stop its interactive children from
+   * hit-testing (see setPauseActive), so `boardResetButton` also needs
+   * `pauseUi.visible` before it is safe to arm — otherwise it would come
+   * alive the moment `live.reset` turned true, long before anyone had
+   * opened the panel it sits inside.
    */
   private refreshBoardButtons(): void {
     const live = boardButtons({
@@ -4069,8 +4718,11 @@ export class LifeScene extends Phaser.Scene {
       hand: this.handUi.visible,
     });
 
-    if (live.reset) this.boardResetButton.setInteractive({ useHandCursor: true });
-    else this.boardResetButton.disableInteractive();
+    if (live.reset && this.pauseUi.visible) {
+      this.boardResetButton.setInteractive({ useHandCursor: true });
+    } else {
+      this.boardResetButton.disableInteractive();
+    }
 
     // カード sits beside ステータス, outside every popup, so it needs the same
     // treatment — and one more rule of its own: it is a write, so it is
@@ -4085,8 +4737,18 @@ export class LifeScene extends Phaser.Scene {
     // re-arms ステータス through this very call, and a tap during the throw
     // or the hold covers the result again. `animating` is the queue's own
     // "a turn is playing" flag, which is exactly the window to hold it shut.
-    if (live.status && !this.animating) this.statusButton.setInteractive({ useHandCursor: true });
-    else this.statusButton.disableInteractive();
+    // `pauseUi.visible` joins the same guard for its own reason, not this
+    // one: きゅうけい's own dim is interactive (see setPauseActive) and
+    // already stops a tap from physically reaching this far while it is
+    // open, but that is a property of one dim among seven, not something
+    // this method can lean on for the other six — so ステータス's own
+    // arm/disarm still checks pauseUi.visible directly here, the same way
+    // it already checks every other overlay above.
+    if (live.status && !this.animating && !this.pauseUi.visible) {
+      this.statusButton.setInteractive({ useHandCursor: true });
+    } else {
+      this.statusButton.disableInteractive();
+    }
   }
 
   // Visibility alone is not enough: a hidden container's interactive children
@@ -4110,6 +4772,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
+    this.closeCoveredPause(active);
     this.refreshBoardButtons();
   }
 
@@ -4152,6 +4815,7 @@ export class LifeScene extends Phaser.Scene {
     }
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
+    this.closeCoveredPause(active);
     this.refreshBoardButtons();
   }
 
@@ -4195,5 +4859,24 @@ export class LifeScene extends Phaser.Scene {
    */
   private closeCoveredHand(active: boolean): void {
     if (active && this.handUi.visible) this.setHandActive(false);
+  }
+
+  /**
+   * きゅうけい's half of the same rule. ⏸ is deliberately never
+   * disableInteractive'd (see buildPauseUi), so a snapshot can open any of
+   * the five panels above while パウズ already sits on top of them in the
+   * display list (see buildPauseUi's own doc comment). `pauseDim` being
+   * interactive (see setPauseActive) stops a tap in パウズ's own empty space
+   * from falling through to whatever just opened underneath it — but it
+   * does nothing about パウズ's own buttons, which sit above that dim and,
+   * like every `makeButton` image, claim their whole padded canvas as their
+   * hit rect regardless of what is behind them: a tap meant for つぎへ on
+   * the panel now open beneath can still land on リセット or メニューへ
+   * instead, if they happen to share a screen position. Without this, that
+   * tap reaches a write the player never intended — see the task note this
+   * method was added for.
+   */
+  private closeCoveredPause(active: boolean): void {
+    if (active && this.pauseUi.visible) this.setPauseActive(false);
   }
 }
