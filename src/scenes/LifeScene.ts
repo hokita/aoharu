@@ -259,24 +259,31 @@ export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
  */
 const ICON_TEXTURE_SIZE = 96;
 /** The thrown die at rest over the board, in display pixels. */
-const DIE_SIZE = 72;
+export const DIE_SIZE = 72;
 const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
 /**
- * Where the die rests: over サイコロを振る, its own left edge flush with the
- * button's (20). The button's label is centred and the die is
- * setVisible(false) at rest, so the overlap only shows during the
- * tumble/throw — the animation is exactly what excuses it. DIE_SIZE (72) is
- * taller than the button (62) and is shared with the whole throw/tumble
- * animation (see every `DIE_SCALE` use below), so it cannot also fit inside
- * the button vertically without shrinking the thrown die too — solved for
- * canvas safety instead: DIE_Y is the highest value that keeps the shadow's
- * own bottom (DIE_Y + DIE_SIZE/2 + 8 + 9) at least 3px inside HEIGHT (912).
- * That leaves the die overflowing the button's top by 18px — see the
- * task-10 report for the trade-off.
+ * Where the die rests: the open middle of the serpentine, horizontally
+ * centred, so the throw happens where the player is already looking.
+ *
+ * It used to sit at the canvas's bottom-left, over サイコロを振る — placed
+ * there to keep its shadow inside the canvas while overlapping the button as
+ * little as possible. That solved for the wrong thing. The die is
+ * setVisible(false) at rest and only appears while it is in the air, so its
+ * *only* job is to be seen for those few hundred milliseconds — and down
+ * there it was drawn behind the stat card and under the button, invisible in
+ * play. Found by playing the game, not by any test; the two in
+ * lifeStatus.test.ts now pin it.
+ *
+ * Between rows two and three the gap is 88px against a die that needs 89
+ * with its shadow, so it grazes a chip by ~6px mid-throw. That is fine: the
+ * die is transient and lands on top, and a roll that briefly covers a square
+ * reads as a dice roll rather than as a mistake.
  */
-const DIE_X = 56;
-const DIE_Y = 856;
+export const DIE_X = 210;
+export const DIE_Y = 430;
 const DIE_SHADOW_ALPHA = 0.35;
+/** How far the shadow's own bottom falls below the die's centre. */
+export const DIE_SHADOW_DROP = DIE_SIZE / 2 + 8 + 9;
 /** How high the toss carries the die above its rest point. */
 const THROW_HEIGHT = 130;
 const THROW_DURATION = 620;
@@ -2233,7 +2240,10 @@ export class LifeScene extends Phaser.Scene {
               duration: 180,
               onComplete: () => this.hideDie(),
             });
-            // The walk overlaps the fade; the die is out of its way above.
+            // The walk overlaps the fade. The die now sits over the board
+            // rather than below it, so for those 180ms it fades across the
+            // path the token is starting to walk — deliberate: it is already
+            // dissolving, and the alternative was a die nobody could see.
             done();
           });
         },

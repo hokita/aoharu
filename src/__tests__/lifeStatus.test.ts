@@ -7,7 +7,7 @@ import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
-import { HEIGHT } from '../gameConfig';
+import { HEIGHT, WIDTH } from '../gameConfig';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
@@ -37,8 +37,19 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } =
-  await import('../scenes/LifeScene');
+const {
+  CARD_HEIGHT,
+  CARD_Y,
+  DIE_SHADOW_DROP,
+  DIE_SIZE,
+  DIE_X,
+  DIE_Y,
+  GAIN,
+  LOSS,
+  LifeScene,
+  SPIN_BUTTON_Y,
+  TURN_BUTTON_HEIGHT,
+} = await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -3521,6 +3532,28 @@ describe('turn button / stat card layout (FIX E)', () => {
     const cardBottom = CARD_Y + CARD_HEIGHT / 2;
     const buttonTop = SPIN_BUTTON_Y - TURN_BUTTON_HEIGHT / 2;
     expect(buttonTop - cardBottom).toBeGreaterThanOrEqual(16);
+  });
+
+  // The die is the whole payoff of a roll, and it is only on screen while it
+  // is in the air. Parked at the canvas's bottom-left it was drawn behind the
+  // stat card and under the spin button — visible in code, invisible in play,
+  // and no test noticed because nothing asserted where it was.
+  it('throws the die clear of the stat card rather than behind it', () => {
+    const dieBottom = DIE_Y + DIE_SHADOW_DROP;
+    const cardTop = CARD_Y - CARD_HEIGHT / 2;
+
+    expect(dieBottom).toBeLessThan(cardTop);
+  });
+
+  // Over the path, where the player is already looking — not tucked into a
+  // corner beside it.
+  it('throws the die over the board', () => {
+    const boardTop = tileCenter(0).y;
+    const boardBottom = tileCenter(GOAL_INDEX).y;
+
+    expect(DIE_Y).toBeGreaterThan(boardTop);
+    expect(DIE_Y).toBeLessThan(boardBottom);
+    expect(Math.abs(DIE_X - WIDTH / 2)).toBeLessThan(DIE_SIZE / 2);
   });
 
   // The board's real bottom is the goal cap's bottom edge, not the last
