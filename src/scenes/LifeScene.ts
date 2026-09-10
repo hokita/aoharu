@@ -114,7 +114,7 @@ import {
   popIn,
   restOverlay,
 } from '../ui/lifeChrome';
-import { type SpinMode, spinControl, throwPose } from '../ui/lifeDice';
+import { canThrow, type SpinMode, spinControl, TUMBLE_FLOOR_MS, throwPose } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
@@ -289,8 +289,14 @@ const THROW_HEIGHT = 130;
 const THROW_DURATION = 620;
 /** Face-flick cadence while the die tumbles in hand. */
 const TUMBLE_TICK = 90;
-/** How long a watcher sees the die tumble before a throw they didn't start. */
-const PRE_THROW_TUMBLE = 450;
+/**
+ * How long a watcher sees the die tumble before a throw they didn't start.
+ *
+ * The same floor `canThrow` holds なげる！ against on the throwing device, so
+ * the die that is actually in a player's hand rolls for at least as long as
+ * the copy every other table sees — see TUMBLE_FLOOR_MS for both jobs.
+ */
+const PRE_THROW_TUMBLE = TUMBLE_FLOOR_MS;
 /** The settled face holds this long before the die fades and the walk starts. */
 const THROW_HOLD = 380;
 /** One square's worth of token movement. */
@@ -661,6 +667,11 @@ export class LifeScene extends Phaser.Scene {
   private dieShadow!: Phaser.GameObjects.Ellipse;
   /** True from ルーレット's press until the throw begins or is cancelled. */
   private tumbling = false;
+  /**
+   * Scene-clock time the die went up, which `canThrow` measures the next
+   * press against — see TUMBLE_FLOOR_MS for the tap this exists to refuse.
+   */
+  private tumbleArmedAt = 0;
   private tumbleTicker: Phaser.Time.TimerEvent | null = null;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
@@ -2103,10 +2114,27 @@ export class LifeScene extends Phaser.Scene {
     );
   }
 
-  /** ルーレット starts the tumble; the same button, now なげる！, throws. */
+  /**
+   * ルーレット starts the tumble; the same button, now なげる！, throws.
+   *
+   * Both phases sit on one button, so the press that arms なげる！ leaves the
+   * player's finger on a control that is already offering to throw. A tap
+   * that bounces, or a doubled one, then threw the die it had only just
+   * picked up — no tumble to watch, and a button grey from the moment
+   * サイコロを振る was pressed. `canThrow` refuses that second press; see
+   * TUMBLE_FLOOR_MS for why the window is the length it is.
+   *
+   * Silently, with the button left live and the die left tumbling: the
+   * refusal is a tap the player never meant to make, and the die still
+   * rolling in the middle of the board is what says the first one landed.
+   */
   private onSpinPressed(): void {
-    if (this.tumbling) this.takeTurn();
-    else this.startTumble();
+    if (!this.tumbling) {
+      this.startTumble();
+      return;
+    }
+    if (!canThrow(this.tumbleArmedAt, this.time.now)) return;
+    this.takeTurn();
   }
 
   /**
@@ -2117,6 +2145,7 @@ export class LifeScene extends Phaser.Scene {
   private startTumble(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.tumbling = true;
+    this.tumbleArmedAt = this.time.now;
     this.showDie();
     this.startTumbleTicker();
     this.setSpinMode('throw');
