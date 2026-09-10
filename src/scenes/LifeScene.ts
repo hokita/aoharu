@@ -2724,6 +2724,22 @@ export class LifeScene extends Phaser.Scene {
             return;
           }
           this.renderStage(state);
+          // The ring travels home with the tokens, on its own tween: it
+          // rides the tiles rather than the pawns, and the splash is one
+          // word over a live board — a ring left on ゴール while the board
+          // has already turned over to the next stage would sit, in plain
+          // view, on a square nobody is standing on. Both ends are
+          // endpoints, so only the position and the turn change; the final
+          // syncTokens below re-affirms all three.
+          const home = tileCenter(0);
+          this.youRing.setRotation(tileAngle(0));
+          this.tweens.add({
+            targets: this.youRing,
+            x: home.x,
+            y: home.y,
+            duration: STAGE_RETURN_DURATION,
+            ease: 'Sine.easeInOut',
+          });
           state.players.forEach((_, index) => {
             const { x, y } = tokenCenter(0, index);
             this.tweens.add({

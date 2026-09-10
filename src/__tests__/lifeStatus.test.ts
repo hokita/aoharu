@@ -518,6 +518,70 @@ describe('walk', () => {
 });
 
 /**
+ * A stand-in for the parts of LifeScene that `playStageAdvance` touches.
+ * Timers fire the moment they are set and tweens complete the moment they
+ * are added, so one call runs the whole beat: splash, repaint, glide home.
+ */
+function fakeAdvanceHomeScene(clientId: string) {
+  const glides: Record<string, unknown>[] = [];
+  const splash = {
+    setOrigin: () => splash,
+    setAlpha: () => splash,
+    destroy: () => {},
+  };
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId,
+    halted: false,
+    glides,
+    tokens: Array.from({ length: 4 }, () => fakeToken()),
+    youRing: fakeRing(),
+    cue: vi.fn(),
+    add: { text: () => splash },
+    time: {
+      delayedCall: vi.fn((_delay: number, fire: () => void) => {
+        fire();
+        return {};
+      }),
+    },
+    tweens: {
+      add: vi.fn((config: Record<string, unknown>) => {
+        glides.push(config);
+        (config.onComplete as (() => void) | undefined)?.();
+        return { remove: () => {} };
+      }),
+    },
+    renderStage: vi.fn(),
+    syncTokens: vi.fn(),
+    finishTurn: vi.fn(),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    showYouRing: LifeScene.prototype['showYouRing'],
+    playStageAdvance: LifeScene.prototype['playStageAdvance'],
+  };
+}
+
+describe('playStageAdvance', () => {
+  // The splash is one word over a live board: the tokens glide from ゴール
+  // back to スタート in plain view, and a ring left behind would spend that
+  // glide marking a square nobody is standing on — on a board that has
+  // already been repainted to the next stage.
+  it('brings the ring home with the tokens', () => {
+    const scene = fakeAdvanceHomeScene('cid-a');
+    const state = { ...stateOf(player('ひろ'), player('さくら')), stage: 1 };
+
+    scene.playStageAdvance(state, vi.fn());
+
+    const home = tileCenter(0);
+    const glide = scene.glides.find((config) => config.targets === scene.youRing);
+    expect(glide).toMatchObject({ x: home.x, y: home.y });
+    expect(scene.youRing.rotation).toBe(tileAngle(0));
+  });
+});
+
+/**
  * A stand-in for the parts of LifeScene that paintStage touches: the layer
  * it repaints into and the factory it draws images/badges/labels from. Real
  * `STAGES` data drives it — this is the seam the ゴール-fallback bug lived

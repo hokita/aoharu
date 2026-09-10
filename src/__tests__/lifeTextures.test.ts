@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { TILE_SIZE } from '../ui/lifeLayout';
+import { GOAL_INDEX, STAGE_LENGTH } from '../core/life/board';
+import { tileCenter } from '../ui/lifeLayout';
 import {
   badgeTexture,
   CHIP_SIZE,
@@ -53,26 +54,38 @@ describe('chipGradient', () => {
   });
 });
 
-describe('YOU_RING_ENDPOINT_SCALE', () => {
-  // スタート and ゴール draw a bigger chip than the 28 squares between them,
-  // so a ring at its native size would sit *on* those two rather than round
-  // them. The scale exists to keep one gap on all 30 squares — that is what
-  // is checked, not the number itself.
-  it('keeps the same gap round the bigger endpoint chip', () => {
-    const gap = YOU_RING_SIZE - CHIP_SIZE;
+describe('the ring round your own square', () => {
+  /** Half the ring `LifeScene` draws on square `index`, edge to centre. */
+  const ringReach = (index: number) =>
+    (YOU_RING_SIZE * (index === 0 || index === GOAL_INDEX ? YOU_RING_ENDPOINT_SCALE : 1)) / 2;
+  /** Half the chip that square wears — the thing the ring has to clear. */
+  const chipReach = (index: number) =>
+    (index === 0 || index === GOAL_INDEX ? ENDPOINT_CHIP_SIZE : CHIP_SIZE) / 2;
 
-    expect(YOU_RING_SIZE * YOU_RING_ENDPOINT_SCALE - ENDPOINT_CHIP_SIZE).toBeCloseTo(gap);
+  // A ring drawn inside its own chip would be a line across the chip's face,
+  // half of it under the pawn standing there, rather than a ring round it.
+  it('sits outside the chip it hugs, on every square', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      expect(ringReach(index)).toBeGreaterThan(chipReach(index));
+    }
   });
 
-  it('grows the ring rather than shrinking it', () => {
-    expect(YOU_RING_ENDPOINT_SCALE).toBeGreaterThan(1);
-  });
+  // The failure this is really here for: a ring wide enough to paint onto
+  // the next square rings two squares, which is worse than ringing none.
+  // Measured against the real spacing rather than TILE_SIZE's nominal — the
+  // chord between two stops runs 51.46–55.39px depending on how a corner
+  // fillet falls, and the endpoints have the least grass round them of all
+  // (their chip is 14px bigger than everyone else's).
+  it('stays clear of both neighbouring chips, on every square', () => {
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      const here = tileCenter(index);
+      for (const next of [index - 1, index + 1]) {
+        if (next < 0 || next >= STAGE_LENGTH) continue;
+        const there = tileCenter(next);
+        const between = Math.hypot(there.x - here.x, there.y - here.y);
 
-  // A ring drawn inside its own chip would be invisible under the pawn
-  // standing on it; one wider than the gap between squares would ring its
-  // neighbours too.
-  it('sits outside the chip it hugs, and clear of the next square', () => {
-    expect(YOU_RING_SIZE).toBeGreaterThan(CHIP_SIZE);
-    expect(YOU_RING_SIZE * YOU_RING_ENDPOINT_SCALE).toBeLessThan(TILE_SIZE * 2);
+        expect(ringReach(index) + chipReach(next)).toBeLessThan(between);
+      }
+    }
   });
 });

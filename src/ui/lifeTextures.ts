@@ -354,27 +354,37 @@ function drawSpinner(scene: Phaser.Scene): void {
   g.destroy();
 }
 
-/** How far the ring stands off the chip it hugs, and how heavy its stroke. */
-const YOU_RING_GAP = 3;
+/** How heavy the ring's own stroke is, and the ink edge either side of it. */
 const YOU_RING_STROKE = 3;
-/** The ink edge either side of that stroke — see `drawYouRing`. */
 const YOU_RING_RIM = 1;
+/** Stroke plus both rims: the whole ink band the ring paints. */
+const YOU_RING_BAND = YOU_RING_STROKE + YOU_RING_RIM * 2;
 /**
- * The ring's own square: the chip, plus that gap and stroke on either side.
- * Exported for the same reason CHIP_PAD is — so a test can check the ring
- * really does hug both chip sizes by the same margin, rather than trusting
- * the arithmetic below by eye.
+ * The ring's own square: the chip, with that band straddling its outline —
+ * the ring *is* the chip's edge, redrawn in a seat's colour, rather than a
+ * second outline standing off it.
+ *
+ * Standing off looked better and does not fit. An endpoint chip's edge sits
+ * 29px from its centre and its neighbour's 22px from a centre 55.4px away,
+ * leaving 4.4px of grass between the two — so a ring with any gap at all
+ * paints onto one square or the other at four of the thirty stops (both
+ * endpoints and both their neighbours). Riding the outline clears every
+ * neighbour on every square by 1.9px or better.
+ *
+ * Exported for the same reason CHIP_PAD is: so a test can measure that
+ * against the real `tileCenter` spacing instead of trusting the arithmetic
+ * here by eye.
  */
-export const YOU_RING_SIZE = CHIP_SIZE + (YOU_RING_GAP + YOU_RING_STROKE) * 2;
-/** The chip's corner radius, grown by however far the ring sits outside it. */
-const YOU_RING_RADIUS = CHIP_RADIUS + YOU_RING_GAP + YOU_RING_STROKE;
+export const YOU_RING_SIZE = CHIP_SIZE + YOU_RING_BAND;
+/** Exactly the chip's own corner radius — the band rides its outline. */
+const YOU_RING_RADIUS = CHIP_RADIUS;
 /**
  * What `LifeScene` scales the ring by on スタート and ゴール, whose chips are
- * bigger than every square between them. Derived from both sizes rather than
- * eyeballed, so the ring keeps the same gap on all 30 squares.
+ * bigger than every square between them. Scaling also thickens the band,
+ * which lands the path a hair inside those two chips' edges rather than on
+ * them — 0.7px, under a band 3.9px wide, so it still straddles.
  */
-export const YOU_RING_ENDPOINT_SCALE =
-  (ENDPOINT_CHIP_SIZE + (YOU_RING_GAP + YOU_RING_STROKE) * 2) / YOU_RING_SIZE;
+export const YOU_RING_ENDPOINT_SCALE = (ENDPOINT_CHIP_SIZE + YOU_RING_BAND) / YOU_RING_SIZE;
 
 /**
  * The ring drawn round the square this device's own pawn stands on.
@@ -395,19 +405,19 @@ export const YOU_RING_ENDPOINT_SCALE =
  *
  * The ink rim is what keeps it legible — the ring has to read over cream
  * chips, over the path ribbon and over five stages' worth of grass. Rimmed
- * on both sides, since its inside edge lies on the chip and its outside
- * edge on the backdrop.
+ * on both sides, since the band straddles the chip's edge: its inside half
+ * lies on the chip and its outside half on the backdrop.
  */
 function drawYouRing(scene: Phaser.Scene, key: string, color: number): void {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  const inset = (YOU_RING_STROKE + YOU_RING_RIM * 2) / 2;
+  const inset = YOU_RING_BAND / 2;
   const side = YOU_RING_SIZE - inset * 2;
 
   // `lifeChrome`'s DAY_INK, typed again rather than imported: that file
   // reads this one (cssColor, ensureRoundedRect), so importing it back
   // would close a cycle for a single colour.
-  g.lineStyle(YOU_RING_STROKE + YOU_RING_RIM * 2, 0x22406b, 1);
+  g.lineStyle(YOU_RING_BAND, 0x22406b, 1);
   g.strokeRoundedRect(inset, inset, side, side, YOU_RING_RADIUS);
   g.lineStyle(YOU_RING_STROKE, color, 1);
   g.strokeRoundedRect(inset, inset, side, side, YOU_RING_RADIUS);
