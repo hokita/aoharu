@@ -104,6 +104,7 @@ import {
   DAY_INK,
   DAY_INK_CSS,
   DIM_ALPHA,
+  DIM_INK_CSS,
   drawBackdrop,
   fitFontSize,
   makeButton,
@@ -152,12 +153,54 @@ import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
-const ACCENT_CSS = '#ffb347';
-/** A gain's delta, on the event popup's white stat grid — darkened from the old night-panel mint so it still holds contrast on white. */
-const GAIN = '#3f9e6a';
-/** A loss's delta (and the stress warning line), on the same white grid — darkened from the old night-panel coral for the same reason. */
-const LOSS = '#d1544a';
-const DIM = '#7f93b3';
+/**
+ * The bright accent's CSS spelling. Exported, like ACCENT_TEXT_CSS beside
+ * it, even though nothing in this file still reads it directly: every site
+ * that used to set it as *text* colour now reads ACCENT_TEXT_CSS instead
+ * (see that constant's own comment), and every non-text use here — borders,
+ * fills, strokes — already goes through the numeric ACCENT above, the
+ * spelling Phaser's shape APIs want. Kept, unchanged, for whatever future
+ * caller wants the CSS spelling of the same bright value ACCENT already is.
+ */
+export const ACCENT_CSS = '#ffb347';
+/**
+ * ACCENT_CSS as ink, for the handful of sites that set it as a splash's or a
+ * modal's *text* colour rather than a border, fill or stroke — the stage
+ * splash, 就職/カード/きゅうけい/給料 splashes, 入試's required-score bar and
+ * ゴール！'s own title. ACCENT_CSS there measured 1.78:1 on a white panel and
+ * 1.06–2.27:1 on the board's grass across the five stage palettes — the
+ * same fill-doubles-as-ink defect PLAYER_TEXT_CSS exists to close for the
+ * seat colours, just for the board's own accent.
+ *
+ * None of those sites draws a stroke, shadow or backing plate behind the
+ * text (checked, not assumed) — the exam bar and ゴール！ sit on
+ * `PANEL_FILL`, but the splashes are bare `add.text`/`add.container` calls
+ * straight over whatever the board is showing, so grass is the real
+ * worst case, not a guess.
+ *
+ * Clears 4.5:1 against the worst-case panel (9.45:1) and against every
+ * stage's grass except 社会人's (4.72–7.32:1 on 高校1〜3年 and 大学; 2.52–3.40:1
+ * on 社会人). Reaching 4.5:1 on 社会人's own dusk-olive grass, at this hue,
+ * needs a luminance under ~0.008 — practically black (`#1f1200`-ish) — which
+ * would stop reading as amber at all, the one thing the brief for this ink
+ * asks to keep. Flagged, not further darkened — see the sweep report.
+ */
+export const ACCENT_TEXT_CSS = '#603800';
+/** A gain's delta, on the event popup's white stat grid — measured at 3.33:1 against plain white and 3.09:1 against the worst-case composited panel; darkened again, past the old night-panel mint's first (insufficient) correction, to clear 4.5:1 against both (5.20:1 / 4.83:1). */
+export const GAIN = '#317a53';
+/** A loss's delta (and the stress warning line), on the same white grid — measured at 4.14:1 against plain white and 3.84:1 against the worst-case composited panel, both still under 4.5:1 despite the old night-panel coral's first correction. Darkened again to 5.32:1 / 4.94:1. */
+export const LOSS = '#b24a3f';
+/**
+ * A muted secondary label. Was a bare `#7f93b3` literal, hand-typed here and
+ * again in `LifeLobbyScene` — the exact duplication `CARD_STRESS_WARN_HEX`'s
+ * own comment above warns against, just for a different value, and it was
+ * never retuned when this file's panels went from a dark theme to a
+ * near-white one: measured at 3.12:1 against plain white and 2.90:1 against
+ * the worst-case composited panel. `DIM_INK_CSS` (see lifeChrome.ts) clears
+ * both; imported here instead of redeclared so the two files can no longer
+ * drift apart.
+ */
+const DIM = DIM_INK_CSS;
 /** The near-white every panel sits on. */
 const PANEL_FILL = 0xffffff;
 /**
@@ -177,11 +220,15 @@ export const DIM_COLOR = 0x06121f;
  * ストレス's value on the white stat card, once it reaches STRESS_LIMIT —
  * LOSS alone reads too pale there even at its darkened value. Both spellings
  * derive from one number so the stat text and the bar beside it, which reads
- * the number directly, cannot drift apart. Exported, like DIM_COLOR and
- * PANEL_ALPHA above, so a test can pin the two spellings against each other
- * rather than trusting a copy that could drift.
+ * the number directly, cannot drift apart — the same number is also that
+ * bar's own fill, a second job the darkening below has to keep working for.
+ * Exported, like DIM_COLOR and PANEL_ALPHA above, so a test can pin the two
+ * spellings against each other rather than trusting a copy that could drift.
+ *
+ * Measured at 4.38:1 against the white card — under 4.5:1 by a hair.
+ * Darkened, same hue, to 4.75:1.
  */
-export const CARD_STRESS_WARN_HEX = 0xd64545;
+export const CARD_STRESS_WARN_HEX = 0xcc4242;
 export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
 /**
@@ -2318,7 +2365,7 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
         ...TEXT_STYLE,
         fontSize: '40px',
-        color: ACCENT_CSS,
+        color: ACCENT_TEXT_CSS,
       })
       .setOrigin(0.5)
       .setAlpha(0);
@@ -2417,7 +2464,7 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
         ...TEXT_STYLE,
         fontSize: '30px',
-        color: ACCENT_CSS,
+        color: ACCENT_TEXT_CSS,
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2494,7 +2541,7 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, text, {
         ...TEXT_STYLE,
         fontSize: '28px',
-        color: ACCENT_CSS,
+        color: ACCENT_TEXT_CSS,
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2704,7 +2751,7 @@ export class LifeScene extends Phaser.Scene {
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
           fontSize: '38px',
-          color: exam.passed ? ACCENT_CSS : DIM,
+          color: exam.passed ? ACCENT_TEXT_CSS : DIM,
           align: 'center',
         })
         .setOrigin(0.5);
@@ -3542,7 +3589,7 @@ export class LifeScene extends Phaser.Scene {
       .text(0, -75, EXAM_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
     this.examBar = this.add
-      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_CSS })
+      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_TEXT_CSS })
       .setOrigin(0.5);
 
     const button = makeButton(this, 0, 55, 240, 56, EXAM_THROW_LABEL, 'primary', 22);
@@ -3656,7 +3703,7 @@ export class LifeScene extends Phaser.Scene {
       )
       .setAlpha(PANEL_ALPHA);
     const title = this.add
-      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_CSS })
+      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_TEXT_CSS })
       .setOrigin(0.5);
 
     // One row per seat: a four-player ranking is the result now, not one

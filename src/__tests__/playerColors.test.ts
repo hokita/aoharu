@@ -7,12 +7,15 @@ import { SEAT_COUNT } from '../core/life/room';
 // lifeStatus.test.ts already carries for the same import — vi.mock calls are
 // hoisted above every import in this file, static or not.
 import {
+  ACCENT_TEXT_CSS,
   CARD_STRESS_WARN,
   CARD_STRESS_WARN_HEX,
   DIM_COLOR,
+  GAIN,
+  LOSS,
   PANEL_ALPHA,
 } from '../scenes/LifeScene';
-import { DIM_ALPHA } from '../ui/lifeChrome';
+import { BUTTON_LABEL_CSS, BUTTON_STYLE, DIM_ALPHA, DIM_INK_CSS } from '../ui/lifeChrome';
 import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
@@ -180,5 +183,122 @@ describe('player text colours', () => {
 describe('CARD_STRESS_WARN', () => {
   it('agrees with the number the bar beside it reads directly', () => {
     expect(CARD_STRESS_WARN).toBe(cssColor(CARD_STRESS_WARN_HEX));
+  });
+
+  // Measured at 4.38:1 pre-fix — under 4.5:1 by a hair, on the one surface
+  // (the white stat card) both this text and the bar beside it sit on.
+  it('holds a readable line against the white stat card', () => {
+    expect(contrast(hexToRgb(CARD_STRESS_WARN), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Every stage palette's grass, both gradient stops — lifeChrome.ts's own
+// SCENES table isn't exported, so these are copied by hand from it, in
+// STAGE_NAMES order. The splashes below float directly over whichever of
+// these the board happens to be showing, with no panel underneath.
+const STAGE_GRASS: Array<[string, string]> = [
+  ['#c6e59d', '#a9d585'], // 高校1年
+  ['#a5d97f', '#84c268'], // 高校2年
+  ['#d8d493', '#bcb474'], // 高校3年
+  ['#b3d3a8', '#93bb8d'], // 大学
+  ['#8f9a70', '#77835d'], // 社会人 — the darkest of the five
+];
+
+// ACCENT_CSS ('#ffb347') set as *text* colour — the stage/job/card/rest/
+// payday splashes, 入試's required-score bar, and ゴール！'s title — measured
+// at 1.78:1 on a white panel and 1.06–2.27:1 on the board's grass. The same
+// fill-doubles-as-ink defect PLAYER_TEXT_CSS exists to close for the seat
+// colours, just for the board's own accent. ACCENT_TEXT_CSS is the ink
+// variant that exists for exactly that second job — never a fill.
+describe('ACCENT_TEXT_CSS', () => {
+  it('holds a readable line against the real worst-case panel', () => {
+    expect(contrast(hexToRgb(ACCENT_TEXT_CSS), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('holds a readable line against every stage grass except 社会人 — see its own doc comment for why that one is flagged, not fixed', () => {
+    for (const [top, bot] of STAGE_GRASS.slice(0, 4)) {
+      for (const tone of [top, bot]) {
+        expect(contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(tone))).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  // Not a passing assertion — a guardrail. This documents the known,
+  // reported shortfall on 社会人's own dusk-olive grass (see the doc comment
+  // above ACCENT_TEXT_CSS and the sweep report) without either hiding it or
+  // pretending it is fixed. Still a large improvement over ACCENT_CSS's own
+  // 1.68–2.27:1 there.
+  it('falls short of 4.5:1 on 社会人 grass only, but well above the old ACCENT_CSS there', () => {
+    const [top, bot] = STAGE_GRASS[4];
+    const topContrast = contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(top));
+    const botContrast = contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(bot));
+    expect(topContrast).toBeLessThan(4.5);
+    expect(botContrast).toBeLessThan(4.5);
+    expect(topContrast).toBeGreaterThan(3);
+    expect(botContrast).toBeGreaterThan(2);
+  });
+
+  it('keeps the accent hue, only darker', () => {
+    const accentHue = hue(hexToRgb('#ffb347'));
+    const inkHue = hue(hexToRgb(ACCENT_TEXT_CSS));
+    expect(Math.abs(inkHue - accentHue)).toBeLessThanOrEqual(3);
+  });
+});
+
+// DIM ('#7f93b3' pre-fix) was never retuned when this file's panels went
+// from a dark theme to a near-white one, unlike GAIN/LOSS beside it, whose
+// own comments already say they were darkened for exactly this reason.
+// DIM_INK_CSS is that retune, shared from lifeChrome.ts so LifeScene and
+// LifeLobbyScene can no longer type two copies that drift apart.
+describe('DIM_INK_CSS', () => {
+  it('holds a readable line against the real worst-case panel', () => {
+    expect(contrast(hexToRgb(DIM_INK_CSS), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('holds a readable line against plain white too', () => {
+    expect(contrast(hexToRgb(DIM_INK_CSS), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('stays lighter than DAY_INK, so a dim label still reads as secondary', () => {
+    expect(luminance(hexToRgb(DIM_INK_CSS))).toBeGreaterThan(luminance(hexToRgb('#22406b')));
+  });
+});
+
+// GAIN and LOSS's own comments in LifeScene.ts already claimed to be
+// "darkened from the old night-panel" colours "so it still holds contrast on
+// white" — measured, neither actually did: 3.33:1 and 4.14:1 against plain
+// white, 3.09:1 and 3.84:1 against the worst-case composited panel they
+// actually sit on. Both darkened again here.
+describe('GAIN and LOSS', () => {
+  it('GAIN holds a readable line against the real worst-case panel', () => {
+    expect(contrast(hexToRgb(GAIN), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('LOSS holds a readable line against the real worst-case panel', () => {
+    expect(contrast(hexToRgb(LOSS), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// ghost and rest sit on an opaque white fill (BUTTON_STYLE); primary sits on
+// its own gold fill. Measured pre-fix: ghost 4.42:1, rest 4.04:1 — both
+// under 4.5:1. disabled is left alone; see BUTTON_LABEL_CSS's own comment
+// for why an inactive control's label is exempt.
+describe('BUTTON_LABEL_CSS', () => {
+  it('primary clears 4.5:1 against its own gold fill', () => {
+    expect(
+      contrast(hexToRgb(BUTTON_LABEL_CSS.primary), packedToRgb(BUTTON_STYLE.primary.fill)),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('ghost clears 4.5:1 against its own white fill', () => {
+    expect(
+      contrast(hexToRgb(BUTTON_LABEL_CSS.ghost), packedToRgb(BUTTON_STYLE.ghost.fill)),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('rest clears 4.5:1 against its own white fill', () => {
+    expect(
+      contrast(hexToRgb(BUTTON_LABEL_CSS.rest), packedToRgb(BUTTON_STYLE.rest.fill)),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });

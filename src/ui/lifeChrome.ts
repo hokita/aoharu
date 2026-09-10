@@ -18,6 +18,32 @@ import { cssColor, ensureRoundedRect } from './lifeTextures';
 export const DAY_INK = 0x22406b;
 export const DAY_INK_CSS = cssColor(DAY_INK);
 
+/**
+ * A muted secondary ink — labels, hints, badge counts, an unchanged stat —
+ * always dimmer than DAY_INK, never a fill for anything.
+ *
+ * Retuned for the day palette: the old value (`#7f93b3`) was never touched
+ * when the panels went from a dark theme to this one's near-white, unlike
+ * GAIN/LOSS in `LifeScene`, whose own comments already say they were
+ * darkened for exactly this reason. Measured, it sat at 2.90:1 against the
+ * worst-case composited panel (see `playerColors.test.ts`) and 3.12:1 against
+ * plain white — both well under the 4.5:1 a label has to clear. This value
+ * clears both (4.59:1 and 4.94:1) with room to spare.
+ *
+ * Exported so both scenes read one value instead of each typing the same
+ * literal — the exact duplication `CARD_STRESS_WARN_HEX`'s own comment in
+ * `LifeScene` already warns against, just for a different constant.
+ *
+ * Still short of 4.5:1 wherever it (or DAY_INK, or the accent's own ink)
+ * floats directly over this file's backdrop art with no panel, stroke or
+ * shadow behind it — sky, grass, a building wall. Darkening it enough to
+ * clear 社会人's own dusk-olive grass would take it past black, erasing the
+ * "dim/secondary" weight the name is for. Known, not fixed here — see the
+ * sweep report for every site and its exact numbers.
+ */
+export const DIM_INK = 0x62718a;
+export const DIM_INK_CSS = cssColor(DIM_INK);
+
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 
 /**
@@ -452,17 +478,31 @@ export function drawBackdrop(scene: Phaser.Scene, stage: number): Phaser.GameObj
 
 export type ButtonVariant = 'primary' | 'ghost' | 'rest' | 'disabled';
 
-const BUTTON_STYLE: Record<ButtonVariant, Parameters<typeof ensureRoundedRect>[5]> = {
+// Exported alongside BUTTON_LABEL_CSS so a contrast test can read each
+// label's real fill straight from here rather than a copy of its number
+// that could drift.
+export const BUTTON_STYLE: Record<ButtonVariant, Parameters<typeof ensureRoundedRect>[5]> = {
   primary: { fill: 0xf7c948, stroke: 0xe0a92b },
   ghost: { fill: 0xffffff, stroke: 0xb8d9f7 },
   rest: { fill: 0xffffff, stroke: 0xcfe8bd },
   disabled: { fill: 0xe4e9f0, raised: false },
 };
 
+/**
+ * `ghost` and `rest` are labels on an opaque white fill (see BUTTON_STYLE):
+ * measured, the old values sat at 4.42:1 and 4.04:1 against it, both under
+ * 4.5:1. Darkened, same hue, to 4.93:1 and 5.31:1. `primary`, on its own
+ * gold fill, already clears 4.5:1 (5.97:1) and is untouched.
+ *
+ * `disabled` sits at 1.68:1 against its own pale fill and is left that way:
+ * an inactive control's label is exempt from WCAG 1.4.3, and darkening it
+ * to 4.5:1 would make a dead button read as live. Flagged, not fixed — see
+ * the sweep report.
+ */
 export const BUTTON_LABEL_CSS: Record<ButtonVariant, string> = {
   primary: '#5a4310',
-  ghost: '#4a7bb0',
-  rest: '#5d8a49',
+  ghost: '#4573a6',
+  rest: '#50753e',
   disabled: '#a7b6cd',
 };
 

@@ -24,6 +24,7 @@ import {
   BUTTON_LABEL_CSS,
   buttonTexture,
   DAY_INK_CSS,
+  DIM_INK_CSS,
   drawBackdrop,
   makeButton,
 } from '../ui/lifeChrome';
@@ -32,7 +33,11 @@ import { promptName } from '../ui/nameInput';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
-const DIM = '#7f93b3';
+// Was a bare '#7f93b3' literal, hand-typed here and again in LifeScene —
+// the duplication CARD_STRESS_WARN_HEX's own comment in LifeScene warns
+// against, just for a different value. See DIM_INK_CSS's own comment in
+// lifeChrome.ts for the contrast numbers behind the retune.
+const DIM = DIM_INK_CSS;
 
 const SEAT_TOP = 268;
 const SEAT_HEIGHT = 66;

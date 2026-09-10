@@ -7,6 +7,7 @@ import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
+import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
 import { badgeTexture, tileTexture } from '../ui/lifeTextures';
@@ -34,7 +35,7 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { LifeScene } = await import('../scenes/LifeScene');
+const { GAIN, LOSS, LifeScene } = await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -1167,8 +1168,8 @@ describe('renderEventStats', () => {
       effects: { money: -40, stress: -10 },
     });
 
-    expect(scene.statCells[0].delta.color).toBe('#d1544a');
-    expect(scene.statCells[5].delta.color).toBe('#3f9e6a');
+    expect(scene.statCells[0].delta.color).toBe(LOSS);
+    expect(scene.statCells[5].delta.color).toBe(GAIN);
   });
 
   // Six equally-bright numbers would bury the two that just moved.
@@ -1181,7 +1182,7 @@ describe('renderEventStats', () => {
     });
 
     expect(scene.statCells[0].value.color).toBe('#22406b');
-    expect(scene.statCells[1].value.color).toBe('#7f93b3');
+    expect(scene.statCells[1].value.color).toBe(DIM_INK_CSS);
   });
 
   // A stale row from the previous event would otherwise read as this one's.

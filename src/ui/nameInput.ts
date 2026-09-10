@@ -44,10 +44,12 @@ const NIGHT_PALETTE: PromptPalette = {
  * lifeChrome.ts — this is a DOM control, not a Phaser one, so the values are
  * copied by hand rather than imported, but the confirm control reads as the
  * same accent everywhere else in the redesign. `secondaryInk` is darkened
- * from lifeChrome.ts's ghost ink (#4a7bb0, 4.42:1 on white) to #3d6690, same
- * hue and saturation, 6.0:1 — this modal's text is held to 4.5:1 because it
- * is a form a player reads and types into, not decoration. Do not weaken
- * that: it is what this palette was tuned to.
+ * from lifeChrome.ts's ghost ink — #4a7bb0 at the time this was tuned, since
+ * retuned again to #4573a6 for the same reason (see BUTTON_LABEL_CSS's own
+ * comment) — to #3d6690, same hue and saturation, 6.0:1 on white. This
+ * modal's text is held to 4.5:1 because it is a form a player reads and
+ * types into, not decoration. Do not weaken that: it is what this palette
+ * was tuned to.
  */
 const DAY_PALETTE: PromptPalette = {
   overlayBg: 'rgba(11,18,38,0.6)',
