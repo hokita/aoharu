@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { spinControl, throwPose } from '../ui/lifeDice';
+import { canThrow, spinControl, TUMBLE_FLOOR_MS, throwPose } from '../ui/lifeDice';
 
 describe('spinControl', () => {
   it('waits disabled when it is not this device turn', () => {
@@ -25,6 +25,29 @@ describe('spinControl', () => {
       style: 'primary',
       enabled: true,
     });
+  });
+});
+
+describe('canThrow', () => {
+  // The bug this exists for: one press of サイコロを振る arms なげる！ on the
+  // same button, and the second half of a doubled tap threw the die the
+  // first half had only just picked up — no tumble to watch, and a button
+  // gone grey the moment the player pressed サイコロを振る.
+  it('refuses the tap that armed it', () => {
+    expect(canThrow(1000, 1000)).toBe(false);
+    expect(canThrow(1000, 1080)).toBe(false);
+    expect(canThrow(1000, 1000 + TUMBLE_FLOOR_MS - 1)).toBe(false);
+  });
+
+  it('allows a press made after seeing the button change', () => {
+    expect(canThrow(1000, 1000 + TUMBLE_FLOOR_MS)).toBe(true);
+    expect(canThrow(1000, 2000)).toBe(true);
+  });
+
+  // A die still in hand after a refused write has been there a long time:
+  // なげる！ must stay throwable for the retry.
+  it('allows a die that has been in hand since long before', () => {
+    expect(canThrow(0, 30_000)).toBe(true);
   });
 });
 
