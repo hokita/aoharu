@@ -854,10 +854,12 @@ export class LifeScene extends Phaser.Scene {
       .ellipse(DIE_X, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
       .setDepth(15)
       .setVisible(false);
+    // Untinted, unlike every other life icon: the cube's lit top, front and
+    // shaded side are painted into the SVG, and a tint would flatten the
+    // three tones back into one.
     this.die = this.add
-      .image(DIE_X, DIE_Y, 'life-icon-die-blank')
+      .image(DIE_X, DIE_Y, 'life-icon-die-cube-blank')
       .setScale(DIE_SCALE)
-      .setTint(ACCENT)
       .setDepth(15)
       .setVisible(false);
 

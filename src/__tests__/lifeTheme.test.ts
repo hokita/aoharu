@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { TIERS } from '../core/life/board';
@@ -128,11 +131,25 @@ describe('RANK_MEDAL_TINTS', () => {
   });
 });
 
+// Every icon key names a file under public/, and Phaser answers a 404 with
+// its missing-texture checkerboard rather than an error — so a renamed or
+// unwritten asset shows up as a broken picture in play, never in a test.
+// This is the check that would have caught it.
+describe('LIFE_ICON_FILES', () => {
+  it('names a file that exists for every texture key', () => {
+    for (const [key, file] of Object.entries(LIFE_ICON_FILES)) {
+      const path = fileURLToPath(new URL(`../../public/${file}`, import.meta.url));
+
+      expect(existsSync(path), `${key} -> ${file}`).toBe(true);
+    }
+  });
+});
+
 describe('dieIcon', () => {
   // The roulette shows this face before the first spin; an unloadable key
   // would put Phaser's missing-texture marker in the ring.
   it('backs the idle blank face with a loadable texture', () => {
-    expect(LIFE_ICON_FILES['life-icon-die-blank']).toMatch(/\.svg$/);
+    expect(LIFE_ICON_FILES['life-icon-die-cube-blank']).toMatch(/\.svg$/);
   });
 
   it('maps every roll to its own loadable face', () => {
@@ -152,7 +169,7 @@ describe('dieIcon', () => {
   // situation the card exists to create.
   it('falls back to the blank face for a roll the die has no picture of', () => {
     for (const roll of [0, 7, 9, 15, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(dieIcon(roll)).toBe('life-icon-die-blank');
+      expect(dieIcon(roll)).toBe('life-icon-die-cube-blank');
     }
   });
 
