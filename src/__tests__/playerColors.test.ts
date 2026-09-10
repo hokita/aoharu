@@ -234,19 +234,22 @@ describe('ACCENT_TEXT_CSS', () => {
 });
 
 // The floating splashes (stage-advance, 就職, カード/きゅうけい/給料, 入試's
-// verdict and detail line), plus stageText and the lobby's subtitle/status
-// line, sit directly over board art with no panel, scrim or shadow behind
-// them — no single ink can clear 4.5:1 against every stage's grass without
-// losing what it is meant to look like (ACCENT_CSS stops reading as amber;
-// DIM stops reading as dim). FLOAT_STROKE_CSS gives each a controlled
+// verdict and detail line), plus the lobby's subtitle/status line, sit
+// directly over board art with no panel, scrim or shadow behind them — no
+// single ink can clear 4.5:1 against every stage's grass without losing
+// what it is meant to look like (ACCENT_CSS stops reading as amber; DIM
+// stops reading as dim). FLOAT_STROKE_CSS gives each a controlled
 // background instead: a stroke around every glyph, so contrast is measured
 // against the stroke colour, not whatever the board happens to be showing.
+// (`stageText` used to be one of these too, before the header redesign put
+// it on its own white banner — see LifeScene's `buildHeader` — so it no
+// longer needs FLOAT_STROKE_CSS at all.)
 describe('FLOAT_STROKE_CSS (floating splash text over board art)', () => {
   it('ACCENT_CSS (the floating splashes’ fill) holds a readable line against the stroke', () => {
     expect(contrast(hexToRgb('#ffb347'), hexToRgb(FLOAT_STROKE_CSS))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('DIM_FLOAT_CSS (stageText’s, and 入試’s fail-text/detail-line, fill) holds a readable line against the stroke', () => {
+  it('DIM_FLOAT_CSS (入試’s fail-text/detail-line fill) holds a readable line against the stroke', () => {
     expect(contrast(hexToRgb(DIM_FLOAT_CSS), hexToRgb(FLOAT_STROKE_CSS))).toBeGreaterThanOrEqual(
       4.5,
     );

@@ -127,7 +127,17 @@ import {
   type TapPhase,
   turnKind,
 } from '../ui/lifeEvent';
-import { PAWN_ORIGIN_X, PAWN_ORIGIN_Y, tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import {
+  FEET_UNITS,
+  HEAD_CENTER_UNITS,
+  PAWN_HEIGHT,
+  PAWN_ORIGIN_X,
+  PAWN_ORIGIN_Y,
+  PAWN_SCALE,
+  tileAngle,
+  tileCenter,
+  tokenCenter,
+} from '../ui/lifeLayout';
 import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
   badgeTexture,
@@ -152,7 +162,7 @@ import {
   STAT_ICONS,
   TIER_THEME,
 } from '../ui/lifeTheme';
-import { PLAYER_TEXT_CSS } from '../ui/playerColors';
+import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
@@ -207,8 +217,10 @@ export const LOSS = '#b24a3f';
  * instead of redeclared so the two files can no longer drift apart.
  *
  * Not for a label that floats directly over board art with nothing else
- * behind it — `stageText` and the exam splash's own detail line use
- * `DIM_FLOAT_CSS` and a stroke instead; see that constant's own comment.
+ * behind it — the exam splash's own detail line uses `DIM_FLOAT_CSS` and a
+ * stroke instead; see that constant's own comment. (`stageText` used to as
+ * well, before it moved onto the header's own white banner — see
+ * `buildHeader`.)
  */
 const DIM = DIM_INK_CSS;
 /** The near-white every panel sits on. */
@@ -294,8 +306,50 @@ const COMMIT_STALLED_MS = 6000;
 /** One full turn of the waiting ring. */
 const SPINNER_TURN = 900;
 
-/** Where the stage name sits, in the band between the stat HUD and TURN_Y. */
-const STAGE_LABEL_Y = 124;
+/**
+ * The header: 青春 wordmark top-left, the stage name in a white banner with
+ * a pink underline, and the turn banner below it — per the redesign spec's
+ * HUD section. All three sit above the board band and below ⏸
+ * (PAUSE_BUTTON_X/Y below): the wordmark and both banners are centred or
+ * left-aligned well clear of ⏸'s own x-range (364–408), so the two never
+ * compete for the same pixels even though their y-ranges overlap.
+ *
+ * The header's own bottom edge (TURN_BANNER_Y + TURN_BANNER_HEIGHT/2 = 150)
+ * sits 39px clear of the board's own top edge — tileCenter(0) is (44, 218)
+ * and スタート's cap is CHIP_SIZE+14 (58) across, so its top edge is 189.
+ */
+const WORDMARK_X = 20;
+const WORDMARK_Y = 30;
+
+/** The stage name's own banner, and the pink bar directly under it. */
+const STAGE_BANNER_Y = 66;
+const STAGE_BANNER_WIDTH = 200;
+const STAGE_BANNER_HEIGHT = 32;
+const STAGE_UNDERLINE_HEIGHT = 4;
+/**
+ * ゴール's own pink (see lifeTextures.ts's endpoint fills) — the one pink
+ * already in the day palette, reused here rather than inventing a second.
+ */
+const STAGE_UNDERLINE_FILL = 0xef6f8e;
+
+/** The turn banner: the portrait on the left, the existing turn text to its right. */
+const TURN_BANNER_Y = 122;
+const TURN_BANNER_WIDTH = 260;
+const TURN_BANNER_HEIGHT = 56;
+/** The portrait's own circle, inset from the turn banner's left edge. */
+const PORTRAIT_RADIUS = 19;
+const PORTRAIT_X = WIDTH / 2 - TURN_BANNER_WIDTH / 2 + 16 + PORTRAIT_RADIUS;
+const PORTRAIT_Y = TURN_BANNER_Y;
+/** How much bigger than its native size the portrait draws the pawn — a
+ *  close-up crop needs more scale than the on-board token does. */
+const PORTRAIT_SCALE = 1.4;
+/** The ring around the portrait, tinted to the seat whose turn it is. */
+const PORTRAIT_RING_WIDTH = 3;
+/** Where the turn text sits: centred in the banner's own remaining width,
+ *  right of the portrait, not the banner's full centre. */
+const TURN_TEXT_X =
+  (PORTRAIT_X + PORTRAIT_RADIUS + 12 + (WIDTH / 2 + TURN_BANNER_WIDTH / 2 - 16)) / 2;
+
 /** How long the stage splash holds before the new board fades in under it. */
 const STAGE_SPLASH_HOLD = 900;
 /** Tokens glide back to スタート under the splash in this long. */
@@ -459,9 +513,6 @@ const REST_BUTTON_X = 360;
 const SMALL_BUTTON_WIDTH = 80;
 export const TURN_BUTTON_HEIGHT = 62;
 
-/** Where the turn banner sits, between the stat HUD and the board. */
-const TURN_Y = 150;
-
 /**
  * ⏸, top-right corner: opens きゅうけい, which holds メニューへ and リセット
  * (task 11 moved both off the board and behind this one button). Round, per
@@ -591,6 +642,14 @@ export class LifeScene extends Phaser.Scene {
   /** The fill half of ストレス's small bar; the track beside it never changes. */
   private stressBarFill!: Phaser.GameObjects.Rectangle;
   private turnText!: Phaser.GameObjects.Text;
+  /**
+   * The turn banner's portrait — drawPawn's own art, reused rather than
+   * redrawn (see buildHeader) — and the ring around it that carries the
+   * seat's colour. Both are updated wherever turnText itself is: see
+   * renderTurn's own call to updateTurnPortrait.
+   */
+  private turnPortrait!: Phaser.GameObjects.Image;
+  private turnPortraitRing!: Phaser.GameObjects.Arc;
   private die!: Phaser.GameObjects.Image;
   private dieShadow!: Phaser.GameObjects.Ellipse;
   /** True from ルーレット's press until the throw begins or is cancelled. */
@@ -778,26 +837,9 @@ export class LifeScene extends Phaser.Scene {
     this.drawBoardChrome();
     this.boardLayer = this.add.container(0, 0);
     this.paintStage(0);
-    // Sits directly over the backdrop (sky or a building, depending on
-    // stage) with no panel behind it — DIM_FLOAT_CSS and a stroke, not DIM,
-    // for the same reason the splashes below carry one. See DIM_FLOAT_CSS's
-    // own comment in lifeChrome.ts.
-    this.stageText = this.add
-      .text(WIDTH / 2, STAGE_LABEL_Y, STAGE_NAMES[0], {
-        ...TEXT_STYLE,
-        fontSize: '15px',
-        color: DIM_FLOAT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(15),
-      })
-      .setOrigin(0.5);
+    this.buildHeader();
     this.buildStatCard();
 
-    this.turnText = this.add
-      // Centre-aligned for the one two-line string it ever shows, the
-      // choosing banner; single lines are unaffected.
-      .text(WIDTH / 2, TURN_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
-      .setOrigin(0.5);
     // Hidden until someone rolls. Depth sits between the tokens (10) and
     // the overlays (20): the die is thrown over the board, never over a
     // popup.
@@ -1139,6 +1181,122 @@ export class LifeScene extends Phaser.Scene {
         );
       }
     });
+  }
+
+  /**
+   * The header, per the redesign spec's HUD section: 青春 wordmark top-left,
+   * the stage name in a white banner with a pink underline, and the turn
+   * banner below it carrying the current player's portrait.
+   *
+   * The portrait is `drawPawn`'s own art (`PAWN_TEXTURES`, already one
+   * texture per seat), not new art: scaled up, clipped to a circle, framed
+   * with a ring in the seat's own colour. No turn logic lives here or in
+   * `updateTurnPortrait` below — both only read `state.turn`, exactly what
+   * `turnText` already reads, and are called from the same place
+   * (`renderTurn`) on the same path.
+   */
+  private buildHeader(): void {
+    this.add
+      .text(WORDMARK_X, WORDMARK_Y, '青春', { ...TEXT_STYLE, fontSize: '26px', fontStyle: 'bold' })
+      .setOrigin(0, 0.5);
+
+    // The stage banner: white, with a pink underline peeking out from
+    // beneath its bottom edge.
+    this.add.rectangle(
+      WIDTH / 2,
+      STAGE_BANNER_Y + STAGE_BANNER_HEIGHT / 2,
+      STAGE_BANNER_WIDTH,
+      STAGE_UNDERLINE_HEIGHT,
+      STAGE_UNDERLINE_FILL,
+    );
+    this.add.image(
+      WIDTH / 2,
+      STAGE_BANNER_Y,
+      ensureRoundedRect(
+        this,
+        'life-header-stage-banner',
+        STAGE_BANNER_WIDTH,
+        STAGE_BANNER_HEIGHT,
+        10,
+        {
+          fill: PANEL_FILL,
+          raised: false,
+        },
+      ),
+    );
+    this.stageText = this.add
+      .text(WIDTH / 2, STAGE_BANNER_Y, STAGE_NAMES[0], { ...TEXT_STYLE, fontSize: '15px' })
+      .setOrigin(0.5);
+
+    // The turn banner: the portrait on the left, the turn text to its
+    // right — both updated together in updateTurnPortrait/renderTurn.
+    this.add.image(
+      WIDTH / 2,
+      TURN_BANNER_Y,
+      ensureRoundedRect(
+        this,
+        'life-header-turn-banner',
+        TURN_BANNER_WIDTH,
+        TURN_BANNER_HEIGHT,
+        14,
+        {
+          fill: PANEL_FILL,
+          raised: false,
+        },
+      ),
+    );
+    this.turnPortrait = this.add
+      .image(PORTRAIT_X, PORTRAIT_Y, PAWN_TEXTURES[0])
+      // Origin, not a container offset: (0.5, headCentreFraction) puts the
+      // *head's* centre — not the whole sprite's — at (PORTRAIT_X,
+      // PORTRAIT_Y), regardless of PORTRAIT_SCALE (Phaser scales a game
+      // object about its own origin). headCentreLocalY is drawPawn's own
+      // head-centre landmark (see lifeLayout.ts's HEAD_CENTER_UNITS),
+      // computed here rather than re-derived, so a future pawn rescale
+      // carries this crop with it instead of leaving it pointed at the
+      // old head position.
+      .setOrigin(
+        0.5,
+        (PAWN_HEIGHT - FEET_UNITS * PAWN_SCALE - HEAD_CENTER_UNITS * PAWN_SCALE) / PAWN_HEIGHT,
+      )
+      .setScale(PORTRAIT_SCALE);
+    // Added (not `make.graphics`, which this file's other Graphics uses only
+    // ever bake into a texture and then destroy) and hidden, not left
+    // untracked: a GeometryMask's source only supplies geometry — Phaser
+    // never renders it through the normal display-list pass regardless of
+    // `visible` — so hiding it costs nothing, and adding it means Phaser's
+    // own scene-shutdown destroys it on the next visit exactly the way it
+    // already destroys stageText/turnText/the tokens, rather than leaking
+    // one Graphics object per visit to this scene.
+    const portraitMask = this.add.graphics().setVisible(false);
+    portraitMask.fillStyle(0xffffff);
+    portraitMask.fillCircle(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_RADIUS);
+    this.turnPortrait.setMask(portraitMask.createGeometryMask());
+    this.turnPortraitRing = this.add.circle(
+      PORTRAIT_X,
+      PORTRAIT_Y,
+      PORTRAIT_RADIUS + PORTRAIT_RING_WIDTH / 2,
+    );
+    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[0]);
+
+    this.turnText = this.add
+      // Centre-aligned for the one two-line string it ever shows, the
+      // choosing banner; single lines are unaffected.
+      .text(TURN_TEXT_X, TURN_BANNER_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
+      .setOrigin(0.5);
+  }
+
+  /**
+   * Sets the turn banner's portrait to whoever `state.turn` is — the same
+   * player `renderTurn` (its only caller) already names in `turnText`, read
+   * the same way (`seatOfPlayer`, falling back to the player index) every
+   * other per-seat visual in this file does (see `syncTokens`/`renderStatus`).
+   * No turn logic: this only chooses which already-drawn texture to show.
+   */
+  private updateTurnPortrait(state: LifeState): void {
+    const seat = seatOfPlayer(this.room, state.turn) ?? state.turn;
+    this.turnPortrait.setTexture(PAWN_TEXTURES[seat]);
+    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[seat]);
   }
 
   /**
@@ -1768,6 +1926,11 @@ export class LifeScene extends Phaser.Scene {
   private renderTurn(): void {
     const state = this.state;
     if (state === null) return;
+
+    // Always whoever state.turn is, regardless of which of the branches
+    // below turnText itself takes — the portrait names whose turn it is,
+    // the same thing every one of those branches is already about.
+    this.updateTurnPortrait(state);
 
     if (this.myPlayerIndex() === null) {
       this.turnText.setText('かんせん中');
