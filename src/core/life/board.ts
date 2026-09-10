@@ -508,6 +508,8 @@ export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
 const UI_TEXT =
   '人生ゲームルーレットをまわして、ゴールへ' +
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
+  // The header's 青春 wordmark (LifeScene.ts's buildHeader).
+  '青春' +
   // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
   // The spin button's resting/roll phase, and its throw phase.

@@ -343,6 +343,15 @@ describe('LIFE_GLYPHS', () => {
 
     expect(missing).toEqual([]);
   });
+
+  // The header's 青春 wordmark (LifeScene.ts's buildHeader) — drawn once at
+  // scene creation with no ensureGlyphs call around it, so a missing glyph
+  // here would render in the fallback font for the whole session.
+  it('covers the header wordmark', () => {
+    const missing = [...new Set('青春')].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
 });
 
 describe('downgradeTier', () => {
