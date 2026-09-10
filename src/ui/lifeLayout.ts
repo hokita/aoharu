@@ -36,26 +36,30 @@ export const TILE_SIZE = 54;
  * see `PAWN_SCALE` below — scale with it), so the shape this file reasons
  * about and the shape actually painted to the canvas can never drift apart.
  *
- * FIX G replaced this file's `TOKEN_RADIUS` (a single scalar, i.e. a circle)
- * with the pawn's real width and height, because the pawn was never a
- * circle: it is 21×38 at FIX F's size, nearly twice as tall as wide, and
- * every clearance check that compared a *distance* against `2×TOKEN_RADIUS`
- * was quietly modelling a disc that would clear a neighbour edge-on but
- * collide with one it approached broadside — which is exactly what FIX F's
- * own "same-square" and "global separation" tests missed (see FIX G's own
- * report for the sweep: 76 same-square overlaps nobody could see, 12
- * cross-square ones the circle math called "clear" at up to −16px). A width
- * and a height are the right primitive for a rectangle; a radius never was.
+ * A width and a height, not a radius: earlier history here (FIX G) modelled
+ * the pawn as a circle (`TOKEN_RADIUS`) and paid for it — the pawn is
+ * nearly twice as tall as wide, and a circle clears a neighbour edge-on
+ * exactly as readily as one approached broadside, which is backwards for a
+ * rectangle. `TOKEN_RADIUS` is retired for good; every clearance rule below
+ * derives from this box.
  *
- * FIX G also shrinks the pawn itself, from FIX F's 21×38 to 15×27: proved by
- * exhaustive search (see the report) that *no* offset/cluster geometry at
- * 21×38 clears both of FIX G's rules (strict cross-square separation, and
- * same-square head visibility) at once — the pawn was still too big for
- * this board's ~54px spacing once measured correctly. 15 is 21 rescaled by
- * 15:21 ≈ 0.714; 27 keeps the exact 1.8× (54:30) height:width ratio FIX F
- * introduced (15 × 1.8 = 27 exactly, no rounding needed).
+ * FIX F/FIX G shrank this twice chasing strict non-overlap — 30×54 → 21×38
+ * → 15×27 — because at this board's ~54px spacing, a 30-wide pawn cannot
+ * be kept fully clear of a neighbouring square's pawn at every bend. The
+ * owner reviewed the rendered (shrunk) board and ruled the other way:
+ * legible, correctly-proportioned characters matter more than guaranteed
+ * cross-square separation, and the pawn is restored to 30×54 — its
+ * originally-approved size, and the size `lifeChrome`'s lobby seats (0.9
+ * scale) and status rows (0.8 scale) were themselves tuned against, before
+ * either shrink. Overlap between two different squares' pawns near a bend
+ * is accepted, not fixed away by shrinking the sprite a third time — see
+ * `tokenCenter`'s own comment for what changed instead: the *same-square*
+ * head-visibility rule stays a strict pass/fail, and the *cross-square*
+ * rule becomes best-effort, tuned to the least-bad offsets found, with the
+ * resulting worst case recorded as a floor in `lifeLayout.test.ts` so it
+ * can't silently get worse.
  */
-export const PAWN_WIDTH = 15;
+export const PAWN_WIDTH = 30;
 /** See `PAWN_WIDTH`'s own comment for the ratio this preserves. */
 export const PAWN_HEIGHT = Math.round(PAWN_WIDTH * 1.8);
 
@@ -235,30 +239,46 @@ export function tileAngle(index: number): number {
 
 /**
  * A shared perpendicular shift applied to every seat's own `across` below,
- * before folding to whichever side of the path fits. Not "distance to clear
- * the tile's icon" any more (see `PAWN_WIDTH`'s own comment) — just one more
- * knob the FIX G sweep turned alongside `SEAT_OFFSETS`.
+ * before folding to whichever side of the path fits.
+ *
+ * Zero: at the restored 30×54 pawn size, offsetting the whole cluster
+ * further out doesn't help either rule (see `SEAT_OFFSETS`'s own comment)
+ * — the search that produced the numbers below found the best worst-case
+ * cross-square clearance with the cluster centred on the tile, every seat's
+ * own `along`/`across` doing all the work.
  */
-const TOKEN_OFFSET = 4.5;
+const TOKEN_OFFSET = 0;
 
 /**
  * Each seat's spot within the cluster, in path-local coordinates — `along`
  * the direction of travel, `across` it — added to `TOKEN_OFFSET` before
  * rotating into world space by the square's own `angle` (see `tokenCenter`).
  *
- * Not a 2×2 grid any more. FIX F's cluster was a rectangle (`±CLUSTER` on
- * both axes for every seat) because a rectangle is what "four seats, two
- * along the path and two across it" suggests — but FIX G needed two
- * *different* rules at once (strict cross-square separation; same-square
- * *head* visibility, not full separation) that a single shared `CLUSTER`
- * radius cannot satisfy simultaneously at any pawn size this board's
- * spacing allows (proved by exhaustive search over `TOKEN_OFFSET × CLUSTER`,
- * both symmetric and independently-scaled per axis — see the report). What
- * *does* work, found by the same search freed to place all four seats
- * independently: two seats (1, 2) spread wide across the path, near-level
- * with the tile centre along it; the other two (0, 3) spread along the
- * path, offset only a little across it, biased toward seat 2's side so
- * every pairwise head check clears with margin rather than exactly zero.
+ * Restored to the pawn's original 30×54 size (see `PAWN_WIDTH`'s own
+ * comment) — the owner's ruling, not a review finding: legible characters
+ * over guaranteed non-overlap. A 30-wide pawn cannot be kept clear of a
+ * different square's pawn at every bend on this board's ~54px spacing —
+ * exhaustively re-confirmed for this size specifically, the same way FIX
+ * G confirmed it for the pawn it shrank to — so `tokenCenter` below now
+ * enforces two *different*-strength rules, not one:
+ *
+ * - **Same square: still strict.** No seat's head may sit fully behind a
+ *   different seat's torso. This did not get any easier to satisfy than
+ *   it was for the smaller pawn, but the board doesn't need it to: it's a
+ *   same-square check, and the search below still clears it with margin.
+ * - **Different squares: best-effort.** No longer "must never overlap" —
+ *   that's impossible at this size — but "chosen to minimise how badly
+ *   they can". The numbers below are the result of a search (annealing,
+ *   many random restarts, hundreds of thousands of trial placements) that
+ *   maximises the worst-case cross-square clearance subject to the
+ *   same-square rule still holding: found ceiling ≈ −25px (that is, in the
+ *   worst case at a bend, two different-square pawns' boxes overlap by
+ *   about 25px — the search converged to this same neighbourhood, ±1px,
+ *   from dozens of independent random restarts, so this is a real ceiling
+ *   for a 30-wide pawn on this spacing, not a search artifact). Recorded
+ *   as a floor in `lifeLayout.test.ts` so a future change can't quietly
+ *   make it worse without the test catching it.
+ *
  * Seat order matters here — seats are drawn in index order in `LifeScene`
  * (`this.tokens[0]` first, `this.tokens[3]` last, same z-depth), so a
  * *higher*-numbered seat visually sits in front of a lower one at the same
@@ -266,10 +286,10 @@ const TOKEN_OFFSET = 4.5;
  * an arbitrary one.
  */
 const SEAT_OFFSETS: { along: number; across: number }[] = [
-  { along: -15.0, across: -4.5 },
-  { along: -2.0, across: 16.0 },
-  { along: -2.0, across: -16.0 },
-  { along: 11.0, across: -6.5 },
+  { along: -25.0, across: 4.0 },
+  { along: 2.5, across: -27.0 },
+  { along: -2.5, across: 27.0 },
+  { along: 25.0, across: -7.0 },
 ];
 /** The cluster's own reach perpendicular to the path — the widest any one
  *  seat sits from the path, before `TOKEN_OFFSET` — used below to decide
@@ -281,28 +301,30 @@ const EDGE = PAWN_WIDTH / 2 + 8;
 /**
  * Where player `seat`'s token sits on square `index`.
  *
- * FIX G's cluster (see `SEAT_OFFSETS`'s own comment) satisfies two rules,
- * not one — because one rule alone is geometrically impossible for a pawn
- * this size on this board (see the report):
+ * Two rules, of different strength (see `SEAT_OFFSETS`'s own comment for
+ * why they can't both be strict at this pawn size):
  *
- * - **Different squares: strict.** No two tokens on different squares may
- *   have overlapping `PAWN_WIDTH × PAWN_HEIGHT` bounding boxes, anywhere on
- *   the board. Two players on different stops reading as one figure is the
- *   failure that actually misleads a player about where anyone is.
- * - **Same square: heads stay visible.** Four tokens on one stop are
- *   allowed to overlap — normal for a board game, and the approved mockup
- *   already draws characters standing on their tiles, not clear of them —
- *   but no seat's head (see `HEAD_RADIUS`/`HEAD_CENTER_DY`) may sit fully
- *   behind a different seat's torso (`BODY_HALF_WIDTH`/`BODY_CENTER_DY`/
+ * - **Same square: strict.** Four tokens on one stop are allowed to
+ *   overlap — normal for a board game, and the approved mockup already
+ *   draws characters standing on their tiles, not clear of them — but no
+ *   seat's head (see `HEAD_RADIUS`/`HEAD_CENTER_DY`) may sit fully behind a
+ *   different seat's torso (`BODY_HALF_WIDTH`/`BODY_CENTER_DY`/
  *   `BODY_HALF_HEIGHT`). A cluster of bodies reads as a crowd; a hidden head
- *   reads as a missing player.
+ *   reads as a missing player. Checked as a hard pass/fail, every square,
+ *   in `lifeLayout.test.ts`.
+ * - **Different squares: best-effort.** A 30×54 pawn cannot be kept fully
+ *   clear of a neighbouring square's pawn at every bend on this board's
+ *   ~54px spacing — accepted by the owner, not fixed by shrinking the
+ *   sprite again. `SEAT_OFFSETS` was chosen to *maximise* the worst-case
+ *   clearance rather than guarantee it; `lifeLayout.test.ts` records that
+ *   worst case as a floor, so it can be tracked and can't silently regress,
+ *   without pretending the overlap is gone.
  *
- * Both are checked, every index × every seat pair, in `lifeLayout.test.ts` —
- * not modelled as circles: FIX F's own same-square and cross-square tests
- * used `2×TOKEN_RADIUS` (a distance-between-centres check, i.e. a disc),
- * which is why 76 same-square overlaps and 12 cross-square ones — one at
- * −16px — passed unnoticed for a 21×38 pawn that was never a disc. Measure
- * the shapes as they actually are.
+ * Measured as real `PAWN_WIDTH × PAWN_HEIGHT` boxes, not circles — a circle
+ * clears a neighbour approached edge-on exactly as readily as one
+ * approached broadside, which is backwards for a pawn nearly twice as tall
+ * as wide, and is why an earlier, circle-based version of this same check
+ * (see `PAWN_WIDTH`'s own comment) passed overlaps it should have caught.
  *
  * A side that would put the token off the canvas folds to the other one —
  * on the vertical runs the outward side is off-screen entirely.

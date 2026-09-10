@@ -100,54 +100,70 @@ describe('tokenCenter', () => {
     }
   });
 
-  // FIX G replaced this describe block's two clearance tests. Both of them
-  // — same-square separation and the global (cross-square) sweep — used to
-  // compare the *distance between two centres* against `2 × TOKEN_RADIUS`.
-  // That is a circle-collision check, and the pawn was never a circle: it
-  // is `PAWN_WIDTH × PAWN_HEIGHT`, nearly twice as tall as wide. A circle
-  // check clears a neighbour approached edge-on (along the narrow axis)
-  // exactly as readily as one approached broadside (along the wide axis),
-  // which is backwards — and it is why both tests kept passing while an
-  // exhaustive re-sweep with real axis-aligned boxes found 76 same-square
-  // overlaps and 12 cross-square ones (worst: −16.36px) that the shipped
-  // geometry actually had. Rebuilt below as two separate rules, because one
-  // rule alone is geometrically impossible for a pawn this size on this
-  // board — proved by exhaustive search, not assumed (see the FIX G
-  // report):
+  // The pawn is back to its originally-approved 30×54 size (the owner's
+  // ruling, not a review finding — see PAWN_WIDTH's own comment): legible
+  // characters over guaranteed non-overlap. That makes Tier 1 below
+  // best-effort rather than strict, because strict is geometrically
+  // impossible for a pawn this size at this board's ~54px spacing (proved
+  // by exhaustive search — see SEAT_OFFSETS's own comment). Two tiers,
+  // different strength:
   //
-  // - Tier 1, `boundingBoxesOverlap` below: two tokens on *different*
-  //   squares must never have overlapping bounding boxes, full stop. This
-  //   is the case that actually misleads a player — two people on
-  //   different stops reading as one figure.
+  // - Tier 1, `crossSquareMargin` below: two tokens on *different* squares
+  //   are no longer required to clear each other — accepted, since the
+  //   pawn is too wide for that at this spacing — but `SEAT_OFFSETS` was
+  //   chosen to *maximise* the worst case, so this test pins that worst
+  //   case as a floor. A future change that makes the overlap worse (a
+  //   smaller margin, i.e. a more negative number) fails here; a change
+  //   that improves it only needs the floor moved up, not down.
   // - Tier 2: four tokens sharing *one* square are allowed to overlap (a
   //   cluster reads as a crowd, and the approved mockup already draws
   //   characters standing on their own tiles) — but no seat's head may be
   //   fully hidden behind a different seat's torso. A hidden head reads as
-  //   a missing player, which is the failure that still matters here.
+  //   a missing player, which is the failure that still matters here, and
+  //   this rule stays strict pass/fail.
 
-  /** Tier 1's shape check: `true` iff two `PAWN_WIDTH × PAWN_HEIGHT` boxes,
-   *  centred on `a` and `b`, overlap at all. */
-  function boundingBoxesOverlap(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
-    return Math.abs(a.x - b.x) < PAWN_WIDTH && Math.abs(a.y - b.y) < PAWN_HEIGHT;
+  /**
+   * Tier 1's shape measure: how far apart two `PAWN_WIDTH × PAWN_HEIGHT`
+   * boxes, centred on `a` and `b`, actually sit — not a boolean.
+   * Non-negative once either axis clears (the true separating-axis gap on
+   * whichever axis separates them); negative when they overlap on both
+   * axes, in which case it is the *smaller* of the two axes' overlap depths
+   * (the shortest push that would separate them) — so "closer to zero" is
+   * always "less overlap", on either side of zero.
+   */
+  function crossSquareMargin(a: { x: number; y: number }, b: { x: number; y: number }): number {
+    const dx = Math.abs(a.x - b.x);
+    const dy = Math.abs(a.y - b.y);
+    return Math.max(dx - PAWN_WIDTH, dy - PAWN_HEIGHT);
   }
 
   // Every pair of slots on the board, not a sampled one — a bend doubles
   // the path back on itself, so two squares distant in index can still sit
   // close in space; sampling only nearby indices is exactly how FIX F's
   // predecessor missed its corner cases.
-  it('never lets two tokens on different squares appear as one figure', () => {
+  it('keeps the worst-case cross-square clearance no worse than the offsets were tuned for', () => {
     const slots: { index: number; x: number; y: number }[] = [];
     for (let index = 0; index < STAGE_LENGTH; index++) {
       for (const seat of SEATS) slots.push({ index, ...tokenCenter(index, seat) });
     }
 
+    let worst = Infinity;
     for (let i = 0; i < slots.length; i++) {
       for (let j = i + 1; j < slots.length; j++) {
         if (slots[i].index === slots[j].index) continue;
 
-        expect(boundingBoxesOverlap(slots[i], slots[j])).toBe(false);
+        worst = Math.min(worst, crossSquareMargin(slots[i], slots[j]));
       }
     }
+
+    // Measured floor for the shipped SEAT_OFFSETS/TOKEN_OFFSET: about
+    // −25.5px (a 25.5px bounding-box overlap in the worst case, at a bend)
+    // — the ceiling an exhaustive search (annealing, hundreds of random
+    // restarts) converged to for a 30×54 pawn on this board, subject to
+    // Tier 2 still holding. A little slack below that measured value, not
+    // the exact number, so this doesn't flake on float rounding; a
+    // regression big enough to matter still fails it.
+    expect(worst).toBeGreaterThan(-26);
   });
 
   // Tier 2. Seats are drawn in index order in LifeScene (`this.tokens[0]`
