@@ -11,8 +11,15 @@ import { HEIGHT, WIDTH } from '../gameConfig';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
-import { tileCenter } from '../ui/lifeLayout';
-import { badgeTexture, CHIP_PAD, CHIP_SIZE, tileTexture } from '../ui/lifeTextures';
+import { tileAngle, tileCenter } from '../ui/lifeLayout';
+import {
+  badgeTexture,
+  CHIP_PAD,
+  CHIP_SIZE,
+  tileTexture,
+  YOU_RING_ENDPOINT_SCALE,
+  YOU_RING_TEXTURES,
+} from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
@@ -271,6 +278,242 @@ describe('renderStatus', () => {
     scene.renderStatus();
 
     expect(scene.statusRows.map((row) => row.name.text)).toEqual(['▶ ひろ', 'さくら', '', '']);
+  });
+});
+
+/** The ring round your own square, as much of it as showYouRing drives. */
+function fakeRing() {
+  return {
+    x: 0,
+    y: 0,
+    rotation: 0,
+    scale: 1,
+    texture: '',
+    visible: false,
+    setPosition(x: number, y: number) {
+      this.x = x;
+      this.y = y;
+      return this;
+    },
+    setRotation(rotation: number) {
+      this.rotation = rotation;
+      return this;
+    },
+    setScale(scale: number) {
+      this.scale = scale;
+      return this;
+    },
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+/** One board token: the three calls syncTokens makes on each. */
+function fakeToken() {
+  return {
+    x: 0,
+    y: 0,
+    texture: '',
+    visible: false,
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setPosition(x: number, y: number) {
+      this.x = x;
+      this.y = y;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+/** A stand-in for the parts of LifeScene that the ring touches. */
+function fakeRingScene(clientId: string) {
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId,
+    tokens: Array.from({ length: 4 }, () => fakeToken()),
+    youRing: fakeRing(),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    showYouRing: LifeScene.prototype['showYouRing'],
+    syncTokens: LifeScene.prototype['syncTokens'],
+  };
+}
+
+// The board's own answer to "which of these four is me, and which square am
+// I standing on" — the question four blazers and a huddle at every bend
+// could not answer on their own.
+describe('showYouRing', () => {
+  it('rings the square, turned the way the path runs through it', () => {
+    const scene = fakeRingScene('cid-a');
+
+    scene.showYouRing(7);
+
+    expect(scene.youRing.visible).toBe(true);
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(7));
+    expect(scene.youRing.rotation).toBe(tileAngle(7));
+  });
+
+  // The same reason every other per-player visual in the scene is keyed by
+  // seat: this device owns player 1, who sits in seat 2, so the ring is P3's
+  // blue — the colour of the blazer standing in it.
+  it('wears the seat colour of the player it belongs to', () => {
+    const scene = fakeRingScene('cid-c');
+
+    scene.showYouRing(3);
+
+    expect(scene.youRing.texture).toBe(YOU_RING_TEXTURES[2]);
+  });
+
+  it('grows on the two endpoints, whose chips are bigger', () => {
+    const scene = fakeRingScene('cid-a');
+
+    scene.showYouRing(0);
+    expect(scene.youRing.scale).toBe(YOU_RING_ENDPOINT_SCALE);
+
+    scene.showYouRing(GOAL_INDEX);
+    expect(scene.youRing.scale).toBe(YOU_RING_ENDPOINT_SCALE);
+
+    scene.showYouRing(1);
+    expect(scene.youRing.scale).toBe(1);
+  });
+
+  it('takes the ring away for a spectator, who owns no square', () => {
+    const scene = fakeRingScene('cid-watcher');
+
+    scene.showYouRing(4);
+
+    expect(scene.youRing.visible).toBe(false);
+  });
+
+  it('takes the ring away when asked for no square at all', () => {
+    const scene = fakeRingScene('cid-a');
+
+    scene.showYouRing(4);
+    scene.showYouRing(null);
+
+    expect(scene.youRing.visible).toBe(false);
+  });
+});
+
+describe('syncTokens', () => {
+  it('rings the square this device’s own player stands on', () => {
+    const scene = fakeRingScene('cid-c');
+    const others = { ...player('ひろ'), position: 5 };
+    const mine = { ...player('さくら'), position: 12 };
+
+    scene.syncTokens(stateOf(others, mine));
+
+    expect(scene.youRing.visible).toBe(true);
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(12));
+  });
+
+  it('draws no ring for a spectator', () => {
+    const scene = fakeRingScene('cid-watcher');
+
+    scene.syncTokens(stateOf(player('ひろ'), player('さくら')));
+
+    expect(scene.youRing.visible).toBe(false);
+  });
+
+  // A room can seat a player whose state has not arrived yet — the ring must
+  // not read past the end of the players array to find them.
+  it('draws no ring for a seat the state has no player for', () => {
+    const scene = fakeRingScene('cid-c');
+
+    scene.syncTokens(stateOf(player('ひろ')));
+
+    expect(scene.youRing.visible).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for the parts of LifeScene that `walk` touches. Each hop is a
+ * counter tween, so the walk is driven here by firing the captured configs'
+ * own `onComplete` in order — the same chain Phaser's clock would run.
+ */
+function fakeWalkScene(clientId: string) {
+  const counters: Record<string, unknown>[] = [];
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId,
+    counters,
+    tokens: Array.from({ length: 4 }, () => ({
+      ...fakeToken(),
+      setScale(_scale: number) {
+        return this;
+      },
+    })),
+    youRing: fakeRing(),
+    cue: vi.fn(),
+    tweens: {
+      addCounter: vi.fn((config: Record<string, unknown>) => {
+        counters.push(config);
+        return { remove: () => {} };
+      }),
+      // The landing squash: fired straight through, since nothing here is
+      // about how long it takes.
+      add: vi.fn((config: Record<string, unknown>) => {
+        (config.onComplete as () => void)?.();
+        return { remove: () => {} };
+      }),
+    },
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    showYouRing: LifeScene.prototype['showYouRing'],
+    walk: LifeScene.prototype['walk'],
+    /** Lands the hop currently in the air. */
+    hopLands(this: { counters: Record<string, unknown>[] }) {
+      const hop = this.counters.shift();
+      if (hop === undefined) throw new Error('no hop is in the air');
+      (hop.onComplete as () => void)();
+    },
+  };
+}
+
+describe('walk', () => {
+  // The ring is where you *are*, so it moves square by square with the
+  // token rather than jumping to the destination when the walk starts.
+  it('carries the ring through every square of your own walk', () => {
+    const scene = fakeWalkScene('cid-a');
+    const done = vi.fn();
+
+    scene.walk(0, 3, 6, done);
+    scene.hopLands();
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(4));
+
+    scene.hopLands();
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(5));
+
+    scene.hopLands();
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(6));
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('leaves the ring where it was while somebody else walks', () => {
+    const scene = fakeWalkScene('cid-a');
+
+    scene.showYouRing(2);
+    scene.walk(1, 3, 5, vi.fn());
+    scene.hopLands();
+    scene.hopLands();
+
+    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(2));
   });
 });
 

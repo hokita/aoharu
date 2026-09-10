@@ -150,6 +150,8 @@ import {
   SPINNER_TEXTURE,
   STAR_TEXTURE,
   tileTexture,
+  YOU_RING_ENDPOINT_SCALE,
+  YOU_RING_TEXTURES,
 } from '../ui/lifeTextures';
 import {
   CARD_THEME,
@@ -295,6 +297,18 @@ const PRE_THROW_TUMBLE = 450;
 const THROW_HOLD = 380;
 /** One square's worth of token movement. */
 const HOP_DURATION = 120;
+
+/**
+ * The ring's own breathing: how far its alpha falls, and how long one half
+ * of that takes.
+ *
+ * A pulse rather than a steady outline, because the ring's whole job is to
+ * be *found* — on a board of four students, a busy backdrop and a hand of
+ * cards, a mark that never moves is a mark an eye skims past. Slow enough
+ * not to compete with the die or the walk.
+ */
+const YOU_RING_DIM = 0.45;
+const YOU_RING_PULSE = 780;
 
 /** The path ribbon's stroke width, in board pixels. */
 const RIBBON_WIDTH = 54;
@@ -636,6 +650,12 @@ export class LifeScene extends Phaser.Scene {
 
   private tokens!: Phaser.GameObjects.Image[];
   /**
+   * The ring round the square this device's own pawn stands on — see
+   * `showYouRing`, and `drawYouRing` in lifeTextures for why the board
+   * needs one at all.
+   */
+  private youRing!: Phaser.GameObjects.Image;
+  /**
    * The stage's scene — sky, clouds, building, grass — beneath the board.
    * Built empty first thing in create() so it sits at the bottom of the
    * display list; paintStage rebuilds its contents alongside boardLayer's.
@@ -860,6 +880,22 @@ export class LifeScene extends Phaser.Scene {
       .setTint(ACCENT)
       .setDepth(15)
       .setVisible(false);
+
+    // Depth 9: over the board it rings (the boardLayer container, which
+    // takes the default 0) and under the tokens that stand in it, so a ring
+    // can never hide the pawn it is pointing at — nor anyone else's.
+    this.youRing = this.add
+      .image(tileCenter(0).x, tileCenter(0).y, YOU_RING_TEXTURES[0])
+      .setDepth(9)
+      .setVisible(false);
+    this.tweens.add({
+      targets: this.youRing,
+      alpha: YOU_RING_DIM,
+      duration: YOU_RING_PULSE,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
 
     const start = tokenCenter(0, 0);
     this.tokens = Array.from({ length: SEAT_COUNT }, () =>
@@ -1750,11 +1786,18 @@ export class LifeScene extends Phaser.Scene {
         const at = index === log.player ? log.from : GOAL_INDEX;
         const spot = tokenCenter(at, index);
         this.tokens[index].setPosition(spot.x, spot.y);
+        // The ring goes wherever this device's own token just went — see
+        // showYouRing. `state` has everyone reset to スタート already, so
+        // syncTokens' own ring would point a stage ahead of the board.
+        if (index === this.myPlayerIndex()) this.showYouRing(at);
       });
     } else if (stageStale) {
       this.syncTokens(state);
       const start = tokenCenter(log.from, log.player);
       this.tokens[log.player].setPosition(start.x, start.y);
+      // syncTokens rings `state`'s position — the square this walk ends on,
+      // not the one it starts from. Corrected here, with the token.
+      if (log.player === this.myPlayerIndex()) this.showYouRing(log.from);
     }
 
     this.setSpinMode('disabled');
@@ -1789,6 +1832,45 @@ export class LifeScene extends Phaser.Scene {
     for (let index = state.players.length; index < SEAT_COUNT; index++) {
       this.tokens[index].setVisible(false);
     }
+    const mine = this.myPlayerIndex();
+    this.showYouRing(
+      mine !== null && mine < state.players.length ? state.players[mine].position : null,
+    );
+  }
+
+  /**
+   * Rings square `square` as this device's own; `null` takes the ring away.
+   *
+   * Called from every place that moves this device's own token and nowhere
+   * else — `syncTokens` for a settled board, `playTurn`'s two baselines for
+   * a walk about to start, and `walk`'s own hop for each square it passes
+   * through — because "which square is mine" is exactly "where is my token",
+   * and a ring left behind by a token that moved is worse than no ring.
+   *
+   * The endpoints wear a bigger chip than the 28 squares between them, so
+   * the ring grows to match (see YOU_RING_ENDPOINT_SCALE): the two of them
+   * are the only squares with no tier and no dress of their own, which is
+   * the same fallback `paintStage` chips them by.
+   *
+   * Coloured by seat, not by player index — the ring and the blazer
+   * standing in it are one identity, and seat is what carries a colour
+   * everywhere else in this file.
+   */
+  private showYouRing(square: number | null): void {
+    const mine = this.myPlayerIndex();
+    if (square === null || mine === null) {
+      this.youRing.setVisible(false);
+      return;
+    }
+
+    const { x, y } = tileCenter(square);
+    this.youRing
+      .setPosition(x, y)
+      // The ring hugs a chip, and a chip turns with the path it paves.
+      .setRotation(tileAngle(square))
+      .setScale(square === 0 || square === GOAL_INDEX ? YOU_RING_ENDPOINT_SCALE : 1)
+      .setTexture(YOU_RING_TEXTURES[seatOfPlayer(this.room, mine) ?? mine])
+      .setVisible(true);
   }
 
   /** Draws a state whole, with no animation. */
@@ -2279,7 +2361,15 @@ export class LifeScene extends Phaser.Scene {
           token.x = start.x + (end.x - start.x) * t;
           token.y = start.y + (end.y - start.y) * t - Math.sin(Math.PI * t) * 14;
         },
-        onComplete: () => (at < to ? hop() : land()),
+        onComplete: () => {
+          // On landing, not on take-off: the ring says which square is
+          // yours, and mid-hop the honest answer is still the one behind
+          // you. Here rather than in `land()` alone, so a walk of five
+          // carries the ring through all five.
+          if (player === this.myPlayerIndex()) this.showYouRing(at);
+          if (at < to) hop();
+          else land();
+        },
       });
     };
     const land = (): void => {
