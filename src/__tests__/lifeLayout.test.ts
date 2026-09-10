@@ -56,12 +56,23 @@ describe('tileCenter', () => {
 });
 
 describe('tokenCenter', () => {
-  it('parks the token off the square centre', () => {
-    const centre = tileCenter(5);
-    const token = tokenCenter(5, 0);
-
-    expect(Math.hypot(token.x - centre.x, token.y - centre.y)).toBeGreaterThan(CHIP / 2);
-  });
+  // There used to be a test here asserting every token sits more than
+  // CHIP/2 from its own square's centre — added when pawns once sat *on*
+  // the tile's icon and got pushed clear of it. FIX F removed that push
+  // (TOKEN_OFFSET dropped from 36 to 1): a pawn scaled to the chip no
+  // longer needs to clear the icon by a fixed radius, and forcing it to was
+  // exactly what made keeping every square's cluster clear of its
+  // neighbours' impossible at this board's spacing (see TOKEN_OFFSET's own
+  // comment in lifeLayout.ts, and the sweep report). An occupied square's
+  // icon may now sit under a token — accepted, not a regression. That old
+  // assertion would fail today and should: it encodes a rule this design no
+  // longer follows. The invariant that actually matters — every token stays
+  // clear of every *other* token, not just the four sharing its own square
+  // — is the global-separation test below, which did not exist before FIX F.
+  //
+  // Do not reinstate a perpendicular-clearance-from-own-chip assertion
+  // without re-deriving TOKEN_OFFSET/CLUSTER from scratch: this comment
+  // exists so a future edit does not put back the exact defect FIX F closed.
 
   // Every index, not a sampled one. Two earlier designs of this function
   // collided seats at a handful of indices each, and a single-index probe
@@ -85,6 +96,37 @@ describe('tokenCenter', () => {
 
           expect(gap).toBeGreaterThan(TOKEN_RADIUS * 2);
         }
+      }
+    }
+  });
+
+  // The test the same-square one above was missing: a token has to clear
+  // every *other* occupied slot, not only the three sharing its own square.
+  // Two squares distinct in index can still sit close in space — a bend
+  // doubles the path back on itself — and the previous cluster geometry
+  // (TOKEN_OFFSET 36, CLUSTER 18, against a 30px pawn) failed this
+  // catastrophically: an exhaustive same-square-excluded sweep over every
+  // one of STAGE_LENGTH*4 slots found squares 14 and 15 at 3.59px apart,
+  // not the ~30px a pawn that size needed. FIX F's rescaled pawn (see
+  // TOKEN_RADIUS's own comment in lifeLayout.ts) and retuned
+  // TOKEN_OFFSET/CLUSTER close that gap to 21.93px — just over the 21px
+  // `2*TOKEN_RADIUS` floor, the exact peak of the same exhaustive sweep
+  // repeated for the smaller pawn, not a value with room to spare the way
+  // the same-square gap above has. Every pair, not a sampled one, for the
+  // same reason the same-square test above checks every one.
+  it('keeps every occupied slot on the board clear of every other one, not only its own square', () => {
+    const slots: { index: number; seat: number; x: number; y: number }[] = [];
+    for (let index = 0; index < STAGE_LENGTH; index++) {
+      for (const seat of [0, 1, 2, 3]) {
+        slots.push({ index, seat, ...tokenCenter(index, seat) });
+      }
+    }
+
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const gap = Math.hypot(slots[i].x - slots[j].x, slots[i].y - slots[j].y);
+
+        expect(gap).toBeGreaterThan(TOKEN_RADIUS * 2);
       }
     }
   });
