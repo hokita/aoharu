@@ -15,7 +15,15 @@ import {
   LOSS,
   PANEL_ALPHA,
 } from '../scenes/LifeScene';
-import { BUTTON_LABEL_CSS, BUTTON_STYLE, DIM_ALPHA, DIM_INK_CSS } from '../ui/lifeChrome';
+import {
+  BUTTON_LABEL_CSS,
+  BUTTON_STYLE,
+  DIM_ALPHA,
+  DIM_FLOAT_CSS,
+  DIM_INK_CSS,
+  FLOAT_STROKE_CSS,
+  floatStrokeWidth,
+} from '../ui/lifeChrome';
 import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
@@ -192,56 +200,72 @@ describe('CARD_STRESS_WARN', () => {
   });
 });
 
-// Every stage palette's grass, both gradient stops — lifeChrome.ts's own
-// SCENES table isn't exported, so these are copied by hand from it, in
-// STAGE_NAMES order. The splashes below float directly over whichever of
-// these the board happens to be showing, with no panel underneath.
-const STAGE_GRASS: Array<[string, string]> = [
-  ['#c6e59d', '#a9d585'], // 高校1年
-  ['#a5d97f', '#84c268'], // 高校2年
-  ['#d8d493', '#bcb474'], // 高校3年
-  ['#b3d3a8', '#93bb8d'], // 大学
-  ['#8f9a70', '#77835d'], // 社会人 — the darkest of the five
-];
-
 // ACCENT_CSS ('#ffb347') set as *text* colour — the stage/job/card/rest/
 // payday splashes, 入試's required-score bar, and ゴール！'s title — measured
 // at 1.78:1 on a white panel and 1.06–2.27:1 on the board's grass. The same
 // fill-doubles-as-ink defect PLAYER_TEXT_CSS exists to close for the seat
-// colours, just for the board's own accent. ACCENT_TEXT_CSS is the ink
-// variant that exists for exactly that second job — never a fill.
+// colours, just for the board's own accent.
+//
+// ACCENT_TEXT_CSS is now the panel-only ink — 入試's required-score bar and
+// ゴール！'s title, both set on PANEL_FILL with nothing else behind them. The
+// four floating splashes that used to also read this constant now carry a
+// stroke instead (see the FLOAT_STROKE_CSS describe below) and read
+// ACCENT_CSS directly, so this no longer has to survive grass at all — see
+// its own doc comment in LifeScene.ts for the reasoning and the wall that
+// forced this split.
 describe('ACCENT_TEXT_CSS', () => {
   it('holds a readable line against the real worst-case panel', () => {
     expect(contrast(hexToRgb(ACCENT_TEXT_CSS), WORST_CASE_PANEL_BG)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('holds a readable line against every stage grass except 社会人 — see its own doc comment for why that one is flagged, not fixed', () => {
-    for (const [top, bot] of STAGE_GRASS.slice(0, 4)) {
-      for (const tone of [top, bot]) {
-        expect(contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(tone))).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
-
-  // Not a passing assertion — a guardrail. This documents the known,
-  // reported shortfall on 社会人's own dusk-olive grass (see the doc comment
-  // above ACCENT_TEXT_CSS and the sweep report) without either hiding it or
-  // pretending it is fixed. Still a large improvement over ACCENT_CSS's own
-  // 1.68–2.27:1 there.
-  it('falls short of 4.5:1 on 社会人 grass only, but well above the old ACCENT_CSS there', () => {
-    const [top, bot] = STAGE_GRASS[4];
-    const topContrast = contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(top));
-    const botContrast = contrast(hexToRgb(ACCENT_TEXT_CSS), hexToRgb(bot));
-    expect(topContrast).toBeLessThan(4.5);
-    expect(botContrast).toBeLessThan(4.5);
-    expect(topContrast).toBeGreaterThan(3);
-    expect(botContrast).toBeGreaterThan(2);
+  it('holds a readable line against plain white too', () => {
+    expect(contrast(hexToRgb(ACCENT_TEXT_CSS), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps the accent hue, only darker', () => {
     const accentHue = hue(hexToRgb('#ffb347'));
     const inkHue = hue(hexToRgb(ACCENT_TEXT_CSS));
     expect(Math.abs(inkHue - accentHue)).toBeLessThanOrEqual(3);
+  });
+
+  it('reads noticeably brighter than the old panel-and-grass compromise (#603800), now that grass is no longer its job', () => {
+    expect(luminance(hexToRgb(ACCENT_TEXT_CSS))).toBeGreaterThan(luminance(hexToRgb('#603800')));
+  });
+});
+
+// The floating splashes (stage-advance, 就職, カード/きゅうけい/給料, 入試's
+// verdict and detail line), plus stageText and the lobby's subtitle/status
+// line, sit directly over board art with no panel, scrim or shadow behind
+// them — no single ink can clear 4.5:1 against every stage's grass without
+// losing what it is meant to look like (ACCENT_CSS stops reading as amber;
+// DIM stops reading as dim). FLOAT_STROKE_CSS gives each a controlled
+// background instead: a stroke around every glyph, so contrast is measured
+// against the stroke colour, not whatever the board happens to be showing.
+describe('FLOAT_STROKE_CSS (floating splash text over board art)', () => {
+  it('ACCENT_CSS (the floating splashes’ fill) holds a readable line against the stroke', () => {
+    expect(contrast(hexToRgb('#ffb347'), hexToRgb(FLOAT_STROKE_CSS))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('DIM_FLOAT_CSS (stageText’s, and 入試’s fail-text/detail-line, fill) holds a readable line against the stroke', () => {
+    expect(contrast(hexToRgb(DIM_FLOAT_CSS), hexToRgb(FLOAT_STROKE_CSS))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
+  // DIM_INK_CSS is deliberately not tested against the stroke: it is tuned
+  // for the opposite surface (a near-white panel) and its own doc comment
+  // explains why it cannot also clear a dark stroke — luminance ≈0.16 tops
+  // out at 4.24:1 against pure black, short of 4.5:1 no matter how dark the
+  // stroke goes. DIM_FLOAT_CSS exists precisely so nothing asks DIM_INK_CSS
+  // to do this job too.
+  it('DIM_INK_CSS could not do this job even if it tried', () => {
+    expect(contrast(hexToRgb(DIM_INK_CSS), [0, 0, 0])).toBeLessThan(4.5);
+  });
+
+  it('floatStrokeWidth scales with font size and never drops below a visible minimum', () => {
+    expect(floatStrokeWidth(40)).toBe(4);
+    expect(floatStrokeWidth(15)).toBe(2);
+    expect(floatStrokeWidth(1)).toBeGreaterThanOrEqual(2);
   });
 });
 

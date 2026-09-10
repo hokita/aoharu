@@ -7,10 +7,12 @@ import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { commitRoom } from '../firebase';
+import { HEIGHT } from '../gameConfig';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
-import { badgeTexture, tileTexture } from '../ui/lifeTextures';
+import { tileCenter } from '../ui/lifeLayout';
+import { badgeTexture, CHIP_PAD, CHIP_SIZE, tileTexture } from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 
 // LifeScene is scene glue, but which name the popup header carries — and what
@@ -35,7 +37,8 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { GAIN, LOSS, LifeScene } = await import('../scenes/LifeScene');
+const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } =
+  await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -3486,5 +3489,47 @@ describe('the result ceremony', () => {
 
     expect(scene.resultRows[0].visible).toBe(true);
     expect(scene.confetti.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+// FIX E: the turn buttons regressed into the home-indicator gesture area
+// when task 10 replaced `HEIGHT - 82`/56px buttons with today's coordinate
+// and a 62px button, dropping the "safe-area clearance lives in-scene"
+// comment along with the number it explained. These are the constraints the
+// coordinator asked for, checked directly against the shipped constants
+// rather than by eye — the whole reason to add this is that hand-derived
+// coordinates in this exact file have been wrong twice in one session.
+describe('turn button / stat card layout (FIX E)', () => {
+  // `ensureRoundedRect` pads every texture's canvas by CHIP_PAD a side for
+  // the baked drop shadow (see lifeTextures.ts), so a button's real
+  // footprint — the thing a system gesture area actually has to clear — is
+  // taller than its own logical height. The old `HEIGHT - 82`/56px layout
+  // reserved 46px below that padded footprint; this must match or beat it.
+  it('reserves at least as much clearance below the turn buttons’ padded texture as the pre-task-10 layout did (46px)', () => {
+    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
+    expect(HEIGHT - paddedBottom).toBeGreaterThanOrEqual(46);
+  });
+
+  // The regression the coordinator actually hit trying it by eye: 869 with
+  // a 62px button left only 4px here, not 46.
+  it('is not the shipped-then-reverted 869/4px regression', () => {
+    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
+    expect(HEIGHT - paddedBottom).toBeGreaterThan(4);
+  });
+
+  it('keeps at least 16px between the stat card and the turn buttons', () => {
+    const cardBottom = CARD_Y + CARD_HEIGHT / 2;
+    const buttonTop = SPIN_BUTTON_Y - TURN_BUTTON_HEIGHT / 2;
+    expect(buttonTop - cardBottom).toBeGreaterThanOrEqual(16);
+  });
+
+  // The board's real bottom is the goal cap's bottom edge, not the last
+  // row's centre — an endpoint cap is CHIP_SIZE+14 (see lifeTextures.ts),
+  // half of that further down than tileCenter says.
+  it('does not let the stat card overlap the board’s own goal cap', () => {
+    const goalCapHalf = (CHIP_SIZE + 14) / 2;
+    const goalCapBottom = tileCenter(GOAL_INDEX).y + goalCapHalf;
+    const cardTop = CARD_Y - CARD_HEIGHT / 2;
+    expect(cardTop).toBeGreaterThanOrEqual(goalCapBottom);
   });
 });

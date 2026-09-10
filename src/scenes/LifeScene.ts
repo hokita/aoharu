@@ -104,9 +104,12 @@ import {
   DAY_INK,
   DAY_INK_CSS,
   DIM_ALPHA,
+  DIM_FLOAT_CSS,
   DIM_INK_CSS,
   drawBackdrop,
+  FLOAT_STROKE_CSS,
   fitFontSize,
+  floatStrokeWidth,
   makeButton,
   popIn,
   restOverlay,
@@ -154,51 +157,58 @@ import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
 /**
- * The bright accent's CSS spelling. Exported, like ACCENT_TEXT_CSS beside
- * it, even though nothing in this file still reads it directly: every site
- * that used to set it as *text* colour now reads ACCENT_TEXT_CSS instead
- * (see that constant's own comment), and every non-text use here — borders,
- * fills, strokes — already goes through the numeric ACCENT above, the
- * spelling Phaser's shape APIs want. Kept, unchanged, for whatever future
- * caller wants the CSS spelling of the same bright value ACCENT already is.
+ * The bright accent's CSS spelling — for every border/fill/stroke use here
+ * (via the numeric ACCENT above) and, since the floating splashes below
+ * grew a stroke of their own, for their text too. It no longer needs its
+ * own darkened stand-in there: a stroke (`FLOAT_STROKE_CSS`, from
+ * `lifeChrome.ts`) now makes the *stroke colour* the effective background
+ * behind that text, not whatever grass or sky the board happens to be
+ * showing, so the fill is free to stay this bright. See `ACCENT_TEXT_CSS`
+ * below for the one place that still needs a darker ink instead.
  */
 export const ACCENT_CSS = '#ffb347';
 /**
- * ACCENT_CSS as ink, for the handful of sites that set it as a splash's or a
- * modal's *text* colour rather than a border, fill or stroke — the stage
- * splash, 就職/カード/きゅうけい/給料 splashes, 入試's required-score bar and
- * ゴール！'s own title. ACCENT_CSS there measured 1.78:1 on a white panel and
- * 1.06–2.27:1 on the board's grass across the five stage palettes — the
- * same fill-doubles-as-ink defect PLAYER_TEXT_CSS exists to close for the
- * seat colours, just for the board's own accent.
+ * ACCENT_CSS as ink, for the two sites that set it as *text* colour on a
+ * real panel with nothing else behind it — 入試's required-score bar and
+ * ゴール！'s own title, both on `PANEL_FILL`. ACCENT_CSS itself measured
+ * 1.78:1 there, the same fill-doubles-as-ink defect PLAYER_TEXT_CSS exists
+ * to close for the seat colours, just for the board's own accent.
  *
- * None of those sites draws a stroke, shadow or backing plate behind the
- * text (checked, not assumed) — the exam bar and ゴール！ sit on
- * `PANEL_FILL`, but the splashes are bare `add.text`/`add.container` calls
- * straight over whatever the board is showing, so grass is the real
- * worst case, not a guess.
+ * This used to also cover the four floating splashes (stage-advance, 就職,
+ * カード/きゅうけい/給料, 入試's verdict), which draw no stroke, shadow or
+ * backing plate — bare `add.text`/`add.container` calls straight over
+ * whatever the board is showing (checked, not assumed). Against those,
+ * ACCENT_CSS measured 1.06–2.27:1 across the five stage palettes, and no
+ * ink held to a *panel* target (this one) can also clear 4.5:1 against
+ * 社会人's own dusk-olive grass without going practically black
+ * (`#1f1200`-ish) — which stops reading as amber at all. That is a missing
+ * *surface*, not a colour problem: the splashes now carry `FLOAT_STROKE_CSS`
+ * instead, and read `ACCENT_CSS` directly (see its own comment above).
  *
- * Clears 4.5:1 against the worst-case panel (9.45:1) and against every
- * stage's grass except 社会人's (4.72–7.32:1 on 高校1〜3年 and 大学; 2.52–3.40:1
- * on 社会人). Reaching 4.5:1 on 社会人's own dusk-olive grass, at this hue,
- * needs a luminance under ~0.008 — practically black (`#1f1200`-ish) — which
- * would stop reading as amber at all, the one thing the brief for this ink
- * asks to keep. Flagged, not further darkened — see the sweep report.
+ * Freed from also having to survive grass, this can go back to reading as
+ * amber: clears 4.5:1 against plain white (4.96:1) and the worst-case
+ * composited panel (4.61:1), both with real margin, at a much brighter
+ * value than the `#603800` this used to be forced to.
  */
-export const ACCENT_TEXT_CSS = '#603800';
+export const ACCENT_TEXT_CSS = '#a36000';
 /** A gain's delta, on the event popup's white stat grid — measured at 3.33:1 against plain white and 3.09:1 against the worst-case composited panel; darkened again, past the old night-panel mint's first (insufficient) correction, to clear 4.5:1 against both (5.20:1 / 4.83:1). */
 export const GAIN = '#317a53';
 /** A loss's delta (and the stress warning line), on the same white grid — measured at 4.14:1 against plain white and 3.84:1 against the worst-case composited panel, both still under 4.5:1 despite the old night-panel coral's first correction. Darkened again to 5.32:1 / 4.94:1. */
 export const LOSS = '#b24a3f';
 /**
- * A muted secondary label. Was a bare `#7f93b3` literal, hand-typed here and
- * again in `LifeLobbyScene` — the exact duplication `CARD_STRESS_WARN_HEX`'s
- * own comment above warns against, just for a different value, and it was
- * never retuned when this file's panels went from a dark theme to a
- * near-white one: measured at 3.12:1 against plain white and 2.90:1 against
- * the worst-case composited panel. `DIM_INK_CSS` (see lifeChrome.ts) clears
- * both; imported here instead of redeclared so the two files can no longer
- * drift apart.
+ * A muted secondary label sitting on a real panel or a button's own opaque
+ * fill — `cardsCount`, the stat card, every modal's dim labels. Was a bare
+ * `#7f93b3` literal, hand-typed here and again in `LifeLobbyScene` — the
+ * exact duplication `CARD_STRESS_WARN_HEX`'s own comment above warns
+ * against, just for a different value, and it was never retuned when this
+ * file's panels went from a dark theme to a near-white one: measured at
+ * 3.12:1 against plain white and 2.90:1 against the worst-case composited
+ * panel. `DIM_INK_CSS` (see lifeChrome.ts) clears both; imported here
+ * instead of redeclared so the two files can no longer drift apart.
+ *
+ * Not for a label that floats directly over board art with nothing else
+ * behind it — `stageText` and the exam splash's own detail line use
+ * `DIM_FLOAT_CSS` and a stroke instead; see that constant's own comment.
  */
 const DIM = DIM_INK_CSS;
 /** The near-white every panel sits on. */
@@ -367,16 +377,35 @@ const RESULT_MEDAL_GAP = 8;
  */
 const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
-/** The stat card: six stats, three to a row, on one white panel. */
+/**
+ * The stat card: six stats, three to a row, on one white panel.
+ *
+ * CARD_Y/CARD_HEIGHT (and, below, STAT_ROW_Y/CARD_HINT_Y, which are
+ * absolute y-coordinates rather than offsets from CARD_Y and so have to
+ * move with it by hand) were shrunk and raised together from the values
+ * task 10 shipped (CARD_Y 740, CARD_HEIGHT 148, STAT_ROW_Y [702, 770],
+ * CARD_HINT_Y 800) to make room below for the turn buttons' own safe-area
+ * fix — see SPIN_BUTTON_Y's comment for the numbers that forced this.
+ * Internal offsets (row positions, the hint) are the old ones scaled by
+ * the new/old half-height ratio (60/74 ≈ 0.81), not independently chosen,
+ * so the card's internal proportions read the same, just smaller.
+ *
+ * Top edge (655) sits 12px clear of the board's own goal cap (see
+ * lifeChrome.ts's board-band comment: the last tile centres at y=614, and
+ * an endpoint cap is CHIP_SIZE+14 — 58 — so its bottom edge is 643, not
+ * 614). Bottom edge (775) sits 18px clear of the turn buttons' own visible
+ * top face (793) — 2px past the 16px this file's own layout asks for
+ * elsewhere.
+ */
 const CARD_X = 210;
-const CARD_Y = 740;
+export const CARD_Y = 715;
 const CARD_WIDTH = 380;
-const CARD_HEIGHT = 148;
+export const CARD_HEIGHT = 120;
 const STAT_COLUMNS = 3;
 const STAT_COLUMN_GAP = 126;
-const STAT_ROW_Y = [702, 770];
+const STAT_ROW_Y = [684, 739];
 /** The tap hint, inside the card's lower edge. */
-const CARD_HINT_Y = 800;
+const CARD_HINT_Y = 764;
 /** ストレス's own small bar, right of its value — how close it sits to STRESS_LIMIT. */
 const STRESS_BAR_WIDTH = 38;
 const STRESS_BAR_HEIGHT = 6;
@@ -392,14 +421,43 @@ const STAT_DISC_TINTS: Record<StatKey, number> = {
 /** How faint each disc's tint sits behind its white icon. */
 const DISC_TINT_ALPHA = 0.16;
 
-/** The three turn actions: 20px margins, 10px gaps. */
-const SPIN_BUTTON_Y = 869;
+/**
+ * The three turn actions: 20px margins, 10px gaps.
+ *
+ * SPIN_BUTTON_Y is an inset from the bottom of the canvas — safe-area
+ * clearance lives in-scene, same as every other bottom-anchored constant
+ * in this file — and task 10 (which replaced the old `HEIGHT - 82`/56px
+ * layout with today's card-plus-buttons one) dropped that comment along
+ * with the coordinate, without working out what the old placement had
+ * actually reserved. Reconstructed here: `HEIGHT - 82` with a 56px button
+ * centred the button 41px from the bottom (830 of 912); its *visible*
+ * face (half-height 28) then sat 54px clear of the bottom edge, and its
+ * *padded* texture — `ensureRoundedRect` pads every button's canvas by
+ * `CHIP_PAD` (8px, `lifeTextures.ts`) a side, for the baked drop shadow —
+ * sat 46px clear.
+ *
+ * Today's button is 62px, not 56 (a second, separate change task 10 also
+ * made), so matching the *same* 830 no longer reserves the same clearance:
+ * a 62px button's half-height is 31, six more than 56's 28, eating six of
+ * those 46/54px straight away, before whatever moved the button down
+ * further ate the rest. Measured against the *padded* texture (the tighter
+ * of the two — a real shadow, not just the button's visible face, is what
+ * a system gesture area actually has to clear): the shipped 869 reserved
+ * only 4px (869 + 31 + 8 = 908 of 912), not 46.
+ *
+ * 824 reserves 49 (824 + 31 + 8 = 863 of 912) — 3px more than the old
+ * layout's own 46, not merely matching it. It is also the highest this
+ * button can sit and still clear CARD_Y/CARD_HEIGHT (above) by the 16px
+ * this file's layout holds elsewhere: 824 − 31 (visible top) − 16 (gap) =
+ * 777, one past the card's own bottom edge (775).
+ */
+export const SPIN_BUTTON_Y = 824;
 const SPIN_BUTTON_X = 120;
 const SPIN_BUTTON_WIDTH = 200;
 const CARDS_BUTTON_X = 270;
 const REST_BUTTON_X = 360;
 const SMALL_BUTTON_WIDTH = 80;
-const TURN_BUTTON_HEIGHT = 62;
+export const TURN_BUTTON_HEIGHT = 62;
 
 /** Where the turn banner sits, between the stat HUD and the board. */
 const TURN_Y = 150;
@@ -720,11 +778,17 @@ export class LifeScene extends Phaser.Scene {
     this.drawBoardChrome();
     this.boardLayer = this.add.container(0, 0);
     this.paintStage(0);
+    // Sits directly over the backdrop (sky or a building, depending on
+    // stage) with no panel behind it — DIM_FLOAT_CSS and a stroke, not DIM,
+    // for the same reason the splashes below carry one. See DIM_FLOAT_CSS's
+    // own comment in lifeChrome.ts.
     this.stageText = this.add
       .text(WIDTH / 2, STAGE_LABEL_Y, STAGE_NAMES[0], {
         ...TEXT_STYLE,
         fontSize: '15px',
-        color: DIM,
+        color: DIM_FLOAT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(15),
       })
       .setOrigin(0.5);
     this.buildStatCard();
@@ -2365,7 +2429,9 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
         ...TEXT_STYLE,
         fontSize: '40px',
-        color: ACCENT_TEXT_CSS,
+        color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(40),
       })
       .setOrigin(0.5)
       .setAlpha(0);
@@ -2464,7 +2530,9 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
         ...TEXT_STYLE,
         fontSize: '30px',
-        color: ACCENT_TEXT_CSS,
+        color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(30),
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2541,7 +2609,9 @@ export class LifeScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2 - 60, text, {
         ...TEXT_STYLE,
         fontSize: '28px',
-        color: ACCENT_TEXT_CSS,
+        color: ACCENT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(28),
         align: 'center',
       })
       .setOrigin(0.5)
@@ -2747,11 +2817,17 @@ export class LifeScene extends Phaser.Scene {
       }
 
       this.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
+      // Both lines float over the board like every other splash — no panel
+      // behind either — so both carry FLOAT_STROKE_CSS and read their
+      // "floating" ink (ACCENT_CSS/DIM_FLOAT_CSS), not the panel-only
+      // ACCENT_TEXT_CSS/DIM. See those constants' own comments.
       const verdict = this.add
         .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
           ...TEXT_STYLE,
           fontSize: '38px',
-          color: exam.passed ? ACCENT_TEXT_CSS : DIM,
+          color: exam.passed ? ACCENT_CSS : DIM_FLOAT_CSS,
+          stroke: FLOAT_STROKE_CSS,
+          strokeThickness: floatStrokeWidth(38),
           align: 'center',
         })
         .setOrigin(0.5);
@@ -2764,7 +2840,9 @@ export class LifeScene extends Phaser.Scene {
         .text(0, 26, `${examBarLine(exam.required)}\n${examRollText(exam.roll)}`, {
           ...TEXT_STYLE,
           fontSize: '18px',
-          color: DIM,
+          color: DIM_FLOAT_CSS,
+          stroke: FLOAT_STROKE_CSS,
+          strokeThickness: floatStrokeWidth(18),
           align: 'center',
         })
         .setOrigin(0.5)

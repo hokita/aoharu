@@ -24,8 +24,11 @@ import {
   BUTTON_LABEL_CSS,
   buttonTexture,
   DAY_INK_CSS,
+  DIM_FLOAT_CSS,
   DIM_INK_CSS,
   drawBackdrop,
+  FLOAT_STROKE_CSS,
+  floatStrokeWidth,
   makeButton,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
@@ -37,6 +40,10 @@ const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK
 // the duplication CARD_STRESS_WARN_HEX's own comment in LifeScene warns
 // against, just for a different value. See DIM_INK_CSS's own comment in
 // lifeChrome.ts for the contrast numbers behind the retune.
+//
+// For a label on this scene's own idle-seat white fill only — the
+// subtitle and statusText float directly over the backdrop instead, and
+// use DIM_FLOAT_CSS plus a stroke; see that constant's own comment.
 const DIM = DIM_INK_CSS;
 
 const SEAT_TOP = 268;
@@ -102,10 +109,16 @@ export class LifeLobbyScene extends Phaser.Scene {
       .setShadow(0, 3, '#000000', 6)
       .setOrigin(0.5);
     this.add
+      // Sits directly over drawBackdrop's own sky/building art, straddling
+      // both at this x — DIM_FLOAT_CSS and a stroke, not DIM, for the same
+      // reason LifeScene's stageText carries one. See DIM_FLOAT_CSS's own
+      // comment in lifeChrome.ts.
       .text(WIDTH / 2, 184, 'プレイヤーをえらぶ', {
         ...TEXT_STYLE,
         fontSize: '19px',
-        color: DIM,
+        color: DIM_FLOAT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(19),
       })
       .setOrigin(0.5);
 
@@ -133,8 +146,16 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
     addPressEffect(this, menu);
 
+    // Sits over the board's own grass with no panel behind it — same
+    // treatment as the subtitle above.
     this.statusText = this.add
-      .text(WIDTH / 2, RESET_Y - 46, '', { ...TEXT_STYLE, fontSize: '16px', color: DIM })
+      .text(WIDTH / 2, RESET_Y - 46, '', {
+        ...TEXT_STYLE,
+        fontSize: '16px',
+        color: DIM_FLOAT_CSS,
+        stroke: FLOAT_STROKE_CSS,
+        strokeThickness: floatStrokeWidth(16),
+      })
       .setOrigin(0.5);
 
     this.render();

@@ -19,8 +19,8 @@ export const DAY_INK = 0x22406b;
 export const DAY_INK_CSS = cssColor(DAY_INK);
 
 /**
- * A muted secondary ink — labels, hints, badge counts, an unchanged stat —
- * always dimmer than DAY_INK, never a fill for anything.
+ * A muted secondary ink for a label sitting on a real, stable surface — a
+ * panel or a button's own opaque fill — never a fill for anything itself.
  *
  * Retuned for the day palette: the old value (`#7f93b3`) was never touched
  * when the panels went from a dark theme to this one's near-white, unlike
@@ -34,15 +34,74 @@ export const DAY_INK_CSS = cssColor(DAY_INK);
  * literal — the exact duplication `CARD_STRESS_WARN_HEX`'s own comment in
  * `LifeScene` already warns against, just for a different constant.
  *
- * Still short of 4.5:1 wherever it (or DAY_INK, or the accent's own ink)
- * floats directly over this file's backdrop art with no panel, stroke or
- * shadow behind it — sky, grass, a building wall. Darkening it enough to
- * clear 社会人's own dusk-olive grass would take it past black, erasing the
- * "dim/secondary" weight the name is for. Known, not fixed here — see the
- * sweep report for every site and its exact numbers.
+ * Not for a label that floats directly over this file's backdrop art with
+ * nothing else behind it — sky, grass, a building wall vary by stage, and no
+ * single ink held to a stable *panel* target can also clear 4.5:1 against
+ * all five (darkening it enough to clear 社会人's own dusk-olive grass would
+ * take it past black, erasing the "dim/secondary" weight the name is for).
+ * `DIM_FLOAT_CSS` below is for that job instead — see its own comment.
  */
 export const DIM_INK = 0x62718a;
 export const DIM_INK_CSS = cssColor(DIM_INK);
+
+/**
+ * The stroke every splash of floating text wears — text drawn straight over
+ * board art (grass, sky, a building) with no panel, scrim or shadow behind
+ * it, so "4.5:1 against the background" is meaningless: the background
+ * varies by stage and by where on the board the splash happens to land (see
+ * `ACCENT_TEXT_CSS`'s and `DIM_INK_CSS`'s own comments in `LifeScene`/here —
+ * both hit this exact wall trying to clear 社会人's grass with ink alone).
+ *
+ * A stroke sidesteps the problem instead of chasing it: it makes the
+ * *stroke colour* the effective background, uniformly, on every side of
+ * every glyph — unlike the one shadow already in this codebase
+ * (`LifeLobbyScene`'s title, `setShadow(0,3,'#000',6)`), which only
+ * darkens one side and, checked, was never actually load-bearing for
+ * contrast there (that title's ink already cleared 4.5:1 against the
+ * lobby's own sky without it). `BirdScene`'s reward screen goes further and
+ * backs its text with a full gradient scrim, which is a real, working
+ * precedent for "text over unpredictable game art" — but it is a second
+ * `Graphics` object with its own bookkeeping, a heavier fit for the many
+ * small, differently-positioned, second-or-two splashes this file has than
+ * a text-style property is. A stroke is that same idea in the lightest
+ * form this codebase already reaches for.
+ *
+ * Reuses the same near-black `LifeScene`'s `DIM_COLOR` already darkens
+ * every overlay's scrim to, so a splash's outline and a modal's dim cannot
+ * quietly drift into two different blacks.
+ */
+export const FLOAT_STROKE = 0x06121f;
+export const FLOAT_STROKE_CSS = cssColor(FLOAT_STROKE);
+
+/**
+ * Stroke width for floating text, scaled to the text's own size — a 40px
+ * splash title needs a heavier outline than a 15px label to read as the
+ * same visual weight. One function so every floating site picks its
+ * thickness the same way, rather than a hand-picked number per call site.
+ */
+export function floatStrokeWidth(fontSize: number): number {
+  return Math.max(2, Math.round(fontSize * 0.11));
+}
+
+/**
+ * A muted secondary ink for splash text that floats directly over board art
+ * — paired with `FLOAT_STROKE_CSS`, which is what actually guarantees this
+ * reads over any of the five stage palettes; the fill by itself is not
+ * doing that work.
+ *
+ * Lighter than `DIM_INK_CSS` on purpose, not a mistake: a fill backed by a
+ * dark stroke has to clear 4.5:1 against something close to *black*, which
+ * takes far more luminance than clearing 4.5:1 against a near-white panel
+ * does. `DIM_INK_CSS`'s own luminance (≈0.16) tops out at 4.24:1 against
+ * pure black however dark the stroke goes — short of 4.5:1 no matter what,
+ * the mirror image of `ACCENT_TEXT_CSS`'s own wall in `LifeScene`. This is
+ * that second, lighter ink, existing for exactly that reason: the same
+ * one-value-two-jobs shape `DIM_INK_CSS` itself was introduced to close,
+ * just pointed the other way — needs to stay light, not dark. Its value is
+ * the original, pre-fix `DIM` (`#7f93b3`): that was never the wrong ink for
+ * this job, only for the panel job it was also being asked to do.
+ */
+export const DIM_FLOAT_CSS = '#7f93b3';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 

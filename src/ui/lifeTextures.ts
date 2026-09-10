@@ -65,8 +65,15 @@ export const SPARK_TEXTURE = 'life-spark';
 export const CONFETTI_TEXTURE = 'life-confetti';
 export const SPINNER_TEXTURE = 'life-spinner';
 
-/** Padding a chip's canvas keeps around the tile, for the baked shadow. */
-const CHIP_PAD = 8;
+/**
+ * Padding a chip's canvas keeps around the tile, for the baked shadow —
+ * every `ensureRoundedRect` texture (a button included) is this much
+ * taller/wider than the shape it draws. Exported so a layout test can
+ * measure a button's real *padded* footprint instead of just its visible
+ * face — see LifeScene's SPIN_BUTTON_Y comment for why the two disagree
+ * and which one a system safe area actually has to clear.
+ */
+export const CHIP_PAD = 8;
 const CHIP_RADIUS = 13;
 /**
  * The chip drawn inside a tile cell — smaller than TILE_SIZE on purpose, so
