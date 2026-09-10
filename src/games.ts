@@ -9,8 +9,9 @@ export interface GameEntry {
   accent: number;
   /**
    * The card's icon. 'bird' is the drawn sprite 青鳥 uses; 'die' is 人生ゲーム's
-   * roulette die; 'disc' is a plain circle in the entry's accent for any later
-   * game that has nothing of its own to show yet.
+   * own die, the one it rolls to move; 'disc' is a plain circle in the
+   * entry's accent for any later game that has nothing of its own to show
+   * yet.
    */
   icon: 'bird' | 'die' | 'disc';
   /** Kept out of the menu unless ?debug=true. */
@@ -28,7 +29,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     title: '人生ゲーム',
-    tagline: 'ルーレットをまわして、ゴールへ',
+    tagline: 'サイコロをふって、ゴールへ',
     sceneKey: 'LifeLobby',
     gameKey: 'life',
     accent: 0xffb347,

@@ -13,6 +13,7 @@ import {
 } from '../core/life/board';
 import { CARDS } from '../core/life/cards';
 import { applyEffects, START_STATS, STAT_KEYS, STAT_LABELS, score } from '../core/life/stats';
+import { GAMES } from '../games';
 import { spinControl } from '../ui/lifeDice';
 import { STRESS_NOTE } from '../ui/lifeEvent';
 
@@ -349,6 +350,17 @@ describe('LIFE_GLYPHS', () => {
   // here would render in the fallback font for the whole session.
   it('covers the header wordmark', () => {
     const missing = [...new Set('青春')].filter((char) => !LIFE_GLYPHS.includes(char));
+
+    expect(missing).toEqual([]);
+  });
+
+  // The menu card's tagline (games.ts) draws before LIFE_GLYPHS could ever
+  // repaint it — read from the real entry, not a copied string, so a future
+  // tagline edit can't silently drift out of coverage the way the roulette
+  // one did.
+  it("covers the menu card's tagline", () => {
+    const tagline = GAMES.find((game) => game.gameKey === 'life')?.tagline ?? '';
+    const missing = [...new Set(tagline)].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
   });

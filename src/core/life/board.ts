@@ -506,7 +506,7 @@ export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
 
 /** Every fixed string the game and its menu card draw, outside the events. */
 const UI_TEXT =
-  '人生ゲームルーレットをまわして、ゴールへ' +
+  '人生ゲームサイコロをふって、ゴールへ' +
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
   // The header's 青春 wordmark (LifeScene.ts's buildHeader).
   '青春' +
