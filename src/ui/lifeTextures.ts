@@ -70,6 +70,8 @@ export const STAR_TEXTURE = 'life-star';
 export const SPARK_TEXTURE = 'life-spark';
 export const CONFETTI_TEXTURE = 'life-confetti';
 export const SPINNER_TEXTURE = 'life-spinner';
+/** One ring texture per seat, in seat order — see `drawYouRing`. */
+export const YOU_RING_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-you-ring-${seat}`);
 
 /**
  * Padding a chip's canvas keeps around the tile, for the baked shadow —
@@ -86,6 +88,13 @@ const CHIP_RADIUS = 13;
  * the path ribbon stays visible in the gaps between squares.
  */
 export const CHIP_SIZE = TILE_SIZE - 10;
+/**
+ * スタート and ゴール draw a bigger chip than the squares between them: they
+ * are the two ends of the walk, and they carry a word rather than an icon.
+ * Named here rather than typed at each of its (now three) uses — the ring
+ * below has to know how much chip it is meant to hug.
+ */
+export const ENDPOINT_CHIP_SIZE = CHIP_SIZE + 14;
 
 interface RoundedRectStyle {
   fill: number;
@@ -345,6 +354,78 @@ function drawSpinner(scene: Phaser.Scene): void {
   g.destroy();
 }
 
+/** How heavy the ring's own stroke is, and the ink edge either side of it. */
+const YOU_RING_STROKE = 3;
+const YOU_RING_RIM = 1;
+/** Stroke plus both rims: the whole ink band the ring paints. */
+const YOU_RING_BAND = YOU_RING_STROKE + YOU_RING_RIM * 2;
+/**
+ * The ring's own square: the chip, with that band straddling its outline —
+ * the ring *is* the chip's edge, redrawn in a seat's colour, rather than a
+ * second outline standing off it.
+ *
+ * Standing off looked better and does not fit. An endpoint chip's edge sits
+ * 29px from its centre and its neighbour's 22px from a centre 55.4px away,
+ * leaving 4.4px of grass between the two — so a ring with any gap at all
+ * paints onto one square or the other at four of the thirty stops (both
+ * endpoints and both their neighbours). Riding the outline clears every
+ * neighbour on every square by 1.9px or better.
+ *
+ * Exported for the same reason CHIP_PAD is: so a test can measure that
+ * against the real `tileCenter` spacing instead of trusting the arithmetic
+ * here by eye.
+ */
+export const YOU_RING_SIZE = CHIP_SIZE + YOU_RING_BAND;
+/** Exactly the chip's own corner radius — the band rides its outline. */
+const YOU_RING_RADIUS = CHIP_RADIUS;
+/**
+ * What `LifeScene` scales the ring by on スタート and ゴール, whose chips are
+ * bigger than every square between them. Scaling also thickens the band,
+ * which lands the path a hair inside those two chips' edges rather than on
+ * them — 0.7px, under a band 3.9px wide, so it still straddles.
+ */
+export const YOU_RING_ENDPOINT_SCALE = (ENDPOINT_CHIP_SIZE + YOU_RING_BAND) / YOU_RING_SIZE;
+
+/**
+ * The ring drawn round the square this device's own pawn stands on.
+ *
+ * Four students in four blazers is not enough to find yourself with: the
+ * seat colours only say who is who next to the status panel that names
+ * them, and at a bend four pawns belonging to three different squares stand
+ * in one huddle (see `SEAT_OFFSETS` in lifeLayout — cross-square overlap is
+ * accepted there by design). So the board could not say which square was
+ * yours; this is the one mark on it that does.
+ *
+ * One texture per seat, baked in that seat's own colour, exactly as
+ * `drawPawn` bakes four students — not one white ring the scene tints.
+ * `Phaser.AUTO` falls back to the Canvas renderer where WebGL is missing,
+ * and that renderer ignores an Image's tint outright: a tinted ring would
+ * come out white on the machines least able to spare a second look at the
+ * board.
+ *
+ * The ink rim is what keeps it legible — the ring has to read over cream
+ * chips, over the path ribbon and over five stages' worth of grass. Rimmed
+ * on both sides, since the band straddles the chip's edge: its inside half
+ * lies on the chip and its outside half on the backdrop.
+ */
+function drawYouRing(scene: Phaser.Scene, key: string, color: number): void {
+  if (scene.textures.exists(key)) return;
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  const inset = YOU_RING_BAND / 2;
+  const side = YOU_RING_SIZE - inset * 2;
+
+  // `lifeChrome`'s DAY_INK, typed again rather than imported: that file
+  // reads this one (cssColor, ensureRoundedRect), so importing it back
+  // would close a cycle for a single colour.
+  g.lineStyle(YOU_RING_BAND, 0x22406b, 1);
+  g.strokeRoundedRect(inset, inset, side, side, YOU_RING_RADIUS);
+  g.lineStyle(YOU_RING_STROKE, color, 1);
+  g.strokeRoundedRect(inset, inset, side, side, YOU_RING_RADIUS);
+
+  g.generateTexture(key, YOU_RING_SIZE, YOU_RING_SIZE);
+  g.destroy();
+}
+
 function drawGrains(scene: Phaser.Scene): void {
   if (!scene.textures.exists(STAR_TEXTURE)) {
     const g = scene.make.graphics({ x: 0, y: 0 }, false);
@@ -386,11 +467,11 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     });
     drawBadge(scene, badgeTexture(tier), theme.badge);
   }
-  ensureRoundedRect(scene, tileTexture('start'), CHIP_SIZE + 14, CHIP_SIZE + 14, 17, {
+  ensureRoundedRect(scene, tileTexture('start'), ENDPOINT_CHIP_SIZE, ENDPOINT_CHIP_SIZE, 17, {
     fill: 0x4cb87f,
     stroke: 0x3da06c,
   });
-  ensureRoundedRect(scene, tileTexture('goal'), CHIP_SIZE + 14, CHIP_SIZE + 14, 17, {
+  ensureRoundedRect(scene, tileTexture('goal'), ENDPOINT_CHIP_SIZE, ENDPOINT_CHIP_SIZE, 17, {
     fill: 0xef6f8e,
     stroke: 0xd75a78,
   });
@@ -418,6 +499,7 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
   drawBadge(scene, badgeTexture('payday'), PAYDAY_THEME.badge);
   PLAYER_COLORS.forEach((color, seat) => {
     drawPawn(scene, PAWN_TEXTURES[seat], color);
+    drawYouRing(scene, YOU_RING_TEXTURES[seat], color);
   });
   drawGrains(scene);
   drawSpinner(scene);
