@@ -127,7 +127,7 @@ import {
   type TapPhase,
   turnKind,
 } from '../ui/lifeEvent';
-import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { PAWN_ORIGIN_X, PAWN_ORIGIN_Y, tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import {
   badgeTexture,
@@ -817,8 +817,11 @@ export class LifeScene extends Phaser.Scene {
       this.add
         .image(start.x, start.y, PAWN_TEXTURES[0])
         // The pawn stands on its spot rather than being centred over it, so
-        // the base — not the head — marks the corner it holds.
-        .setOrigin(0.5, 0.78)
+        // the base — not the head — marks the corner it holds. Imported
+        // from lifeLayout.ts rather than hand-typed here a second time:
+        // that file's head/body clearance geometry converts drawPawn's
+        // canvas-local coordinates using this exact anchor.
+        .setOrigin(PAWN_ORIGIN_X, PAWN_ORIGIN_Y)
         .setDepth(10)
         .setVisible(false),
     );

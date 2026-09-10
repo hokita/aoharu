@@ -8,7 +8,16 @@
 import type Phaser from 'phaser';
 
 import { TIERS, type Tier } from '../core/life/board';
-import { TILE_SIZE, TOKEN_RADIUS } from './lifeLayout';
+import {
+  FEET_UNITS,
+  HEAD_CENTER_UNITS,
+  HEAD_RADIUS_UNITS,
+  NECKLINE_UNITS,
+  PAWN_HEIGHT,
+  PAWN_SCALE,
+  PAWN_WIDTH,
+  TILE_SIZE,
+} from './lifeLayout';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME, TIER_THEME } from './lifeTheme';
 import { PLAYER_COLORS } from './playerColors';
 
@@ -46,25 +55,6 @@ export function chipGradient(fill: number): { top: number; bottom: number } {
 
 /** One pawn texture per seat, in seat order. */
 export const PAWN_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-pawn-${seat}`);
-/**
- * Canvas size of one pawn — derived from `lifeLayout.ts`'s `TOKEN_RADIUS`
- * (half this width) rather than a second, independently hand-typed size, so
- * the pawn drawn here and the pawn `tokenCenter` spaces tokens for can never
- * drift back apart the way they did before this rescale: the pawn grew from
- * 44px tall to 54px (fixing a clipped head) in one task, the tile shrank
- * from an 88px chip to today's 44px/~54px spacing in another, and nobody
- * compared the two — a 30×54 pawn on a ~54px-apart board left no offset that
- * both cleared the tile's own icon and stayed clear of a neighbouring
- * square's cluster (see `TOKEN_RADIUS`'s own comment, and the sweep report,
- * for the proof). Was a bare 30/54 literal.
- *
- * The 1.8× height:width ratio is this branch's own pawn's ratio (54:30),
- * not the pre-branch pawn's (42:34 ≈ 1.24×) — held constant under the
- * rescale so shrinking the pawn preserves the fix for the clipped head
- * rather than undoing it.
- */
-const PAWN_WIDTH = TOKEN_RADIUS * 2;
-const PAWN_HEIGHT = Math.round(PAWN_WIDTH * 1.8);
 
 /** The chip a square of `tier` is drawn with; endpoints and カードマス get their own. */
 export function tileTexture(tier: Tier | 'start' | 'goal' | 'card' | 'heart' | 'payday'): string {
@@ -247,17 +237,22 @@ function drawBadge(scene: Phaser.Scene, key: string, color: number): void {
  * avatar images keeps the four seats to four palettes.
  *
  * Every measurement below is scaled by `s`, not hand-retyped, so a future
- * rescale of `PAWN_WIDTH` (FIX F shrank it from 30 to `TOKEN_RADIUS * 2`)
- * carries every proportion with it instead of requiring this whole body to
- * be worked out by hand again — every number here was originally tuned
- * against a 30px-wide pawn, so `s` is 1 exactly at that width.
+ * rescale of `PAWN_WIDTH` carries every proportion with it instead of
+ * requiring this whole body to be worked out by hand again — every number
+ * here was originally tuned against a 30px-wide pawn, so `s` is 1 exactly
+ * at that width. `s`, the head's radius/centre, the blazer's shoulder
+ * point and the feet line are all imported from `lifeLayout.ts` rather than
+ * hand-typed here a second time — that file's clearance math (the
+ * same-square "head visibility" rule) reasons about this exact head and
+ * torso, and FIX G shipped after two rounds of the drawn pawn and the
+ * clearance math quietly disagreeing about its shape.
  */
 function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  const s = PAWN_WIDTH / 30;
+  const s = PAWN_SCALE;
   const cx = PAWN_WIDTH / 2;
-  const feet = PAWN_HEIGHT - 9 * s;
+  const feet = PAWN_HEIGHT - FEET_UNITS * s;
 
   // Ground shadow, so the student stands on the grass instead of floating.
   g.fillStyle(0x000000, 0.28);
@@ -266,22 +261,48 @@ function drawPawn(scene: Phaser.Scene, key: string, color: number): void {
   g.fillStyle(0x3d4a63, 1);
   g.fillRoundedRect(cx - 6.5 * s, feet - 12 * s, 5 * s, 12 * s, 2.4 * s);
   g.fillRoundedRect(cx + 1.5 * s, feet - 12 * s, 5 * s, 12 * s, 2.4 * s);
-  // Blazer, in the seat colour, rimmed white so it reads on any square.
+  // Blazer, in the seat colour, rimmed white so it reads on any square —
+  // its shoulder point is `NECKLINE_UNITS` above the feet line, the same
+  // landmark `lifeLayout.ts`'s `BODY_HALF_WIDTH`/`BODY_CENTER_DY` measure
+  // from, and its half-width reuses `HEAD_RADIUS_UNITS` (the same brush as
+  // the head, below — not a coincidence introduced here, the original art
+  // draws the shoulders exactly as wide as the head).
   g.fillStyle(color, 1);
-  g.fillTriangle(cx - 10.5 * s, feet - 11 * s, cx + 10.5 * s, feet - 11 * s, cx, feet - 26 * s);
-  g.fillRoundedRect(cx - 10.5 * s, feet - 18 * s, 21 * s, 7.5 * s, 3 * s);
+  g.fillTriangle(
+    cx - HEAD_RADIUS_UNITS * s,
+    feet - 11 * s,
+    cx + HEAD_RADIUS_UNITS * s,
+    feet - 11 * s,
+    cx,
+    feet - NECKLINE_UNITS * s,
+  );
+  g.fillRoundedRect(
+    cx - HEAD_RADIUS_UNITS * s,
+    feet - 18 * s,
+    HEAD_RADIUS_UNITS * 2 * s,
+    7.5 * s,
+    3 * s,
+  );
   g.lineStyle(1.8 * s, 0xffffff, 1);
-  g.strokeRoundedRect(cx - 10.5 * s, feet - 18 * s, 21 * s, 7.5 * s, 3 * s);
+  g.strokeRoundedRect(
+    cx - HEAD_RADIUS_UNITS * s,
+    feet - 18 * s,
+    HEAD_RADIUS_UNITS * 2 * s,
+    7.5 * s,
+    3 * s,
+  );
   // Collar and ribbon.
   g.fillStyle(0xffffff, 1);
   g.fillTriangle(cx - 4.5 * s, feet - 25 * s, cx + 4.5 * s, feet - 25 * s, cx, feet - 19.5 * s);
   g.fillStyle(0xe8695f, 1);
   g.fillCircle(cx, feet - 20.5 * s, 2.8 * s);
-  // Head, then a hair cap that dips into a fringe.
+  // Head, then a hair cap that dips into a fringe — `HEAD_CENTER_UNITS`
+  // above the feet line, `HEAD_RADIUS_UNITS` across, exactly what
+  // `lifeLayout.ts`'s `HEAD_RADIUS`/`HEAD_CENTER_DY` measure.
   g.fillStyle(0xffe2cb, 1);
-  g.fillCircle(cx, feet - 33 * s, 10.5 * s);
+  g.fillCircle(cx, feet - HEAD_CENTER_UNITS * s, HEAD_RADIUS_UNITS * s);
   g.fillStyle(shade(color, 0.35), 1);
-  g.slice(cx, feet - 33 * s, 10.5 * s, Math.PI, 0, false);
+  g.slice(cx, feet - HEAD_CENTER_UNITS * s, HEAD_RADIUS_UNITS * s, Math.PI, 0, false);
   g.fillPath();
   // Eyes and a small smile.
   g.fillStyle(0x3a2c22, 1);

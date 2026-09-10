@@ -28,32 +28,93 @@ interface Slot extends Point {
  * 54. lifeTextures derives CHIP_SIZE from this nominal value.
  */
 export const TILE_SIZE = 54;
+
 /**
- * Half the pawn's own on-screen width — the pawn's real collision size, not
- * a separate "how far apart tokens must sit" number invented on its own.
- * `lifeTextures.ts` derives its `PAWN_WIDTH` (and, via a fixed aspect ratio,
- * `PAWN_HEIGHT`) from this exact value, so the two can never drift apart the
- * way a hand-typed pawn size and a hand-typed clearance number once could.
+ * The pawn's own on-screen size — its real collision shape, not a separate
+ * "how far apart tokens must sit" number invented on its own. `lifeTextures`
+ * draws every pawn at exactly this size (and `drawPawn`'s own proportions —
+ * see `PAWN_SCALE` below — scale with it), so the shape this file reasons
+ * about and the shape actually painted to the canvas can never drift apart.
  *
- * Was 15 (a 30px pawn) before this redesign — sized against the *pre-branch*
- * pawn (34×42) and the *pre-branch* tile (88px), a ratio (34:88 ≈ 0.39) that
- * nobody re-checked against either number once both moved: the tile shrank
- * to a 44px chip with ~54px spacing (`TILE_SIZE` above) in one task, and the
- * pawn grew to 30×54 in another (fixing a clipped head), landing at 0.68 of
- * the tile's width and 1.23 of its height — a pawn wider *and* taller,
- * relative to its own square, than it had ever been. Clearing the tile's own
- * icon needed more offset than the ~54px gap to a neighbour could survive at
- * that size; no cluster geometry could satisfy both at once (see the sweep
- * report for the exhaustive search that confirmed it, and `tokenCenter`'s
- * own comment for what replaced the offset that used to chase it).
+ * FIX G replaced this file's `TOKEN_RADIUS` (a single scalar, i.e. a circle)
+ * with the pawn's real width and height, because the pawn was never a
+ * circle: it is 21×38 at FIX F's size, nearly twice as tall as wide, and
+ * every clearance check that compared a *distance* against `2×TOKEN_RADIUS`
+ * was quietly modelling a disc that would clear a neighbour edge-on but
+ * collide with one it approached broadside — which is exactly what FIX F's
+ * own "same-square" and "global separation" tests missed (see FIX G's own
+ * report for the sweep: 76 same-square overlaps nobody could see, 12
+ * cross-square ones the circle math called "clear" at up to −16px). A width
+ * and a height are the right primitive for a rectangle; a radius never was.
  *
- * 10.5 rescales the pawn by the *pre-branch* ratio (34:88 ≈ 0.39) applied to
- * the *current* `TILE_SIZE` (54): 0.39 × 54 ≈ 20.9, so a 21px-wide pawn —
- * this constant is half that. `lifeTextures.ts` keeps the same 54:30 (1.8×)
- * height:width ratio the taller pawn used, uniformly scaled down, so the fix
- * for the clipped head is preserved, not undone.
+ * FIX G also shrinks the pawn itself, from FIX F's 21×38 to 15×27: proved by
+ * exhaustive search (see the report) that *no* offset/cluster geometry at
+ * 21×38 clears both of FIX G's rules (strict cross-square separation, and
+ * same-square head visibility) at once — the pawn was still too big for
+ * this board's ~54px spacing once measured correctly. 15 is 21 rescaled by
+ * 15:21 ≈ 0.714; 27 keeps the exact 1.8× (54:30) height:width ratio FIX F
+ * introduced (15 × 1.8 = 27 exactly, no rounding needed).
  */
-export const TOKEN_RADIUS = 10.5;
+export const PAWN_WIDTH = 15;
+/** See `PAWN_WIDTH`'s own comment for the ratio this preserves. */
+export const PAWN_HEIGHT = Math.round(PAWN_WIDTH * 1.8);
+
+/**
+ * `drawPawn` (in `lifeTextures.ts`) draws roughly 25 hand-tuned measurements,
+ * every one of them that literal multiplied by this scale — so a pawn
+ * narrower or wider than the 30px width those literals were originally
+ * tuned against carries every proportion with it. The four below are the
+ * ones this file's clearance math needs, pulled out here (not re-typed a
+ * second time in `lifeTextures.ts`) so drawPawn and the geometry below can
+ * never quietly disagree about where the head is.
+ */
+export const PAWN_SCALE = PAWN_WIDTH / 30;
+/** `drawPawn`'s head radius — and, by the same brushstroke, the blazer's
+ *  shoulder half-width; both are drawn with this one number. */
+export const HEAD_RADIUS_UNITS = 10.5;
+/** `drawPawn`'s head centre, this many units above the feet line. */
+export const HEAD_CENTER_UNITS = 33;
+/** `drawPawn`'s blazer apex (the neckline) — the topmost point of the torso
+ *  silhouette that isn't the head — this many units above the feet line. */
+export const NECKLINE_UNITS = 26;
+/** `drawPawn`'s feet, this many units above the canvas's own bottom edge. */
+export const FEET_UNITS = 9;
+/**
+ * The pawn image's display anchor (`Image.setOrigin`, set once in
+ * `LifeScene`): the token stands on its spot rather than being centred over
+ * it, so the base — not the head — marks the corner it holds. Exported so
+ * `LifeScene` reads this pair instead of a second, hand-typed `0.5, 0.78`,
+ * and so the head/body geometry below can convert `drawPawn`'s canvas-local
+ * coordinates into the same anchor-relative frame `tokenCenter` returns.
+ */
+export const PAWN_ORIGIN_X = 0.5;
+export const PAWN_ORIGIN_Y = 0.78;
+
+const FEET_LOCAL_Y = PAWN_HEIGHT - FEET_UNITS * PAWN_SCALE;
+const ANCHOR_LOCAL_Y = PAWN_ORIGIN_Y * PAWN_HEIGHT;
+
+/**
+ * The head's real extent, as drawn — a circle, not a guess. Used by the
+ * same-square "head visibility" rule in `tokenCenter`'s own tests: the
+ * thing a cluster must never fully hide.
+ */
+export const HEAD_RADIUS = HEAD_RADIUS_UNITS * PAWN_SCALE;
+/** The head's centre, relative to `tokenCenter`'s own (x, y) — negative,
+ *  since the head sits above the anchor. */
+export const HEAD_CENTER_DY = FEET_LOCAL_Y - HEAD_CENTER_UNITS * PAWN_SCALE - ANCHOR_LOCAL_Y;
+
+/**
+ * The torso's real extent below the neckline — the shape that can occlude a
+ * *different* pawn's head. Conservative on purpose: full width from the
+ * shoulder line down to the canvas's own bottom edge (blazer, legs and
+ * shadow all included), even though the true opaque silhouette narrows in
+ * places within that box.
+ */
+export const BODY_HALF_WIDTH = HEAD_RADIUS_UNITS * PAWN_SCALE;
+const BODY_TOP_DY = FEET_LOCAL_Y - NECKLINE_UNITS * PAWN_SCALE - ANCHOR_LOCAL_Y;
+const BODY_BOTTOM_DY = PAWN_HEIGHT - ANCHOR_LOCAL_Y;
+export const BODY_CENTER_DY = (BODY_TOP_DY + BODY_BOTTOM_DY) / 2;
+export const BODY_HALF_HEIGHT = (BODY_BOTTOM_DY - BODY_TOP_DY) / 2;
 
 /**
  * Four rows, left to right and back. An even row count means the path ends
@@ -173,84 +234,89 @@ export function tileAngle(index: number): number {
 }
 
 /**
- * Distance from a square's centre out to the token cluster's centre.
- *
- * Was 36 — sized to clear the tile's own icon (the rule the comment below
- * used to state), which no longer applies: see `tokenCenter`'s own comment.
- * Kept small and near-zero on purpose now, so the cluster sits close enough
- * to its own square that a neighbour 51–55px away (see `TILE_SIZE`'s own
- * comment) is never in serious contention — near-`tileCenter`, not offset
- * far enough to fight a neighbouring square for the same air.
+ * A shared perpendicular shift applied to every seat's own `across` below,
+ * before folding to whichever side of the path fits. Not "distance to clear
+ * the tile's icon" any more (see `PAWN_WIDTH`'s own comment) — just one more
+ * knob the FIX G sweep turned alongside `SEAT_OFFSETS`.
  */
-const TOKEN_OFFSET = 1;
+const TOKEN_OFFSET = 4.5;
+
 /**
- * Half the pitch of the 2x2 cluster the four seats sit in.
+ * Each seat's spot within the cluster, in path-local coordinates — `along`
+ * the direction of travel, `across` it — added to `TOKEN_OFFSET` before
+ * rotating into world space by the square's own `angle` (see `tokenCenter`).
  *
- * Was 18 (with `TOKEN_OFFSET` 36 and the old, larger `TOKEN_RADIUS` 15) —
- * retuned alongside `TOKEN_OFFSET` for the smaller pawn (see
- * `TOKEN_RADIUS`'s own comment): 11 is the exact peak of an exhaustive sweep
- * over `TOKEN_OFFSET` × `CLUSTER` (0.02–0.5 steps) for the smallest pawn
- * this board can support — every other combination measured strictly worse,
- * confirmed by testing on both sides of it. It clears same-square separation
- * (2×`CLUSTER` = 22, just over the 21px `2*TOKEN_RADIUS` floor) and the
- * cross-square global minimum (21.93px, the same floor, at square 13↔14 —
- * see the sweep report) — both real but thin margins, not "room to spare"
- * the way the old cluster's were: this is the ceiling this board's ~54px
- * spacing allows for a 21px-wide pawn, not a comfortable middle of a range.
+ * Not a 2×2 grid any more. FIX F's cluster was a rectangle (`±CLUSTER` on
+ * both axes for every seat) because a rectangle is what "four seats, two
+ * along the path and two across it" suggests — but FIX G needed two
+ * *different* rules at once (strict cross-square separation; same-square
+ * *head* visibility, not full separation) that a single shared `CLUSTER`
+ * radius cannot satisfy simultaneously at any pawn size this board's
+ * spacing allows (proved by exhaustive search over `TOKEN_OFFSET × CLUSTER`,
+ * both symmetric and independently-scaled per axis — see the report). What
+ * *does* work, found by the same search freed to place all four seats
+ * independently: two seats (1, 2) spread wide across the path, near-level
+ * with the tile centre along it; the other two (0, 3) spread along the
+ * path, offset only a little across it, biased toward seat 2's side so
+ * every pairwise head check clears with margin rather than exactly zero.
+ * Seat order matters here — seats are drawn in index order in `LifeScene`
+ * (`this.tokens[0]` first, `this.tokens[3]` last, same z-depth), so a
+ * *higher*-numbered seat visually sits in front of a lower one at the same
+ * square; the numbers below were swept against that specific stacking, not
+ * an arbitrary one.
  */
-const CLUSTER = 11;
+const SEAT_OFFSETS: { along: number; across: number }[] = [
+  { along: -15.0, across: -4.5 },
+  { along: -2.0, across: 16.0 },
+  { along: -2.0, across: -16.0 },
+  { along: 11.0, across: -6.5 },
+];
+/** The cluster's own reach perpendicular to the path — the widest any one
+ *  seat sits from the path, before `TOKEN_OFFSET` — used below to decide
+ *  which side of the path the whole cluster fits on. */
+const MAX_ACROSS = Math.max(...SEAT_OFFSETS.map((seat) => Math.abs(seat.across)));
 /** How close to the canvas edge a token may sit before it folds back. */
-const EDGE = TOKEN_RADIUS + 8;
+const EDGE = PAWN_WIDTH / 2 + 8;
 
 /**
  * Where player `seat`'s token sits on square `index`.
  *
- * Offset perpendicular to the path, still — but barely (`TOKEN_OFFSET` is
- * now 1, not 36): the pawn no longer needs to clear the tile's own icon.
- * That rule, and the perpendicular-clearance test that encoded it, existed
- * because pawns once sat *on* the icon and got fixed once; forcing the
- * pawn away from the icon at this board's spacing is what made keeping
- * every square's four tokens apart *and* every neighbouring square's tokens
- * apart mathematically impossible at once (proved by exhaustive sweep, not
- * assumed — see the sweep report), because the offset that cleared the icon
- * ate into the ~54px a neighbour needed. A pawn scaled to the chip
- * (`TOKEN_RADIUS`'s own comment) removed that fight instead of trying to
- * win it: every seat now sits close to its own `tileCenter`, small enough
- * that separation from a *different* square's cluster falls out of the
- * ~54px spacing between squares almost for free, rather than being
- * engineered offset by offset. An occupied square's icon may now sit under
- * a token — accepted, not a regression: at most four of thirty squares are
- * ever occupied, the event popup already says what a square did, and the
- * approved mockup this board follows has its characters standing on the
- * tiles, not clear of them.
+ * FIX G's cluster (see `SEAT_OFFSETS`'s own comment) satisfies two rules,
+ * not one — because one rule alone is geometrically impossible for a pawn
+ * this size on this board (see the report):
  *
- * Four players sharing a square still have to read as four tokens, not one
- * blob — seat parity still picks the side and seat pairs still stagger
- * along the path, exactly as before, just over a much smaller cluster.
+ * - **Different squares: strict.** No two tokens on different squares may
+ *   have overlapping `PAWN_WIDTH × PAWN_HEIGHT` bounding boxes, anywhere on
+ *   the board. Two players on different stops reading as one figure is the
+ *   failure that actually misleads a player about where anyone is.
+ * - **Same square: heads stay visible.** Four tokens on one stop are
+ *   allowed to overlap — normal for a board game, and the approved mockup
+ *   already draws characters standing on their tiles, not clear of them —
+ *   but no seat's head (see `HEAD_RADIUS`/`HEAD_CENTER_DY`) may sit fully
+ *   behind a different seat's torso (`BODY_HALF_WIDTH`/`BODY_CENTER_DY`/
+ *   `BODY_HALF_HEIGHT`). A cluster of bodies reads as a crowd; a hidden head
+ *   reads as a missing player.
+ *
+ * Both are checked, every index × every seat pair, in `lifeLayout.test.ts` —
+ * not modelled as circles: FIX F's own same-square and cross-square tests
+ * used `2×TOKEN_RADIUS` (a distance-between-centres check, i.e. a disc),
+ * which is why 76 same-square overlaps and 12 cross-square ones — one at
+ * −16px — passed unnoticed for a 21×38 pawn that was never a disc. Measure
+ * the shapes as they actually are.
  *
  * A side that would put the token off the canvas folds to the other one —
- * on the vertical runs the outward side is off-screen entirely. At today's
- * offset/cluster this never actually triggers (the whole cluster's reach
- * never approaches the canvas edge), but it costs nothing to keep as a
- * guard against a future path or size change putting a square close enough
- * to an edge that it would.
+ * on the vertical runs the outward side is off-screen entirely.
  */
 export function tokenCenter(index: number, seat: number): Point {
   const { x, y, angle } = SLOTS[index];
   const nx = Math.cos(angle + Math.PI / 2);
   const ny = Math.sin(angle + Math.PI / 2);
-  // All four seats sit on ONE side of the path, in a 2x2 cluster: two along
-  // it, two across it. Splitting them across both sides looks tidier but
-  // cannot survive the vertical runs, where one side is off the canvas
-  // entirely — a seat folded to the surviving side lands exactly on top of
-  // whichever seat was already there.
-  const along = seat < 2 ? -CLUSTER : CLUSTER;
-  const across = seat % 2 === 0 ? -CLUSTER : CLUSTER;
+  const { along, across } = SEAT_OFFSETS[seat];
 
   // Which side of the path the cluster sits on: the one that fits. Measured
-  // at the cluster's outermost corner, so the whole 2x2 is on the canvas or
-  // none of it is.
-  const reach = x + nx * (TOKEN_OFFSET + CLUSTER);
+  // at the cluster's outermost corner, so the whole cluster is on the
+  // canvas or none of it is.
+  const reach = x + nx * (TOKEN_OFFSET + MAX_ACROSS);
   const side = reach < EDGE || reach > WIDTH - EDGE ? -1 : 1;
 
   return {
