@@ -73,8 +73,11 @@ export class MenuScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
-    // 人生ゲーム's card die. Guarded: LifeScene loads the same key, and a
-    // player coming back from the board would otherwise reload it.
+    // 人生ゲーム's card die: the flat face, not the board's cube. The card
+    // tints it with 人生ゲーム's accent like every other menu icon, and a
+    // three-tone cube has no tint to give — so this is the one place the
+    // flat die-*.svg files are still used. Guarded because preload runs
+    // again on every return to the menu.
     if (!this.textures.exists(DIE_KEY)) {
       this.load.svg(DIE_KEY, DIE_URL, { width: 96, height: 96 });
     }

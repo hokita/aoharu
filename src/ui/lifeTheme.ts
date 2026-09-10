@@ -148,7 +148,7 @@ export const RANK_MEDAL_TINTS: readonly [number, number, number, null] = [
  */
 export function dieIcon(roll: number): string {
   const face = Number.isInteger(roll) && roll >= 1 && roll <= 6;
-  return face ? `life-icon-die-${roll}` : 'life-icon-die-blank';
+  return face ? `life-icon-die-cube-${roll}` : 'life-icon-die-cube-blank';
 }
 
 /**
@@ -169,11 +169,16 @@ export const LIFE_ICON_FILES: Record<string, string> = {
   'life-icon-heart': 'life-icons/heart.svg',
   'life-icon-card': 'life-icons/card-pickup.svg',
   'life-icon-medal': 'life-icons/award.svg',
-  'life-icon-die-blank': 'life-icons/die-blank.svg',
-  'life-icon-die-1': 'life-icons/die-1.svg',
-  'life-icon-die-2': 'life-icons/die-2.svg',
-  'life-icon-die-3': 'life-icons/die-3.svg',
-  'life-icon-die-4': 'life-icons/die-4.svg',
-  'life-icon-die-5': 'life-icons/die-5.svg',
-  'life-icon-die-6': 'life-icons/die-6.svg',
+  // The thrown die is the one icon that is not a white glyph: the cube's
+  // three faces need three tones, so these carry their own colours and the
+  // scene draws them untinted. The flat die-*.svg files stay for MenuScene,
+  // which tints one with each card's accent — a job a multi-tone cube
+  // cannot do.
+  'life-icon-die-cube-blank': 'life-icons/die-cube-blank.svg',
+  'life-icon-die-cube-1': 'life-icons/die-cube-1.svg',
+  'life-icon-die-cube-2': 'life-icons/die-cube-2.svg',
+  'life-icon-die-cube-3': 'life-icons/die-cube-3.svg',
+  'life-icon-die-cube-4': 'life-icons/die-cube-4.svg',
+  'life-icon-die-cube-5': 'life-icons/die-cube-5.svg',
+  'life-icon-die-cube-6': 'life-icons/die-cube-6.svg',
 };
