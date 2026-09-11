@@ -128,3 +128,74 @@ describe('refreshStall', () => {
     expect(scene.renderTurn).toHaveBeenCalledTimes(1);
   });
 });
+
+/** A stand-in for the parts of LifeScene that onRoom's stall clock uses. */
+function fakeRoomScene(stalled: boolean) {
+  // A real playing room: onRoom takes showRoomError's early return on
+  // anything isRenderable refuses, which would never reach the clock.
+  const room = {
+    phase: 'playing' as const,
+    seats: ['cid-a', 'cid-b', null, null],
+    names: [null, null, null, null],
+    owners: ['cid-a', 'cid-b'],
+    state: createLife(['ひろ', 'さくら']),
+    version: 7,
+  };
+  return {
+    leaving: false,
+    halted: false,
+    generation: 1,
+    rendered: true,
+    clientId: 'cid-a',
+    pending: [] as unknown[],
+    room,
+    state: createLife(['ひろ', 'さくら']),
+    time: { now: 5000 },
+    seenVersion: 7,
+    roomChangedAt: 0,
+    stalled,
+    drain: vi.fn(),
+    syncBgm: vi.fn(),
+    renderTurn: vi.fn(),
+    onRoom: LifeScene.prototype['onRoom'],
+  };
+}
+
+describe('onRoom, when the room moves again under a stall', () => {
+  // Regression pin. The ticker only acts when the answer *changes*, so once
+  // onRoom clears the flag the ticker is done — and not every render path
+  // below draws the banner: a snapshot carrying the next reveal step takes
+  // playTurn's `isSameTurn` branch, which repaints the popup and nothing
+  // else. Left to them, the board went on saying the table was stopped
+  // while it plainly moved.
+  it('repaints the banner itself rather than trusting the render paths', () => {
+    const scene = fakeRoomScene(true);
+
+    scene.onRoom({ ...scene.room, version: 8 });
+
+    expect(scene.stalled).toBe(false);
+    expect(scene.renderTurn).toHaveBeenCalled();
+  });
+
+  it('restarts the silence clock on a version that really moved', () => {
+    const scene = fakeRoomScene(false);
+    scene.time.now = 9000;
+
+    scene.onRoom({ ...scene.room, version: 8 });
+
+    expect(scene.seenVersion).toBe(8);
+    expect(scene.roomChangedAt).toBe(9000);
+  });
+
+  // The listener redelivers the same document, and a redelivery is not the
+  // room moving — restarting the clock on one would let a genuinely stalled
+  // table keep resetting its own timer and never report.
+  it('leaves the clock alone on a redelivery of the same version', () => {
+    const scene = fakeRoomScene(false);
+    scene.time.now = 9000;
+
+    scene.onRoom({ ...scene.room });
+
+    expect(scene.roomChangedAt).toBe(0);
+  });
+});

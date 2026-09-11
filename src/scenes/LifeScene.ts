@@ -1497,22 +1497,34 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
-    // Before isRenderable's early return: a corrupt document is still the
+    this.room = room;
+
+    // Ahead of isRenderable's early return: a corrupt document is still the
     // room moving, and `halted` is what speaks for the board from there —
     // leaving the clock to run under it would have a recovered board come
     // back already claiming to be stalled.
+    //
+    // Version, not object identity: the listener redelivers the same
+    // document, and a redelivery is not the room moving.
     if (room.version !== this.seenVersion) {
       this.seenVersion = room.version;
       this.roomChangedAt = this.time.now;
       if (this.stalled) {
         this.stalled = false;
-        // Not renderTurn() directly: `this.state` is still the previous
-        // snapshot here, and every path below re-renders the banner from the
-        // new one. Clearing the flag is enough for them to draw it right.
+        // Repainted here, not left to the render paths below. Not all of
+        // them draw the banner: a snapshot carrying the next reveal step of
+        // the turn already on screen takes playTurn's `isSameTurn` branch,
+        // which repaints the popup and nothing else. The ticker cannot
+        // cover for it either — it only acts when the answer *changes*, and
+        // the flag is already false by then. Left to them, the board would
+        // go on claiming the table was stopped while it plainly moved.
+        //
+        // `this.state` is still the previous snapshot, which is what
+        // renderTurn draws from everywhere (see its own comment); the paths
+        // below redraw from the new one moments later.
+        if (this.state !== null) this.renderTurn();
       }
     }
-
-    this.room = room;
 
     // The rules bound the document's shape but cannot iterate state.players
     // to check each element, so a write that passes them can still be
@@ -2173,7 +2185,11 @@ export class LifeScene extends Phaser.Scene {
         this.renderStalledBanner(state);
         return;
       }
-      this.turnText.setText('かんせん中');
+      // Its own size, like every other branch sets: the stalled line above
+      // drops to 14 and this one is what a watcher comes back to, so
+      // without this かんせん中 would keep the smaller type for the rest of
+      // the scene.
+      this.turnText.setFontSize(20).setText('かんせん中');
       return;
     }
     // Ahead of the 大学受験 and 就職 waits below, which it supersedes rather
