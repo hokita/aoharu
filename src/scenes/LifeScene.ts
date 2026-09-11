@@ -1383,14 +1383,19 @@ export class LifeScene extends Phaser.Scene {
   }
 
   /**
-   * Sets the turn banner's portrait to whoever `state.turn` is — the same
-   * player `renderTurn` (its only caller) already names in `turnText`, read
-   * the same way (`seatOfPlayer`, falling back to the player index) every
-   * other per-seat visual in this file does (see `syncTokens`/`renderStatus`).
-   * No turn logic: this only chooses which already-drawn texture to show.
+   * Sets the turn banner's portrait to `player` — the same player
+   * `renderTurn` (its only caller) names in `turnText`, read the same way
+   * (`seatOfPlayer`, falling back to the player index) every other per-seat
+   * visual in this file does (see `syncTokens`/`renderStatus`). No turn
+   * logic: this only chooses which already-drawn texture to show.
+   *
+   * Takes the index rather than the state it used to read `state.turn` off:
+   * the stalled banner names `waitingOn`, and while a popup is stranded
+   * that is the thrower, not `state.turn`. Left as it was, the banner named
+   * one player beside another player's face.
    */
-  private updateTurnPortrait(state: LifeState): void {
-    const seat = seatOfPlayer(this.room, state.turn) ?? state.turn;
+  private updateTurnPortrait(player: number): void {
+    const seat = seatOfPlayer(this.room, player) ?? player;
     this.turnPortrait.setTexture(PAWN_TEXTURES[seat]);
     this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[seat]);
   }
@@ -2127,6 +2132,15 @@ export class LifeScene extends Phaser.Scene {
 
     if (next === this.stalled) return;
     this.stalled = next;
+    // The flag clears either way, so a recovered board does not come back
+    // still claiming to be stalled — but `halted` keeps the repaint. Both
+    // error paths write the banner themselves (showRoomError's エラー,
+    // onError's せつぞくできません) and `renderTurn` has no halted case, so
+    // repainting here would replace a permanent, true explanation with an
+    // ordinary turn line — on a board whose controls are all dead anyway,
+    // which is the silent dead board this whole change exists to end. The
+    // snapshot that clears `halted` repaints the banner on its way through.
+    if (this.halted) return;
     this.renderTurn();
   }
 
@@ -2145,10 +2159,11 @@ export class LifeScene extends Phaser.Scene {
     const state = this.state;
     if (state === null) return;
 
-    // Always whoever state.turn is, regardless of which of the branches
-    // below turnText itself takes — the portrait names whose turn it is,
-    // the same thing every one of those branches is already about.
-    this.updateTurnPortrait(state);
+    // Whoever the line below is about, so the face and the name always agree.
+    // Every branch but the stalled one is about `state.turn`; that one names
+    // the player the board is waiting on, who while a popup is stranded is
+    // the thrower instead — see `waitingOn`.
+    this.updateTurnPortrait(this.stalled ? this.waitingOn(state) : state.turn);
 
     if (this.myPlayerIndex() === null) {
       // A watcher waits on the same silence a player does, so the stall line
