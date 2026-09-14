@@ -8,6 +8,9 @@ on:
       - 'src/**'
       - 'public/**'
       - 'index.html'
+      # Without this a survey-only change never deploys, exactly as the
+      # firestore.rules line below notes for rules.
+      - 'survey.html'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'

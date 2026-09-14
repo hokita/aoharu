@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#ffb347" />
+    <title>イベントをおくる｜あおはる</title>
+    <meta name="description" content="人生ゲームのイベントをかんがえて、おくってね。" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48 32x32 16x16" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
+    />
+    <style>
+      /* 人生ゲーム's daylight palette, copied from ui/nameInput.ts's
+         DAY_PALETTE. This is a DOM page, not a Phaser scene, so the values are
+         copied by hand rather than imported — the same trade nameInput.ts
+         already makes. */
+      :root {
+        --ink: #22406b;
+        --ink-soft: #3d6690;
+        --panel: #ffffff;
+        --accent: #ffb347;
+        --field-border: #b8d9f7;
+        --primary: #f7c948;
+        --primary-ink: #5a4310;
+        --great: #f6c344;
+        --good: #79cf9b;
+        --bad: #9fb3cc;
+        --terrible: #e8695f;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        color-scheme: light;
+        /* Unlike index.html this page scrolls: a form with the soft keyboard
+           open has to. */
+        background: linear-gradient(180deg, #2484f0 0%, #a3c5f3 55%, #e8f1fb 100%);
+        background-attachment: fixed;
+        color: var(--ink);
+        font-family: "Zen Maru Gothic", sans-serif;
+      }
+
+      main {
+        max-width: 420px;
+        margin: 0 auto;
+        /* env() keeps the panel clear of the notch and the home indicator. */
+        padding: calc(24px + env(safe-area-inset-top)) 16px
+          calc(32px + env(safe-area-inset-bottom));
+      }
+
+      h1 {
+        font-size: 22px;
+        text-align: center;
+        color: #ffffff;
+        text-shadow: 0 2px 8px rgba(11, 18, 38, 0.35);
+        margin: 0 0 6px;
+      }
+
+      .lead {
+        text-align: center;
+        color: #ffffff;
+        text-shadow: 0 1px 6px rgba(11, 18, 38, 0.35);
+        font-size: 14px;
+        margin: 0 0 20px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 2px solid var(--accent);
+        border-radius: 16px;
+        padding: 20px 18px;
+        box-shadow: 0 10px 30px rgba(11, 18, 38, 0.18);
+      }
+
+      label,
+      .field-label {
+        display: block;
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0 0 8px;
+      }
+
+      .field {
+        margin: 0 0 22px;
+      }
+
+      input[type="text"] {
+        width: 100%;
+        font-family: inherit;
+        font-size: 17px;
+        color: var(--ink);
+        background: #ffffff;
+        border: 2px solid var(--field-border);
+        border-radius: 10px;
+        padding: 11px 12px;
+      }
+
+      input[type="text"]:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--ink-soft);
+        margin: 6px 0 0;
+      }
+
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .choice {
+        font-family: inherit;
+        font-size: 15px;
+        color: var(--ink-soft);
+        background: #ffffff;
+        border: 2px solid var(--field-border);
+        border-radius: 999px;
+        padding: 9px 14px;
+        cursor: pointer;
+      }
+
+      .choice[aria-pressed="true"] {
+        color: var(--ink);
+        border-color: var(--accent);
+        background: #fff6e6;
+        font-weight: 700;
+      }
+
+      .choice .dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+
+      .send {
+        width: 100%;
+        font-family: inherit;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--primary-ink);
+        background: var(--primary);
+        border: none;
+        border-radius: 12px;
+        padding: 14px;
+        cursor: pointer;
+      }
+
+      .send:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      .message {
+        min-height: 20px;
+        font-size: 14px;
+        text-align: center;
+        margin: 10px 0 0;
+        color: #c0392b;
+      }
+
+      .back {
+        display: block;
+        text-align: center;
+        margin: 18px 0 0;
+        color: #ffffff;
+        font-size: 14px;
+      }
+
+      .thanks {
+        text-align: center;
+      }
+
+      .thanks h2 {
+        font-size: 20px;
+        margin: 0 0 12px;
+      }
+
+      .ghost {
+        font-family: inherit;
+        font-size: 16px;
+        color: var(--ink-soft);
+        background: #ffffff;
+        border: 2px solid var(--field-border);
+        border-radius: 12px;
+        padding: 12px 18px;
+        margin: 6px 4px 0;
+        cursor: pointer;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>イベントをおくる</h1>
+      <p class="lead">人生ゲームでおきてほしいことを、おしえてね。</p>
+
+      <section class="panel" id="form">
+        <div class="field">
+          <label for="text">どんなイベント？</label>
+          <input id="text" type="text" placeholder="文化祭で大かっさい" autocomplete="off" />
+          <p class="hint" id="text-hint"></p>
+        </div>
+
+        <div class="field">
+          <span class="field-label">いつのこと？</span>
+          <div class="choices" id="stages"></div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">いいこと？ わるいこと？</span>
+          <div class="choices" id="tiers"></div>
+        </div>
+
+        <div class="field">
+          <label for="name">なまえ（なくてもOK）</label>
+          <input id="name" type="text" placeholder="ひで" autocomplete="off" />
+        </div>
+
+        <button class="send" id="send" type="button">おくる</button>
+        <p class="message" id="message" role="status"></p>
+      </section>
+
+      <section class="panel thanks" id="thanks" hidden>
+        <h2>ありがとう！</h2>
+        <p>おくってくれたイベント、ゲームにはいるかも。</p>
+        <button class="ghost" id="again" type="button">もう一つおくる</button>
+        <button class="ghost" id="home" type="button">ゲームにもどる</button>
+      </section>
+
+      <a class="back" href="/">← ゲームにもどる</a>
+    </main>
+    <script type="module" src="/src/survey/main.ts"></script>
+  </body>
+</html>
