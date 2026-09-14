@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_NAMES, TIERS } from '../core/life/board';
 import {
   MAX_TEXT_LENGTH,
+  parsePending,
   STAGE_CHOICES,
   type Suggestion,
   sameSuggestion,
@@ -106,5 +107,40 @@ describe('sameSuggestion', () => {
 
   it('is false when the name differs', () => {
     expect(sameSuggestion(valid, { ...valid, name: 'たろう' })).toBe(false);
+  });
+});
+
+describe('parsePending', () => {
+  const pending = { id: 'abc123', suggestion: valid };
+
+  it('round-trips through JSON.stringify', () => {
+    expect(parsePending(JSON.stringify(pending))).toEqual(pending);
+  });
+
+  it('rejects null', () => {
+    expect(parsePending(null)).toBeNull();
+  });
+
+  it('rejects the empty string', () => {
+    expect(parsePending('')).toBeNull();
+  });
+
+  it('rejects malformed JSON', () => {
+    expect(parsePending('{')).toBeNull();
+  });
+
+  it('rejects a non-string id', () => {
+    expect(parsePending(JSON.stringify({ ...pending, id: 42 }))).toBeNull();
+  });
+
+  it('rejects a missing id', () => {
+    const { suggestion } = pending;
+    expect(parsePending(JSON.stringify({ suggestion }))).toBeNull();
+  });
+
+  it('rejects a suggestion with an unknown stage', () => {
+    expect(
+      parsePending(JSON.stringify({ ...pending, suggestion: { ...valid, stage: '幼稚園' } })),
+    ).toBeNull();
   });
 });

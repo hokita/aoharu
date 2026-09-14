@@ -2,12 +2,13 @@
 // core/suggestion.ts or survey/draft.ts — this file only moves values
 // between the DOM and those, which is why it has no tests of its own.
 
-import { clampFieldValue, MAX_NAME_LENGTH } from '../core/leaderboard';
+import { clampFieldValue } from '../core/leaderboard';
 import type { Tier } from '../core/life/board';
 import {
   MAX_TEXT_LENGTH,
+  type PendingSubmission,
+  parsePending,
   STAGE_CHOICES,
-  type Suggestion,
   sameSuggestion,
   sanitizeSuggestion,
   TIER_CHOICES,
@@ -41,6 +42,45 @@ const message = byId('message');
 
 let draft: Draft = { ...EMPTY_DRAFT };
 
+/** Where `pending` is mirrored in sessionStorage — see `readPending`/`writePending`. */
+const PENDING_KEY = 'aoharu:survey:pending';
+
+/**
+ * Reads `pending` back from sessionStorage, or null if there is none — or if
+ * storage is unreadable (Safari private mode) or holds something that is not
+ * a `PendingSubmission` (`parsePending` is total over that).
+ *
+ * Guarded the way `clientId.ts` guards `localStorage`: a throwing storage
+ * must degrade to today's in-memory-only behaviour, never break the page.
+ */
+function readPending(): PendingSubmission | null {
+  try {
+    return parsePending(sessionStorage.getItem(PENDING_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirrors `pending` into sessionStorage, or clears it for null.
+ *
+ * Guarded like `readPending`: a throw here (Safari private mode, a full
+ * quota) leaves `pending` itself as the only copy, same as before this
+ * existed.
+ */
+function writePending(value: PendingSubmission | null): void {
+  try {
+    if (value === null) {
+      sessionStorage.removeItem(PENDING_KEY);
+    } else {
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify(value));
+    }
+  } catch {
+    // Storage unwritable: pending stays in-memory only, same as before a
+    // reload could ever recover it.
+  }
+}
+
 /**
  * The document id minted for the last attempt, paired with the exact
  * suggestion it was minted for — or null between submissions.
@@ -49,14 +89,24 @@ let draft: Draft = { ...EMPTY_DRAFT };
  * `setFormEnabled`), so `pending` is only ever read after that write has
  * settled — there is no longer a window where a second write could go out
  * for an attempt still in flight. What it is for now is narrower: a retry
- * after a *definitive rejection*. The form unfreezes once `submit()`'s catch
- * block runs, so the player can edit before pressing 送る again — the id is
- * reused only if `sameSuggestion` says the retry is unedited, and minted
- * fresh otherwise, so a retry after an edit never sends the new text as an
+ * after a *definitive rejection*, including one shaped like a reload — a
+ * player who reloads mid-write loses the in-memory copy, but `setFormEnabled`
+ * at boot re-enables the very form a write is still (or was) outstanding
+ * for, so the reload is a retry path like any other. That is why this is
+ * mirrored into sessionStorage via `writePending` and restored at boot via
+ * `readPending`: without it, reselecting the same stage/tier and pressing
+ * 送る again after such a reload would call `newSuggestionId()` and create a
+ * duplicate document for a write that had already landed. sessionStorage is
+ * the right lifetime for it — it survives a reload and dies with the tab,
+ * same as an in-flight submission's relevance does. The form unfreezes once
+ * `submit()`'s catch block runs, so the player can edit before pressing 送る
+ * again — the id is reused only if `sameSuggestion` says the retry is
+ * unedited, and minted fresh otherwise, so a retry after an edit (or a
+ * reload followed by different content) never sends the new text as an
  * update to a document bound to the old one. Cleared on success and on
  * `reset()` so the next idea gets its own document.
  */
-let pending: { id: string; suggestion: Suggestion } | null = null;
+let pending: PendingSubmission | null = readPending();
 
 /**
  * How long a write may sit unacknowledged before the message says so.
@@ -99,11 +149,14 @@ function setFormEnabled(enabled: boolean): void {
   }
 }
 
-// maxLength counts UTF-16 units, so doubling leaves room for surrogate pairs
-// to reach the clamp below rather than being cut in half by the browser. The
-// `input` handlers are the real limit; this only stops a runaway paste.
-textInput.maxLength = MAX_TEXT_LENGTH * 2;
-nameInput.maxLength = MAX_NAME_LENGTH * 2;
+// No maxLength on either field: a browser that enforces it against the
+// in-progress composition buffer, not just the committed result, can truncate
+// a legal value before compositionend ever fires — composing 20 kana as an
+// unconverted romaji reading is ~40 characters, which is already at (or past)
+// a naive cap despite committing to exactly 20. The composition guard above
+// cannot recover text the browser already rejected. `clampFieldValue` in the
+// `input` handlers below is the real limit; it runs after composition commits
+// and counts code points properly. Mirrors ui/nameInput.ts's `input`.
 
 function say(text: string): void {
   message.textContent = text;
@@ -161,6 +214,7 @@ function buildChoices(): void {
 function reset(): void {
   draft = { ...EMPTY_DRAFT };
   pending = null;
+  writePending(null);
   if (slowTimer !== null) {
     clearTimeout(slowTimer);
     slowTimer = null;
@@ -218,6 +272,7 @@ async function submit(): Promise<void> {
       ? pending.id
       : newSuggestionId();
   pending = { id, suggestion };
+  writePending(pending);
 
   // Swaps the message if the write is still unacknowledged after a while;
   // never rejects, never re-enables the form, never starts another write.
@@ -233,6 +288,7 @@ async function submit(): Promise<void> {
       slowTimer = null;
     }
     pending = null;
+    writePending(null);
     // The thank-you panel has its own 「ゲームにもどる」 button; leaving the
     // footer anchor visible underneath would put two identical affordances
     // on screen at once. The form stays frozen underneath — reset() is what

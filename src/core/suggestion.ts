@@ -97,3 +97,39 @@ export function sanitizeSuggestion(raw: RawSuggestion): Suggestion | null {
 export function sameSuggestion(a: Suggestion, b: Suggestion): boolean {
   return a.text === b.text && a.stage === b.stage && a.tier === b.tier && a.name === b.name;
 }
+
+/** The `pending` id/suggestion pair, as survey/main.ts persists it across a reload. */
+export interface PendingSubmission {
+  id: string;
+  suggestion: Suggestion;
+}
+
+/**
+ * The pending submission `raw` describes, or null if it is not one.
+ *
+ * Total over garbage, like `sanitizeSuggestion` and `cardById`: this is
+ * whatever `sessionStorage` handed back, and storage is editable by whoever
+ * is looking at it — malformed JSON, a missing or non-string id, or a
+ * suggestion `sanitizeSuggestion` itself rejects are all just null here, not
+ * thrown errors. Reuses `sanitizeSuggestion` for the suggestion half rather
+ * than re-validating it by hand.
+ */
+export function parsePending(raw: unknown): PendingSubmission | null {
+  if (typeof raw !== 'string' || raw === '') return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const { id, suggestion } = parsed as { id?: unknown; suggestion?: unknown };
+  if (typeof id !== 'string' || id === '') return null;
+
+  const sanitized = sanitizeSuggestion((suggestion ?? {}) as RawSuggestion);
+  if (sanitized === null) return null;
+
+  return { id, suggestion: sanitized };
+}
