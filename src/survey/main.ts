@@ -28,6 +28,7 @@ const byId = <T extends HTMLElement>(id: string): T => {
 
 const form = byId('form');
 const thanks = byId('thanks');
+const back = byId('back');
 const textInput = byId<HTMLInputElement>('text');
 const nameInput = byId<HTMLInputElement>('name');
 const textHint = byId('text-hint');
@@ -37,6 +38,19 @@ const send = byId<HTMLButtonElement>('send');
 const message = byId('message');
 
 let draft: Draft = { ...EMPTY_DRAFT };
+
+/**
+ * How long to wait for `submitSuggestion` before giving up on it.
+ *
+ * `addDoc`'s promise resolves on server acknowledgement. With no
+ * connectivity the Firestore SDK buffers the mutation locally instead of
+ * rejecting, so the promise never settles at all — `send` would stay
+ * disabled and 「おくっているよ…」 would sit on screen forever, with the
+ * catch block below never reached. A write unacknowledged after ten seconds
+ * is one the player should be told about, not one that is necessarily lost
+ * — Firestore may still deliver it once connectivity returns.
+ */
+const SUBMIT_TIMEOUT_MS = 10_000;
 
 // maxLength counts UTF-16 units, so doubling leaves room for surrogate pairs
 // to reach the clamp below rather than being cut in half by the browser. The
@@ -107,6 +121,7 @@ function reset(): void {
   showRemaining();
   thanks.hidden = true;
   form.hidden = false;
+  back.hidden = false;
 }
 
 async function submit(): Promise<void> {
@@ -125,9 +140,18 @@ async function submit(): Promise<void> {
   send.disabled = true;
   say('おくっているよ…');
   try {
-    await submitSuggestion(suggestion);
+    await Promise.race([
+      submitSuggestion(suggestion),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('timeout')), SUBMIT_TIMEOUT_MS);
+      }),
+    ]);
+    // The thank-you panel has its own 「ゲームにもどる」 button; leaving the
+    // footer anchor visible underneath would put two identical affordances
+    // on screen at once.
     form.hidden = true;
     thanks.hidden = false;
+    back.hidden = true;
   } catch (error) {
     // Everything the player typed stays on screen: a flaky network must not
     // eat the sentence they just wrote.
@@ -138,19 +162,50 @@ async function submit(): Promise<void> {
   }
 }
 
-textInput.addEventListener('input', () => {
-  const clamped = clampFieldValue(textInput.value, MAX_TEXT_LENGTH);
-  if (clamped !== textInput.value) textInput.value = clamped;
-  draft = { ...draft, text: clamped };
+// Trimming mid-composition would fight the IME (it rewrites the field as you
+// convert, which the browser reports as `input`), so the clamp and the draft
+// update are skipped until composition commits. Without this, composing a
+// 15-kana phrase puts ~30 characters of romaji reading in the field, the
+// 20-code-point clamp fires mid-composition, and the reading is eaten before
+// conversion ever happens. Mirrors ui/nameInput.ts's `syncField`.
+let textComposing = false;
+let nameComposing = false;
+
+function syncText(): void {
+  if (!textComposing) {
+    const clamped = clampFieldValue(textInput.value, MAX_TEXT_LENGTH);
+    if (clamped !== textInput.value) textInput.value = clamped;
+    draft = { ...draft, text: textInput.value };
+  }
   showRemaining();
   say('');
-});
+}
 
-nameInput.addEventListener('input', () => {
-  const clamped = clampFieldValue(nameInput.value);
-  if (clamped !== nameInput.value) nameInput.value = clamped;
-  draft = { ...draft, name: clamped };
+function syncName(): void {
+  if (!nameComposing) {
+    const clamped = clampFieldValue(nameInput.value);
+    if (clamped !== nameInput.value) nameInput.value = clamped;
+    draft = { ...draft, name: nameInput.value };
+  }
+}
+
+textInput.addEventListener('compositionstart', () => {
+  textComposing = true;
 });
+textInput.addEventListener('compositionend', () => {
+  textComposing = false;
+  syncText();
+});
+textInput.addEventListener('input', syncText);
+
+nameInput.addEventListener('compositionstart', () => {
+  nameComposing = true;
+});
+nameInput.addEventListener('compositionend', () => {
+  nameComposing = false;
+  syncName();
+});
+nameInput.addEventListener('input', syncName);
 
 send.addEventListener('click', () => {
   void submit();
@@ -162,4 +217,10 @@ byId('home').addEventListener('click', () => {
 });
 
 buildChoices();
+// Not a hardcoded empty draft any more: a browser can restore form values
+// (Firefox on reload, bfcache, autofill) without firing `input`, which would
+// otherwise leave draft.text === '' while the field reads full — and then
+// 「おくる」 answers 「イベントをかいてね」 about visibly-filled text.
+syncText();
+syncName();
 showRemaining();

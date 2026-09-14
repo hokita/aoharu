@@ -59,8 +59,11 @@ functions. Spend caps pause the service rather than deleting anything, and
 trigger on gross estimated cost, so they act faster than budget alerts.
 
 Firestore and Firebase Hosting have no native spend cap. Their exposure is
-bounded by usage instead: the leaderboard is one document read per session, and
-App Check would block scripted abuse if the URL ever spreads beyond friends.
+bounded by usage instead: the leaderboard is one document read per session,
+App Check would block scripted abuse if the URL ever spreads beyond friends,
+and for `/survey.html`'s `suggestions` collection — the project's first
+unauthenticated write endpoint — App Check enforcement is what bounds write
+volume, since the create-only rule bounds shape but not rate.
 
 A `stopBilling` function that detached the billing account once lived here as a
 backstop for those two services. It was removed in favour of the native spend

@@ -136,7 +136,7 @@ export class MenuScene extends Phaser.Scene {
     const y = surveyButtonY(HEIGHT);
 
     const panel = this.add
-      .rectangle(WIDTH / 2, y, SURVEY_BUTTON_WIDTH, SURVEY_BUTTON_HEIGHT, 0x101c38, PANEL_ALPHA)
+      .rectangle(WIDTH / 2, y, SURVEY_BUTTON_WIDTH, SURVEY_BUTTON_HEIGHT, PANEL_FILL, PANEL_ALPHA)
       .setStrokeStyle(2, 0xffb347)
       .setInteractive({ useHandCursor: true });
     const label = this.add

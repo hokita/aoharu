@@ -112,9 +112,11 @@ essay, not to agree with the client to the character.
 | `survey.html` | Second Vite entry; `build.rollupOptions.input` in `vite.config.ts` gains both pages. |
 | `src/core/suggestion.ts` | **Pure.** `STAGE_CHOICES` / `TIER_CHOICES` derived from `board.ts`, `sanitizeSuggestion(raw) → Suggestion \| null`, `MAX_TEXT_LENGTH`. |
 | `src/survey/main.ts` | DOM wiring: builds the controls, tracks selection, submit and thank-you states, error state. |
+| `src/survey/draft.ts` | **Pure.** `Draft`, `draftError(draft) → string \| null` — what the player should be told, kept apart from `sanitizeSuggestion`'s "is this a legal document". |
 | `src/firebase.ts` | `submitSuggestion(s)` — `addDoc` + `serverTimestamp()`, thin glue like everything else in the file. |
 | `firestore.rules` | The create-only block. |
 | `src/__tests__/suggestion.test.ts` | The TDD target. |
+| `src/__tests__/surveyDraft.test.ts` | Tests `draft.ts`'s wording, without a DOM. |
 
 This is the split the repo already keeps between `core/leaderboard.ts`
 (pure, tested) and `firebase.ts` (untested glue). Deriving the choices from
@@ -139,8 +141,10 @@ TDD on `src/core/suggestion.ts`, run under vitest's node environment with
 hand-written fakes, matching `nameInput.test.ts`'s style:
 
 - Empty and whitespace-only `text` is rejected.
-- Over-length `text` is trimmed to 20 code points (surrogate pairs counted
-  as one, as `trimToCodePoints` already holds).
+- Over-length `text` is rejected by `sanitizeSuggestion` (surrogate pairs
+  counted as one code point, as `trimToCodePoints` already holds); the field
+  itself clamps to 20 code points as the player types, so the rejection path
+  is normally unreachable from the form.
 - A `stage` or `tier` outside the lists is rejected — garbage from a
   hand-edited DOM must not reach Firestore.
 - An absent `name` normalises to `''`; an over-length one clamps to 10.
