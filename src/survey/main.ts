@@ -45,36 +45,59 @@ let draft: Draft = { ...EMPTY_DRAFT };
  * The document id minted for the last attempt, paired with the exact
  * suggestion it was minted for — or null between submissions.
  *
- * The id is kept across a retry after a timeout, but only for a retry of the
- * *same* payload: `sameSuggestion` decides that, not just "was there a
- * pending attempt". The form stays editable while a timeout is showing, so a
- * retry after editing the idea must mint a fresh id rather than reuse one
- * bound to text the player no longer wants sent — see sameSuggestion in
- * core/suggestion.ts. Cleared on success and on `reset()` so the next idea
- * gets its own document.
- *
- * The trade: if the original slow write also lands, editing after a timeout
- * leaves two rows in the console — the old text and the new. That is
- * accepted. The player really did submit the first text once; the author
- * moderates the console anyway; and the alternatives are worse — silently
- * resending the stale snapshot, or telling the player their edit was saved
- * when the old text is what actually landed. An unedited retry still reuses
- * the id, so the duplicate Codex's first finding named stays impossible.
+ * The form is frozen for the entire duration of a write (see
+ * `setFormEnabled`), so `pending` is only ever read after that write has
+ * settled — there is no longer a window where a second write could go out
+ * for an attempt still in flight. What it is for now is narrower: a retry
+ * after a *definitive rejection*. The form unfreezes once `submit()`'s catch
+ * block runs, so the player can edit before pressing 送る again — the id is
+ * reused only if `sameSuggestion` says the retry is unedited, and minted
+ * fresh otherwise, so a retry after an edit never sends the new text as an
+ * update to a document bound to the old one. Cleared on success and on
+ * `reset()` so the next idea gets its own document.
  */
 let pending: { id: string; suggestion: Suggestion } | null = null;
 
 /**
- * How long to wait for `submitSuggestion` before giving up on it.
+ * How long a write may sit unacknowledged before the message says so.
  *
- * `addDoc`'s promise resolves on server acknowledgement. With no
- * connectivity the Firestore SDK buffers the mutation locally instead of
- * rejecting, so the promise never settles at all — `send` would stay
- * disabled and 「おくっているよ…」 would sit on screen forever, with the
- * catch block below never reached. A write unacknowledged after ten seconds
- * is one the player should be told about, not one that is necessarily lost
- * — Firestore may still deliver it once connectivity returns.
+ * This does not time the write out. The original design raced
+ * `submitSuggestion` against a timeout and rejected on whichever lost, which
+ * is what let a merely slow write and a genuine failure look identical to
+ * the caller — the retry it invited reused the id, but a create-only rule
+ * then saw that retry as an update and rejected it outright, even though
+ * the first write had already landed. The write is now always awaited to
+ * completion, however long that takes; this timer only swaps the message so
+ * the player is not staring at 「おくっているよ…」 believing nothing is
+ * happening half a minute in. It does not reject, re-enable the form, or
+ * start a second write.
  */
-const SUBMIT_TIMEOUT_MS = 10_000;
+const SLOW_SUBMIT_MS = 30_000;
+
+/** The id of the message-swap timer started by `submit()`, or null between writes. */
+let slowTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Enables or disables every control the player could use to change the
+ * draft or fire another submission while one is in flight.
+ *
+ * With the whole form frozen, the draft on screen cannot drift from the
+ * snapshot that was actually sent — there is no way for the player to
+ * change the text, name, stage, or tier and then have a slow write resolve
+ * successfully against the *old* values while the thank-you panel implies
+ * the values currently visible were the ones saved.
+ */
+function setFormEnabled(enabled: boolean): void {
+  textInput.disabled = !enabled;
+  nameInput.disabled = !enabled;
+  send.disabled = !enabled;
+  for (const button of stages.querySelectorAll<HTMLButtonElement>('button')) {
+    button.disabled = !enabled;
+  }
+  for (const button of tiers.querySelectorAll<HTMLButtonElement>('button')) {
+    button.disabled = !enabled;
+  }
+}
 
 // maxLength counts UTF-16 units, so doubling leaves room for surrogate pairs
 // to reach the clamp below rather than being cut in half by the browser. The
@@ -138,6 +161,11 @@ function buildChoices(): void {
 function reset(): void {
   draft = { ...EMPTY_DRAFT };
   pending = null;
+  if (slowTimer !== null) {
+    clearTimeout(slowTimer);
+    slowTimer = null;
+  }
+  setFormEnabled(true);
   textInput.value = '';
   nameInput.value = '';
   repaint(stages, null);
@@ -150,6 +178,21 @@ function reset(): void {
 }
 
 async function submit(): Promise<void> {
+  // Refuse to start a write with no network, rather than start one that
+  // cannot finish. Firestore buffers a mutation locally instead of
+  // rejecting when there is no connectivity, so `setDoc`'s promise never
+  // settles at all offline — nothing to await, nothing to cancel, and
+  // nothing to accidentally duplicate on retry. This is what actually kills
+  // the original hang: it was never a timeout problem, it was a "we started
+  // a write that cannot complete" problem. Known limitation:
+  // navigator.onLine reports link-layer connectivity, not that the write
+  // will succeed — a captive portal or a dead uplink still reads as online,
+  // so that case falls through to the slow-write handling below.
+  if (!navigator.onLine) {
+    say('インターネットにつながっていないみたい。つながってから、もういちどおしてね');
+    return;
+  }
+
   const problem = draftError(draft);
   if (problem !== null) {
     say(problem);
@@ -162,37 +205,53 @@ async function submit(): Promise<void> {
     return;
   }
 
-  send.disabled = true;
+  setFormEnabled(false);
   say('おくっているよ…');
   // Reused only when this is the same payload the pending id was minted for
-  // (a retry of the exact same attempt); minted fresh for anything else,
-  // including a first-ever submission and a retry after an edit.
+  // (a retry after a definitive rejection); minted fresh for anything else,
+  // including a first-ever submission. With the form frozen for the whole
+  // duration of a write, a retry can only happen after that write has
+  // already settled one way or the other, so this can never fire while an
+  // attempt for the same id is still in flight.
   const id =
     pending !== null && sameSuggestion(pending.suggestion, suggestion)
       ? pending.id
       : newSuggestionId();
   pending = { id, suggestion };
+
+  // Swaps the message if the write is still unacknowledged after a while;
+  // never rejects, never re-enables the form, never starts another write.
+  // See the comment on SLOW_SUBMIT_MS.
+  slowTimer = setTimeout(() => {
+    say('まだ かくにんできていないよ…');
+  }, SLOW_SUBMIT_MS);
+
   try {
-    await Promise.race([
-      submitSuggestion(id, suggestion),
-      new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('timeout')), SUBMIT_TIMEOUT_MS);
-      }),
-    ]);
+    await submitSuggestion(id, suggestion);
+    if (slowTimer !== null) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+    }
     pending = null;
     // The thank-you panel has its own 「ゲームにもどる」 button; leaving the
     // footer anchor visible underneath would put two identical affordances
-    // on screen at once.
+    // on screen at once. The form stays frozen underneath — reset() is what
+    // unfreezes it, when the player asks to send another idea.
     form.hidden = true;
     thanks.hidden = false;
     back.hidden = true;
   } catch (error) {
+    if (slowTimer !== null) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+    }
     // Everything the player typed stays on screen: a flaky network must not
-    // eat the sentence they just wrote.
+    // eat the sentence they just wrote. This is a definitive rejection —
+    // not a merely slow write, since the write is always awaited to
+    // completion above — so a genuine retry is safe to invite.
     console.warn('submitSuggestion failed', error);
     say('おくれませんでした。もういちどためしてね');
-  } finally {
-    send.disabled = false;
+    setFormEnabled(true);
   }
 }
 
