@@ -84,9 +84,9 @@ allow create: if request.resource.data.keys().hasOnly([...])
               && request.resource.data.keys().hasAll([...])
               && request.resource.data.text is string
               && request.resource.data.text.size() >= 1
-              && request.resource.data.text.size() <= 20
+              && request.resource.data.text.size() <= 40
               && request.resource.data.name is string
-              && request.resource.data.name.size() <= 10
+              && request.resource.data.name.size() <= 20
               && request.resource.data.stage in [<the five names>]
               && request.resource.data.tier in ['great','good','bad','terrible']
               && request.resource.data.createdAt == request.time;
@@ -98,10 +98,12 @@ open: nobody can read another player's idea, edit one, or wipe the
 collection. It is also why the console is the only reader — a rule that let
 the app list submissions would let anyone list them.
 
-Note that `size()` on a Firestore string counts UTF-8 bytes, not code
-points, while `trimToCodePoints` counts code points. The rule is therefore
-the outer bound and the client is the real limit; the rule's job is to stop
-an essay, not to agree with the client to the character.
+Note that `size()` on a Firestore string counts UTF-16 code units, not code
+points or UTF-8 bytes, while `trimToCodePoints` counts code points. A code
+point is at most two UTF-16 units (surrogate pair for emoji), so the bounds
+here are MAX_TEXT_LENGTH*2 and MAX_NAME_LENGTH*2: the rule is therefore the
+outer bound and the client is the real limit; the rule's job is to stop an
+essay, not to agree with the client to the character.
 
 ## Code layout
 

@@ -74,11 +74,14 @@ service cloud.firestore {
       allow create: if isValidSuggestion();
     }
 
-    // Note that size() on a string counts UTF-8 *bytes*, while the client
-    // measures code points (core/suggestion.ts). These are therefore the outer
-    // bound — 20 code points of Japanese is at most 80 bytes, 10 of a name at
-    // most 40 — and the client is the real limit. The job here is to stop an
-    // essay, not to agree with the client to the character.
+    // Note that size() on a string counts UTF-16 code *units*, not code
+    // points or UTF-8 bytes, while the client measures code points
+    // (core/suggestion.ts). A single code point is at most two UTF-16 units
+    // (surrogate pair for astral characters like emoji), so the bounds here
+    // are MAX_TEXT_LENGTH*2 and MAX_NAME_LENGTH*2: 20 code points → at most
+    // 40 UTF-16 units for text, 10 code points → at most 20 units for name.
+    // Every submission the client can legally produce still passes, but the
+    // slack halves. Confirmed empirically against the Firestore emulator.
     function isValidSuggestion() {
       return request.resource.data.keys().hasOnly(
                ['text', 'stage', 'tier', 'name', 'createdAt'])
@@ -86,9 +89,9 @@ service cloud.firestore {
                ['text', 'stage', 'tier', 'name', 'createdAt'])
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 1
-          && request.resource.data.text.size() <= 80
+          && request.resource.data.text.size() <= 40
           && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40
+          && request.resource.data.name.size() <= 20
           && request.resource.data.stage in ['高校1年', '高校2年', '高校3年', '大学', '社会人']
           && request.resource.data.tier in ['great', 'good', 'bad', 'terrible']
           && request.resource.data.createdAt == request.time;
