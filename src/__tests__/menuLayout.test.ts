@@ -9,6 +9,7 @@ import {
   EXPANDED_CARD_HEIGHT,
   HEADER_HEIGHT,
   MIN_STACK_TOP,
+  SURVEY_BUTTON_CLEARANCE,
   SURVEY_BUTTON_HEIGHT,
   surveyButtonY,
 } from '../ui/menuLayout';
@@ -86,7 +87,22 @@ describe('surveyButtonY', () => {
   // Phaser coordinates, not CSS insets: the canvas is full-bleed, so clearance
   // from the home indicator has to be built into the layout itself.
   it('keeps clear of the bottom edge', () => {
-    expect(CANVAS - (surveyButtonY(CANVAS) + SURVEY_BUTTON_HEIGHT / 2)).toBeGreaterThanOrEqual(24);
+    expect(CANVAS - (surveyButtonY(CANVAS) + SURVEY_BUTTON_HEIGHT / 2)).toBe(
+      SURVEY_BUTTON_CLEARANCE,
+    );
+  });
+
+  // The home indicator owns the bottom 34 CSS px and swallows touches there.
+  // A unit is worth `viewportHeight / canvasHeight` px when height drives the
+  // FIT — the worst case, since only then does the canvas bottom sit on the
+  // viewport bottom — so the reserve has to survive the shortest phone we
+  // target.
+  it('clears the home indicator on the phones the canvas is sized for', () => {
+    for (const viewportHeight of [852, 844, 812, 800]) {
+      const scale = viewportHeight / CANVAS;
+      const clearedPx = SURVEY_BUTTON_CLEARANCE * scale;
+      expect(clearedPx).toBeGreaterThan(34);
+    }
   });
 
   it('tracks the canvas height it is given', () => {
