@@ -10,7 +10,7 @@ import {
   sanitizeSuggestion,
   TIER_CHOICES,
 } from '../core/suggestion';
-import { submitSuggestion } from '../firebase';
+import { newSuggestionId, submitSuggestion } from '../firebase';
 import { type Draft, draftError, EMPTY_DRAFT } from './draft';
 
 const TIER_COLORS: Record<Tier, string> = {
@@ -38,6 +38,16 @@ const send = byId<HTMLButtonElement>('send');
 const message = byId('message');
 
 let draft: Draft = { ...EMPTY_DRAFT };
+
+/**
+ * The document id for the submission in flight, or null between submissions.
+ *
+ * Minted lazily on the first attempt and kept across a retry after a
+ * timeout, so a retry's `submitSuggestion` writes to the same document
+ * instead of a new one — see firebase.ts's `submitSuggestion`. Cleared on
+ * success and on `reset()` so the next idea gets its own document.
+ */
+let pendingId: string | null = null;
 
 /**
  * How long to wait for `submitSuggestion` before giving up on it.
@@ -113,6 +123,7 @@ function buildChoices(): void {
 
 function reset(): void {
   draft = { ...EMPTY_DRAFT };
+  pendingId = null;
   textInput.value = '';
   nameInput.value = '';
   repaint(stages, null);
@@ -139,13 +150,18 @@ async function submit(): Promise<void> {
 
   send.disabled = true;
   say('おくっているよ…');
+  // Reused on a retry (pendingId already set from the failed attempt) so
+  // that attempt and this one target the same document; minted fresh only
+  // for a submission that has never been tried before.
+  pendingId ??= newSuggestionId();
   try {
     await Promise.race([
-      submitSuggestion(suggestion),
+      submitSuggestion(pendingId, suggestion),
       new Promise((_, reject) => {
         setTimeout(() => reject(new Error('timeout')), SUBMIT_TIMEOUT_MS);
       }),
     ]);
+    pendingId = null;
     // The thank-you panel has its own 「ゲームにもどる」 button; leaving the
     // footer anchor visible underneath would put two identical affordances
     // on screen at once.
