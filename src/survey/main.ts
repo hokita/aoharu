@@ -7,6 +7,8 @@ import type { Tier } from '../core/life/board';
 import {
   MAX_TEXT_LENGTH,
   STAGE_CHOICES,
+  type Suggestion,
+  sameSuggestion,
   sanitizeSuggestion,
   TIER_CHOICES,
 } from '../core/suggestion';
@@ -40,14 +42,26 @@ const message = byId('message');
 let draft: Draft = { ...EMPTY_DRAFT };
 
 /**
- * The document id for the submission in flight, or null between submissions.
+ * The document id minted for the last attempt, paired with the exact
+ * suggestion it was minted for — or null between submissions.
  *
- * Minted lazily on the first attempt and kept across a retry after a
- * timeout, so a retry's `submitSuggestion` writes to the same document
- * instead of a new one — see firebase.ts's `submitSuggestion`. Cleared on
- * success and on `reset()` so the next idea gets its own document.
+ * The id is kept across a retry after a timeout, but only for a retry of the
+ * *same* payload: `sameSuggestion` decides that, not just "was there a
+ * pending attempt". The form stays editable while a timeout is showing, so a
+ * retry after editing the idea must mint a fresh id rather than reuse one
+ * bound to text the player no longer wants sent — see sameSuggestion in
+ * core/suggestion.ts. Cleared on success and on `reset()` so the next idea
+ * gets its own document.
+ *
+ * The trade: if the original slow write also lands, editing after a timeout
+ * leaves two rows in the console — the old text and the new. That is
+ * accepted. The player really did submit the first text once; the author
+ * moderates the console anyway; and the alternatives are worse — silently
+ * resending the stale snapshot, or telling the player their edit was saved
+ * when the old text is what actually landed. An unedited retry still reuses
+ * the id, so the duplicate Codex's first finding named stays impossible.
  */
-let pendingId: string | null = null;
+let pending: { id: string; suggestion: Suggestion } | null = null;
 
 /**
  * How long to wait for `submitSuggestion` before giving up on it.
@@ -123,7 +137,7 @@ function buildChoices(): void {
 
 function reset(): void {
   draft = { ...EMPTY_DRAFT };
-  pendingId = null;
+  pending = null;
   textInput.value = '';
   nameInput.value = '';
   repaint(stages, null);
@@ -150,18 +164,22 @@ async function submit(): Promise<void> {
 
   send.disabled = true;
   say('おくっているよ…');
-  // Reused on a retry (pendingId already set from the failed attempt) so
-  // that attempt and this one target the same document; minted fresh only
-  // for a submission that has never been tried before.
-  pendingId ??= newSuggestionId();
+  // Reused only when this is the same payload the pending id was minted for
+  // (a retry of the exact same attempt); minted fresh for anything else,
+  // including a first-ever submission and a retry after an edit.
+  const id =
+    pending !== null && sameSuggestion(pending.suggestion, suggestion)
+      ? pending.id
+      : newSuggestionId();
+  pending = { id, suggestion };
   try {
     await Promise.race([
-      submitSuggestion(pendingId, suggestion),
+      submitSuggestion(id, suggestion),
       new Promise((_, reject) => {
         setTimeout(() => reject(new Error('timeout')), SUBMIT_TIMEOUT_MS);
       }),
     ]);
-    pendingId = null;
+    pending = null;
     // The thank-you panel has its own 「ゲームにもどる」 button; leaving the
     // footer anchor visible underneath would put two identical affordances
     // on screen at once.

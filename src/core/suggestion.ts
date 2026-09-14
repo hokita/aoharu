@@ -82,3 +82,18 @@ export function sanitizeSuggestion(raw: RawSuggestion): Suggestion | null {
 
   return { text, stage: raw.stage, tier: raw.tier, name: name ?? '' };
 }
+
+/**
+ * Whether two sanitized suggestions describe the same submission.
+ *
+ * This is what tells a retry apart from a new idea. survey/main.ts mints a
+ * document id per submission and reuses it across a retry so a slow write
+ * cannot land twice (see firebase.ts's `submitSuggestion`) — but an id is an
+ * idempotency key for one exact payload, not for the session. The moment any
+ * field the player can edit changes, retrying with the old id would send the
+ * new text as an update to a create-only document, which the rules reject.
+ * Comparing all four fields is what keeps "reuse the id" honest.
+ */
+export function sameSuggestion(a: Suggestion, b: Suggestion): boolean {
+  return a.text === b.text && a.stage === b.stage && a.tier === b.tier && a.name === b.name;
+}

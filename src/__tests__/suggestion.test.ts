@@ -4,11 +4,18 @@ import { STAGE_NAMES, TIERS } from '../core/life/board';
 import {
   MAX_TEXT_LENGTH,
   STAGE_CHOICES,
+  type Suggestion,
+  sameSuggestion,
   sanitizeSuggestion,
   TIER_CHOICES,
 } from '../core/suggestion';
 
-const valid = { text: '文化祭で大かっさい', stage: '高校1年', tier: 'great', name: 'ひで' };
+const valid: Suggestion = {
+  text: '文化祭で大かっさい',
+  stage: '高校1年',
+  tier: 'great',
+  name: 'ひで',
+};
 
 describe('STAGE_CHOICES / TIER_CHOICES', () => {
   // Derived, not written out: a sixth stage added to board.ts must show up on
@@ -77,5 +84,27 @@ describe('sanitizeSuggestion', () => {
 
   it('keeps a usable name, trimmed', () => {
     expect(sanitizeSuggestion({ ...valid, name: ' ひで ' })?.name).toBe('ひで');
+  });
+});
+
+describe('sameSuggestion', () => {
+  it('is true for two suggestions equal in all four fields', () => {
+    expect(sameSuggestion(valid, { ...valid })).toBe(true);
+  });
+
+  it('is false when the text differs', () => {
+    expect(sameSuggestion(valid, { ...valid, text: '文化祭で大失敗' })).toBe(false);
+  });
+
+  it('is false when the stage differs', () => {
+    expect(sameSuggestion(valid, { ...valid, stage: '高校2年' })).toBe(false);
+  });
+
+  it('is false when the tier differs', () => {
+    expect(sameSuggestion(valid, { ...valid, tier: 'bad' })).toBe(false);
+  });
+
+  it('is false when the name differs', () => {
+    expect(sameSuggestion(valid, { ...valid, name: 'たろう' })).toBe(false);
   });
 });
