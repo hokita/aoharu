@@ -63,6 +63,37 @@ service cloud.firestore {
           && request.resource.data.version is int;
     }
 
+    // Event ideas sent in through /survey.html.
+    //
+    // Create-only, and that is what makes a publicly writable collection safe
+    // to leave open: nobody can read another player's idea, edit one, or wipe
+    // the collection. It is also why the console is the only reader — a rule
+    // letting the app list submissions would let anyone list them.
+    match /suggestions/{id} {
+      allow read, update, delete: if false;
+      allow create: if isValidSuggestion();
+    }
+
+    // Note that size() on a string counts UTF-8 *bytes*, while the client
+    // measures code points (core/suggestion.ts). These are therefore the outer
+    // bound — 20 code points of Japanese is at most 80 bytes, 10 of a name at
+    // most 40 — and the client is the real limit. The job here is to stop an
+    // essay, not to agree with the client to the character.
+    function isValidSuggestion() {
+      return request.resource.data.keys().hasOnly(
+               ['text', 'stage', 'tier', 'name', 'createdAt'])
+          && request.resource.data.keys().hasAll(
+               ['text', 'stage', 'tier', 'name', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 80
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.stage in ['高校1年', '高校2年', '高校3年', '大学', '社会人']
+          && request.resource.data.tier in ['great', 'good', 'bad', 'terrible']
+          && request.resource.data.createdAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

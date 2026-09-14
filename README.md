@@ -70,6 +70,12 @@ anyway. Recover it from `git show 43f2576` if it is ever wanted — it also need
 a project-scoped budget publishing to a topic, and `roles/billing.projectManager`
 granted on the *project* (not the billing account).
 
+Survey submissions from `/survey.html` land in the Firestore `suggestions`
+collection, one document per idea (`text`, `stage`, `tier`, `name`,
+`createdAt`). The rules allow `create` alone — no client can read, edit or
+delete them — so the Firebase console is the only place to read them, and
+deleting junk is a console job too.
+
 ## Credits
 
 - Icons by [game-icons.net](https://game-icons.net) (Lorc, Delapouite, sbed) — [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)

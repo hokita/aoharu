@@ -4,17 +4,21 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import {
+  addDoc,
+  collection,
   connectFirestoreEmulator,
   doc,
   getDoc,
   getFirestore,
   onSnapshot,
   runTransaction,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
 import type { Entry } from './core/leaderboard';
 import type { Room } from './core/life/room';
+import type { Suggestion } from './core/suggestion';
 
 const app = initializeApp({
   apiKey: 'AIzaSyAWfWjsHel2jdKvD7WJFCrHaZmROYdFMbE',
@@ -118,5 +122,19 @@ export async function commitRoom(next: Room, expectedVersion: number): Promise<b
 
     tx.set(roomRef, { ...next, version: expectedVersion + 1 });
     return true;
+  });
+}
+
+/**
+ * Sends one event idea from /survey.html.
+ *
+ * `createdAt` is the server's clock rather than the browser's: the rules pin
+ * it to `request.time`, so a client cannot backdate or bunch submissions, and
+ * the console sorts by something real.
+ */
+export async function submitSuggestion(suggestion: Suggestion): Promise<void> {
+  await addDoc(collection(db, 'suggestions'), {
+    ...suggestion,
+    createdAt: serverTimestamp(),
   });
 }
