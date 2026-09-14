@@ -1,0 +1,84 @@
+// What a player may send in through the survey, and nothing about how it is
+// asked for or where it is stored. Pure, like core/leaderboard.ts: the page
+// wires it to the DOM and firebase.ts writes the result.
+
+import { MAX_NAME_LENGTH, sanitizeField } from './leaderboard';
+import { STAGE_NAMES, TIERS, type Tier } from './life/board';
+
+/**
+ * The cap on an event's text, in code points.
+ *
+ * Sized from the pools themselves: the longest label in board.ts is
+ * 「お祝い会をひらいてもらう」 at 12 characters, so 20 leaves room for a longer
+ * idea while keeping a pasted essay out of a slot the board has to draw.
+ */
+export const MAX_TEXT_LENGTH = 20;
+
+/**
+ * The stages the form offers — board.ts's own, in board order.
+ *
+ * Derived rather than written out, for the same reason LIFE_GLYPHS is: a
+ * sixth stage must not be addable to the board and then quietly go
+ * unasked-about here.
+ */
+export const STAGE_CHOICES: readonly string[] = STAGE_NAMES;
+
+export interface TierChoice {
+  value: Tier;
+  /** How the tier is asked about — a child answers this, not `value`. */
+  label: string;
+}
+
+const TIER_LABELS: Record<Tier, string> = {
+  great: 'すごくいいこと',
+  good: 'いいこと',
+  bad: 'わるいこと',
+  terrible: 'すごくわるいこと',
+};
+
+export const TIER_CHOICES: readonly TierChoice[] = TIERS.map((value) => ({
+  value,
+  label: TIER_LABELS[value],
+}));
+
+/** One submission, as it is stored (minus the server's own `createdAt`). */
+export interface Suggestion {
+  text: string;
+  /** One of STAGE_CHOICES. Stored as the name, never as an index. */
+  stage: string;
+  tier: Tier;
+  /** '' when the player did not give one. */
+  name: string;
+}
+
+/** The form's fields as the DOM hands them over — anything, in principle. */
+export interface RawSuggestion {
+  text?: unknown;
+  stage?: unknown;
+  tier?: unknown;
+  name?: unknown;
+}
+
+const isTier = (value: unknown): value is Tier =>
+  typeof value === 'string' && (TIERS as readonly string[]).includes(value);
+
+/**
+ * The submission this form describes, or null if it is not one.
+ *
+ * Total over garbage, like `cardById` and `partnerOf`: the DOM is editable by
+ * whoever is looking at it, so a stage or tier the board has never heard of
+ * is a value this has to reject rather than a case that cannot happen.
+ */
+export function sanitizeSuggestion(raw: RawSuggestion): Suggestion | null {
+  const text = typeof raw.text === 'string' ? sanitizeField(raw.text, MAX_TEXT_LENGTH) : null;
+  if (text === null) return null;
+
+  if (typeof raw.stage !== 'string' || !STAGE_CHOICES.includes(raw.stage)) return null;
+  if (!isTier(raw.tier)) return null;
+
+  // A name is optional, so an unusable one is dropped rather than fatal —
+  // losing the credit beats losing the idea.
+  const name = typeof raw.name === 'string' ? sanitizeField(raw.name, MAX_NAME_LENGTH) : null;
+
+  return { text, stage: raw.stage, tier: raw.tier, name: name ?? '' };
+}
