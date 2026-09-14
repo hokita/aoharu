@@ -9,6 +9,8 @@ import {
   EXPANDED_CARD_HEIGHT,
   HEADER_HEIGHT,
   MIN_STACK_TOP,
+  SURVEY_BUTTON_HEIGHT,
+  surveyButtonY,
 } from '../ui/menuLayout';
 
 const CANVAS = 932;
@@ -70,5 +72,24 @@ describe('cardHeight', () => {
   it('is unchanged for a rankable card', () => {
     expect(cardHeight(false, true)).toBe(COLLAPSED_CARD_HEIGHT);
     expect(cardHeight(true, true)).toBe(EXPANDED_CARD_HEIGHT);
+  });
+});
+
+describe('surveyButtonY', () => {
+  // The stack hangs from CARD_BOTTOM_MARGIN above the bottom edge; the button
+  // lives in that gap, which is the only space on the menu nothing else uses.
+  it('sits below the card stack', () => {
+    const bottomOfStack = CANVAS - CARD_BOTTOM_MARGIN;
+    expect(surveyButtonY(CANVAS) - SURVEY_BUTTON_HEIGHT / 2).toBeGreaterThan(bottomOfStack);
+  });
+
+  // Phaser coordinates, not CSS insets: the canvas is full-bleed, so clearance
+  // from the home indicator has to be built into the layout itself.
+  it('keeps clear of the bottom edge', () => {
+    expect(CANVAS - (surveyButtonY(CANVAS) + SURVEY_BUTTON_HEIGHT / 2)).toBeGreaterThanOrEqual(24);
+  });
+
+  it('tracks the canvas height it is given', () => {
+    expect(surveyButtonY(1000) - surveyButtonY(900)).toBe(100);
   });
 });

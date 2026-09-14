@@ -65,3 +65,19 @@ export function cardTops(heights: number[], canvasHeight: number): number[] {
     return top;
   });
 }
+
+export const SURVEY_BUTTON_WIDTH = 200;
+export const SURVEY_BUTTON_HEIGHT = 40;
+
+/**
+ * Centre of the 「イベントをおくる」 button.
+ *
+ * It lives in the gap `CARD_BOTTOM_MARGIN` already leaves under the stack —
+ * the one band of the menu nothing else occupies — and is measured from the
+ * bottom edge so it keeps its clearance from the home indicator whatever the
+ * canvas height is. Clearance is in Phaser coordinates because the canvas is
+ * full-bleed: CSS insets on #app would letterbox the game instead.
+ */
+export function surveyButtonY(canvasHeight: number): number {
+  return canvasHeight - 48;
+}
