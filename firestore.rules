@@ -63,6 +63,40 @@ service cloud.firestore {
           && request.resource.data.version is int;
     }
 
+    // Event ideas sent in through /survey.html.
+    //
+    // Create-only, and that is what makes a publicly writable collection safe
+    // to leave open: nobody can read another player's idea, edit one, or wipe
+    // the collection. It is also why the console is the only reader — a rule
+    // letting the app list submissions would let anyone list them.
+    match /suggestions/{id} {
+      allow read, update, delete: if false;
+      allow create: if isValidSuggestion();
+    }
+
+    // Note that size() on a string counts UTF-16 code *units*, not code
+    // points or UTF-8 bytes, while the client measures code points
+    // (core/suggestion.ts). A single code point is at most two UTF-16 units
+    // (surrogate pair for astral characters like emoji), so the bounds here
+    // are MAX_TEXT_LENGTH*2 and MAX_NAME_LENGTH*2: 20 code points → at most
+    // 40 UTF-16 units for text, 10 code points → at most 20 units for name.
+    // Every submission the client can legally produce still passes, but the
+    // slack halves. Confirmed empirically against the Firestore emulator.
+    function isValidSuggestion() {
+      return request.resource.data.keys().hasOnly(
+               ['text', 'stage', 'tier', 'name', 'createdAt'])
+          && request.resource.data.keys().hasAll(
+               ['text', 'stage', 'tier', 'name', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 40
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 20
+          && request.resource.data.stage in ['高校1年', '高校2年', '高校3年', '大学', '社会人']
+          && request.resource.data.tier in ['great', 'good', 'bad', 'terrible']
+          && request.resource.data.createdAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

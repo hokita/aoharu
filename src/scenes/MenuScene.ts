@@ -6,7 +6,7 @@ import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { GAMES, type GameEntry, visibleGames } from '../games';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
-import { ensureGlyphs } from '../ui/fontReady';
+import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import {
   CARD_WIDTH,
   COLLAPSED_CARD_HEIGHT,
@@ -16,6 +16,9 @@ import {
   RANKING_BODY_HEIGHT,
   RANKING_ROWS,
   rankingRowY,
+  SURVEY_BUTTON_HEIGHT,
+  SURVEY_BUTTON_WIDTH,
+  surveyButtonY,
   TOGGLE_HEIGHT,
 } from '../ui/menuLayout';
 
@@ -97,6 +100,7 @@ export class MenuScene extends Phaser.Scene {
     this.cards.forEach((card, i) => {
       this.playEntrance(card, i);
     });
+    this.buildSurveyButton();
   }
 
   private drawSky(): void {
@@ -118,6 +122,52 @@ export class MenuScene extends Phaser.Scene {
     const scrimTop = Math.round(HEIGHT * 0.55);
     scrim.fillGradientStyle(0x0a1430, 0x0a1430, 0x0a1430, 0x0a1430, 0, 0, 0.45, 0.45);
     scrim.fillRect(0, scrimTop, WIDTH, HEIGHT - scrimTop);
+  }
+
+  /**
+   * The way to /survey.html, where players send in event ideas.
+   *
+   * Deliberately not filtered by `isDebug`, unlike the game cards: 人生ゲーム
+   * is still unreleased, and the survey exists to fill its pools *before* it
+   * ships — so it has to be reachable by people who cannot yet see the game.
+   */
+  private buildSurveyButton(): void {
+    const LABEL = 'イベントをおくる';
+    const y = surveyButtonY(HEIGHT);
+
+    const panel = this.add
+      .rectangle(WIDTH / 2, y, SURVEY_BUTTON_WIDTH, SURVEY_BUTTON_HEIGHT, PANEL_FILL, PANEL_ALPHA)
+      .setStrokeStyle(2, 0xffb347)
+      .setInteractive({ useHandCursor: true });
+    const label = this.add
+      .text(WIDTH / 2, y, LABEL, {
+        fontFamily: FONT,
+        fontSize: '15px',
+        color: BRIGHT,
+      })
+      .setOrigin(0.5);
+
+    panel.on('pointerup', () => {
+      window.location.href = '/survey.html';
+    });
+
+    // Entrance to match the cards', so it does not pop in ahead of them.
+    [panel, label].forEach((object) => {
+      object.setAlpha(0);
+    });
+    this.tweens.add({
+      targets: [panel, label],
+      alpha: 1,
+      duration: 220,
+      delay: this.cards.length * 80,
+      ease: 'Sine.easeOut',
+    });
+
+    // Repainted once the subset lands, the same way a fetched board is.
+    const generation = this.buildGen;
+    void ensureGlyphs(LABEL).then(() => {
+      if (this.buildGen === generation && label.active) repaintText(label, LABEL);
+    });
   }
 
   /**

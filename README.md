@@ -59,8 +59,11 @@ functions. Spend caps pause the service rather than deleting anything, and
 trigger on gross estimated cost, so they act faster than budget alerts.
 
 Firestore and Firebase Hosting have no native spend cap. Their exposure is
-bounded by usage instead: the leaderboard is one document read per session, and
-App Check would block scripted abuse if the URL ever spreads beyond friends.
+bounded by usage instead: the leaderboard is one document read per session,
+App Check would block scripted abuse if the URL ever spreads beyond friends,
+and for `/survey.html`'s `suggestions` collection — the project's first
+unauthenticated write endpoint — App Check enforcement is what bounds write
+volume, since the create-only rule bounds shape but not rate.
 
 A `stopBilling` function that detached the billing account once lived here as a
 backstop for those two services. It was removed in favour of the native spend
@@ -69,6 +72,12 @@ CI service account does not have, so it broke every deploy while being inert
 anyway. Recover it from `git show 43f2576` if it is ever wanted — it also needs
 a project-scoped budget publishing to a topic, and `roles/billing.projectManager`
 granted on the *project* (not the billing account).
+
+Survey submissions from `/survey.html` land in the Firestore `suggestions`
+collection, one document per idea (`text`, `stage`, `tier`, `name`,
+`createdAt`). The rules allow `create` alone — no client can read, edit or
+delete them — so the Firebase console is the only place to read them, and
+deleting junk is a console job too.
 
 ## Credits
 

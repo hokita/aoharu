@@ -50,8 +50,8 @@ const FORMATTING = /[\p{Cc}\p{Cf}]/gu;
  * ten and leave a field that cannot be submitted at all. Leading whitespace
  * goes for the same reason — the server would strip it.
  */
-export function clampFieldValue(raw: string): string {
-  return trimToCodePoints(raw.replace(FORMATTING, '').trimStart(), MAX_NAME_LENGTH);
+export function clampFieldValue(raw: string, max: number = MAX_NAME_LENGTH): string {
+  return trimToCodePoints(raw.replace(FORMATTING, '').trimStart(), max);
 }
 
 /**
@@ -82,9 +82,18 @@ export function glyphsOf(entries: Entry[]): string {
   return entries.map((e) => `${e.name}${e.score}`).join('');
 }
 
-/** Returns the cleaned name, or null if nothing valid remains. */
-export function sanitizeName(raw: string): string | null {
+/**
+ * The cleaned value, or null if nothing usable remains inside `max` code
+ * points. `sanitizeName` is this with the leaderboard's own limit; the survey
+ * passes its own, so the measuring lives in one place.
+ */
+export function sanitizeField(raw: string, max: number): string | null {
   const cleaned = raw.replace(FORMATTING, '').trim();
   const length = [...cleaned].length;
-  return length >= 1 && length <= MAX_NAME_LENGTH ? cleaned : null;
+  return length >= 1 && length <= max ? cleaned : null;
+}
+
+/** Returns the cleaned name, or null if nothing valid remains. */
+export function sanitizeName(raw: string): string | null {
+  return sanitizeField(raw, MAX_NAME_LENGTH);
 }

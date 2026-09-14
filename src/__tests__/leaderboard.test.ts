@@ -149,3 +149,13 @@ describe('sanitizeName', () => {
     expect(sanitizeName('   ')).toBeNull();
   });
 });
+
+describe('clampFieldValue with an explicit max', () => {
+  it('clamps to the max it is given, not to MAX_NAME_LENGTH', () => {
+    expect(clampFieldValue('あ'.repeat(30), 20)).toBe('あ'.repeat(20));
+  });
+
+  it('still clamps to MAX_NAME_LENGTH when given no max', () => {
+    expect(clampFieldValue('あ'.repeat(30))).toBe('あ'.repeat(10));
+  });
+});
