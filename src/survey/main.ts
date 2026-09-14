@@ -310,6 +310,13 @@ byId('home').addEventListener('click', () => {
 });
 
 buildChoices();
+// The same restore that brings values back also brings back the `disabled`
+// this page wrote during a send: Firefox keeps a control's dynamic disabled
+// state across a reload, so a player who reloads mid-write — or reloads the
+// thank-you screen, whose form underneath is disabled — would land on a page
+// with no write in flight and a dead 「おくる」. Nothing else re-enables at
+// boot, so it has to happen here, before the values are read back.
+setFormEnabled(true);
 // Not a hardcoded empty draft any more: a browser can restore form values
 // (Firefox on reload, bfcache, autofill) without firing `input`, which would
 // otherwise leave draft.text === '' while the field reads full — and then
