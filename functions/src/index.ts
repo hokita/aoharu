@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { applyScore, type Entry, isValidScore, sanitizeName } from './core';
@@ -9,6 +10,11 @@ const REGION = 'asia-northeast1';
 
 initializeApp();
 const db = getFirestore();
+
+// Google swaps the nodejs24 base image in at instance start and the revision
+// never records which one, so this line is the only proof of the Node that
+// actually runs (checked after the 2026-11 Node security release).
+logger.info('runtime', { node: process.version });
 
 /**
  * One instance is far more than this game's audience needs, and it is the cap
