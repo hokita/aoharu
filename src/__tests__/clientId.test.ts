@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-/** A minimal in-memory localStorage — vitest runs in node, which has none. */
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
   return {
@@ -19,7 +18,6 @@ function memoryStorage(): Storage {
   };
 }
 
-/** The module caches its id, so every reload in a test needs a fresh copy. */
 async function loadModule(): Promise<() => string> {
   vi.resetModules();
   return (await import('../core/clientId')).getClientId;
@@ -37,7 +35,6 @@ describe('getClientId', () => {
     expect(getClientId()).toBe(getClientId());
   });
 
-  // The whole point of persisting it: a reload rejoins the seat it held.
   it('keeps the same id across a reload', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     const first = (await loadModule())();
@@ -55,8 +52,6 @@ describe('getClientId', () => {
     expect(second).not.toBe(first);
   });
 
-  // Safari private mode throws on write, the same case core/highScore.ts
-  // guards. An id that only lasts the session still lets you play.
   it('still returns an id when storage throws', async () => {
     vi.stubGlobal('localStorage', {
       getItem: () => {

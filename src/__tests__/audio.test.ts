@@ -23,13 +23,13 @@ describe('melodyToEvents', () => {
   const melody: MelodyNote[] = [
     { pitch: 'C5', beats: 1 },
     { pitch: 'E5', beats: 0.5 },
-    { pitch: null, beats: 0.5 }, // rest
+    { pitch: null, beats: 0.5 },
     { pitch: 'G5', beats: 2 },
   ];
 
   it('places notes back to back at the given tempo', () => {
-    const { events } = melodyToEvents(melody, 120); // 120 bpm → 0.5s per beat
-    expect(events.map((e) => e.time)).toEqual([0, 0.5, 1]); // rest emits no event
+    const { events } = melodyToEvents(melody, 120);
+    expect(events.map((e) => e.time)).toEqual([0, 0.5, 1]);
     expect(events.map((e) => e.duration)).toEqual([0.5, 0.25, 1]);
   });
 
@@ -59,9 +59,9 @@ describe('sound effects', () => {
       for (const t of tones) {
         expect(t.time).toBeGreaterThanOrEqual(0);
         expect(t.duration).toBeGreaterThan(0);
-        expect(t.time + t.duration).toBeLessThanOrEqual(1); // SFX stay under a second
+        expect(t.time + t.duration).toBeLessThanOrEqual(1);
         expect(t.gain).toBeGreaterThan(0);
-        expect(t.gain).toBeLessThanOrEqual(0.5); // headroom against clipping
+        expect(t.gain).toBeLessThanOrEqual(0.5);
         for (const f of [t.freqStart, t.freqEnd]) {
           expect(f).toBeGreaterThanOrEqual(50);
           expect(f).toBeLessThanOrEqual(4000);
@@ -119,7 +119,7 @@ describe('rebasePassStart', () => {
   });
 
   it('moves a stale pass start to just after now, never into the past', () => {
-    const rebased = rebasePassStart(10, 130); // main thread stalled ~2 min
+    const rebased = rebasePassStart(10, 130);
     expect(rebased).toBeGreaterThan(130);
     expect(rebased).toBeLessThan(131);
   });

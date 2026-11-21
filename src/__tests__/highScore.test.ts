@@ -17,7 +17,7 @@ function stubThrowingStorage() {
       throw new Error('denied');
     },
     setItem: () => {
-      throw new Error('denied'); // Safari private mode throws on write
+      throw new Error('denied');
     },
   });
 }
@@ -54,6 +54,6 @@ describe('highScore', () => {
   it('never throws when storage is unavailable', () => {
     stubThrowingStorage();
     expect(loadBest('Bird')).toBe(0);
-    expect(saveBest('Bird', 5)).toBe(5); // best-effort: reports the run's score
+    expect(saveBest('Bird', 5)).toBe(5);
   });
 });

@@ -15,8 +15,6 @@ describe('isDebug', () => {
     expect(isDebug('')).toBe(false);
   });
 
-  // Anything but the exact word is off: a half-remembered ?debug=1 should
-  // leave an unreleased game hidden rather than half-revealing it.
   it('is off for values that are not exactly true', () => {
     expect(isDebug('?debug=1')).toBe(false);
     expect(isDebug('?debug=false')).toBe(false);

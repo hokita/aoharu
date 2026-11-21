@@ -1,9 +1,3 @@
-// The one thing tone data cannot be checked for by reading it: that the
-// player can actually schedule it. Web Audio throws on an exponential ramp to
-// zero and reorders nothing, so a cue shorter than the envelope's own attack
-// would build a gain curve that runs backwards — audible as a click, or as
-// silence, on a device none of the other tests run on.
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as lifeSfx from '../audio/lifeSfx';
@@ -11,7 +5,6 @@ import { bgmLoop, lifeBgmLoop, type Melody } from '../audio/music';
 import type { ToneSpec } from '../audio/sfx';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 
-/** One AudioParam's automation, in the order it was written. */
 class FakeParam {
   readonly events: { kind: 'set' | 'ramp'; value: number; time: number }[] = [];
 
@@ -21,7 +14,6 @@ class FakeParam {
   }
 
   exponentialRampToValueAtTime(value: number, time: number): this {
-    // What the real API does, and the whole reason this stub exists.
     if (value <= 0) throw new RangeError('exponential ramp to zero');
     this.events.push({ kind: 'ramp', value, time });
     return this;
@@ -61,7 +53,7 @@ class FakeAudioContext {
   static last: FakeAudioContext | null = null;
 
   state = 'running';
-  currentTime = 12.5; // not zero: cue times are offsets from "now"
+  currentTime = 12.5;
   readonly destination = new FakeNode();
   readonly oscillators: FakeOscillator[] = [];
   readonly gains: FakeGain[] = [];
@@ -87,7 +79,6 @@ class FakeAudioContext {
   }
 }
 
-/** Every cue the two games can fire. */
 const cues: Record<string, ToneSpec[]> = {
   FLAP,
   SCORE,
@@ -119,8 +110,6 @@ let unlockAudio: () => void;
 let audioReady: () => boolean;
 
 beforeEach(async () => {
-  // player.ts caches its AudioContext for the life of the module, so each
-  // test needs its own module instance to get its own stub.
   vi.resetModules();
   FakeAudioContext.last = null;
   vi.stubGlobal('window', {});
@@ -128,19 +117,14 @@ beforeEach(async () => {
   ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady } = await import(
     '../audio/player'
   ));
-  unlockAudio(); // the gesture every game makes before its first sound
+  unlockAudio();
 });
 
 afterEach(() => {
-  // The loop re-arms itself on a timer; leave one running and it fires into
-  // the next test's module.
   stopBgm();
 });
 
 describe('playSfx', () => {
-  // One context serves the whole session — player.ts creates it once — so the
-  // count is cumulative, and the cue that schedules the wrong number of
-  // voices is the one whose name this fails under.
   it('schedules one voice per tone, every cue in both games', () => {
     let scheduled = 0;
     for (const [name, tones] of Object.entries(cues)) {
@@ -161,20 +145,16 @@ describe('playSfx', () => {
     }
   });
 
-  // The envelope attacks over a fixed 12ms; a cue shorter than that would ask
-  // for a rise that ends after the fall it precedes.
   it('builds a gain envelope that runs forwards', () => {
     for (const [name, tones] of Object.entries(cues)) {
       playSfx(tones);
       const ac = FakeAudioContext.last as FakeAudioContext;
-      // One envelope per voice. The shared bus is a gain too, but it carries
-      // a flat level rather than automation, so it is not one of these.
       const envelopes = ac.gains.filter((gain) => gain.gain.events.length > 0);
       expect(envelopes, name).toHaveLength(ac.oscillators.length);
 
       for (const gain of envelopes) {
         const times = gain.gain.events.map((e) => e.time);
-        expect(times, name).toHaveLength(3); // silence, attack, release
+        expect(times, name).toHaveLength(3);
         expect(times[1], name).toBeGreaterThan(times[0]);
         expect(times[2], name).toBeGreaterThan(times[1]);
       }
@@ -190,8 +170,6 @@ describe('playSfx', () => {
     expect(starts).toEqual(lifeSfx.RESULT_FANFARE.map((t) => context().currentTime + t.time));
   });
 
-  // No AudioContext at all — a browser too old, or the module imported by a
-  // test — must be a quiet no-op rather than a crash inside a scene's tween.
   it('does nothing when the platform has no audio', async () => {
     vi.resetModules();
     vi.stubGlobal('AudioContext', undefined);
@@ -201,14 +179,6 @@ describe('playSfx', () => {
   });
 });
 
-// The autoplay policy is not the whole of it. A context built outside a
-// gesture is born suspended and its clock does not advance, so anything
-// scheduled against it queues at the same instant and fires together the
-// moment a tap resumes it. 人生ゲーム reaches this: a reload into a room
-// already playing opens the board with no tap at all, and Firestore
-// snapshots then replay every throw, hop and stinger of a turn nobody here
-// touched. So the output stays shut until a gesture opens it, and the cues
-// that would have piled up are simply not scheduled.
 describe('before a gesture', () => {
   beforeEach(async () => {
     vi.resetModules();
@@ -240,8 +210,6 @@ describe('before a gesture', () => {
     expect(FakeAudioContext.last).toBeNull();
   });
 
-  // The cues that were dropped stay dropped: the gesture opens the output for
-  // what comes next, it does not flush a backlog into one burst.
   it('plays only what comes after the gesture', () => {
     playSfx(lifeSfx.RESULT_FANFARE);
     unlockAudio();
@@ -252,11 +220,6 @@ describe('before a gesture', () => {
   });
 });
 
-// The same frozen clock reached the other way. Once a gesture has opened the
-// output the context is non-null for the rest of the session, but the browser
-// can suspend it behind our back — a backgrounded tab, an iOS interruption —
-// and 人生ゲーム goes on being driven by Firestore snapshots the whole time.
-// Scheduling into that is the original pile-up with an extra step.
 describe('while the browser has suspended the context', () => {
   const suspend = (): void => {
     const ac = FakeAudioContext.last as FakeAudioContext;
@@ -289,8 +252,6 @@ describe('while the browser has suspended the context', () => {
     expect(FakeAudioContext.last?.oscillators).toHaveLength(0);
   });
 
-  // The gesture that resumes it is also the one that re-opens the output, so
-  // nothing is lost past the suspension itself.
   it('takes cues again once a gesture resumes it', () => {
     suspend();
     unlockAudio();
@@ -302,9 +263,6 @@ describe('while the browser has suspended the context', () => {
   });
 });
 
-// A cue is many voices spread over up to 1.6s, each scheduled the moment it
-// is asked for. A guard at the asking can only stop the next cue, never the
-// one already in the air — so the error latch needs something to pull.
 describe('stopSfx', () => {
   it('cuts a cue already scheduled', () => {
     playSfx(lifeSfx.GOAL_FANFARE);
@@ -334,8 +292,6 @@ describe('stopSfx', () => {
     playSfx(lifeSfx.LAND);
 
     expect(ac.oscillators).toHaveLength(voices + lifeSfx.LAND.length);
-    // The bus is the first gain built by that call, and it is a live one —
-    // scheduling into the disconnected old bus would be silence.
     expect(ac.gains[gains].disconnected).toBe(false);
   });
 });
@@ -354,11 +310,9 @@ describe('startBgm', () => {
     startBgm(city);
 
     expect(voices()).toBe(city.events.length);
-    expect(city.events.length).not.toBe(bgmLoop().events.length); // else it proves nothing
+    expect(city.events.length).not.toBe(bgmLoop().events.length);
   });
 
-  // What LifeScene's stage swap is built on: a second call cannot layer a
-  // theme over the one already playing, so the swap must stop first.
   it('refuses to start a second loop over the first', () => {
     startBgm(lifeBgmLoop(0));
     const playing = voices();
@@ -368,11 +322,6 @@ describe('startBgm', () => {
     expect(voices()).toBe(playing);
   });
 
-  // By the notes, not the count: 校舎 and キャンパス happen to compile to the
-  // same number of events, so counting voices would pass just as well against
-  // a startBgm that ignored its argument and replayed the first loop — which
-  // is precisely the regression syncBgm exists to prevent (大学 keeping the
-  // schoolyard's tune for the rest of the match).
   it('takes the new theme once the old one has been stopped', () => {
     startBgm(lifeBgmLoop(0));
     const school = voices();
@@ -386,8 +335,6 @@ describe('startBgm', () => {
     );
   });
 
-  // The other half of the same guard: the first loop really was the first
-  // theme, so the assertion above compares two different tunes.
   it('plays each theme’s own notes', () => {
     startBgm(lifeBgmLoop(0));
 

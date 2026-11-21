@@ -27,7 +27,6 @@ describe('visibleGames', () => {
     expect(visibleGames(games, true).map((g) => g.title)).toEqual(['released', 'wip']);
   });
 
-  // The menu stacks cards in registry order, so filtering must not reshuffle.
   it('keeps registry order either way', () => {
     const games = [entry('a', true), entry('b'), entry('c', true), entry('d')];
 
@@ -45,8 +44,6 @@ describe('visibleGames', () => {
 });
 
 describe('GAMES', () => {
-  // The card icon is the game's face on the menu: 人生ゲーム shows the die it
-  // is played with, not a placeholder disc.
   it('gives 人生ゲーム the die icon', () => {
     expect(GAMES.find((game) => game.gameKey === 'life')?.icon).toBe('die');
   });

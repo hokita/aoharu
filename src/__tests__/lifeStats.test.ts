@@ -22,9 +22,6 @@ describe('STAT_KEYS', () => {
     expect(missing).toEqual([]);
   });
 
-  // The HUD grid, the event popup and the result panel all iterate STAT_KEYS,
-  // so a stat added to the interface but not to the list would silently stop
-  // being drawn anywhere.
   it('covers every key of the Stats shape', () => {
     expect([...STAT_KEYS].sort()).toEqual(Object.keys(START_STATS).sort());
   });
@@ -65,12 +62,6 @@ describe('applyEffects', () => {
     expect(before).toEqual(START_STATS);
   });
 
-  // A forged player already sitting at the bound (unreachable by any real
-  // match) must not be pushed past it by an ordinary event's delta — the
-  // successor would be a shape isRenderable is bound to reject, wedging
-  // every connected client. Clamping here, at applyEffects, is what closes
-  // that for the whole system: every stat mutation funnels through this one
-  // function, cards included.
   it('clamps a delta that would push a stat over MAX_STAT_MAGNITUDE', () => {
     const stats: Stats = { ...START_STATS, money: MAX_STAT_MAGNITUDE };
 
@@ -87,8 +78,6 @@ describe('applyEffects', () => {
     expect(next.money).toBe(-MAX_STAT_MAGNITUDE);
   });
 
-  // The clamp must not distort every ordinary value on the way to bounding
-  // the extreme ones.
   it('leaves an ordinary value untouched by the clamp', () => {
     const next = applyEffects(START_STATS, { money: 500, stress: -30 });
 
@@ -104,7 +93,6 @@ describe('score', () => {
     expect(score(stats)).toBe(460);
   });
 
-  // The one stat you want low. Nothing else in the game says so; this does.
   it('charges for stress rather than crediting it', () => {
     const calm: Stats = { ...START_STATS, stress: 0 };
     const frazzled: Stats = { ...START_STATS, stress: 70 };
@@ -114,8 +102,6 @@ describe('score', () => {
 });
 
 describe('statLines', () => {
-  // The popup used to draw only the stats an event touched. It draws all six
-  // now, so the shape is fixed and the *deltas* are what varies.
   it('returns every stat, in draw order, whatever the event touched', () => {
     const lines = statLines(START_STATS, { money: 30 });
 
@@ -138,9 +124,6 @@ describe('statLines', () => {
     expect(lines.find((line) => line.key === 'money')?.delta).toBeNull();
   });
 
-  // null and 0 are different answers: the popup hides the delta text on the
-  // first and writes "+0" on the second. An event that names a stat said
-  // something about it, even when it said nothing changed.
   it('distinguishes an explicit zero from an absent key', () => {
     const lines = statLines(START_STATS, { art: 0 });
 

@@ -1,13 +1,3 @@
-// firestore.rules hardcodes STAGE_NAMES and TIERS as string literals — rules
-// cannot import TypeScript, so isValidSuggestion() spells out its own copy of
-// both lists. If a sixth stage is ever added to core/life/board.ts, the form
-// would offer it and sanitizeSuggestion would accept it, but Firestore would
-// reject it with PERMISSION_DENIED: the player sees the generic
-// 「おくれませんでした」 with nothing pointing at the real cause. This test
-// reads the rules file from disk and checks it still names every value the
-// client can produce, so that drift fails loudly here instead of silently in
-// production.
-
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';

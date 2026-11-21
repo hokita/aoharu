@@ -19,16 +19,12 @@ import { JOB_STAGE } from '../core/life/jobs';
 import { ROULETTE_MAX } from '../core/life/state';
 
 describe('UNIVERSITY_STAGE', () => {
-  // 大学 is the stage immediately before 社会人, where 就職 happens.
   it('sits directly before the job stage', () => {
     expect(UNIVERSITY_STAGE).toBe(JOB_STAGE - 1);
   });
 });
 
 describe('EXAM_FACES', () => {
-  // exam.ts cannot import ROULETTE_MAX — state.ts imports exam.ts, and the
-  // pair would be a cycle — so it declares its own copy and this holds them
-  // together, exactly as UNIVERSITY_STAGE is held to JOB_STAGE above.
   it('is the die the rest of the game throws', () => {
     expect(EXAM_FACES).toBe(ROULETTE_MAX);
   });
@@ -57,7 +53,6 @@ describe('examRequiredRoll', () => {
     expect(examRequiredRoll(1e9)).toBe(1);
   });
 
-  // Stats arrive off the network, so this must answer rather than throw.
   it.each([[Number.NaN], [Number.POSITIVE_INFINITY], [Number.NEGATIVE_INFINITY]])(
     'treats a non-finite %p as the hardest bar',
     (smart) => {
@@ -102,8 +97,6 @@ describe('examBarLine', () => {
     expect(examBarLine(3)).toBe('3いじょうで合格');
   });
 
-  // The modal prints it from 賢さ, the result splash from the log's stored
-  // `required` — one wording, two callers.
   it('is the wording examBarText prints', () => {
     expect(examBarText(120)).toBe(examBarLine(examRequiredRoll(120)));
   });
@@ -116,8 +109,6 @@ describe('examRollText', () => {
 });
 
 describe('EXAM_GLYPHS', () => {
-  // Canvas text never reflows, so a character missing from the preload
-  // sample renders in the fallback font for the whole session.
   it('covers every character the exam can draw', () => {
     const drawn =
       EXAM_TITLE +
@@ -125,9 +116,7 @@ describe('EXAM_GLYPHS', () => {
       EXAM_SUFFIX +
       PASSED_TEXT +
       FAILED_TEXT +
-      // Every bar the rule can print, so the digits and the connective are in.
       [0, 40, 80, 120, 160, 200].map(examBarText).join('') +
-      // The result splash draws both of these off the log.
       [1, 2, 3, 4, 5, 6].map(examBarLine).join('') +
       [1, 2, 3, 4, 5, 6].map(examRollText).join('');
     const missing = [...new Set(drawn)].filter((char) => !EXAM_GLYPHS.includes(char));

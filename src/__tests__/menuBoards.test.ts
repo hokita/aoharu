@@ -2,12 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Entry } from '../core/leaderboard';
 
-// loadBoard is scene glue, but its caching rules are pure enough to exercise
-// directly: call the prototype method against a stand-in scene.
 const fetchTop = vi.hoisted(() => vi.fn());
 
 vi.mock('../firebase', () => ({ fetchTop }));
-// Touches document.fonts, which the node environment has no business owning.
 vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 
@@ -15,7 +12,6 @@ const { MenuScene } = await import('../scenes/MenuScene');
 
 const entry = (name: string, score: number): Entry => ({ name, score, at: 0 });
 
-/** A stand-in for the parts of MenuScene that loadBoard touches. */
 function fakeScene() {
   return {
     boards: new Map<string, Promise<Entry[]>>(),

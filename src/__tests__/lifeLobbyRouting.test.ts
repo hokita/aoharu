@@ -4,9 +4,6 @@ import type { Room } from '../core/life/room';
 import type { LifeState } from '../core/life/state';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
-// Which snapshot pulls the lobby onto the board is glue, not rules: the
-// predicate lives in room.ts and is tested there. What is worth exercising
-// here is that onRoom obeys it — call the prototype method against a stand-in.
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
 vi.mock('../ui/fontReady', () => ({
@@ -28,7 +25,6 @@ vi.mock('../ui/lifeTextures', () => ({
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
 const { claimSeat, createRoom, startMatch } = await import('../core/life/room');
 
-/** A stand-in for the parts of LifeLobbyScene that onRoom touches. */
 function fakeScene() {
   return {
     room: createRoom(),
@@ -42,12 +38,10 @@ function fakeScene() {
   };
 }
 
-/** A match under way, opened from a single claimed seat. */
 function playing(): Room {
   return startMatch(claimSeat(createRoom(), 0, 'cid-b', 'ボブ'));
 }
 
-/** That match once everyone has reached the goal, still in the document. */
 function finished(): Room {
   const room = playing();
   return { ...room, state: { ...(room.state as LifeState), finished: true } };
@@ -63,10 +57,6 @@ describe('the lobby following the room', () => {
     expect(scene.leaving).toBe(true);
   });
 
-  // A finished match sits in the document until someone presses リセット.
-  // Following it would make the seat rows unreachable for everyone: every
-  // visit to 人生ゲーム lands on somebody else's result panel instead of the
-  // lobby, with no way to pick a player.
   it('stays put when the match in the document has finished', () => {
     const scene = fakeScene();
 
@@ -74,8 +64,6 @@ describe('the lobby following the room', () => {
 
     expect(scene.scene.start).not.toHaveBeenCalled();
     expect(scene.leaving).toBe(false);
-    // The seat rows and リセット are drawn by render, and they are the whole
-    // point of staying: without this the lobby would sit on stale rows.
     expect(scene.render).toHaveBeenCalled();
   });
 
@@ -88,7 +76,6 @@ describe('the lobby following the room', () => {
     expect(scene.render).toHaveBeenCalled();
   });
 
-  // A snapshot landing in the frame after スタート already queued the board.
   it('ignores a snapshot once the scene is leaving', () => {
     const scene = fakeScene();
     scene.leaving = true;
@@ -100,7 +87,6 @@ describe('the lobby following the room', () => {
   });
 });
 
-/** A Phaser text stand-in: only the string and the colour are asserted on. */
 function fakeText() {
   return {
     text: '',
@@ -116,7 +102,6 @@ function fakeText() {
   };
 }
 
-/** A Phaser image stand-in that records whether input is live. */
 function fakeImage() {
   return {
     interactive: false,
@@ -134,7 +119,6 @@ function fakeImage() {
   };
 }
 
-/** A stand-in for the parts of LifeLobbyScene that render touches. */
 function fakeRenderScene(room: Room) {
   return {
     room,
@@ -152,9 +136,6 @@ function fakeRenderScene(room: Room) {
 }
 
 describe('the lobby with a finished match still in the document', () => {
-  // claimSeat and releaseSeat both require a lobby, so a live-looking seat row
-  // would open the name prompt, take a name, and commit nothing. Staying on
-  // the lobby is only an improvement if the rows tell the truth about it.
   it('leaves every seat row inert', () => {
     const scene = fakeRenderScene(finished());
 
@@ -200,11 +181,6 @@ describe('the lobby with a finished match still in the document', () => {
     expect(scene.seatButtons.every((button) => !button.interactive)).toBe(true);
   });
 
-  // Codex FIX 3: the seat you hold used to be coloured with the shared
-  // accent (#ffb347) for both its name and its あなた state — low contrast
-  // against the seat's own pale fill (see seatTexture), and indistinguishable
-  // from every other seat's ink besides. PLAYER_TEXT_CSS exists precisely for
-  // ink on a pale surface; each seat gets its own entry.
   it('colours the seat you hold with its own player ink, not a shared accent', () => {
     const scene = fakeRenderScene(claimSeat(createRoom(), 2, 'cid-a', 'ひろ'));
 

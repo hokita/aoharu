@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// enterGameOver is scene glue, but which of the two endings it picks — the
-// reward takeover or the plain panel — is pure enough to exercise directly:
-// call the prototype method against a stand-in scene.
 vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
@@ -22,7 +19,6 @@ const { REWARD_SCORE, SUPER_REWARD_SCORE } = await import('../core/reward');
 const { REWARD_MESSAGE_Y } = await import('../scenes/BirdScene');
 const { HEIGHT } = await import('../gameConfig');
 
-/** A stand-in for the parts of BirdScene that enterGameOver touches. */
 function fakeScene(score: number) {
   return {
     phase: 'playing',
@@ -37,7 +33,6 @@ function fakeScene(score: number) {
   };
 }
 
-/** A stand-in for the parts of BirdScene that showReward touches. */
 function fakeRewardScene() {
   const handlers: Record<string, () => void> = {};
   const button = () => ({
@@ -85,8 +80,6 @@ describe('enterGameOver', () => {
 
     expect(scene.showRewardPrompt).toHaveBeenCalledTimes(1);
     expect(scene.showReward).not.toHaveBeenCalled();
-    // The name prompt is a DOM dialog: letting the ranking flow start here
-    // would pop it over the offer, and later over the picture itself.
     expect(scene.setGameOverUiActive).not.toHaveBeenCalled();
     expect(scene.runRankingFlow).not.toHaveBeenCalled();
   });
@@ -125,8 +118,6 @@ describe('showReward', () => {
 
     scene.showReward('reward', vi.fn());
 
-    // A stray tap is how this game is played: the picture itself must not be
-    // a dismiss target, or the run that earned it closes it by accident.
     expect(scene.rewardBackdrop.setInteractive).not.toHaveBeenCalled();
     expect(scene.rewardButton.setInteractive).toHaveBeenCalled();
     expect(scene.rewardUi.setVisible).toHaveBeenCalledWith(true);
@@ -141,8 +132,6 @@ describe('showReward', () => {
     scene.handlers.pointerdown();
 
     expect(scene.rewardUi.setVisible).toHaveBeenLastCalledWith(false);
-    // Hidden children still land in the hit-test: leaving it interactive
-    // would put a dead button over the game-over panel underneath.
     expect(scene.rewardButton.disableInteractive).toHaveBeenCalled();
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -155,8 +144,6 @@ describe('setRewardArt', () => {
     scene.showReward('reward80', vi.fn());
 
     expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
-    // The two pictures need not share dimensions, so the cover-fit scale is
-    // recomputed after every swap.
     expect(scene.rewardArt.setScale).toHaveBeenCalled();
   });
 
@@ -182,8 +169,6 @@ describe('setRewardArt', () => {
 describe('reward layout', () => {
   it('sets the message in the lower third, clear of the picture centre', () => {
     expect(REWARD_MESSAGE_Y).toBeGreaterThan(HEIGHT / 2 + 100);
-    // Low enough to sit off the centre line, high enough to leave the
-    // dismiss button its own room at the foot of the picture.
     expect(REWARD_MESSAGE_Y).toBeLessThan(HEIGHT - 200);
   });
 });
@@ -198,15 +183,12 @@ describe('showRewardPrompt', () => {
     expect(scene.rewardPromptUi.setVisible).toHaveBeenCalledWith(true);
     expect(scene.rewardPromptButton.setInteractive).toHaveBeenCalled();
     expect(onAccept).not.toHaveBeenCalled();
-    // The picture stays off screen until the player asks for it.
     expect(scene.rewardUi.setVisible).not.toHaveBeenCalled();
   });
 
   it('closes itself before handing over to the picture', () => {
     const scene = fakeRewardScene();
     const onAccept = vi.fn(() => {
-      // The prompt must already be gone by the time the picture opens,
-      // or its panel shows through on top of the artwork.
       expect(scene.rewardPromptUi.setVisible).toHaveBeenLastCalledWith(false);
       expect(scene.rewardPromptButton.disableInteractive).toHaveBeenCalled();
     });

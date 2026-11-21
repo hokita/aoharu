@@ -108,8 +108,6 @@ describe('prices', () => {
   });
 });
 
-// The readers are the `partnerOf` pattern: a legacy document has none of
-// these keys, and garbage off the network must read as the empty value.
 describe('total readers', () => {
   it('read an absent or malformed hand as empty', () => {
     expect(handOf({})).toEqual([]);
@@ -122,17 +120,9 @@ describe('total readers', () => {
     expect(rollDeltaOf({ rollDelta: 3 })).toBe(3);
     expect(rollDeltaOf({ rollDelta: -2 })).toBe(-2);
     expect(rollDeltaOf({ rollDelta: Number.NaN })).toBe(0);
-    // A fractional rollDelta must read as 0, exactly like forcedRoll's face
-    // check below: it feeds straight into `Math.max(1, roll + rollDeltaOf)`,
-    // and a fractional result there hands STAGES[stage].board an index that
-    // is never one of its entries.
     expect(rollDeltaOf({ rollDelta: 0.5 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: 2.5 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: Number.POSITIVE_INFINITY })).toBe(0);
-    // A forged rollDelta outside the bound must read as 0, the same way a
-    // non-integer does: playCard's boots branch mints `+ 3` off whatever
-    // this returns, and a value already at the ceiling would mint one past
-    // it — the same closure isRenderable's own bound depends on.
     expect(rollDeltaOf({ rollDelta: 1e9 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: -1e9 })).toBe(0);
     expect(rollDeltaOf({ rollDelta: MAX_ROLL_DELTA })).toBe(MAX_ROLL_DELTA);
@@ -164,10 +154,6 @@ describe('handPanel', () => {
     ]);
   });
 
-  // A row whose つかう would change nothing is drawn dead, the way a 就職 row
-  // the player cannot afford is: the reducer refuses the play, so the panel
-  // must not invite it. Without this the card looks spendable right up until
-  // the tap does nothing.
   it('marks a row not live when playing it would change nothing', () => {
     const base = withHand('charm', 'boots');
     const shielded: LifeState = {
@@ -181,8 +167,6 @@ describe('handPanel', () => {
     ]);
   });
 
-  // An attack card on a solo table is inert for the reason canPlay already
-  // knows about — playCard's target check refuses it — so it greys too.
   it('marks an attack row not live on a solo table', () => {
     const base = createLife(['あなた']);
     const solo: LifeState = {

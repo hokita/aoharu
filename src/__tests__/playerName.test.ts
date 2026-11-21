@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 
-/** A minimal in-memory localStorage — vitest runs in node, which has none. */
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
   return {
@@ -39,8 +38,6 @@ describe('playerName', () => {
     expect(loadPlayerName()).toBe('');
   });
 
-  // Safari private mode throws on write. Losing the convenience costs a
-  // player one retype; a throw would cost them the seat.
   it('survives storage that throws', () => {
     vi.stubGlobal('localStorage', {
       getItem: () => {
