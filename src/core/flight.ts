@@ -15,12 +15,10 @@ export function step(state: FlightState, dtMs: number): FlightState {
   return { y: state.y + vy * dt, vy };
 }
 
-/** A set, not an add — repeated taps must not stack into a launch. */
 export function flap(state: FlightState): FlightState {
   return { y: state.y, vy: FLAP_VY };
 }
 
-/** Visual rotation: nose-up right after a flap, tipping toward nose-down as fall speed grows. */
 export function tiltOf(state: FlightState): number {
   const t = (state.vy - FLAP_VY) / (MAX_FALL_VY - FLAP_VY);
   const clamped = Math.min(Math.max(t, 0), 1);
