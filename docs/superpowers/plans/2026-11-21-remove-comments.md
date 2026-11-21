@@ -2,45 +2,45 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Delete every code comment that doesn't warn about something non-obvious. Keep the warnings (shortened) and the tool directives. No behaviour change.
+**Goal:** Delete every code comment. Keep only tool directives a tool actually reads. No behaviour change.
 
-**Architecture:** This is a comments-only edit, one commit per area. Each task is checked by a token-equality script: for every touched `.ts` file, the TypeScript token stream before and after must be identical. Each task must also pass the full suite, lint, typecheck and build. At the end, the `vite build` output (`dist/`) must be byte-identical to the baseline.
+**Architecture:** A deterministic stripper (`strip.cjs`) removes comments one area at a time, one commit per area. A token-equality script (`tokens.cjs`) proves each commit changes comments only. Each task also passes the full suite, lint, typecheck and build. At the end, the `vite build` output (`dist/`) must be byte-identical to the baseline.
 
 **Tech Stack:** TypeScript 5.9, Vite 5, Vitest 2, Biome 2.5, Firebase Functions (tsc), pnpm 11.
 
-**Spec:** The user's rule in `~/.claude/CLAUDE.md` ("Code comments") plus the approved brief of 2026-11-21. Delete what-the-code-does, restated names, history and narration, task/plan/PR/spec references, signature-only JSDoc, section dividers, commented-out code, and test comments that describe the test. Keep (a) non-obvious warnings: deliberate oddities, library or platform workarounds, security or concurrency traps; and (b) tool directives.
+**Spec:** The user's rule in `~/.claude/CLAUDE.md` ("Code comments": write no code comments; only tool directives stay). The final instruction of 2026-11-21 is the STRICTEST cut: delete every comment, including warnings. Keep only directives a tool reads (eslint-disable*, @ts-expect-error/@ts-ignore, biome-ignore, prettier-ignore, //go:build, //go:embed, `/// <reference`, shebangs, license headers). Add no compensating code. Each trap that loses its warning goes in the PR body under "Traps that lost their comment". If deleting a comment breaks a tool, keep the minimum and list it.
 
 ## Global Constraints
 
-- Comments only. No code edits and no reformatting beyond what removing a comment needs: no blank-line pileups, no blank line left at the start of a block, no empty JSDoc.
-- Kept comments are shortened, to one line where possible. A kept multi-line `/** */` becomes `//` lines or a one-line `/** … */`, whichever matches the file's existing style.
+- Comments only. No code edits and no reformatting beyond what removing a comment needs (Biome may join a block emptied by the removal, e.g. `catch {}`).
 - Don't touch `docs/`, `README.md`, `pnpm-lock.yaml`, `public/` (binary assets), `dist/`, `functions/lib/`, `node_modules/` or `*.json`. No JSON file here has comments anyway.
-- Keep every tool directive. The repo has exactly one: `src/vite-env.d.ts:1` `/// <reference types="vite/client" />`. There is no eslint/biome-ignore/ts-expect-error/license/shebang anywhere.
+- Keep every tool directive. The repo has exactly one: `src/vite-env.d.ts:1` `/// <reference types="vite/client" />`. There is no eslint/biome-ignore/ts-expect-error/license/shebang anywhere. No tool needs a comment: the five comment-only `catch {}` blocks (`clientId.ts` ×2, `highScore.ts`, `playerName.ts`, `survey/main.ts`) pass `biome lint` empty, which I checked.
+- Lint/type ignores (user rule, 2026-11-21): remove every ignore directive and fix the code, each fix in its own commit. The scan found **none** (no eslint-disable, biome-ignore, @ts-ignore/@ts-expect-error, nolint, prettier-ignore), so this PR has no fix commits. Not a directive and left alone, reported to the user as too large for this PR: `biome.json` turns off `useLiteralKeys` for `**/__tests__/**`, covering 104 bracket accesses such as `LifeScene.prototype[onRoom]` that tests use to reach private members.
 - Merging deploys to production. `firestore.rules` and `functions/**` changes trigger a rules and functions redeploy (comments only, same semantics).
 
 ## Inventory (scanned with the TypeScript parser; line counts verified against grep: 7,409 own-line TS comment lines)
 
-| Area | Comments | Comment lines | Keep (≈) |
+| Area | Comments | Comment lines | Kept |
 |---|---:|---:|---:|
-| `.github/workflows` | 2 | 4 | 1 |
-| `firestore.rules` | 6 | 32 | 6 |
-| `index.html`, `survey.html`, `vite.config.ts` | 10 | 29 | 7 |
-| `functions/src` | 7 | 18 | 4 |
-| `src/*.ts`, `src/audio`, `src/core/*.ts`, `src/survey` | 172 | 608 | 45 |
-| `src/core/life` | 286 | 1,334 | 62 |
-| `src/ui` | 222 | 1,146 | 33 |
-| `src/scenes/{Bird,Menu,LifeLobby}Scene.ts` | 93 | ~300 | 32 |
-| `src/scenes/LifeScene.ts` | 407 | ~2,050 | 105 |
-| `src/__tests__`, `functions/src/__tests__` | 744 | 2,008 | 14 |
-| **Total** | **1,949** | **7,529** | **314** |
+| `.github/workflows` | 2 | 4 | 0 |
+| `firestore.rules` | 6 | 32 | 0 |
+| `index.html`, `survey.html`, `vite.config.ts` | 10 | 29 | 0 |
+| `functions/src` | 7 | 18 | 0 |
+| `src/*.ts`, `src/audio`, `src/core/*.ts`, `src/survey` | 172 | 608 | 1 (directive) |
+| `src/core/life` | 286 | 1,334 | 0 |
+| `src/ui` | 222 | 1,146 | 0 |
+| `src/scenes/{Bird,Menu,LifeLobby}Scene.ts` | 93 | ~300 | 0 |
+| `src/scenes/LifeScene.ts` | 407 | ~2,050 | 0 |
+| `src/__tests__`, `functions/src/__tests__` | 744 | 2,008 | 0 |
+| **Total** | **1,949** | **7,529** | **1** |
 
-About 1,635 comments go entirely. The 314 kept ones shrink to roughly 380 lines, so **≈7,150 comment lines are removed**. Of the kept ones, 46 are marked **B** (borderline) below. If the user wants a stricter cut, those go too. That would leave 268 kept, ≈14% of comments.
+Final instruction (2026-11-21): strictest cut. All 1,948 non-directive comments go: **7,528 comment lines**. The dry run removed 7,629 lines in total, the extra being the blank lines the comments left. Kept: 1, the `/// <reference>`.
 
 Generated, vendored or third-party files: none are tracked in comment-bearing paths. `dist/`, `functions/lib/` and `node_modules/` are gitignored, and `pnpm-lock.yaml` and `public/` are excluded above.
 
-## Keep-list
+## Traps that lost their comment
 
-Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = tool directive. **W** = warning. **B** = borderline warning, removable on a stricter pass. Line numbers are from `origin/main` at `aacbe03`. Everything in a touched file that isn't listed here is deleted.
+All of these comments are **deleted**. They are listed here, and summarised in the PR body, so each trap can later be fixed in code or pinned by a test. No compensating code is added in this PR. The quoted text is a one-line summary of the deleted warning. Line numbers are from `origin/main` at `aacbe03`. `src/vite-env.d.ts:1` (**D**) is the one comment that stays.
 
 ### Config / infra
 - `src/vite-env.d.ts:1`, unchanged. **D**
@@ -51,11 +51,9 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `firestore.rules:66-71`: `Create-only is what makes this public collection safe: never add read/update/delete.` **W** (security)
 - `firestore.rules:77-84`: `size() counts UTF-16 units; the client counts code points, hence the *2 bounds.` **W**
 - `index.html:11-16`: crawlers never run the bundle, so the card must be in served HTML; absolute URLs; JPEG because LINE can't decode WebP. **W**
-- `index.html:27-28`: `Without the size, LINE shows the small thumbnail card.` **B**
 - `index.html:44`: `Not black-translucent: that draws the canvas under the status bar.` **W**
 - `index.html:65-70`: `100vh runs under mobile browser controls; dvh tracks the visible area, vh is the fallback.` **W**
 - `survey.html:19-22`: `Copied by hand from ui/nameInput.ts DAY_PALETTE; keep in sync.` **W**
-- `survey.html:46-47`: `Unlike index.html this page must scroll: the soft keyboard covers the form.` **B**
 - `vite.config.ts:5-7`: `Once rollupOptions.input is set Vite stops inferring index.html, so it must be listed.` **W**
 
 ### functions/src
@@ -76,26 +74,21 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `main.ts:70-77`: `Phaser autoCenter margins compound with #app's flex centering; CSS does the centering.` **W** (library quirk)
 - `main.ts:85-86`: `Exposed on debug loads for the browser harness, which drives game.step() by hand.` **W**
 - `main.ts:92-99`: `Canvas text never reflows: preload the font with the real kana/kanji sample (Google Fonts subsets); 2s race so offline boots.` **W**
-- `main.ts:108-112`, `:121-127` (merge): `人生ゲーム glyphs and bold weight stay behind isDebug: production must not pay for them.` **B**
 - `main.ts:117-119`: `A rejected font load must not win the race, or the app stays blank.` **W**
 - `audio/player.ts:11-26`: `Call only from a user gesture: a context built otherwise is suspended and replays queued sounds at once on the next tap.` **W** (platform)
 - `audio/player.ts:33-42`: `Running, not merely built: the browser can suspend it behind our back.` **W**
-- `audio/player.ts:51-61`: `Every effect goes through this bus so already-scheduled voices can be cut.` **B**
 - `audio/player.ts:123-125`: `Throttled timers + a running audio clock: skip missed passes rather than burst them.` **W**
 - `audio/player.ts:133-138`: `Returns early while playing; swap tunes by calling stopBgm first.` **W**
 - `core/clientId.ts:1-5`, `core/highScore.ts:1-3`, `core/playerName.ts:1-5`: `Safari private mode throws on localStorage writes; every access is guarded.` (one line each) **W** (platform)
 - `core/flight.ts:18`: `A set, not an add: repeated taps must not stack into a launch.` **W**
 - `core/leaderboard.ts:8`: `Must match MAX_SCORE in functions/src/core.ts.` **W**
-- `core/leaderboard.ts:18-25`: `Mirrors the server bound on purpose: prompting above it can only end in a failure.` **B**
 - `core/leaderboard.ts:32-35`: `Spread iterates code points; slice() would split a surrogate pair.` **W**
 - `core/leaderboard.ts:44-52`: `Measure after sanitizing: raw keystrokes (zero-width spaces) would leave an unsubmittable field.` **W**
 - `core/leaderboard.ts:57-64`: `Scan from the bottom: on a full tie the player's entry is the later one.` **W**
-- `core/leaderboard.ts:76-80`: `Names are arbitrary text: their font subsets must be loaded per board.` **B**
 - `core/loopWatchdog.ts:1-12`: `Phaser schedules the next rAF only after the callback returns, so one throw in game.step stops the loop for good.` **W** (library)
 - `core/loopWatchdog.ts:28-37`: `Also bounds the gap between checks; a longer gap means the timer itself stalled.` **W**
 - `core/loopWatchdog.ts:55-58`, `:65-68`, `:73-75` (one line each): keep the clock fresh while paused; quiet checks (sleep, debugger) are not a stall; re-arm on the first check back. **W**
 - `core/loopWatchdog.ts:87-88`: `Latched on purpose: reporting again would stack another notice.` **W**
-- `core/pipes.ts:48-50`: `Place by overshoot so spacing survives frames that cross several boundaries.` **B**
 - `core/suggestion.ts:65-71`, `:107-116` (one line each): `Untrusted: the DOM / sessionStorage is user-editable, so this is total over garbage.` **W** (security)
 - `core/suggestion.ts:86-96`: `An id is an idempotency key for one exact payload: reusing it for edited fields hits create-only rules.` **W** (concurrency)
 - `survey/main.ts:111-124`: `Doesn't time the write out: racing a timeout let a slow write land twice.` **W** (concurrency)
@@ -108,7 +101,6 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 ### src/core/life
 - `awards.ts:30-39`: `One code point each: a ZWJ emoji splits into several glyphs where unsupported.` **W**
 - `awards.ts:48-56`: `のんびり's floor is -Infinity so it always finds a winner; others need > 0.` **W** (deliberate oddity)
-- `awards.ts:85-86`: `Negated: stress is the stat where down is up.` **B**
 - `awards.ts:114-115`: `Strictly greater: keeps the first of a tie and holds back a leader only matching the floor.` **W**
 - `board.ts:18-30`: `Must stay below every restRelief, or a resting table never ends a stage.` **W** (invariant)
 - `board.ts:105`: `lifeLayout's geometry assumes every stage is exactly this long.` **W**
@@ -117,19 +109,13 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `cards.ts:64-66`: `Readers must be total: legacy docs lack these keys and network data can be garbage.` **W**
 - `cards.ts:75-81`: `Must leave room for playCard's +3 so an accepted value stays accepted.` **W**
 - `exam.ts:14-21`: `Local copy of ROULETTE_MAX to avoid an import cycle; exam.test.ts asserts they agree.` **W**
-- `exam.ts:47-54`: `smart comes off the network: non-finite answers with the hardest bar.` **B**
-- `exam.ts:67-74`: `The log stores required because 賢さ can move before another client renders.` **B**
-- `jobs.ts:300-306`: `Total over unknown: isRenderable passes raw network values.` **B**
 - `jobs.ts:314-315`: `!== true, not === false: a legacy absent flag must read as no degree.` **W**
 - `romance.ts:216-222`: `Keyed by label: the reducer strips requires/sets/babies before writing the log.` **W**
-- `romance.ts:271-275`: `Capped: the count is network data and repeat() of an absurd value is an absurd string.` **B**
 - `room.ts:1-7`: `Transitions return the room unchanged rather than throw: two devices can tap at once.` **W** (concurrency)
 - `room.ts:41-47`: `Parallel arrays, not objects: rules can bound a list's length but never its elements.` **W**
 - `room.ts:53-56`: `Bumped only by commitRoom; transitions must preserve it.` **W** (concurrency)
 - `room.ts:71`, `:458`: `Seat/player 0 is a real answer, not falsy.` **W**
-- `room.ts:96-102`: `Bounded: the event popup's label has no wordWrap.` **B**
 - `room.ts:105-113`: `Code points, not .length: must agree with nameAt or a valid name freezes every client.` **W**
-- `room.ts:118-128`: `Total: lobby names aren't covered by isRenderable.` **B**
 - `room.ts:145-171`: `Clears a stale goal from pre-24-square docs; returns the same reference when nothing changes (callers compare identity).` **W**
 - `room.ts:230-239`: `The SEAT_LABELS fallback is not dead code: legacy docs have no names.` **W**
 - `room.ts:250-252`: `Normalized: rules require names, and a legacy lobby's スタート would be silently rejected.` **W**
@@ -137,19 +123,15 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `room.ts:390-403`: `Not isMyTurn: by the popup, turn has already moved; legacy logs read as closed.` **W**
 - `room.ts:414-420`: `Carry version forward: createRoom() resets it to 0 and every later commit fails its guard.` **W** (concurrency)
 - `room.ts:425-441`: `Read finished through isRenderable; a corrupt room is the board's to surface, not the lobby's.` **W**
-- `room.ts:464-467`: `Bound: anything near this can only be a fabricated write.` **B**
 - `room.ts:470-483`: `Second layer behind the rules: receives untrusted network data and must never throw.` **W** (security)
 - `room.ts:495-496`: `owners must parallel state.players or a client reads out of bounds.` **W**
 - `room.ts:514-519`: `{} passes and every() on [] is vacuously true; require each stat by name and bound magnitude.` **W**
 - `room.ts:558-561`: `Bound is MAX_ROLL_DELTA so playCard's +3 stays accepted.` **W**
 - `room.ts:636-664`: `A 大学 room with a job but no graduated key is a pre-大学 社会人 doc; refuse it. Don't condemn on the job alone: stale tabs write jobs here.` **W** (compat trap)
 - `room.ts:708-710`: `walk() only hops forward; to < from would fly the token off the board.` **W**
-- `room.ts:736-740`, `:753-756`: `Bounded: drawn on every client.` (one line each) **B**
 - `room.ts:773-776`: `tier must be known: the scene indexes TIER_THEME every paint and would freeze every client.` **W**
 - `room.ts:780-783`: `Absent step is legal: rejecting it would freeze a match mid-deploy.` **W**
-- `room.ts:905-916`: `Ties by ascending index, same as awardsOf, so every client agrees.` **B**
 - `state.ts:88-94`: `Stored, not recomputed: stress can downgrade it. Optional log fields are omitted, never undefined: Firestore rejects undefined.` **W** (library)
-- `state.ts:101-106`: `required is stored: 賢さ can move before another client renders.` **B**
 - `state.ts:128-156`: `Pre-やすむ clients render this log as a blank throw; accepted degradation (forging fields would wedge them).` **W**
 - `state.ts:187-197`: `left can't separate two identical plays when a coalescing listener drops the buy between; seq can.` **W** (concurrency)
 - `state.ts:268-285`: `nextSeq wraps to 0 below this; isRenderable imports the same ceiling.` **W**
@@ -158,32 +140,24 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `state.ts:449-457`, `:802-805`, `:906-915` (one line each): `A job here can only come from a pre-大学 client; ignore/clear it.` **W** (compat)
 - `state.ts:489-492`: `A buy/play/rest while the popup is open would discard that reveal on every client.` **W**
 - `state.ts:602-604`: **delete** (stale: "Task 6 adds the attack branch").
-- `state.ts:623-627`, `:721-722`: `Through applyEffects so a forged player at the bound can't be pushed past it.` **B**
 - `state.ts:636-637`: `Clamped so an accepted rollDelta stays accepted after +3.` **W**
 - `state.ts:715-717`: `Floored at the stress carried: score subtracts stress, so overshoot would mint points.` **W**
 - `state.ts:772-777`: `Forced face replaces the thrown face; the スピードくつ delta still adds on top.` **W**
-- `state.ts:786-789`: `Measured on the stress carried in, not after this event.` **B**
 - `state.ts:807-816`: `Half-open (from, to]: pays on pass, not on the square left.` **W**
 - `state.ts:823-828`: `Romance rides behind the base pool so existing draws keep landing the same event.` **W**
-- `state.ts:835-844`: `Blocks by tier (possibly downgraded), not by square.` **B**
 - `state.ts:872-873`: `requires/sets/babies stay out of the log (and so the Firestore document).` **W**
-- `state.ts:876-878`: `Salary lands first, so a terrible landing eats fresh pay.` **B**
 - `state.ts:952-969`: `Absent step reads as closed: old clients dismissed it locally and will never write advance.` **W** (compat)
-- `stats.ts:9`: `May go negative.` **B**
 - `stats.ts:52-66`: `Bounds the sum so score() can't overflow to Infinity; shared with isRenderable.` **W**
 - `stats.ts:74-88`: `Clamp: an accepted state must fold into another accepted state.` **W**
 - `stats.ts:116-127`: `Always six rows (cells are reused); delta null ≠ 0 on purpose.` **W**
 
 ### src/ui
 - `crashNotice.ts:1-6`: `DOM, not Phaser: the loop is dead by the time this runs.` **W**
-- `crashNotice.ts:29-32`: `Hardcoded, not imported: must not depend on modules that may have crashed.` **B**
 - `fontReady.ts:21-30`: `Canvas text never reflows and Google Fonts loads Japanese subsets on demand: wait before drawing.` **W** (library)
 - `fontReady.ts:41-51`: `Phaser's setText skips an unchanged string; this forces the repaint.` **W** (library)
-- `lifeChrome.ts:386-387`: `Dark windows come from the tower index, never the LCG, so the skyline can't flicker.` **B**
 - `lifeChrome.ts:634-635`, `:661-662`: `killTweensOf strands what it interrupts; reset to rest.` **W** (library)
 - `lifeChrome.ts:644-649`: `Phaser multiplies fill alpha by object alpha: tween object alpha 0→1 only.` **W** (library)
 - `lifeChrome.ts:675-679`: `setVisible doesn't finish tweens: rest the overlay or it reopens half-scaled.` **W** (library)
-- `lifeDice.ts:29-50`: `Two callers measure against this floor (throw refusal and watcher tumble); change both together.` **B**
 - `lifeEvent.ts:44-48`: `A second tap while in flight would write the same step twice.` **W** (concurrency)
 - `lifeEvent.ts:112-130`: `No dim is interactive: taps reach through popups, so these gates are what blocks them.` **W**
 - `lifeEvent.ts:140-184`: `Identity needs kind + seq: (player, from, to) alone can't separate an exam from a spin or two equal plays.` **W**
@@ -218,7 +192,6 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `LifeLobbyScene.ts:250-252`, `:294-295`: `Runtime names need ensureGlyphs + repaintText (setText skips unchanged strings).` **W**
 - `LifeLobbyScene.ts:297-300`: `PLAYER_TEXT_CSS, not PLAYER_COLORS_CSS: the bright colours fail 4.5:1 on this fill.` **W**
 - `LifeLobbyScene.ts:305-306`: `Visibility alone isn't enough: interactive objects still hit-test.` **W** (library)
-- `LifeLobbyScene.ts:341-342`: `promptName defaults to night; this caller opts into day.` **B**
 - `LifeLobbyScene.ts:352-356`: `Build from this.room now: a stale version fails commitRoom's guard silently.` **W** (concurrency)
 - `LifeLobbyScene.ts:366-375`: `A rejected commit isn't an error. Never commit a no-op: it bumps version and rejects a real write in flight.` **W** (concurrency)
 - `MenuScene.ts:67-68`: `create() re-runs on every start; a stale fetch must not touch destroyed rows.` **W**
@@ -226,7 +199,6 @@ Format: `file:line(s)`, then the text it becomes, then a reason tag. **D** = too
 - `MenuScene.ts:127-133`: `Deliberately not behind isDebug: the survey must reach players before 人生ゲーム ships.` **W**
 - `MenuScene.ts:203-205`: `Fixed hit areas: a resized rectangle keeps the hit area set at setInteractive.` **W** (library)
 - `MenuScene.ts:398-402`: `killTweensOf strands interrupted properties; reset alpha/scale.` **W** (library)
-- `MenuScene.ts:427-428`: `Failures aren't cached so reopening retries.` **B**
 
 ### src/scenes/LifeScene.ts
 Concurrency and lifecycle (all **W**):
@@ -286,12 +258,6 @@ Concurrency and lifecycle (all **W**):
 - `:5090-5096`, `:5104-5111`: `celebrate is false on reload; closing the panel retires the ceremony's timers and dim.`
 - `:5133-5145`, `:5150-5170`: `Panels are mutually exclusive; an event or result wins.`
 
-Borderline (**B**):
-- `:918-920`: `Untinted: a tint flattens the cube's three tones.`
-- `:1359-1366`: `Added and hidden so scene shutdown destroys the mask source.`
-- `:2068-2070`, `:2786-2787`, `:2849-2851`, `:3559-3560`, `:3785-3786`, `:4417-4418`: `repaintText: setText skips an unchanged string.`
-- `:3592-3595`: `Refresh queued beats' entries in place after a font repaint.`
-- `:4344-4350`: `Defensive: unreachable today, keeps the overlay rule symmetric.`
 
 ### Tests (setup traps only; everything else in tests goes)
 - `audioPlayer.test.ts:122-123`: `player.ts caches its AudioContext per module: reset modules per test.` **W**
@@ -299,84 +265,62 @@ Borderline (**B**):
 - `audioPlayer.test.ts:371-375`: `Compare notes, not counts: 校舎 and キャンパス compile to the same count.` **W**
 - `lifeBgmRecovery.test.ts:25-26`: `Never resolves: keeps the glyph callback out of the way.` **W**
 - `menuBoards.test.ts:10`, `rankingFlow.test.ts:13`: `Mocked: touches document.fonts, absent in the node environment.` **W**
-- `lifeRoom.test.ts:84-87`, `lifeState.test.ts:934`: `Loosely typed on purpose: feeds shapes the reducer never produces.` **B**
 - `lifeState.test.ts:96-100`: `Zero stress, or real spins trip the stress downgrade.` **W**
 - `lifeState.test.ts:1210-1212`, `:1297`: `Draw chosen to land in the base pool: romance is appended behind it.` **W**
-- `lifeRomance.test.ts:317-320`: `heartPool is indexed by floor(draw × length) in board order.` **B**
-- `lifeStall.test.ts:134-135`, `lifeStatus.test.ts:744-745`: `Needs a real playing room: isRenderable / isMyTurn read it.` **B**
 
 ## Verification tooling (used by every task)
 
-Before Task 1, save a baseline outside the repo with `git worktree add <tmp>/baseline aacbe03` and `pnpm install --frozen-lockfile` there. Run `pnpm run build` in the baseline and keep `dist/`.
+Both scripts live in the plan's git-ignored workspace, `W=.superpowers/sdd/2026-11-21-remove-comments`. Run them from the repo root.
 
-`<scratch>/tokens.cjs <rootA> <rootB> <files…>` compares files under two roots. It takes TypeScript from the worktree's `node_modules`.
-
-```js
-// For .ts: parse with ts.createSourceFile, collect every leaf token's (kind, text)
-// via node.getChildren(); compare the arrays. For .rules: tokenize with
-// ts.createScanner(skipTrivia=true) (JS-like syntax, no templates). For .yml/.html:
-// strip `#…` / `<!--…-->` / `/*…*/` comments and blank lines, compare the rest.
-// Print each file that differs; exit 1 on any difference.
-```
-
-The equal-token check is what proves "comments only". It ignores whitespace, so pair it with `pnpm lint`. Biome's format check catches blank-line pileups and blank lines left at the start of a block.
+- `node $W/strip.cjs <files…>` removes every comment except `/// <reference`. For `.ts` it uses comment ranges from the TypeScript parser, so strings and templates are safe; `.rules` uses the TS scanner, `.yml` own-line `#`, `.html` `<!-- -->` and `/* */`. It drops own-line comments with their line, trims trailing ones, collapses blank-line runs to one, and strips leading blank lines. Afterwards run `pnpm exec biome format --write <the .ts files>` to normalise what removal left, e.g. `catch {\n}` → `catch {}`.
+- `node $W/tokens.cjs aacbe03 <files…>` compares each file with `git show aacbe03:<file>`. For `.ts` it compares the parser's leaf tokens, skipping JSDoc nodes; for `.rules` the scanner tokens without trivia; for `.yml`/`.html` the non-comment, non-blank lines. It exits 1 and prints the first differing token per file. A negative test caught a `<` → `<=` edit and a YAML value change.
+- Baseline: `$W/baseline-dist/` is `vite build` output from `aacbe03`'s code (HEAD's code is identical). `$W/baseline-test.txt` is the `pnpm test` summary.
 
 Per-task verification (all must pass):
-1. `node <scratch>/tokens.cjs <baseline> . $(git diff --name-only HEAD~1)` exits 0 with no output.
-2. `pnpm test`. Run it from the worktree root, but `.worktrees/` must not sit nested inside this worktree: vitest globs nested worktrees.
+1. `node $W/tokens.cjs aacbe03 <task files>` exits 0 with no output.
+2. `pnpm test`. The test-file and test counts must equal `$W/baseline-test.txt`.
 3. `pnpm lint`
 4. `pnpm run build`. This is `tsc --noEmit && vite build`, so typecheck plus bundle.
 5. `pnpm --dir functions run build`
-6. `git diff HEAD~1 --stat` shows only the task's files. Every hunk is a removal or a shortened kept comment.
+6. No comment remains in the task files except `/// <reference`, and `git show --stat HEAD` lists only the task's files.
 
 ## Tasks
 
-Each task: delete everything in its files except the keep-list entries, shortening those as written. Then run the six verification steps and commit with `chore: remove narrating comments (<area>)`.
+Each task: `node $W/strip.cjs <files>`, then `pnpm exec biome format --write <its .ts files>`, then verification steps 1–6, then commit `chore: remove code comments (<area>)`. Read the diff before committing: every hunk must be a pure deletion, plus any formatter join the removal forced.
 
 ### Task 1: Config and infra
-**Files:** `.github/workflows/deploy.yml`, `firestore.rules`, `index.html`, `survey.html`, `vite.config.ts`. Leave `ci.yml` alone: it has no comments.
-- [ ] Edit per the keep-list. In `deploy.yml`, delete the `11-12` comment and keep only `20-21`. Don't touch the duplicated `firestore.rules` path entry (code, out of scope).
-- [ ] Verify steps 1–6, plus `diff <(git show aacbe03:firestore.rules | grep -v '^\s*//') <(grep -v '^\s*//' firestore.rules)` → empty.
-- [ ] Commit.
+**Files:** `.github/workflows/deploy.yml`, `firestore.rules`, `index.html`, `survey.html`, `vite.config.ts`. The commit also carries this updated plan file.
+- [ ] Strip, verify, commit. Don't touch the duplicated `firestore.rules` path entry in `deploy.yml` (code, out of scope).
 
 ### Task 2: functions/src
-**Files:** `functions/src/core.ts`, `functions/src/index.ts`. The functions tests have no comments.
-- [ ] Edit, verify 1–6, commit.
+**Files:** `functions/src/core.ts`, `functions/src/index.ts`.
 
 ### Task 3: src top-level, audio, core/*.ts, survey
-**Files:** `src/{firebase,gameConfig,games,main}.ts`, `src/audio/*.ts`, `src/core/*.ts` (not `life/`), `src/survey/*.ts`. Leave `src/vite-env.d.ts` untouched.
-- [ ] Edit, verify 1–6, commit.
+**Files:** `src/{firebase,gameConfig,games,main,vite-env.d}.ts`, `src/audio/*.ts`, `src/core/*.ts` (not `life/`), `src/survey/*.ts`. `vite-env.d.ts` must come out unchanged.
 
 ### Task 4: src/core/life
-**Files:** `src/core/life/*.ts` (9 files). Remember the stale `state.ts:602-604` deletion.
-- [ ] Edit, verify 1–6, commit.
+**Files:** `src/core/life/*.ts`.
 
 ### Task 5: src/ui
-**Files:** `src/ui/*.ts` (15 files).
-- [ ] Edit, verify 1–6, commit.
+**Files:** `src/ui/*.ts`.
 
 ### Task 6: Bird, Menu and LifeLobby scenes
 **Files:** `src/scenes/{BirdScene,MenuScene,LifeLobbyScene}.ts`.
-- [ ] Edit, verify 1–6, commit.
 
 ### Task 7: LifeScene
-**Files:** `src/scenes/LifeScene.ts` (5,193 lines, 407 comments).
-- [ ] Edit, verify 1–6, commit.
+**Files:** `src/scenes/LifeScene.ts`.
 
 ### Task 8: Tests
-**Files:** `src/__tests__/*.test.ts`. `functions/src/__tests__` has none.
-- [ ] Edit. Delete every describing comment, including trailing `// …` on assertion lines, and keep the test-setup entries. Verify 1–6. The test count from `pnpm test` must equal the baseline's. Commit.
+**Files:** `src/__tests__/*.test.ts`, `functions/src/__tests__/*.test.ts`.
 
 ### Task 9: Final check
-- [ ] Rescan with the inventory scanner. The remaining comments should match the keep-list one to one; list any extras or misses.
-- [ ] `pnpm run build`, then `diff -r <baseline>/dist dist` → identical. esbuild drops comments, and there are no `/*!` or `@license` comments.
-- [ ] e2e: the repo has **no e2e suite**. In its place, run the `run` skill's browser smoke on `pnpm dev` (menu → 青鳥 game over → `?debug=true` 人生ゲーム lobby). Remember the automation tab has frozen rAF, so step the game by hand. Report port clashes instead of killing processes.
-- [ ] Push. Open the PR only when asked.
+- [ ] Rescan all tracked source: the only comment left is `src/vite-env.d.ts:1`.
+- [ ] `pnpm run build`, then `diff -r $W/baseline-dist dist` → identical.
+- [ ] Smoke test in place of the missing e2e suite: `pnpm dev`, then load `/`, `/?debug=true` and `/survey.html` in the browser. Check that the console has no errors and that Menu is the running scene. Report port clashes; don't kill processes we didn't start.
 
 ## Review Focus
 
-1. **A kept warning lost in shortening.** A one-line version must still say why. Reviewers compare each kept line with its original.
-2. **Code accidentally edited.** Something like a `*/` deleted with a block or a line merged. The token-equality check catches it. Never skip step 1.
-3. **Blank-line leftovers.** A comment between two blank lines, or right after `{`, leaves a pileup. `pnpm lint` (Biome format) catches it.
-4. **Trailing comments.** 25 sit at the end of code lines, e.g. `audio/player.ts:7,96,141,165` and `lifeState.test.ts:385,388`. Remove only the `// …` and its leading spaces.
-5. **Tool directives.** `/// <reference` must stay exactly on line 1 of `vite-env.d.ts`.
+1. **Code accidentally edited.** Token equality (step 1) is the proof. Never skip it.
+2. **Blank-line or formatting leftovers.** `pnpm lint` (Biome format check) catches them.
+3. **Strings that merely look like comments.** URLs, `#rrggbb` colours, `'src/**'` globs must survive. The token check covers `.ts`; for HTML and YAML, eyeball the diff.
+4. **Tool directives.** `/// <reference` stays on line 1 of `vite-env.d.ts`.

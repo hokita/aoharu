@@ -6,13 +6,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // The 人生ゲーム room every player shares.
-    //
-    // Client-authoritative by design: these rules bound the document's shape,
-    // but they cannot re-run the reducer, so they cannot tell a legal move
-    // from an invented one. Cheating is worth nothing in a game for four
-    // friends with no leaderboard attached. What matters is that App Check
-    // bounds who may write at all — see src/firebase.ts.
     match /rooms/life {
       allow read: if true;
       allow create: if isValidRoom() && request.resource.data.version == 1;
@@ -29,29 +22,18 @@ service cloud.firestore {
           && request.resource.data.phase in ['lobby', 'playing']
           && request.resource.data.seats is list
           && request.resource.data.seats.size() == 4
-          // Bounded exactly as `seats` is, and with the same limit: rules
-          // cannot look inside a list, which is why room.ts's `nameAt` exists
-          // as a second, client-side layer.
           && request.resource.data.names is list
           && request.resource.data.names.size() == 4
           && request.resource.data.owners is list
           && request.resource.data.owners.size() <= 4
           && (request.resource.data.state == null || request.resource.data.state is map)
           && (request.resource.data.phase == 'playing' ? request.resource.data.state is map : true)
-          // Rules cannot iterate state.players to check each element (no
-          // per-player position/stats shape, no bounds on an individual
-          // player) and cannot inspect state.last field by field either —
-          // that gap is exactly why src/core/life/room.ts's isRenderable
-          // exists as a second, client-side layer.
           && (request.resource.data.phase == 'playing'
               ? request.resource.data.state.keys().hasAll(
                   ['players', 'turn', 'stage', 'last', 'finished'])
                 && request.resource.data.state.players is list
                 && request.resource.data.state.players.size() >= 1
                 && request.resource.data.state.players.size() <= 4
-                // owners is state.players's parallel array (see
-                // startMatch); letting them drift lets one client read past
-                // the end of the other.
                 && request.resource.data.owners.size()
                      == request.resource.data.state.players.size()
                 && request.resource.data.state.turn is int
@@ -63,25 +45,11 @@ service cloud.firestore {
           && request.resource.data.version is int;
     }
 
-    // Event ideas sent in through /survey.html.
-    //
-    // Create-only, and that is what makes a publicly writable collection safe
-    // to leave open: nobody can read another player's idea, edit one, or wipe
-    // the collection. It is also why the console is the only reader — a rule
-    // letting the app list submissions would let anyone list them.
     match /suggestions/{id} {
       allow read, update, delete: if false;
       allow create: if isValidSuggestion();
     }
 
-    // Note that size() on a string counts UTF-16 code *units*, not code
-    // points or UTF-8 bytes, while the client measures code points
-    // (core/suggestion.ts). A single code point is at most two UTF-16 units
-    // (surrogate pair for astral characters like emoji), so the bounds here
-    // are MAX_TEXT_LENGTH*2 and MAX_NAME_LENGTH*2: 20 code points → at most
-    // 40 UTF-16 units for text, 10 code points → at most 20 units for name.
-    // Every submission the client can legally produce still passes, but the
-    // slack halves. Confirmed empirically against the Firestore emulator.
     function isValidSuggestion() {
       return request.resource.data.keys().hasOnly(
                ['text', 'stage', 'tier', 'name', 'createdAt'])

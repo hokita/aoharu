@@ -16,10 +16,6 @@
       href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
     />
     <style>
-      /* 人生ゲーム's daylight palette, copied from ui/nameInput.ts's
-         DAY_PALETTE. This is a DOM page, not a Phaser scene, so the values are
-         copied by hand rather than imported — the same trade nameInput.ts
-         already makes. */
       :root {
         --ink: #22406b;
         --ink-soft: #3d6690;
@@ -43,8 +39,6 @@
         margin: 0;
         padding: 0;
         color-scheme: light;
-        /* Unlike index.html this page scrolls: a form with the soft keyboard
-           open has to. */
         background: linear-gradient(180deg, #2484f0 0%, #a3c5f3 55%, #e8f1fb 100%);
         background-attachment: fixed;
         color: var(--ink);
@@ -54,7 +48,6 @@
       main {
         max-width: 420px;
         margin: 0 auto;
-        /* env() keeps the panel clear of the notch and the home indicator. */
         padding: calc(24px + env(safe-area-inset-top)) 16px
           calc(32px + env(safe-area-inset-bottom));
       }
