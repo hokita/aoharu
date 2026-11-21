@@ -16,8 +16,6 @@ describe('draftError', () => {
     expect(draftError({ ...filled, tier: null })).toBe('いいことか、わるいことかをえらんでね');
   });
 
-  // Text first: a player who has typed nothing should be told that, not sent
-  // hunting for a button they have not reached yet.
   it('reports the topmost unfinished field when several are empty', () => {
     expect(draftError(EMPTY_DRAFT)).toBe('イベントをかいてね');
   });

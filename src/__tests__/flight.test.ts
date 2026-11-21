@@ -9,7 +9,7 @@ describe('flight', () => {
   });
 
   it('accelerates downward under gravity', () => {
-    const s = step(createFlight(360), 100); // 0.1s
+    const s = step(createFlight(360), 100);
     expect(s.vy).toBeCloseTo(GRAVITY * 0.1);
     expect(s.y).toBeGreaterThan(360);
   });
@@ -30,7 +30,7 @@ describe('flight', () => {
     const once = flap(createFlight(360));
     const twice = flap(once);
     expect(once.vy).toBe(FLAP_VY);
-    expect(twice.vy).toBe(FLAP_VY); // repeated taps must not stack into a launch
+    expect(twice.vy).toBe(FLAP_VY);
   });
 
   it('tilts nose-up right after a flap and nose-down at terminal fall', () => {

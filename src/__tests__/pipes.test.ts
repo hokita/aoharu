@@ -13,10 +13,8 @@ import {
 } from '../core/tuning';
 import { WIDTH } from '../gameConfig';
 
-/** The first pipe's spawn distance — createPipes seeds it to the midpoint. */
 const SPAWN_SEED = (PIPE_SPACING_MIN + PIPE_SPACING_MAX) / 2;
 
-/** ms of scrolling needed to cover the given distance in px. */
 const msFor = (px: number) => (px / PIPE_SPEED) * 1000;
 
 describe('pipes', () => {
@@ -103,7 +101,6 @@ describe('random pipe spacing', () => {
   });
 
   it('draws the next spacing from the range via the injected random', () => {
-    // random() = 0 → the minimum; = 1 → the maximum.
     const low = step(createPipes(), msFor(SPAWN_SEED), () => 0);
     const high = step(createPipes(), msFor(SPAWN_SEED), () => 1);
     expect(low.nextSpacing).toBeCloseTo(PIPE_SPACING_MIN);
@@ -125,12 +122,9 @@ describe('random pipe spacing', () => {
   });
 
   it('separates consecutive pipes by the spacing that was pending for each', () => {
-    // First pipe spawns after SPAWN_SEED; random() = 0 makes the next gap
-    // PIPE_SPACING_MIN, so scrolling exactly that far spawns the second.
     const first = step(createPipes(), msFor(SPAWN_SEED), () => 0);
     const second = step(first, msFor(PIPE_SPACING_MIN), () => 0);
     expect(second.pipes).toHaveLength(2);
-    // pipes[0] is the older pipe and sits further left, so the newer one leads it.
     expect(second.pipes[1].x - second.pipes[0].x).toBeCloseTo(PIPE_SPACING_MIN);
   });
 });

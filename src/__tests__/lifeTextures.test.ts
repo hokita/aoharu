@@ -55,27 +55,17 @@ describe('chipGradient', () => {
 });
 
 describe('the ring round your own square', () => {
-  /** Half the ring `LifeScene` draws on square `index`, edge to centre. */
   const ringReach = (index: number) =>
     (YOU_RING_SIZE * (index === 0 || index === GOAL_INDEX ? YOU_RING_ENDPOINT_SCALE : 1)) / 2;
-  /** Half the chip that square wears — the thing the ring has to clear. */
   const chipReach = (index: number) =>
     (index === 0 || index === GOAL_INDEX ? ENDPOINT_CHIP_SIZE : CHIP_SIZE) / 2;
 
-  // A ring drawn inside its own chip would be a line across the chip's face,
-  // half of it under the pawn standing there, rather than a ring round it.
   it('sits outside the chip it hugs, on every square', () => {
     for (let index = 0; index < STAGE_LENGTH; index++) {
       expect(ringReach(index)).toBeGreaterThan(chipReach(index));
     }
   });
 
-  // The failure this is really here for: a ring wide enough to paint onto
-  // the next square rings two squares, which is worse than ringing none.
-  // Measured against the real spacing rather than TILE_SIZE's nominal — the
-  // chord between two stops runs 51.46–55.39px depending on how a corner
-  // fillet falls, and the endpoints have the least grass round them of all
-  // (their chip is 14px bigger than everyone else's).
   it('stays clear of both neighbouring chips, on every square', () => {
     for (let index = 0; index < STAGE_LENGTH; index++) {
       const here = tileCenter(index);

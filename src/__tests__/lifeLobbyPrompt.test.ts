@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// The name prompt outlives the tap that opened it, so its coordination with
-// the scene — dismissal, and a resolve that lands in a later visit — is glue
-// worth exercising directly: call the prototype methods against a stand-in.
 const promptName = vi.hoisted(() => vi.fn());
 const savePlayerName = vi.hoisted(() => vi.fn());
 const commitRoom = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
@@ -15,7 +12,6 @@ vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName 
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
 const { createRoom } = await import('../core/life/room');
 
-/** A stand-in for the parts of LifeLobbyScene that toggleSeat touches. */
 function fakeScene() {
   return {
     room: createRoom(),
@@ -30,9 +26,6 @@ function fakeScene() {
 }
 
 describe('the lobby name prompt', () => {
-  // Another client pressing スタート starts the board underneath an open
-  // prompt. Its overlay is position:fixed over the whole viewport, so leaving
-  // it mounted would swallow every tap on the scene that replaced the lobby.
   it('is dismissed when the scene that opened it goes away', () => {
     promptName.mockReturnValue(new Promise<string | null>(() => {}));
     const scene = fakeScene();
@@ -57,8 +50,6 @@ describe('the lobby name prompt', () => {
     expect(scene.commit.mock.calls[0][0].names).toEqual([null, 'ひろ', null, null]);
   });
 
-  // Phaser reuses the scene instance, so a prompt still open when the player
-  // leaves and comes back would otherwise claim a seat for the visit before.
   it('drops a claim whose prompt resolves into a later visit', async () => {
     let settle: (value: string | null) => void = () => {};
     promptName.mockReturnValue(
@@ -78,7 +69,6 @@ describe('the lobby name prompt', () => {
 });
 
 describe('commit', () => {
-  /** A stand-in for the parts of LifeLobbyScene that commit touches. */
   function fakeCommitScene() {
     return {
       room: createRoom(),
@@ -95,10 +85,6 @@ describe('commit', () => {
     expect(commitRoom).toHaveBeenCalledTimes(1);
   });
 
-  // Every transition returns the room unchanged rather than throwing when it
-  // does not apply — and commitRoom bumps the version on whatever it is
-  // handed, so writing a no-op would reject a legitimate claim or スタート
-  // another client has in flight.
   it('writes nothing when the transition changed nothing', () => {
     commitRoom.mockClear();
     const scene = fakeCommitScene();

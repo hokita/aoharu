@@ -22,7 +22,6 @@ const stageCases = STAGES.map((stage, index) => [stage.name, stage, index] as co
 const tiersOf = (stage: Stage): Tier[] =>
   stage.board.flatMap((square) => (square.tier ? [square.tier] : []));
 
-/** The best/worst score swing a tier's pool can deal, from the starting stats. */
 const swing = (stage: Stage, tier: Tier, pick: (values: number[]) => number): number =>
   pick(
     stage.events[tier].map(
@@ -45,14 +44,9 @@ describe('STAGES', () => {
       expect(stage.board[GOAL_INDEX].label).toBe('ゴール');
     });
 
-    // The two endpoints are where a stage begins and ends; drawing an event
-    // on either would fire a popup nobody asked for, before the first spin
-    // or over the stage advance.
     it('leaves the endpoints, card, heart and payday squares eventless, tiers on the rest', () => {
       expect(stage.board[0].tier).toBeNull();
       expect(stage.board[GOAL_INDEX].tier).toBeNull();
-      // Two endpoints, three カードマス and three ハートマス on every board,
-      // plus however many 給料マス this stage carries — 社会人 alone has any.
       const paydays = stage.board.filter((square) => square.payday === true).length;
       expect(tiersOf(stage)).toHaveLength(STAGE_LENGTH - 8 - paydays);
     });
@@ -65,8 +59,6 @@ describe('STAGES', () => {
       expect([...new Set(tiersOf(stage))].sort()).toEqual([...TIERS].sort());
     });
 
-    // Not a taste check: a board weighted toward its bad tiers can never pay
-    // for itself over enough landings, no matter how the roulette falls.
     it('lands on a good square more often than a bad one', () => {
       const tiers = tiersOf(stage);
       const good = tiers.filter((tier) => tier === 'great' || tier === 'good').length;
@@ -75,8 +67,6 @@ describe('STAGES', () => {
     });
   });
 
-  // カードマス deal a card, not an event: tier stays null. Its icon is drawn
-  // the way a tier's and ハートマス's are, so it wears no label of its own.
   describe.each(stageCases)('%s card squares', (_name, stage) => {
     const cardSquares = stage.board.filter((square) => square.card === true);
 
@@ -93,7 +83,6 @@ describe('STAGES', () => {
       }
     });
 
-    // One per third: see the heart squares' twin of this test for why.
     it('puts one in each third of the board', () => {
       const at = stage.board.flatMap((square, index) => (square.card === true ? [index] : []));
       const third = STAGE_LENGTH / 3;
@@ -104,9 +93,6 @@ describe('STAGES', () => {
     });
   });
 
-  // ハートマス deal romance, not an event off the square's own tier: like the
-  // endpoints and カードマス it carries none. Its icon is drawn the way a
-  // tier's and カードマス's are.
   describe.each(stageCases)('%s heart squares', (_name, stage) => {
     const heartSquares = stage.board.filter((square) => square.heart === true);
 
@@ -124,10 +110,6 @@ describe('STAGES', () => {
       }
     });
 
-    // One per third: a player who rolls badly early and one who sprints
-    // should each pass a heart square, or the romance is decided by the die
-    // rather than the board. Three squares over three thirds says that more
-    // evenly than two over two halves did.
     it('puts one in each third of the board', () => {
       const at = stage.board.flatMap((square, index) => (square.heart === true ? [index] : []));
       const third = STAGE_LENGTH / 3;
@@ -153,8 +135,6 @@ describe('STAGES', () => {
       },
     );
 
-    // What the tier icon promises. A star that can cost you the run, or a
-    // skull that can win it, makes the board's only signal a lie.
     it.each([['great'], ['good']] as const)('only helps on a %s square', (tier) => {
       for (const event of stage.events[tier]) {
         expect(score(applyEffects(START_STATS, event.effects))).toBeGreaterThan(score(START_STATS));
@@ -167,8 +147,6 @@ describe('STAGES', () => {
       }
     });
 
-    // A balance guard: an event that moves more than half the stats at once
-    // is one the player cannot read the shape of.
     it.each(TIERS.map((tier) => [tier]))('keeps every %s event to three effects', (tier) => {
       for (const event of stage.events[tier]) {
         expect(Object.keys(event.effects).length).toBeLessThanOrEqual(3);
@@ -181,9 +159,6 @@ describe('STAGES', () => {
     });
   });
 
-  // Interaction events touch every other player at the table. They live in
-  // the *stage* pools only — 社会人 draws from the job pools, so one written
-  // into its stage pool would be dead content.
   describe('interaction events', () => {
     const school = STAGES.slice(0, 4);
     const interactions = (stage: Stage) =>
@@ -198,9 +173,6 @@ describe('STAGES', () => {
       },
     );
 
-    // The board icon's promise extends to the crowd: a lucky square takes
-    // from the table, an unlucky one pays it back. Same-direction swings
-    // would make the tier signal a lie for everyone not landing on it.
     it('moves the crowd against the lander, in the direction the tier promises', () => {
       for (const stage of school) {
         for (const { tier, event } of interactions(stage)) {
@@ -212,8 +184,6 @@ describe('STAGES', () => {
       }
     });
 
-    // Six cells already fill the popup; the crowd gets one line, so what it
-    // says has to stay short enough to read at a glance.
     it('keeps every others block to two stats', () => {
       for (const stage of STAGES) {
         for (const { event } of interactions(stage)) {
@@ -223,8 +193,6 @@ describe('STAGES', () => {
     });
   });
 
-  // The stakes of a life go up as it goes on: 社会人's board must be able to
-  // out-pay and out-punish 高校1年's, or the late game stops mattering.
   it('escalates the stakes stage by stage', () => {
     for (let n = 0; n + 1 < STAGES.length; n++) {
       expect(best(STAGES[n + 1], 'great')).toBeGreaterThan(best(STAGES[n], 'great'));
@@ -243,7 +211,6 @@ describe('drawEvent', () => {
     expect(drawEvent(0, 'good', 0.999999)).toBe(pool[pool.length - 1]);
   });
 
-  // Math.random() never returns 1, but a draw off the network might.
   it('stays inside the pool for a draw of exactly 1', () => {
     const pool = STAGES[0].events.good;
     expect(drawEvent(0, 'good', 1)).toBe(pool[pool.length - 1]);
@@ -262,8 +229,6 @@ describe('drawEvent', () => {
 });
 
 describe('LIFE_GLYPHS', () => {
-  // Canvas text never reflows, so a character missing from the preload sample
-  // renders in the fallback font for the whole session.
   it("covers every character of every stage's event labels", () => {
     const labels = STAGES.flatMap((stage) =>
       TIERS.flatMap((tier) => stage.events[tier].map((event) => event.label)),
@@ -328,8 +293,6 @@ describe('LIFE_GLYPHS', () => {
     expect(missing).toEqual([]);
   });
 
-  // The 給料マス splash draws a name, this line, and the お金 delta — the
-  // stat labels and the digits are covered by their own cases above.
   it('covers the payday splash', () => {
     const missing = [...new Set('にきゅうりょう')].filter((char) => !LIFE_GLYPHS.includes(char));
 
@@ -345,19 +308,12 @@ describe('LIFE_GLYPHS', () => {
     expect(missing).toEqual([]);
   });
 
-  // The header's 青春 wordmark (LifeScene.ts's buildHeader) — drawn once at
-  // scene creation with no ensureGlyphs call around it, so a missing glyph
-  // here would render in the fallback font for the whole session.
   it('covers the header wordmark', () => {
     const missing = [...new Set('青春')].filter((char) => !LIFE_GLYPHS.includes(char));
 
     expect(missing).toEqual([]);
   });
 
-  // The menu card's tagline (games.ts) draws before LIFE_GLYPHS could ever
-  // repaint it — read from the real entry, not a copied string, so a future
-  // tagline edit can't silently drift out of coverage the way the roulette
-  // one did.
   it("covers the menu card's tagline", () => {
     const tagline = GAMES.find((game) => game.gameKey === 'life')?.tagline ?? '';
     const missing = [...new Set(tagline)].filter((char) => !LIFE_GLYPHS.includes(char));

@@ -24,7 +24,6 @@ import {
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
-/** Same key LifeScene registers, so whichever scene loads first wins. */
 const DIE_KEY = 'life-icon-die-5';
 const DIE_URL = 'life-icons/die-5.svg';
 
@@ -37,25 +36,20 @@ const BRIGHT = '#e8f4ff';
 
 const OPEN_DURATION = 180;
 
-/** The board half of a card — absent for a game with no board to show. */
 interface Ranking {
   arrow: Phaser.GameObjects.Text;
   names: Phaser.GameObjects.Text[];
   scores: Phaser.GameObjects.Text[];
   status: Phaser.GameObjects.Text;
-  /** Everything below the toggle row, hidden while the card is closed. */
   body: Phaser.GameObjects.Text[];
 }
 
-/** One game's row in the menu: a header that plays, and a ranking that opens. */
 interface Card {
   entry: GameEntry;
   container: Phaser.GameObjects.Container;
   panel: Phaser.GameObjects.Rectangle;
   stripe: Phaser.GameObjects.Rectangle;
-  /** Absent for an unreleased game: it never submits, so it has no board. */
   ranking?: Ranking;
-  /** Tween target for the panel's height; Phaser needs a real object. */
   size: { h: number };
 }
 
@@ -64,30 +58,19 @@ export class MenuScene extends Phaser.Scene {
     super('Menu');
   }
 
-  // create() re-runs on every scene.start('Menu'); a fetch started by an
-  // earlier create() must not touch that call's (destroyed) row objects.
   private buildGen = 0;
 
   private cards: Card[] = [];
-  /** Which card's ranking is open, or -1. Only one at a time. */
   private openIndex = -1;
-  /** Boards in flight or fetched, keyed by gameKey. Reset on every create(). */
   private boards = new Map<string, Promise<Entry[]>>();
 
   preload(): void {
     this.load.image(BACKGROUND_KEY, BACKGROUND_URL);
-    // 人生ゲーム's card die: the flat face, not the board's cube. The card
-    // tints it with 人生ゲーム's accent like every other menu icon, and a
-    // three-tone cube has no tint to give — so this is the one place the
-    // flat die-*.svg files are still used. Guarded because preload runs
-    // again on every return to the menu.
     if (!this.textures.exists(DIE_KEY)) {
       this.load.svg(DIE_KEY, DIE_URL, { width: 96, height: 96 });
     }
   }
 
-  // No state survives a scene.start: create() runs again, so every menu entry
-  // starts with all rankings closed and fetches fresh boards on demand.
   create(): void {
     this.buildGen += 1;
     this.openIndex = -1;
@@ -104,33 +87,20 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private drawSky(): void {
-    // Painted first and left in place: it fills the frame if the artwork is
-    // still in flight or failed to load, so the menu is never a blank canvas.
     const g = this.add.graphics();
     g.fillGradientStyle(0x2484f0, 0x2484f0, 0xa3c5f3, 0xa3c5f3, 1);
     g.fillRect(0, 0, WIDTH, HEIGHT);
 
     if (this.textures.exists(BACKGROUND_KEY)) {
-      // The asset is cropped to the canvas ratio, so this scales it without
-      // distorting: no cover-fit maths needed here.
       this.add.image(WIDTH / 2, HEIGHT / 2, BACKGROUND_KEY).setDisplaySize(WIDTH, HEIGHT);
     }
 
-    // The artwork's lower half is bright denim; this darkens it just enough
-    // that the cards sitting there keep their edges.
     const scrim = this.add.graphics();
     const scrimTop = Math.round(HEIGHT * 0.55);
     scrim.fillGradientStyle(0x0a1430, 0x0a1430, 0x0a1430, 0x0a1430, 0, 0, 0.45, 0.45);
     scrim.fillRect(0, scrimTop, WIDTH, HEIGHT - scrimTop);
   }
 
-  /**
-   * The way to /survey.html, where players send in event ideas.
-   *
-   * Deliberately not filtered by `isDebug`, unlike the game cards: 人生ゲーム
-   * is still unreleased, and the survey exists to fill its pools *before* it
-   * ships — so it has to be reachable by people who cannot yet see the game.
-   */
   private buildSurveyButton(): void {
     const LABEL = 'イベントをおくる';
     const y = surveyButtonY(HEIGHT);
@@ -151,7 +121,6 @@ export class MenuScene extends Phaser.Scene {
       window.location.href = '/survey.html';
     });
 
-    // Entrance to match the cards', so it does not pop in ahead of them.
     [panel, label].forEach((object) => {
       object.setAlpha(0);
     });
@@ -163,21 +132,12 @@ export class MenuScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
     });
 
-    // Repainted once the subset lands, the same way a fetched board is.
     const generation = this.buildGen;
     void ensureGlyphs(LABEL).then(() => {
       if (this.buildGen === generation && label.active) repaintText(label, LABEL);
     });
   }
 
-  /**
-   * Builds one card. Children are laid out downward from the container's
-   * origin, which sits at the card's top edge — so revealing the ranking grows
-   * the card downward without shifting the header inside it.
-   *
-   * An unreleased game gets the header alone: no ranking row, no toggle, and
-   * no fetch. A game that cannot submit a score has no board worth a request.
-   */
   private buildCard(entry: GameEntry, index: number): Card {
     const rankable = entry.unreleased !== true;
     const height = cardHeight(false, rankable);
@@ -200,9 +160,6 @@ export class MenuScene extends Phaser.Scene {
       .text(left, 68, entry.tagline, { fontFamily: FONT, fontSize: '16px', color: DIM })
       .setOrigin(0, 0.5);
 
-    // Two fixed-size hit areas rather than one interactive panel: the panel's
-    // height changes as the ranking opens, and a resized rectangle keeps the
-    // hit area it was given at setInteractive time.
     const playHit = this.add
       .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
@@ -216,7 +173,6 @@ export class MenuScene extends Phaser.Scene {
 
     const card: Card = { entry, container, panel, stripe, ranking, size: { h: height } };
 
-    // Press feedback: sink on touch, launch on release.
     playHit.on('pointerdown', () => {
       this.tweens.add({ targets: container, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
     });
@@ -231,10 +187,6 @@ export class MenuScene extends Phaser.Scene {
     return card;
   }
 
-  /**
-   * The card's icon, centered in the band between the accent stripe (ends at
-   * +8) and the text column (starts at +96).
-   */
   private buildIcon(entry: GameEntry): Phaser.GameObjects.GameObject {
     const x = -CARD_WIDTH / 2 + 52;
     if (entry.icon === 'bird') {
@@ -250,7 +202,6 @@ export class MenuScene extends Phaser.Scene {
     return this.add.circle(x, HEADER_HEIGHT / 2, 15, entry.accent).setStrokeStyle(2, 0x06121f);
   }
 
-  /** The 開発中 pill on an unreleased card's header. */
   private buildBadge(entry: GameEntry, children: Phaser.GameObjects.GameObject[]): void {
     const accentCss = `#${entry.accent.toString(16).padStart(6, '0')}`;
     const x = CARD_WIDTH / 2 - 44;
@@ -263,7 +214,6 @@ export class MenuScene extends Phaser.Scene {
     );
   }
 
-  /** The toggle row and the board it reveals. Pushes its objects onto `children`. */
   private buildRanking(
     entry: GameEntry,
     index: number,
@@ -341,7 +291,6 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  /** Opens the tapped card's ranking, closing whichever was open. */
   private toggleRanking(index: number): void {
     this.openIndex = this.openIndex === index ? -1 : index;
 
@@ -350,13 +299,11 @@ export class MenuScene extends Phaser.Scene {
       const ranking = card.ranking;
       if (ranking) {
         ranking.arrow.setText(open ? '▴' : '▾');
-        // A fade from a previous toggle would otherwise fight this one.
         this.tweens.killTweensOf(ranking.body);
         ranking.body.forEach((object) => {
           object.setVisible(open);
         });
         if (open) {
-          // Fades up as the panel grows, so the rows are never drawn outside it.
           ranking.body.forEach((object) => {
             object.setAlpha(0);
           });
@@ -395,11 +342,6 @@ export class MenuScene extends Phaser.Scene {
       HEIGHT,
     );
     this.cards.forEach((card, i) => {
-      // Killing the container's tweens can interrupt the entrance fade or the
-      // press-feedback scale, and Phaser leaves an interrupted property
-      // wherever it stood — a card toggled mid-entrance would stay part
-      // transparent for the life of the scene. Driving both to their resting
-      // values here finishes whatever was cut short.
       this.tweens.killTweensOf(card.container);
       if (animate) {
         this.tweens.add({
@@ -416,16 +358,10 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * The board for one game, fetched the first time its card is opened rather
-   * than on menu entry — a closed ranking should not cost a request.
-   */
   private loadBoard(gameKey: string): Promise<Entry[]> {
     const cached = this.boards.get(gameKey);
     if (cached) return cached;
 
-    // A failure is not cached: dropping it lets closing and reopening the card
-    // retry, and leaves the other games' boards alone.
     const pending = fetchTop(gameKey).catch((error: unknown) => {
       if (this.boards.get(gameKey) === pending) this.boards.delete(gameKey);
       throw error;
@@ -443,8 +379,6 @@ export class MenuScene extends Phaser.Scene {
     try {
       const entries = await this.loadBoard(card.entry.gameKey);
       if (!this.stillCurrent(gen)) return;
-      // Canvas text never reflows, so the names' font subsets must be in
-      // before they are drawn — see ensureGlyphs.
       await ensureGlyphs(glyphsOf(entries));
       if (!this.stillCurrent(gen)) return;
       this.renderBoard(ranking, entries);

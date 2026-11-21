@@ -20,7 +20,6 @@ const allEvents: RomanceEvent[] = ROMANCE_STAGES.flatMap((stage) =>
   TIERS.flatMap((tier) => stage[tier]),
 );
 
-/** What an event is worth, counting the children it delivers. */
 const worth = (event: RomanceEvent): number =>
   score(applyEffects(START_STATS, event.effects)) - score(START_STATS) + event.babies * CHILD_BONUS;
 
@@ -36,15 +35,12 @@ describe('ROMANCE_STAGES', () => {
     }
   });
 
-  // The same balance guard board.ts's pools live under.
   it('keeps every event to three effects', () => {
     for (const event of allEvents) {
       expect(Object.keys(event.effects).length).toBeLessThanOrEqual(3);
     }
   });
 
-  // The tier icon's promise must hold on the merged pool too: a romance event
-  // dealt off a great square has to be good news, children counted.
   it('only helps on a great or good square, only hurts on a bad or terrible one', () => {
     for (const stage of ROMANCE_STAGES) {
       for (const event of [...stage.great, ...stage.good]) {
@@ -56,14 +52,6 @@ describe('ROMANCE_STAGES', () => {
     }
   });
 
-  // Was "moves the heart or delivers a baby — never neither". That is what
-  // made a school 恋人's ハートマス a guaranteed 失恋: paired with "no
-  // weddings in school" it left `dating` exactly one legal destination —
-  // 'none' — so every event a dating student could be dealt was a breakup.
-  // A date that goes well is a real romance and belongs here; what does not
-  // is an event the unattached are dealt that leaves them unattached and
-  // childless, which is a flat stage event wearing romance's clothes and
-  // belongs in board.ts's pools instead.
   it('moves the heart, delivers a baby, or at least needs one', () => {
     for (const event of allEvents) {
       const moves = event.sets !== event.requires || event.babies > 0;
@@ -79,8 +67,6 @@ describe('ROMANCE_STAGES', () => {
     }
   });
 
-  // The arc the feature promises: meet someone, marry them, raise a family —
-  // and a breakup that can knock the first step back.
   it('offers the whole arc somewhere on the board', () => {
     const has = (test: (event: RomanceEvent) => boolean): boolean => allEvents.some(test);
 
@@ -90,14 +76,12 @@ describe('ROMANCE_STAGES', () => {
     expect(has((e) => e.requires === 'dating' && e.sets === 'none')).toBe(true);
   });
 
-  // 人生ゲーム's marriage is a milestone, not a phase: nothing undoes it.
   it('never breaks a marriage', () => {
     for (const event of allEvents) {
       if (event.requires === 'married') expect(event.sets).toBe('married');
     }
   });
 
-  // Marriage and babies are 社会人's to deal: school romances stay romances.
   it('keeps weddings and births out of school', () => {
     ROMANCE_STAGES.slice(0, -1).forEach((stage) => {
       for (const tier of TIERS) {
@@ -110,8 +94,6 @@ describe('ROMANCE_STAGES', () => {
   });
 });
 
-// A romance the tracker owns must not also float free in board.ts's pools:
-// the flat copy would marry nobody and break up no one, making the badge lie.
 it('owns its stories — no romance label doubles as a flat stage event', () => {
   const flat = STAGES.flatMap((stage) =>
     TIERS.flatMap((tier) => stage.events[tier].map((event) => event.label)),
@@ -157,7 +139,6 @@ describe('partnerOf', () => {
     expect(partnerOf({ partner: 'married' })).toBe('married');
   });
 
-  // A document from before romance existed has no key at all.
   it('reads an absent or garbage value as single', () => {
     expect(partnerOf({})).toBe('none');
     expect(partnerOf({ partner: 'sweetheart' })).toBe('none');
@@ -192,8 +173,6 @@ describe('familyBadge', () => {
     expect(familyBadge('married', 2)).toBe('💍👶👶');
   });
 
-  // The count comes off a network document; an absurd one must not build an
-  // absurd string for every client to draw.
   it('caps the line a runaway count could draw', () => {
     expect(familyBadge('married', 9999).length).toBeLessThan(30);
   });
@@ -212,12 +191,6 @@ describe('romanceMoment', () => {
     expect(romanceMoment('会社でボーナス')).toBe(null);
   });
 
-  // The join key is the bare label, because that is all a TurnLog carries —
-  // and labels are already non-unique in this codebase (さいふを落とす and
-  // バイト代が入る each appear twice in board.ts alone). The flat event pools
-  // are covered above, by the test that keeps a tracked romance from doubling
-  // as one; these are the two namespaces that test does not reach, and a tile
-  // or a job named 赤ちゃんが生まれる would play the birth fanfare.
   it('claims no label the tiles or the jobs also use', () => {
     const milestones = new Set(
       allEvents
@@ -232,8 +205,6 @@ describe('romanceMoment', () => {
     expect(elsewhere.filter((label) => milestones.has(label))).toEqual([]);
   });
 
-  // Read off the pools rather than a list of its own, so a wedding written
-  // into a later chapter is recognised without touching this function.
   it('reads the pools, not a list of its own', () => {
     for (const event of allEvents) {
       if (event.babies > 0) expect(romanceMoment(event.label)).toBe('baby');
@@ -244,8 +215,6 @@ describe('romanceMoment', () => {
 });
 
 describe('ROMANCE_GLYPHS', () => {
-  // Canvas text never reflows, so a character missing from the preload sample
-  // renders in the fallback font for the whole session.
   it('covers every character of every romance label', () => {
     const labels = allEvents.map((event) => event.label).join('');
     const missing = [...new Set(labels)].filter((char) => !ROMANCE_GLYPHS.includes(char));
@@ -254,9 +223,6 @@ describe('ROMANCE_GLYPHS', () => {
   });
 });
 
-// ハートマス draw from every tier at once: the whole of what the player's
-// standing qualifies for, tagged with the tier each event came from so the
-// popup can still colour a heartbreak as the disaster it is.
 describe('heartPool', () => {
   it('offers only what the player qualifies for', () => {
     for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
@@ -278,8 +244,6 @@ describe('heartPool', () => {
     }
   });
 
-  // The gamble, and the whole point of the square: a dating player stands to
-  // be proposed to or dumped by the same landing.
   it('deals a dating 社会人 both the wedding and the breakup', () => {
     const last = ROMANCE_STAGES.length - 1;
     const dating = heartPool(last, 'dating');
@@ -288,8 +252,6 @@ describe('heartPool', () => {
     expect(dating.some(({ event }) => event.sets === 'none')).toBe(true);
   });
 
-  // A single player has nothing to lose — every 失恋 requires 'dating' — so
-  // the square is pure upside for them, on every stage.
   it('never deals a single player heartbreak', () => {
     for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
       const single = heartPool(stage, 'none');
@@ -299,11 +261,6 @@ describe('heartPool', () => {
     }
   });
 
-  // The bug this guards: ROMANCE_STAGES[0..3] each held exactly one great
-  // (requires 'none') and one terrible (requires 'dating'), so `heartPool`
-  // filtered by standing left a single entry and the draw could not matter.
-  // A 恋人 walking onto the pink square in 高校1年/2年/3年/大学 was dumped —
-  // every time, on four of the five stages, two squares per board.
   it('is a gamble, not a verdict, for a dating player on every stage', () => {
     for (let stage = 0; stage < ROMANCE_STAGES.length; stage++) {
       const dating = heartPool(stage, 'dating');
@@ -314,10 +271,6 @@ describe('heartPool', () => {
     }
   });
 
-  // The draw has to be able to reach both halves. `heartPool` walks TIERS in
-  // board order, and the reducer indexes it with floor(draw * length), so a
-  // pool whose entries the draw range cannot separate is the same bug wearing
-  // a longer pool.
   it('lets the draw reach both the upside and the heartbreak', () => {
     const drawn = (pool: ReturnType<typeof heartPool>, draw: number): RomanceEvent =>
       pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))].event;

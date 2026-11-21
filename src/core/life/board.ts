@@ -1,10 +1,3 @@
-// The board 人生ゲーム is played on, and the events it can deal out.
-// Rebalancing the game is edits to this file and nothing else.
-//
-// A square does not carry an event — it carries a *tier*, drawn on the board
-// as one emoji. Landing on it draws a random event from that tier's pool, so
-// the board tells you how lucky you are about to be and nothing more.
-
 import { CARDS } from './cards';
 import { type Effects, STAT_KEYS, STAT_LABELS } from './stats';
 
@@ -12,109 +5,45 @@ export const TIERS = ['great', 'good', 'bad', 'terrible'] as const;
 
 export type Tier = (typeof TIERS)[number];
 
-/** Stress at or above this makes luck worse: see `downgradeTier`. */
 export const STRESS_LIMIT = 100;
 
-/**
- * Stress at or above this offers やすむ instead of a spin — half the bar
- * `STRESS_LIMIT` sets, so the way out shows up while stress is still on its
- * way to souring your luck rather than only once it already has.
- *
- * That it sits *below* every `restRelief` is what keeps the table moving. A
- * stage only turns over once everyone reaches ゴール, so a table that never
- * spins would never end one — but every legal rest sheds at least this much
- * stress (the relief is larger, and the floor only bites at a stress already
- * this high), and nothing but a *spin* — someone's landing, or a card bought
- * with a spin's winnings — puts stress back. Resting therefore runs a player
- * dry in a handful of turns and hands the button back to ルーレット.
- */
 export const REST_STRESS_MIN = STRESS_LIMIT / 2;
 
-/**
- * How much stress one やすむ sheds at `stage`.
- *
- * Scaled per stage for the same reason `stressAmount` (cards.ts) is: the
- * pools' own numbers grow with the years — 高校1年 deals at most +80, 受験 and
- * after deal +150 — so a flat relief would quietly stop being worth the turn
- * it costs. This keeps one rest worth roughly one bad landing throughout.
- */
 export function restRelief(stage: number): number {
   return 60 * (stage + 1);
 }
 
-/**
- * One step down the TIERS ladder — what landing while stressed does to a
- * square. terrible is already the floor.
- */
 export function downgradeTier(tier: Tier): Tier {
   return TIERS[Math.min(TIERS.length - 1, TIERS.indexOf(tier) + 1)];
 }
 
 export interface Square {
-  /** Drawn on the tile. Only the endpoints have one. */
   label: string;
-  /** Which pool this square draws from; null on the endpoints, カードマス, ハートマス and 給料マス. */
   tier: Tier | null;
-  /** Landing here deals a card instead of an event. */
   card?: true;
-  /** Landing here deals romance instead of an event. */
   heart?: true;
-  /**
-   * Crossing here pays the walker their job's salary.
-   *
-   * The one square that fires on *pass* rather than on landing, which is why
-   * it is a flag on the square and not a tier: a walk pays for every payday
-   * between where it left and where it stopped, and then the square it
-   * actually stopped on deals its own event as usual. Only 社会人 carries
-   * them — a salary needs a job — and `reduce` holds that rule.
-   */
   payday?: true;
 }
 
 export interface LifeEvent {
   label: string;
   effects: Effects;
-  /**
-   * What the same landing does to every *other* player at the table, or
-   * absent on the (many) events that touch only whoever landed. Kept in the
-   * tier's direction — a lucky square takes from the crowd, an unlucky one
-   * pays it back — so the board icon keeps its promise for everyone.
-   */
   others?: Effects;
 }
 
 const tile = (tier: Tier): Square => ({ label: '', tier });
 
-// カードマス wear an icon rather than a label, the way a tier's chip and
-// ハートマス do, so they carry no text of their own.
 const cardTile = (): Square => ({ label: '', tier: null, card: true });
 
-// ハートマス wear an icon rather than a label, the way a tier's chip and
-// カードマス do: an icon already says what kind of square it is, so a label
-// would only repeat it. Only the endpoints still carry text, because they
-// mark where a stage begins and ends rather than what a landing deals.
 const heartTile = (): Square => ({ label: '', tier: null, heart: true });
 
-// 給料マス wear the お金 icon, for the same reason ハートマス wear theirs: the
-// square says what it pays out in, and the amount is the job's, not the
-// board's, so no label could name it.
 const paydayTile = (): Square => ({ label: '', tier: null, payday: true });
 
 export const STAGE_NAMES = ['高校1年', '高校2年', '高校3年', '大学', '社会人'] as const;
 
-/** Every stage board is exactly this long; lifeLayout's geometry assumes it. */
 export const STAGE_LENGTH = 30;
 export const GOAL_INDEX = STAGE_LENGTH - 1;
 
-/**
- * One chapter of the life: its own tile layout and its own event pools.
- *
- * The pools escalate stage by stage — 高校1年 deals pocket money, 社会人
- * deals lottery wins and layoffs — which the tests hold as a strict
- * invariant: each stage's best `great` outswings the last's, and its worst
- * `terrible` undercuts it. That is what keeps the late game worth playing
- * when the early stats are already on the board.
- */
 export interface Stage {
   name: string;
   board: Square[];
@@ -491,84 +420,33 @@ export const STAGES: Stage[] = [
   },
 ];
 
-/**
- * The event a landing deals, given a draw in [0, 1).
- *
- * Takes the draw rather than making one: like `rollRoulette`, randomness
- * belongs to whoever mints the action, never to whoever applies it. Clamped
- * because a draw of exactly 1 — impossible from Math.random, possible off the
- * network — would otherwise index past the pool.
- */
 export function drawEvent(stage: number, tier: Tier, draw: number): LifeEvent {
   const pool = STAGES[stage].events[tier];
   return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
 }
 
-/**
- * The turn banner's line for a table that has stopped moving — 「◯◯が\n
- * とまっています」, drawn once `ui/lifeStall`'s threshold passes.
- *
- * Two lines, and 'が' + suffix on the first, exactly as EXAM_SUFFIX and
- * CHOOSING_SUFFIX are: the three replace one another in the same banner, on
- * the same 14px type, and a fourth shape would make them read as unrelated
- * states rather than three answers to "what is the table waiting on".
- *
- * Deliberately about the board, not the player: this device cannot tell a
- * player who is thinking from one whose phone locked (see STALL_MS), so the
- * line says what is observably true — nothing has moved — rather than
- * accusing anyone of having left.
- */
 export const STALLED_SUFFIX = 'が\nとまっています';
 
-/** Every fixed string the game and its menu card draw, outside the events. */
 const UI_TEXT =
   '人生ゲームサイコロをふって、ゴールへ' +
   'つぎへ総合ベストもう一度メニューへ開発中あなたゴール！' +
-  // The header's 青春 wordmark (LifeScene.ts's buildHeader).
   '青春' +
-  // The multiplayer lobby, turn banner and result ranking.
   'プレイヤーをえらぶスタートリセット空使用中のばんかんせん中位せつぞくできません（）' +
-  // The spin button's resting/roll phase, and its throw phase.
   'サイコロを振る' +
   'なげる！' +
-  // The lobby's line for a finished match nobody has cleared yet.
   'まえのゲームをリセットしてください' +
-  // The status panel.
   'ステータスとじる▶' +
-  // The 給料マス splash: 「◯◯に\nきゅうりょう」 over the お金 it paid.
   'にきゅうりょう' +
-  // The event popup's whose-event header.
   'のイベント' +
-  // The popup's stress note, ui/lifeEvent's STRESS_NOTE.
   'ストレスで運がにげた…' +
-  // The event popup's crowd line, for an event that touches everyone else.
   'みんな' +
-  // The board's own error state: a malformed room the rules could not catch.
   'エラー' +
-  // The turn banner's line for a table nothing has moved on in a while.
   STALLED_SUFFIX +
-  // The カード button, hand panel and pickers.
   'カードつかうかうまいえらんでだれにどの目？もどる' +
-  // The two card splashes: 「◯◯が(カード)をつかった」→(だれ), and the one
-  // a spent おまもり draws instead of the landing's event, plus the one a
-  // カードマス landing draws instead of an event, and the line a full hand
-  // gets in place of that draw.
   'がっをつかった→おまもりはつどうカードをひいたてもちがいっぱい' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
   'P+-0123456789';
 
-/**
- * Every character the game can draw, for main.ts's font preload.
- *
- * Derived from the pools rather than written out by hand: Phaser paints text
- * onto canvas, and canvas never reflows when a webfont arrives late, so a
- * label whose Zen Maru Gothic subset was not preloaded keeps the fallback font
- * for the whole session. A hand-written sample would rot the first time
- * anyone edited an event.
- *
- * The tier emoji are deliberately absent: they come from the OS emoji font,
- * which Zen Maru Gothic has nothing to say about.
- */
 export const LIFE_GLYPHS =
   STAGES.map(
     (stage) =>

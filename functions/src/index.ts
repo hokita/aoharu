@@ -11,16 +11,8 @@ const REGION = 'asia-northeast1';
 initializeApp();
 const db = getFirestore();
 
-// Google swaps the nodejs24 base image in at instance start and the revision
-// never records which one, so this line is the only proof of the Node that
-// actually runs (checked after the 2026-11 Node security release).
 logger.info('runtime', { node: process.version });
 
-/**
- * One instance is far more than this game's audience needs, and it is the cap
- * that bounds a flood: without it the default lets an abusive caller autoscale
- * the function to 100 containers, each billing compute and Firestore writes.
- */
 export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (request) => {
   const data = (request.data ?? {}) as Record<string, unknown>;
 

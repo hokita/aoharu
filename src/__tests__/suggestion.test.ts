@@ -19,8 +19,6 @@ const valid: Suggestion = {
 };
 
 describe('STAGE_CHOICES / TIER_CHOICES', () => {
-  // Derived, not written out: a sixth stage added to board.ts must show up on
-  // the form rather than quietly going unasked-about.
   it('offers exactly the board stages, in board order', () => {
     expect([...STAGE_CHOICES]).toEqual([...STAGE_NAMES]);
   });
@@ -70,7 +68,6 @@ describe('sanitizeSuggestion', () => {
     expect(sanitizeSuggestion({ ...valid, tier: 'amazing' })).toBeNull();
   });
 
-  // The page is the only caller today, but a hand-edited DOM is a caller too.
   it('rejects garbage in place of strings', () => {
     expect(sanitizeSuggestion({ ...valid, text: 42 })).toBeNull();
     expect(sanitizeSuggestion({ ...valid, stage: null })).toBeNull();

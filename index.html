@@ -8,12 +8,6 @@
     <title>あおはる</title>
     <meta name="description" content="タップで飛んで、すき間をくぐりぬけろ。" />
 
-    <!-- Link preview card. LINE, and every other chat app, fetches this page
-         with a crawler that never runs the bundle, so the card has to be here
-         in the served HTML — nothing the game sets at runtime is seen. The
-         URLs are absolute because a crawler has no base to resolve against,
-         and the image is a JPEG rather than the menu's WebP because LINE does
-         not decode WebP. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="あおはる" />
     <meta property="og:title" content="あおはる" />
@@ -24,8 +18,6 @@
     <meta property="og:url" content="https://aoharu-34d5b0.web.app/" />
     <meta property="og:image" content="https://aoharu-34d5b0.web.app/og-card.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
-    <!-- Stating the size is what gets LINE to lay out the big card straight
-         away instead of the small thumbnail it falls back to. -->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="青空を背景にした「あおはる」のキーアート" />
@@ -41,7 +33,6 @@
     />
     <meta name="apple-mobile-web-app-title" content="あおはる" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <!-- Not black-translucent: that draws the canvas under the status bar. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <style>
       html,
@@ -52,9 +43,6 @@
         overscroll-behavior: none;
         touch-action: none;
         color-scheme: dark;
-        /* The portrait canvas is pillarboxed on anything wider than a phone;
-           this is what fills the bars, so the surround reads as part of the
-           menu's sky rather than as dead space. */
         background:
           radial-gradient(120% 80% at 50% 0%, #3d9ff7 0%, rgba(61, 159, 247, 0) 65%),
           #0f4f9e;
@@ -62,12 +50,6 @@
 
       #app {
         width: 100vw;
-        /* On mobile Safari/Chrome, 100vh is the viewport with the browser
-           controls retracted, which is taller than what is actually visible.
-           The canvas ratio now matches a phone's, so FIT sizes to height and
-           would run under those controls — and body's overflow: hidden means
-           the clipped strip cannot be scrolled to. dvh tracks the visible
-           area; the vh line above it is the fallback for browsers without it. */
         height: 100vh;
         height: 100dvh;
         display: flex;
@@ -76,7 +58,6 @@
       }
 
       #app canvas {
-        /* Softens the seam between the pillarbox and the play area. */
         box-shadow: 0 0 60px rgba(90, 140, 255, 0.15);
       }
     </style>

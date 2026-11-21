@@ -5,12 +5,10 @@ import { UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE } from '../core/life/jobs';
 import { canRest, createLife, type LifeState, reduce } from '../core/life/state';
 
-/** A two-player match, which is what a passed turn needs to be visible. */
 function match(): LifeState {
   return createLife(['あなた', 'ともだち']);
 }
 
-/** `state` with the turn player's stress pinned, leaving everyone else's alone. */
 function stressed(state: LifeState, stress: number): LifeState {
   return {
     ...state,
@@ -24,10 +22,6 @@ function rest(state: LifeState): LifeState {
   return reduce(state, { type: 'rest' });
 }
 
-/**
- * `state` with the previous turn's event popup still open — the window every
- * other pre-spin write (カード, ショップ) is held out of too.
- */
 function popupOpen(state: LifeState): LifeState {
   return {
     ...state,
@@ -59,8 +53,6 @@ describe('restRelief', () => {
 });
 
 describe('REST_STRESS_MIN', () => {
-  // Half the luck-downgrade bar: やすむ shows up while stress is on its way
-  // there, not only once the damage is already being dealt.
   it('sits halfway to the luck-downgrade limit', () => {
     expect(REST_STRESS_MIN).toBe(STRESS_LIMIT / 2);
   });
@@ -103,8 +95,6 @@ describe('reduce: rest', () => {
     expect(next.players[0].stats.stress).toBe(90 - restRelief(0));
   });
 
-  // score() subtracts stress, so an unfloored rest would mint points rather
-  // than undo damage.
   it('never rests stress below zero', () => {
     const next = rest(stressed(match(), REST_STRESS_MIN));
 
