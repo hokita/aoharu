@@ -1,67 +1,21 @@
-// The jobs a life settles into at 就職, and the events each one deals.
-// Rebalancing the careers is edits to this file and nothing else.
-//
-// 就職 is the transition into 社会人, not a square: every player chooses one
-// job there, gated by the stats their school years built, and from then on
-// their landings draw from that job's pools instead of the stage's shared
-// ones. Data-only like board.ts — and imported by it nowhere, so the module
-// tree stays a tree: type-only imports from board.ts cost nothing at runtime.
-
 import type { LifeEvent, Tier } from './board';
 import { STAT_LABELS, type StatKey, type Stats } from './stats';
 
-/** Index into STAGES of the stage a job is chosen for: 社会人. */
 export const JOB_STAGE = 4;
 
-/** The job modal's title. */
 export const CHOOSE_TITLE = 'しょくぎょうをえらぶ';
-/**
- * After a player's name in the turn banner while their choice is pending.
- * Two lines on purpose: name + suffix on one can run 24 characters, straight
- * under the メニューへ and リセット buttons flanking the banner.
- */
 export const CHOOSING_SUFFIX = 'が\nしょくぎょうをえらんでいます';
-/** After the job's label in the splash a landed choice plays. */
 export const BECAME_SUFFIX = 'になった！';
 
 export interface Job {
   id: string;
   label: string;
-  /**
-   * What one 給料マス pays whoever holds this job — the long-term weight
-   * behind the choice at 就職, which until now only swapped which pool a
-   * landing drew from.
-   *
-   * Scaled against 社会人's own economy rather than against each other: a
-   * stage crosses only a handful of paydays, so a single one stays well under
-   * the best `great` event (宝くじで一等, +600) or the walk itself would
-   * outweigh the board. フリーター is deliberately far below the rest — it is
-   * the one job with no bar to clear, and the wage is what that costs.
-   */
   salary: number;
-  /** The stat floor to qualify; null is フリーター — always choosable. */
   requirement: { stat: StatKey; min: number } | null;
-  /**
-   * Whether 就職 also requires the degree from 大学.
-   *
-   * Its own field rather than a key inside `requirement`, because a degree is
-   * not a stat floor and フリーター's `requirement` is null while its
-   * `degree` is a plain false. One place still answers "may I take this job"
-   * and one still prints it.
-   */
   degree: boolean;
   events: Record<Tier, LifeEvent[]>;
 }
 
-/**
- * Display order for the modal.
- *
- * The invariants the tests hold these pools to are the stage pools' own:
- * great/good events strictly improve the score and bad/terrible strictly
- * worsen it, no event moves more than three stats — plus one more, because
- * these pools replace 社会人's: each job outswings the stage before it (大学)
- * at both extremes, so choosing a career never de-escalates the endgame.
- */
 export const JOBS: Job[] = [
   {
     id: 'doctor',
@@ -297,49 +251,27 @@ export const JOBS: Job[] = [
   },
 ];
 
-/**
- * The job `id` names, or null.
- *
- * Total over `unknown` on purpose: `isRenderable` calls this with whatever a
- * network document held for `player.job`, so a non-string must answer null
- * rather than throw.
- */
 export function jobById(id: unknown): Job | null {
   if (typeof id !== 'string') return null;
   return JOBS.find((job) => job.id === id) ?? null;
 }
 
-/** Whether `stats` and the degree clear the job's bar. The reducer holds this. */
 export function canChoose(job: Job, stats: Stats, graduated: boolean | null): boolean {
-  // `!== true` rather than `=== false`: a legacy document's absent flag reads
-  // as "no degree", not as a free pass.
   if (job.degree && graduated !== true) return false;
   return job.requirement === null || stats[job.requirement.stat] >= job.requirement.min;
 }
 
-/** The requirement as the modal prints it under the job's name. */
 export function requirementText(job: Job): string {
   const degree = job.degree ? '・学士' : '';
   if (job.requirement === null) return `じょうけんなし${degree}`;
   return `${STAT_LABELS[job.requirement.stat]}${job.requirement.min}以上${degree}`;
 }
 
-/**
- * The event a job landing deals, given a draw in [0, 1). Clamped like
- * `drawEvent`, and for the same reason: a draw of exactly 1 off the network
- * would otherwise index past the pool.
- */
 export function drawJobEvent(job: Job, tier: Tier, draw: number): LifeEvent {
   const pool = job.events[tier];
   return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
 }
 
-/**
- * Every character 就職 adds to the drawable set, appended to LIFE_GLYPHS
- * wherever it is preloaded — derived from the pools so it cannot rot, same
- * as LIFE_GLYPHS itself. The trailing 'は' is the splash's connective:
- * 「◯◯は(職業)になった！」.
- */
 export const JOB_GLYPHS =
   JOBS.map(
     (job) =>
