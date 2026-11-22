@@ -1,0 +1,135 @@
+name: Audit nightly
+
+on:
+  schedule:
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-prod:
+    name: Audit prod deps
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+
+  audit-dev:
+    name: Audit dev deps
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Audit all dependencies
+        run: pnpm audit --audit-level high
+
+  action-pins:
+    name: Action pins
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Check action pins
+        run: node scripts/audit/action-pins.ts .github/workflows/*.yml
+
+  deployed-image:
+    name: Deployed function image
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: aoharu-34d5b0
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Scan deployed image
+        run: |
+          REVISION=$(gcloud run services describe submitscore --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.latestReadyRevisionName)')
+          if [ -z "$REVISION" ]; then
+            echo "::error::No ready revision found for submitscore"
+            exit 1
+          fi
+          IMAGE=$(gcloud run revisions describe "$REVISION" --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.imageDigest)')
+          if [ -z "$IMAGE" ]; then
+            echo "::error::No image digest found for revision $REVISION"
+            exit 1
+          fi
+          TRIVY_PASSWORD=$(gcloud auth print-access-token)
+          echo "::add-mask::$TRIVY_PASSWORD"
+          export TRIVY_PASSWORD
+          docker run --rm -e TRIVY_USERNAME=oauth2accesstoken -e TRIVY_PASSWORD aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$IMAGE"
+
+  runtime:
+    name: Deployed Node runtime
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: aoharu-34d5b0
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Check runtime against Node releases
+        run: |
+          PRODUCTION=$(gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="submitscore" AND jsonPayload.message="runtime"' --project aoharu-34d5b0 --limit 1 --freshness 30d --format='value(jsonPayload.node)')
+          if [ -z "$PRODUCTION" ]; then
+            echo "::error::No runtime log entry for submitscore in the last 30 days, so the production Node version is unknown"
+            exit 1
+          fi
+          gcloud artifacts docker tags list asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs24 --project aoharu-34d5b0 --format='value(tag)' > "$RUNNER_TEMP/tags.txt"
+          curl -fsS https://nodejs.org/dist/index.json > "$RUNNER_TEMP/index.json"
+          node scripts/audit/runtime-check.ts "$PRODUCTION" "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/tags.txt"
