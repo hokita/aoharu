@@ -41,6 +41,35 @@ jobs:
       - name: Typecheck functions
         run: pnpm --dir functions run build
 
+  functions-prod-node:
+    name: Functions on production Node
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: functions/package.json
+          cache: pnpm
+
+      - name: Show Node version
+        run: node --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test functions
+        run: pnpm exec vitest run functions/src
+
+      - name: Typecheck functions
+        run: pnpm --dir functions run build
+
   audit-prod:
     name: Audit prod deps
     runs-on: ubuntu-latest
