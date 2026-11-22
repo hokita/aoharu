@@ -95,15 +95,31 @@ Rule: target = the newest `security: true` release in production's major that is
 
 ### Task 1.4: First real scan on the draft (§9 step 1)
 
-- [ ] Prerequisite (orchestrator, spec §7): `gcloud projects add-iam-policy-binding <project> --member=serviceAccount:<deploy SA> --role=roles/logging.viewer`. This changes an existing SA and adds no key.
-- [ ] A throwaway commit adds `pull_request:` to `audit-nightly.yml` so `deployed-image` and `runtime` run on the draft. Record their results in this plan. `runtime` is expected to warn. For `deployed-image`, any high+ found in the buildpack-resolved function deps goes into a fix (a forced functions redeploy with `FUNCTIONS_DEPLOY_UNCHANGED=true`, or `functions/package.json` floors). If there's no upstream fix, it goes to the user. Revert the throwaway commit.
+- [x] Prerequisite (orchestrator, spec §7): `roles/logging.viewer` granted to the deploy SA (the user approved it 2026-11-22).
+- [x] A temporary commit added `pull_request:` to `audit-nightly.yml` (run 45018937425, and 45019397356 after rebasing on #86). Results:
+  - `Action pins`, `Audit prod deps` and `Audit dev deps` (after #86): green.
+  - `Deployed Node runtime`: the first try was `PERMISSION_DENIED` on the logs, because the IAM grant hadn't spread yet. The rerun was green with the warning "Google hasn't published a nodejs24 image with Node v24.22.3 yet; production runs v24.22.1."
+  - `Deployed function image`: **failed before scanning**, with `docker pull` returning "not found". Cause: the Firebase-managed policy `firebase-functions-cleanup` on `gcf-artifacts` (DELETE `olderThan: 86400s`). The deployed digest `d0051621…` is gone, and the registry returns `MANIFEST_UNKNOWN`. Because Firebase skips unchanged functions, the deployed image normally doesn't exist on the night of a scan. That broke the spec's premise. **User decision (option A):** the orchestrator added a second policy `keep-latest-2` (KEEP, `mostRecentVersions.keepCount: 2`). In Artifact Registry, KEEP overrides DELETE.
+- [x] The image job now fails loudly (`::error::`, exit 1), never green or skipped, in two cases. It fails when `keep-latest-2` is missing from `gcf-artifacts`. It also fails when the deployed digest isn't in the registry, and that message names the forced-rebuild fix. With the keep policy in place, a missing image means drift. A warning would hide that indefinitely.
+
+### Task 1.4b: Restore a scannable image, prove the keep policy survives a deploy
+
+- [ ] Orchestrator, with the user's OK (a production deploy): from up-to-date `main`, run `pnpm install --frozen-lockfile && FUNCTIONS_DEPLOY_UNCHANGED=true npx firebase-tools@15.28.2 deploy --only functions --project <project>`. The output should say "Successful update operation" for `submitScore(asia-northeast1)`, not "Skipping".
+- [ ] Read-only checks after that deploy:
+  - `gcloud artifacts repositories describe gcf-artifacts --location asia-northeast1 --format=json | jq '.cleanupPolicies | keys'` still lists `firebase-functions-cleanup` and `keep-latest-2`, so firebase deploy left the KEEP policy alone. If it didn't, stop and tell the user.
+  - The new revision's `status.imageDigest` resolves with `gcloud artifacts docker images describe`.
+  - The `runtime` log on the new revision gives its Node version.
+- [ ] Re-run the nightly jobs on the draft. `Deployed function image` is either green, or red only on real Trivy findings. A high+ with a fixed version gets a fix. One with no fixed version goes to the user, and no exception is added.
+- [ ] Revert the temporary `pull_request:` commit.
 
 ### Task 1.5: Red once, then green, then ready (§9 step 3)
 
-- [ ] After PR 2 and PR 3 merge: rebase. All PR jobs are green and `pnpm audit --audit-level high` exits 0 locally.
+- [x] After PR 2 (#85) and PR 3 (#86) merge: rebase. All PR jobs are green and `pnpm audit --audit-level high` exits 0 locally.
+- [ ] Task 1.4b is done: the image job is green on a fresh image, and the temporary trigger is reverted.
 - [ ] Red demo: branch `chore/audit-red-demo` off this branch adds prod dep `lodash@4.17.20` (GHSA-35jh-r3h4-6jhm, high) and changes one `uses:` back to `actions/checkout@v4`. Open a draft PR. `audit-prod` and `action-pins` fail. Link the run in PR 1's description, then close that PR and delete the branch.
 - [ ] Mark PR 1 ready. Codex review, then merge (orchestrator). The merge triggers `deploy.yml` (SHA pins), so watch the deploy and run the smoke.
-- [ ] `gh workflow run audit-nightly.yml --ref main`: all jobs green, `runtime` green with a warning in its summary.
+- [ ] `gh workflow run audit-nightly.yml --ref main`: all jobs green, including `Deployed function image`; `runtime` green with a warning in its summary.
+- [ ] On every later functions deploy (any PR touching `functions/`): re-check that `keep-latest-2` is still on `gcf-artifacts`. The nightly's policy guard also catches it.
 
 ## PR 2 — `fix/grpc-js-override`: production high (§9 step 2)
 
