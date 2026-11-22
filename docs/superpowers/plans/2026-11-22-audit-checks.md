@@ -30,7 +30,7 @@
 
 - No code comments, no lint/type/audit ignores. The only allowed exception is a user-approved, expiring entry. None is needed today, so `.github/audit-exceptions.yml` is **not** built.
 - Never silence a gate: no `|| true`, `continue-on-error`, `--ignore-unfixed`, or lowered `--audit-level`.
-- Every `uses:` is a 40-char SHA with **no** trailing `# vX` comment. Trivy runs as `aquasec/trivy:0.76.2@sha256:8f6bb947…768fb` via `docker run`, never trivy-action.
+- Every `uses:` is a full 40-char lowercase commit SHA (or `./…`, or `docker://…@sha256:<64 hex>`), checked by `.github/scripts/check_action_pins.py` (see Task 1.1). The no-comments rule still forbids a trailing `# vX`, but that's enforced in review: the parser-based checker reads the YAML value, so a comment after a valid SHA is invisible to it. Trivy runs as `aquasec/trivy:0.76.2@sha256:8f6bb947…768fb` via `docker run`, never trivy-action.
 - No new secrets. Nightly auth = `deploy.yml`'s `google-github-actions/auth` with `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT`, `permissions: contents: read, id-token: write`.
 - Merging to `main` deploys (`deploy.yml` paths include `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.github/workflows/deploy.yml`). Watch every deploy, then smoke production.
 - Workers never merge or comment on GitHub. Nothing is installed outside the worktree.
@@ -60,6 +60,8 @@
 Opened as a draft right after step 0 (§9 step 1). It is finished and made ready only after PR 2 and PR 3 merge.
 
 ### Task 1.1: Actions pin checker (TDD)
+
+> **Replaced on 2026-11-22 (Task 1.1d).** A line-based checker can't be made fail-closed: an adversarial review found 15 valid-YAML `uses` forms that passed it, such as anchors or tags on the key, explicit `?` keys, multi-line flow collections and CR/NEL/LS line breaks. On the orchestrator's instruction, aoharu now carries eagle's parser-based checker, copied byte-identical from hokita/eagle 837d219 (PR #46): `.github/scripts/check_action_pins.py`, its tests and fixtures, and `requirements-pins.txt` (PyYAML 6.0.3, hash-pinned; all 73 hashes checked against PyPI). It walks every key that parses to `uses` across all documents, and adds a text pass for commented-out `uses`. Exit 0 means clean, 1 offenders, 2 unusable input. Only the CI wiring is adapted: the `Action pins` job in `ci.yml` and `audit-nightly.yml` runs eagle's three steps, and the checker scans the directory (`.yml` and `.yaml`). The TS files below were removed; the steps record what was built first.
 
 **Files:** Create `scripts/audit/actionPins.ts`, `scripts/audit/action-pins.ts` (CLI), `scripts/audit/__tests__/actionPins.test.ts`. Modify `tsconfig.json`: add `"scripts"` to `include` and set `"allowImportingTsExtensions": true` (noEmit is already on).
 
@@ -125,7 +127,6 @@ Rule: target = the newest `security: true` release in production's major that is
 
 - The Trivy pin `aquasec/trivy:0.76.2@sha256:…` lives in a `docker run` line. Neither Dependabot ecosystem bumps it, so it needs a manual bump: a release after 0.76.2, checked against GHSA-69fq-xp46-6x23, at its new digest. A stale scanner still downloads a fresh DB, and a DB schema change fails red, not green.
 - `actions/checkout@v4` and `actions/setup-node@v4` target the deprecated Node 20. Dependabot's weekly github-actions PR will propose the new majors.
-- The workflow glob is `.github/workflows/*.yml`. A future `.yaml` workflow would not be checked by `Action pins`.
 
 ## PR 2 — `fix/grpc-js-override`: production high (§9 step 2)
 
