@@ -72,9 +72,27 @@ describe("findUnpinnedUses", () => {
     ]);
   });
 
-  it("flags a ref with a trailing comment", () => {
+  it("reports a ref with a trailing comment as written", () => {
     expect(findUnpinnedUses("  - uses: o/r@v1 # pinned\n")).toEqual([
-      { line: 1, ref: "o/r@v1" },
+      { line: 1, ref: "o/r@v1 # pinned" },
+    ]);
+  });
+
+  it("flags a valid sha that carries a trailing comment", () => {
+    expect(findUnpinnedUses(`  - uses: o/r@${sha} # v4\n`)).toEqual([
+      { line: 1, ref: `o/r@${sha} # v4` },
+    ]);
+  });
+
+  it("flags a quoted valid sha that carries a trailing comment", () => {
+    expect(findUnpinnedUses(`  - uses: "o/r@${sha}" # v4\n`)).toEqual([
+      { line: 1, ref: `o/r@${sha} # v4` },
+    ]);
+  });
+
+  it("flags a local action that carries a trailing comment", () => {
+    expect(findUnpinnedUses("  - uses: ./local # x\n")).toEqual([
+      { line: 1, ref: "./local # x" },
     ]);
   });
 
