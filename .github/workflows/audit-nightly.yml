@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high
@@ -42,7 +42,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Audit all dependencies
         run: pnpm audit --audit-level high
@@ -128,7 +128,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
