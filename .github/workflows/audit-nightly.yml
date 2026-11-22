@@ -97,6 +97,15 @@ jobs:
             echo "::error::No image digest found for revision $REVISION"
             exit 1
           fi
+          REPOSITORY=$(gcloud artifacts repositories describe gcf-artifacts --location asia-northeast1 --project aoharu-34d5b0 --format=json)
+          if ! printf '%s' "$REPOSITORY" | jq -e '.cleanupPolicies["keep-latest-2"].action == "KEEP"' > /dev/null; then
+            echo "::error::gcf-artifacts no longer has the keep-latest-2 cleanup policy; without it Firebase's 1-day cleanup deletes the deployed image. Re-add it (KEEP, mostRecentVersions keepCount 2)."
+            exit 1
+          fi
+          if ! gcloud artifacts docker images describe "$IMAGE" --project aoharu-34d5b0 --format='value(image_summary.digest)' > /dev/null; then
+            echo "::error::The deployed image $IMAGE is not in gcf-artifacts (deleted by the cleanup policy before keep-latest-2 existed?). Force a functions rebuild: FUNCTIONS_DEPLOY_UNCHANGED=true npx firebase-tools@15.28.2 deploy --only functions"
+            exit 1
+          fi
           TOKEN=$(gcloud auth print-access-token)
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | docker login asia-northeast1-docker.pkg.dev -u oauth2accesstoken --password-stdin
