@@ -13,6 +13,12 @@ pnpm test     # vitest
 pnpm build    # tsc --noEmit && vite build -> dist/
 ```
 
+Node 26.13.1 is pinned with Volta in `package.json`, and the workflows read
+that pin. The deployed `submitScore` function runs on Cloud Functions
+`nodejs24` (`engines` in `functions/package.json`) until `nodejs26` is GA, so
+functions are typed against `@types/node` 24, and CI and the deploy also test
+them on the Node major that `engines` names.
+
 ## Deployment
 
 Pushing to `main` triggers `.github/workflows/deploy.yml`, which tests, builds,

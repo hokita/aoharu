@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high
@@ -42,7 +42,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Audit all dependencies
         run: pnpm audit --audit-level high
@@ -128,7 +128,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.3'
+          node-version-file: package.json
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
@@ -151,6 +151,7 @@ jobs:
             echo "::error::No runtime log entry for submitscore revision $REVISION in the last 30 days, so the production Node version is unknown"
             exit 1
           fi
-          gcloud artifacts docker tags list asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs24 --format='value(tag)' > "$RUNNER_TEMP/tags.txt"
+          REPOSITORY=$(node scripts/audit/runtime-repository.ts "$PRODUCTION")
+          gcloud artifacts docker tags list "$REPOSITORY" --format='value(tag)' > "$RUNNER_TEMP/tags.txt"
           curl -fsS https://nodejs.org/dist/index.json > "$RUNNER_TEMP/index.json"
           node scripts/audit/runtime-check.ts "$PRODUCTION" "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/tags.txt"

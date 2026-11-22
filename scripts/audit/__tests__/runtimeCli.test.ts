@@ -84,3 +84,31 @@ describe('runtime-check CLI', () => {
     expect(result.stderr).toContain('index.json has no entry for v24.22.0');
   });
 });
+
+const repositoryCli = join(import.meta.dirname, '..', 'runtime-repository.ts');
+
+function runRepository(args: string[]) {
+  return spawnSync(process.execPath, [repositoryCli, ...args], { encoding: 'utf8' });
+}
+
+describe('runtime-repository CLI', () => {
+  it('prints the Google runtime repository for the production major', () => {
+    const result = runRepository(['v26.13.1']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      'asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs26\n',
+    );
+  });
+
+  it('exits 2 with usage when the version is missing', () => {
+    const result = runRepository([]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage');
+  });
+
+  it('exits 2 on an unparseable version', () => {
+    const result = runRepository(['garbage']);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('runtime-repository: unparseable production version: garbage');
+  });
+});

@@ -42,6 +42,15 @@ function parseTag(entry: string): ParsedTag | null {
   return { tag, version: [Number(match[2]), Number(match[3]), Number(match[4])] };
 }
 
+const GOOGLE_RUNTIMES =
+  'asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes';
+
+export function googleRuntimeRepository(production: string): string {
+  const version = parseVersion(production);
+  if (!version) throw new Error(`unparseable production version: ${production.trim()}`);
+  return `${GOOGLE_RUNTIMES}/nodejs${version[0]}`;
+}
+
 export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
   const production = input.production.trim();
   if (production === '') throw new Error('production Node version is empty');
