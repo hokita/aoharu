@@ -94,12 +94,56 @@ describe('judgeRuntime', () => {
     expect(result.status).toBe('fail');
   });
 
-  it('picks the newest security release as target', () => {
+  it('fails when an intermediate security release is already published', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
       releases: [
         productionRelease,
         { version: 'v24.22.2', security: true },
+        { version: 'v24.22.3', security: true },
+      ],
+      googleTags: ['nodejs24_20261119_24_22_2_RC00'],
+    });
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('nodejs24 nodejs24_20261119_24_22_2_RC00 ');
+    expect(result.message).toContain('≥v24.22.2');
+  });
+
+  it('fails naming the newest covered release', () => {
+    const result = judgeRuntime({
+      production: 'v24.22.1',
+      releases: [
+        productionRelease,
+        { version: 'v24.22.2', security: true },
+        { version: 'v24.22.3', security: true },
+      ],
+      googleTags: ['nodejs24_20261120_24_22_3_RC00'],
+    });
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('nodejs24 nodejs24_20261120_24_22_3_RC00 ');
+    expect(result.message).toContain('≥v24.22.3');
+  });
+
+  it('warns naming the lowest missing release', () => {
+    const result = judgeRuntime({
+      production: 'v24.22.1',
+      releases: [
+        productionRelease,
+        { version: 'v24.22.2', security: true },
+        { version: 'v24.22.3', security: true },
+      ],
+      googleTags: ['nodejs24_20261101_24_22_1_RC00'],
+    });
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('v24.22.2');
+  });
+
+  it('ignores a newer non-security image', () => {
+    const result = judgeRuntime({
+      production: 'v24.22.1',
+      releases: [
+        productionRelease,
+        { version: 'v24.22.2', security: false },
         { version: 'v24.22.3', security: true },
       ],
       googleTags: ['nodejs24_20261119_24_22_2_RC00'],

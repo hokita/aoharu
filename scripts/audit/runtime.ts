@@ -64,33 +64,32 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
   });
   if (!listed) throw new Error(`index.json has no entry for ${production}`);
 
-  let target: { text: string; version: Version } | null = null;
+  const newer: { text: string; version: Version }[] = [];
   for (const release of input.releases) {
     if (!release.security) continue;
     const version = parseVersion(release.version);
     if (!version || version[0] !== major || compare(version, current) <= 0) continue;
-    if (!target || compare(version, target.version) > 0) {
-      target = { text: `v${version.join('.')}`, version };
-    }
+    newer.push({ text: `v${version.join('.')}`, version });
   }
-  if (!target) {
+  newer.sort((a, b) => compare(a.version, b.version));
+  if (newer.length === 0) {
     return {
       status: 'ok',
       message: `Production runs ${production}; no newer security release in Node ${major}.`,
     };
   }
 
-  const published = majorTags
-    .filter((entry) => compare(entry.version, target.version) >= 0)
-    .sort((a, b) => compare(b.version, a.version))[0];
-  if (published) {
+  const newestTag = majorTags.sort((a, b) => compare(b.version, a.version))[0];
+  const covered = newer.filter((release) => compare(release.version, newestTag.version) <= 0);
+  const highestCovered = covered[covered.length - 1];
+  if (highestCovered) {
     return {
       status: 'fail',
-      message: `Google has published nodejs${major} ${published.tag} with Node ≥${target.text}; production runs ${production}. Force a functions rebuild (\`npx firebase-tools@15.28.2 deploy --only functions:submitScore\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
+      message: `Google has published nodejs${major} ${newestTag.tag} with Node ≥${highestCovered.text}; production runs ${production}. Force a functions rebuild (\`npx firebase-tools@15.28.2 deploy --only functions:submitScore\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
     };
   }
   return {
     status: 'warn',
-    message: `Google hasn't published a nodejs${major} image with Node ${target.text} yet; production runs ${production}.`,
+    message: `Google hasn't published a nodejs${major} image with Node ${newer[0].text} yet; production runs ${production}.`,
   };
 }
