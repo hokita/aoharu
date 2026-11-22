@@ -1,0 +1,156 @@
+name: Audit nightly
+
+on:
+  schedule:
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-prod:
+    name: Audit prod deps
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+
+  audit-dev:
+    name: Audit dev deps
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Audit all dependencies
+        run: pnpm audit --audit-level high
+
+  action-pins:
+    name: Action pins
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Install PyYAML (hash-pinned)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pins"
+          "$RUNNER_TEMP/pins/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r .github/scripts/requirements-pins.txt
+
+      - name: Test the pin checker
+        run: '"$RUNNER_TEMP/pins/bin/python" -m unittest discover -s .github/scripts -p "test_*.py"'
+
+      - name: Check action pins
+        run: '"$RUNNER_TEMP/pins/bin/python" .github/scripts/check_action_pins.py .github/workflows'
+
+  deployed-image:
+    name: Deployed function image
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: aoharu-34d5b0
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Scan deployed image
+        run: |
+          REVISION=$(gcloud run services describe submitscore --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.latestReadyRevisionName)')
+          if [ -z "$REVISION" ]; then
+            echo "::error::No ready revision found for submitscore"
+            exit 1
+          fi
+          IMAGE=$(gcloud run revisions describe "$REVISION" --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.imageDigest)')
+          if [ -z "$IMAGE" ]; then
+            echo "::error::No image digest found for revision $REVISION"
+            exit 1
+          fi
+          REPOSITORY=$(gcloud artifacts repositories describe gcf-artifacts --location asia-northeast1 --project aoharu-34d5b0 --format=json)
+          if ! printf '%s' "$REPOSITORY" | jq -e '.cleanupPolicies["keep-latest-2"].action == "KEEP"' > /dev/null; then
+            echo "::error::gcf-artifacts no longer has the keep-latest-2 cleanup policy; without it Firebase's 1-day cleanup deletes the deployed image. Re-add it (KEEP, mostRecentVersions keepCount 2)."
+            exit 1
+          fi
+          if ! gcloud artifacts docker images describe "$IMAGE" --project aoharu-34d5b0 --format='value(image_summary.digest)' > /dev/null; then
+            echo "::error::The deployed image $IMAGE is not in gcf-artifacts (deleted by the cleanup policy before keep-latest-2 existed?). Force a functions rebuild: npx firebase-tools@15.28.2 deploy --only functions:submitScore"
+            exit 1
+          fi
+          TOKEN=$(gcloud auth print-access-token)
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | docker login asia-northeast1-docker.pkg.dev -u oauth2accesstoken --password-stdin
+          docker pull "$IMAGE"
+          docker save "$IMAGE" -o "$RUNNER_TEMP/function-image.tar"
+          docker logout asia-northeast1-docker.pkg.dev
+          docker run --rm -v "$RUNNER_TEMP:/scan:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan/function-image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+
+  runtime:
+    name: Deployed Node runtime
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: aoharu-34d5b0
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Check runtime against Node releases
+        run: |
+          REVISION=$(gcloud run services describe submitscore --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.latestReadyRevisionName)')
+          if [ -z "$REVISION" ]; then
+            echo "::error::No ready revision found for submitscore"
+            exit 1
+          fi
+          PRODUCTION=$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"submitscore\" AND resource.labels.revision_name=\"$REVISION\" AND jsonPayload.message=\"runtime\"" --project aoharu-34d5b0 --limit 1 --freshness 30d --format='value(jsonPayload.node)')
+          if [ -z "$PRODUCTION" ]; then
+            echo "::error::No runtime log entry for submitscore revision $REVISION in the last 30 days, so the production Node version is unknown"
+            exit 1
+          fi
+          gcloud artifacts docker tags list asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs24 --format='value(tag)' > "$RUNNER_TEMP/tags.txt"
+          curl -fsS https://nodejs.org/dist/index.json > "$RUNNER_TEMP/index.json"
+          node scripts/audit/runtime-check.ts "$PRODUCTION" "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/tags.txt"
