@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeRuntime } from '../runtime.ts';
+import { googleRuntimeRepository, judgeRuntime } from '../runtime.ts';
 
 const securityRelease = { version: 'v24.22.3', security: true };
 const productionRelease = { version: 'v24.22.1', security: false };
@@ -205,5 +205,26 @@ describe('judgeRuntime', () => {
     expect(() =>
       judgeRuntime({ production: 'v24.22.1', releases: [], googleTags: [tagOld] }),
     ).toThrow('index.json has no entry for v24.22.1');
+  });
+});
+
+describe('googleRuntimeRepository', () => {
+  const base = 'asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes';
+
+  it('names the nodejs24 repository for a Node 24 production', () => {
+    expect(googleRuntimeRepository('v24.22.1')).toBe(`${base}/nodejs24`);
+  });
+
+  it('names the nodejs26 repository for a Node 26 production', () => {
+    expect(googleRuntimeRepository('v26.13.1')).toBe(`${base}/nodejs26`);
+  });
+
+  it('accepts a version without the v prefix and surrounding whitespace', () => {
+    expect(googleRuntimeRepository(' 24.22.1\n')).toBe(`${base}/nodejs24`);
+  });
+
+  it('throws on a version that is not major.minor.patch', () => {
+    expect(() => googleRuntimeRepository('v24')).toThrow('unparseable production version: v24');
+    expect(() => googleRuntimeRepository('')).toThrow('unparseable production version');
   });
 });
