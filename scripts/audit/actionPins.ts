@@ -9,7 +9,7 @@ const COMMENT_START = /\s+#/;
 
 function splitComment(rest: string): string {
   const trimmed = rest.trim();
-  return trimmed.startsWith("#") ? trimmed : "";
+  return trimmed.startsWith('#') ? trimmed : '';
 }
 
 function extractValue(raw: string): UsesValue {
@@ -17,14 +17,14 @@ function extractValue(raw: string): UsesValue {
   const quote = trimmed[0];
   if (quote === '"' || quote === "'") {
     const end = trimmed.indexOf(quote, 1);
-    if (end === -1) return { ref: trimmed.slice(1), trailingComment: "" };
+    if (end === -1) return { ref: trimmed.slice(1), trailingComment: '' };
     return {
       ref: trimmed.slice(1, end),
       trailingComment: splitComment(trimmed.slice(end + 1)),
     };
   }
   const commentAt = trimmed.search(COMMENT_START);
-  if (commentAt === -1) return { ref: trimmed, trailingComment: "" };
+  if (commentAt === -1) return { ref: trimmed, trailingComment: '' };
   return {
     ref: trimmed.slice(0, commentAt),
     trailingComment: trimmed.slice(commentAt).trim(),
@@ -32,13 +32,13 @@ function extractValue(raw: string): UsesValue {
 }
 
 function isPinned(ref: string): boolean {
-  if (ref.startsWith("./")) return true;
+  if (ref.startsWith('./')) return true;
   return SHA_PIN.test(ref) || DOCKER_DIGEST_PIN.test(ref);
 }
 
 export function findUnpinnedUses(yaml: string): UnpinnedUse[] {
   const offenders: UnpinnedUse[] = [];
-  yaml.split("\n").forEach((text, index) => {
+  yaml.split('\n').forEach((text, index) => {
     const match = USES_LINE.exec(text);
     if (!match) return;
     const { ref, trailingComment } = extractValue(match[1]);

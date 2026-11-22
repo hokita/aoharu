@@ -7,7 +7,7 @@ export type RuntimeInput = {
 };
 
 export type RuntimeVerdict = {
-  status: "ok" | "warn" | "fail";
+  status: 'ok' | 'warn' | 'fail';
   message: string;
 };
 
@@ -26,7 +26,7 @@ function compare(a: Version, b: Version): number {
 }
 
 function tagName(entry: string): string {
-  return entry.trim().split(/[:/]/).pop() ?? "";
+  return entry.trim().split(/[:/]/).pop() ?? '';
 }
 
 type ParsedTag = { tag: string; version: Version };
@@ -44,7 +44,7 @@ function parseTag(entry: string): ParsedTag | null {
 
 export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
   const production = input.production.trim();
-  if (production === "") throw new Error("production Node version is empty");
+  if (production === '') throw new Error('production Node version is empty');
   const current = parseVersion(production);
   if (!current) throw new Error(`unparseable production version: ${production}`);
   const major = current[0];
@@ -55,12 +55,12 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
     const version = parseVersion(release.version);
     if (!version || version[0] !== major || compare(version, current) <= 0) continue;
     if (!target || compare(version, target.version) > 0) {
-      target = { text: `v${version.join(".")}`, version };
+      target = { text: `v${version.join('.')}`, version };
     }
   }
   if (!target) {
     return {
-      status: "ok",
+      status: 'ok',
       message: `Production runs ${production}; no newer security release in Node ${major}.`,
     };
   }
@@ -73,12 +73,12 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
     .sort((a, b) => compare(b.version, a.version))[0];
   if (published) {
     return {
-      status: "fail",
+      status: 'fail',
       message: `Google has published nodejs${major} ${published.tag} with Node ≥${target.text}; production runs ${production}. Force a functions rebuild (\`FUNCTIONS_DEPLOY_UNCHANGED=true firebase deploy --only functions\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
     };
   }
   return {
-    status: "warn",
+    status: 'warn',
     message: `Google hasn't published a nodejs${major} image with Node ${target.text} yet; production runs ${production}.`,
   };
 }
