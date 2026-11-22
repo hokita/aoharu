@@ -27,7 +27,7 @@ describe('judgeRuntime', () => {
     });
     expect(result.status).toBe('fail');
     expect(result.message).toBe(
-      `Google has published nodejs24 ${tagTarget} with Node ≥v24.22.3; production runs v24.22.1. Force a functions rebuild (\`FUNCTIONS_DEPLOY_UNCHANGED=true firebase deploy --only functions\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
+      `Google has published nodejs24 ${tagTarget} with Node ≥v24.22.3; production runs v24.22.1. Force a functions rebuild (\`npx firebase-tools@15.28.2 deploy --only functions:submitScore\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
     );
   });
 

@@ -74,7 +74,7 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
   if (published) {
     return {
       status: 'fail',
-      message: `Google has published nodejs${major} ${published.tag} with Node ≥${target.text}; production runs ${production}. Force a functions rebuild (\`FUNCTIONS_DEPLOY_UNCHANGED=true firebase deploy --only functions\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
+      message: `Google has published nodejs${major} ${published.tag} with Node ≥${target.text}; production runs ${production}. Force a functions rebuild (\`npx firebase-tools@15.28.2 deploy --only functions:submitScore\`; a plain deploy skips the unchanged function) or confirm the automatic base-image update.`,
     };
   }
   return {
