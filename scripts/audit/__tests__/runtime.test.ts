@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { judgeRuntime } from '../runtime.ts';
 
 const securityRelease = { version: 'v24.22.3', security: true };
+const productionRelease = { version: 'v24.22.1', security: false };
 const tagOld = 'nodejs24_20261118_24_22_1_RC00';
 const tagTarget = 'nodejs24_20261120_24_22_3_RC00';
 const tagNewer = 'nodejs24_20261125_24_22_4_RC00';
@@ -22,7 +23,7 @@ describe('judgeRuntime', () => {
   it('fails when Google published exactly the target', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
-      releases: [securityRelease],
+      releases: [securityRelease, productionRelease],
       googleTags: [tagOld, tagTarget],
     });
     expect(result.status).toBe('fail');
@@ -34,7 +35,7 @@ describe('judgeRuntime', () => {
   it('fails when Google tag is newer than the target', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
-      releases: [securityRelease],
+      releases: [securityRelease, productionRelease],
       googleTags: [tagOld, tagNewer],
     });
     expect(result.status).toBe('fail');
@@ -53,7 +54,7 @@ describe('judgeRuntime', () => {
   it('is ok when production is ahead of every tag and release', () => {
     const result = judgeRuntime({
       production: 'v24.23.0',
-      releases: [securityRelease],
+      releases: [securityRelease, { version: 'v24.23.0', security: false }],
       googleTags: [tagOld],
     });
     expect(result.status).toBe('ok');
@@ -62,7 +63,7 @@ describe('judgeRuntime', () => {
   it('is ok when only non-security releases are newer', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
-      releases: [{ version: 'v24.22.2', security: false }],
+      releases: [productionRelease, { version: 'v24.22.2', security: false }],
       googleTags: [tagOld, tagTarget],
     });
     expect(result.status).toBe('ok');
@@ -72,10 +73,11 @@ describe('judgeRuntime', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
       releases: [
+        productionRelease,
         { version: 'v25.1.0', security: true },
         { version: 'v22.30.0', security: true },
       ],
-      googleTags: [],
+      googleTags: [tagOld],
     });
     expect(result.status).toBe('ok');
   });
@@ -83,7 +85,10 @@ describe('judgeRuntime', () => {
   it('compares versions numerically, not as strings', () => {
     const result = judgeRuntime({
       production: 'v24.9.0',
-      releases: [{ version: 'v24.10.0', security: true }],
+      releases: [
+        { version: 'v24.9.0', security: false },
+        { version: 'v24.10.0', security: true },
+      ],
       googleTags: ['nodejs24_20261101_24_10_0_RC00'],
     });
     expect(result.status).toBe('fail');
@@ -93,6 +98,7 @@ describe('judgeRuntime', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
       releases: [
+        productionRelease,
         { version: 'v24.22.2', security: true },
         { version: 'v24.22.3', security: true },
       ],
@@ -105,7 +111,7 @@ describe('judgeRuntime', () => {
   it('accepts full image paths as tags', () => {
     const result = judgeRuntime({
       production: 'v24.22.1',
-      releases: [securityRelease],
+      releases: [securityRelease, productionRelease],
       googleTags: [
         `asia-northeast1-docker.pkg.dev/p/r/nodejs24:${tagTarget}`,
         `asia-northeast1-docker.pkg.dev/p/r/nodejs24/${tagTarget}`,
@@ -121,5 +127,39 @@ describe('judgeRuntime', () => {
 
   it('throws on an unparseable production', () => {
     expect(() => judgeRuntime({ production: 'banana', releases: [], googleTags: [] })).toThrow();
+  });
+
+  it('treats a release without a security field as not security', () => {
+    const result = judgeRuntime({
+      production: 'v24.22.1',
+      releases: [
+        productionRelease,
+        { version: 'v24.22.3' } as { version: string; security: boolean },
+      ],
+      googleTags: [tagOld],
+    });
+    expect(result.status).toBe('ok');
+  });
+
+  it('throws when no tag of production major parses', () => {
+    const input = {
+      production: 'v24.22.1',
+      releases: [securityRelease, productionRelease],
+    };
+    const message =
+      "cannot read Google's nodejs24 tags: no tag matches nodejs24_<date>_<maj>_<min>_<patch>_RC<nn>";
+    expect(() => judgeRuntime({ ...input, googleTags: [] })).toThrow(message);
+    expect(() =>
+      judgeRuntime({ ...input, googleTags: ['latest', 'nodejs22_20261118_22_1_1_RC00'] }),
+    ).toThrow(message);
+  });
+
+  it('throws when production is missing from the release index', () => {
+    expect(() =>
+      judgeRuntime({ production: 'v24.22.1', releases: [securityRelease], googleTags: [tagOld] }),
+    ).toThrow('index.json has no entry for v24.22.1');
+    expect(() =>
+      judgeRuntime({ production: 'v24.22.1', releases: [], googleTags: [tagOld] }),
+    ).toThrow('index.json has no entry for v24.22.1');
   });
 });

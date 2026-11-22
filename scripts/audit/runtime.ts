@@ -49,6 +49,21 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
   if (!current) throw new Error(`unparseable production version: ${production}`);
   const major = current[0];
 
+  const majorTags = input.googleTags
+    .map(parseTag)
+    .filter(isParsed)
+    .filter((entry) => entry.version[0] === major);
+  if (majorTags.length === 0) {
+    throw new Error(
+      `cannot read Google's nodejs${major} tags: no tag matches nodejs${major}_<date>_<maj>_<min>_<patch>_RC<nn>`,
+    );
+  }
+  const listed = input.releases.some((release) => {
+    const version = parseVersion(release.version);
+    return version !== null && compare(version, current) === 0;
+  });
+  if (!listed) throw new Error(`index.json has no entry for ${production}`);
+
   let target: { text: string; version: Version } | null = null;
   for (const release of input.releases) {
     if (!release.security) continue;
@@ -65,10 +80,7 @@ export function judgeRuntime(input: RuntimeInput): RuntimeVerdict {
     };
   }
 
-  const published = input.googleTags
-    .map(parseTag)
-    .filter(isParsed)
-    .filter((entry) => entry.version[0] === major)
+  const published = majorTags
     .filter((entry) => compare(entry.version, target.version) >= 0)
     .sort((a, b) => compare(b.version, a.version))[0];
   if (published) {

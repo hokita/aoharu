@@ -137,9 +137,14 @@ jobs:
 
       - name: Check runtime against Node releases
         run: |
-          PRODUCTION=$(gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="submitscore" AND jsonPayload.message="runtime"' --project aoharu-34d5b0 --limit 1 --freshness 30d --format='value(jsonPayload.node)')
+          REVISION=$(gcloud run services describe submitscore --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.latestReadyRevisionName)')
+          if [ -z "$REVISION" ]; then
+            echo "::error::No ready revision found for submitscore"
+            exit 1
+          fi
+          PRODUCTION=$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"submitscore\" AND resource.labels.revision_name=\"$REVISION\" AND jsonPayload.message=\"runtime\"" --project aoharu-34d5b0 --limit 1 --freshness 30d --format='value(jsonPayload.node)')
           if [ -z "$PRODUCTION" ]; then
-            echo "::error::No runtime log entry for submitscore in the last 30 days, so the production Node version is unknown"
+            echo "::error::No runtime log entry for submitscore revision $REVISION in the last 30 days, so the production Node version is unknown"
             exit 1
           fi
           gcloud artifacts docker tags list asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs24 --format='value(tag)' > "$RUNNER_TEMP/tags.txt"

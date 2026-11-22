@@ -9,7 +9,8 @@ updates:
     open-pull-requests-limit: 0
 
   - package-ecosystem: github-actions
-    directory: '/'
+    directories:
+      - '/'
     schedule:
       interval: weekly
     groups:

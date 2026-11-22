@@ -22,7 +22,10 @@ function run(args: string[], summary?: string) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env });
 }
 
-const releases = [{ version: 'v24.22.3', security: true, date: 'x' }];
+const releases = [
+  { version: 'v24.22.3', security: true, date: 'x' },
+  { version: 'v24.22.1', security: false, date: 'x' },
+];
 
 describe('runtime-check CLI', () => {
   it('exits non-zero with usage when arguments are missing', () => {
@@ -61,9 +64,23 @@ describe('runtime-check CLI', () => {
   });
 
   it('exits 0 quietly when ok', () => {
-    const f = fixture(releases, []);
+    const f = fixture(releases, ['nodejs24_20261120_24_22_3_RC00']);
     const result = run(['v24.22.3', f.index, f.tagsFile]);
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain('::');
+  });
+
+  it('exits 2 when no Google tag parses', () => {
+    const f = fixture(releases, ['latest']);
+    const result = run(['v24.22.1', f.index, f.tagsFile]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("cannot read Google's nodejs24 tags");
+  });
+
+  it('exits 2 when production is missing from index.json', () => {
+    const f = fixture(releases, ['nodejs24_20261118_24_22_1_RC00']);
+    const result = run(['v24.22.0', f.index, f.tagsFile]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('index.json has no entry for v24.22.0');
   });
 });
