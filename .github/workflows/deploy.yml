@@ -42,11 +42,20 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version-file: package.json
+          node-version-file: functions/package.json
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Test functions on production Node
+        run: |
+          node --version
+          pnpm exec vitest run functions/src
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: package.json
 
       - name: Test
         run: pnpm test
