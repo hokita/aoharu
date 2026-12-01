@@ -19,6 +19,15 @@ that pin. The deployed `submitScore` function runs on Cloud Functions
 functions are typed against `@types/node` 24, and CI and the deploy also test
 them on the Node major that `engines` names.
 
+`pnpm test:emulator` exercises `submitScore` over HTTP against the Functions
+and Firestore emulators. It only runs inside `emulators:exec`, as the
+`functions-emulator` CI job does:
+
+```sh
+pnpm --dir functions run build
+firebase emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"
+```
+
 ## Deployment
 
 Pushing to `main` triggers `.github/workflows/deploy.yml`, which tests, builds,
