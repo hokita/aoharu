@@ -30,14 +30,14 @@
 
 - firebase-admin `^14.5.1` and firebase-functions 6 → 7 (`^7.4.0`) are accepted. Pin current behaviour (admin 13.10.0 / functions 6.6.0) before the bump.
 - Emulator tests run in CI on every PR. Add them as a CI job with no new package dependencies; the job uses the same `npx firebase-tools@15.28.2` that `deploy.yml` already uses. Locally, use the Volta-installed `firebase` CLI with the offline project `demo-aoharu`.
-- Remove the `@grpc/grpc-js` override, which does nothing after the bump.
+- Keep the `@grpc/grpc-js` override. It is not a no-op: the web `firebase` SDK still pulls `@grpc/grpc-js ~1.9.0`, which the override lifts to 1.14.7 (found during Task 3; the user chose to keep it).
 - Functions stay on `nodejs24`. After #91, CI and local dev use Node 26.13.1, and the `functions-prod-node` job tests functions on 24.
 - cross-spawn is out of scope (separate PRs). Execution is native, with one review at the end.
 - If a pinned test shows that a source change is needed during the bump, stop and ask.
 
 ## Global Constraints
 
-- `firebase-admin` `^14.5.1`, `firebase-functions` `^7.4.0` in `functions/package.json`. Remove the `overrides` block from `pnpm-workspace.yaml`. Add no uuid override.
+- `firebase-admin` `^14.5.1`, `firebase-functions` `^7.4.0` in `functions/package.json`. Keep the `@grpc/grpc-js` override in `pnpm-workspace.yaml`. Add no uuid override.
 - Node stays `"node": "24"` for functions.
 - No code comments; no lint/type suppressions; no global installs; no `npx` on the local machine.
 - Never print or commit project IDs, secrets or emails. Emulator runs use `demo-aoharu`.
@@ -83,12 +83,12 @@ The test reads `FUNCTIONS_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST` and `GCLOUD_
 - [ ] CI job `functions-emulator`: checkout, pnpm, setup-node on `functions/package.json` (Node 24), `pnpm install --frozen-lockfile`, `pnpm --dir functions run build`, Java 21 from the runner image (`JAVA_HOME_21_X64`), then `npx firebase-tools@15.28.2 emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"`. Reuse the SHA-pinned actions already in `ci.yml`; `check_action_pins.py` must still pass.
 - [ ] `pnpm lint`, `pnpm test` (does not pick up `.emulator.ts`). Commit.
 
-### Task 3: Bump firebase-admin to 14 and firebase-functions to 7; drop the grpc override
+### Task 3: Bump firebase-admin to 14 and firebase-functions to 7
 
 **Files:** `functions/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`
 
 - [ ] Capture the raw emulator responses on the pre-bump build to `<scratch>/baseline.txt`, using a curl script in the scratchpad.
-- [ ] `pnpm --dir functions add firebase-admin@^14.5.1 firebase-functions@^7.4.0`; remove the `overrides` block; `pnpm install`.
+- [ ] `pnpm --dir functions add firebase-admin@^14.5.1 firebase-functions@^7.4.0`; keep `functions/package.json`'s compact formatting so only the two ranges change.
 - [ ] The lockfile has no `uuid@` entry, no `@grpc/grpc-js` below 1.13.6, and no unmet peer for firebase-admin. Root deps are unchanged.
 - [ ] Task 1 and Task 2 tests pass **without edits**, on Node 26 and on Node 24 (functions). If one fails, stop and tell the user.
 - [ ] The raw emulator responses diff against the baseline only in `at`.
@@ -100,5 +100,6 @@ The test reads `FUNCTIONS_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST` and `GCLOUD_
 
 ## Out of scope
 
+- websocket-driver (GHSA-v36f-rjg3-3v46 and four others, published 2026-12-01, on `main` too): fixed separately across repos. `audit-prod` stays red until that fix merges.
 - cross-spawn, the root `firebase` web SDK, `phaser`, the toolchain, and `deploy.yml`'s firebase-tools pin.
 - Other repos in the survey.
