@@ -70,6 +70,37 @@ jobs:
       - name: Typecheck functions
         run: pnpm --dir functions run build
 
+  functions-emulator:
+    name: Functions against the emulators
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: functions/package.json
+          cache: pnpm
+
+      - name: Use the runner's Java 21 for the Firestore emulator
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build functions
+        run: pnpm --dir functions run build
+
+      - name: Test submitScore against the emulators
+        run: npx --yes firebase-tools@15.28.2 emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"
+
   audit-prod:
     name: Audit prod deps
     runs-on: ubuntu-latest
