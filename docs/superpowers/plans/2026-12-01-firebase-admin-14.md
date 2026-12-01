@@ -25,148 +25,80 @@
 - **Deploy:** merging to `main` auto-deploys functions via `deploy.yml` (`npx firebase-tools@15.28.2 deploy --only hosting,functions,firestore:rules`). Cloud Build installs `functions/` from `package.json` ranges (no lockfile in `functions/`), so the image gets the newest admin 14.x / functions 7.x at deploy time. The nightly `deployed-image` Trivy job and `runtime` job cover the image afterwards. No firebase-tools minimum for functions 7 is published.
 - **Emulator:** no emulator test exists in the repo and firebase-tools is not a repo dependency. The machine already has a `firebase` CLI 15.22.0 (Volta) and a cached Firestore emulator jar, so running it installs nothing. Whether to use it is a user decision (Task 3).
 
+
+## Decisions (user, 2026-12-02)
+
+- firebase-admin `^14.5.1` and firebase-functions 6 → 7 (`^7.4.0`) are accepted. Pin current behaviour (admin 13.10.0 / functions 6.6.0) before the bump.
+- Emulator tests run in CI on every PR. Add them as a CI job with no new package dependencies; the job uses the same `npx firebase-tools@15.28.2` that `deploy.yml` already uses. Locally, use the Volta-installed `firebase` CLI with the offline project `demo-aoharu`.
+- Remove the `@grpc/grpc-js` override, which does nothing after the bump.
+- Functions stay on `nodejs24`. After #91, CI and local dev use Node 26.13.1, and the `functions-prod-node` job tests functions on 24.
+- cross-spawn is out of scope (separate PRs). Execution is native, with one review at the end.
+- If a pinned test shows that a source change is needed during the bump, stop and ask.
+
 ## Global Constraints
 
-- `firebase-admin` `^14.5.1`, `firebase-functions` `^7.4.0` in `functions/package.json`. Nothing else in either `package.json` changes.
-- Keep the existing `pnpm-workspace.yaml` override `'@grpc/grpc-js@<1.13.6': 1.14.7`. Add no uuid override.
-- Node stays `"node": "24"`; workflows are not edited.
-- No code comments; no lint/type suppressions; no global installs; no `npx` for tools outside the repo.
-- Never print or commit project IDs, secrets or emails. The emulator uses the offline project ID `demo-aoharu`.
-- Commits and PR text in English. Do not push or open a PR until the user says so.
+- `firebase-admin` `^14.5.1`, `firebase-functions` `^7.4.0` in `functions/package.json`. Remove the `overrides` block from `pnpm-workspace.yaml`. Add no uuid override.
+- Node stays `"node": "24"` for functions.
+- No code comments; no lint/type suppressions; no global installs; no `npx` on the local machine.
+- Never print or commit project IDs, secrets or emails. Emulator runs use `demo-aoharu`.
+- Commits and PR text in English. Push and open a PR to `main`. Never merge or post comments.
 
 ## Review Focus
 
-1. A missing leaderboard doc (`snap.data()` returns `undefined`) must still create a one-entry board. Pinned in Task 1.
-2. A non-qualifying score must not write (`tx.set` not called). Pinned in Task 1.
-3. A validation failure must reach the client as HTTP 400 `INVALID_ARGUMENT` with the same message through express 5. Pinned in Task 3 (emulator), since `.run()` skips the HTTP layer.
-4. The deploy manifest must keep region `asia-northeast1`, `maxInstances: 1` and a callable trigger. If it drifted, the function would move region or lose its cost cap. Pinned in Task 1 via `__endpoint`.
-5. Module load must still log `runtime` exactly once, or the nightly runtime check fails. The existing `index.test.ts` covers this and must stay green unchanged.
+1. A missing leaderboard doc (`snap.data()` returns `undefined`) must still create a one-entry board. Pinned in Task 1 and Task 2.
+2. A non-qualifying score must not write. Pinned in Task 1 and Task 2.
+3. Validation errors must reach the client as HTTP 400 `INVALID_ARGUMENT` with the same message through express 5. Malformed requests (wrong method, no `data`) must keep their status codes. Pinned in Task 2.
+4. The deploy manifest must keep region `asia-northeast1`, `maxInstances: 1` and a callable trigger. Pinned in Task 1 via `__endpoint`.
+5. Module load must still log `runtime` exactly once. The existing `index.test.ts` covers this.
 
 ---
 
-### Task 1: Pin current `submitScore` behaviour on admin 13 / functions 6
+### Task 1: Pin `submitScore` with unit tests on admin 13 / functions 6
+
+**Files:** Create `functions/src/__tests__/submitScore.test.ts`
+
+Mock `firebase-admin/app` and `firebase-admin/firestore` with `vi.hoisted`, as `index.test.ts` does. `getFirestore` returns a fake db whose `collection(n).doc(id)` is `{ path: \`${n}/${id}\` }` and whose `runTransaction(fn)` runs `fn(tx)` with spy `tx.get` / `tx.set`. Freeze `Date.now` at `1_700_000_000_000` and invoke `submitScore.run({ data } as never)`.
+
+- [ ] Tests: `initializeApp()` and `getFirestore()` are called with no args. `__endpoint` matches `{ region: ['asia-northeast1'], maxInstances: 1, callableTrigger: {} }`. The three validation errors (`unknown game`, `invalid score`, `invalid name`) reject with `invalid-argument` before any transaction. A missing doc creates a one-entry board and calls `tx.set(ref, { entries })` on `leaderboards/bird`. A score below a full board returns `qualified: false` and does not call `tx.set`. A missing body rejects as `unknown game`.
+- [ ] `pnpm exec vitest run functions/src` passes on the current versions. Break `tx.set`'s argument and `REGION` temporarily; the related tests must FAIL. Then revert.
+- [ ] `pnpm lint`, `pnpm --dir functions run build`. Commit.
+
+### Task 2: Pin the HTTP callable protocol against the emulators, and run it in CI
 
 **Files:**
-- Create: `functions/src/__tests__/submitScore.test.ts`
+- Create: `functions/src/__tests__/submitScore.emulator.ts` (outside the default `*.test.ts` glob, so `pnpm test` skips it; excluded from the functions `tsc` build by the tsconfig)
+- Create: `vitest.emulator.config.ts` (`include: ['functions/src/__tests__/**/*.emulator.ts']`)
+- Modify: `package.json` (`"test:emulator": "vitest run --config vitest.emulator.config.ts"`)
+- Modify: `.github/workflows/ci.yml` (new `functions-emulator` job)
+- Modify: `README.md` (one line for `pnpm test:emulator`)
 
-**Interfaces:**
-- Consumes: `submitScore` from `../index` (a `CallableFunction` with `.run(request)` and `.__endpoint`), and `TOP_N`, `Entry` from `../core`.
-- Produces: a test file that Task 2 must keep green **without edits**.
+The test reads `FUNCTIONS_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST` and `GCLOUD_PROJECT`, which `emulators:exec` sets, and fails fast if they are missing. `beforeEach` clears the Firestore emulator with `DELETE /emulator/v1/projects/<project>/databases/(default)/documents`. Each test POSTs JSON to `/<project>/asia-northeast1/submitScore` with `fetch`.
 
-Mock `firebase-admin/app` (`initializeApp: vi.fn()`) and `firebase-admin/firestore` (`getFirestore: vi.fn(() => fakeDb)`) with `vi.hoisted`, as `index.test.ts` does. `fakeDb.collection(name).doc(id)` returns `{ path: \`${name}/${id}\` }`. `fakeDb.runTransaction(fn)` calls `fn(tx)` with `tx.get = vi.fn(async () => ({ data: () => stored }))` and `tx.set = vi.fn()`, and returns `fn`'s result. Freeze `Date.now` with `vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)`. Invoke through `submitScore.run({ data } as never)`.
+- [ ] Tests (exact bodies taken from the pre-bump baseline run):
+  - Unknown game returns 400 `{ error: { message: 'unknown game', status: 'INVALID_ARGUMENT' } }`. The same holds for `invalid score` and `invalid name`.
+  - The first valid score returns 200 `{ result: { qualified: true, entries: [{ name: 'とり', score: 3, at: <number> }] } }`. The Firestore REST document `leaderboards/bird` then holds one entry, with `score` as `integerValue '3'`.
+  - Six scores (50, 40, 30, 20, 10, then 5): the last returns `qualified: false` with five entries, and the stored doc keeps five.
+  - Malformed requests (GET, a POST without `data`, `text/plain`) keep the status and error body the baseline shows.
+- [ ] Run `firebase emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"` after `pnpm --dir functions run build`. Everything passes on the pre-bump versions. A temporary `REGION`/`tx.set` break makes it FAIL; revert.
+- [ ] CI job `functions-emulator`: checkout, pnpm, setup-node on `functions/package.json` (Node 24), `pnpm install --frozen-lockfile`, `pnpm --dir functions run build`, Java 21 from the runner image (`JAVA_HOME_21_X64`), then `npx firebase-tools@15.28.2 emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"`. Reuse the SHA-pinned actions already in `ci.yml`; `check_action_pins.py` must still pass.
+- [ ] `pnpm lint`, `pnpm test` (does not pick up `.emulator.ts`). Commit.
 
-- [ ] **Step 1: Write the tests**
+### Task 3: Bump firebase-admin to 14 and firebase-functions to 7; drop the grpc override
 
-```ts
-it('initializes the default app and database with no arguments', ...)
-  expect(initializeApp).toHaveBeenCalledWith(); expect(getFirestore).toHaveBeenCalledWith();
-it('declares asia-northeast1, maxInstances 1 and a callable trigger', ...)
-  expect(submitScore.__endpoint).toMatchObject({ region: ['asia-northeast1'], maxInstances: 1, callableTrigger: {} });
-it.each([
-  [{ gameKey: 'cat', score: 3, name: 'a' }, 'unknown game'],
-  [{ gameKey: 'bird', score: 0, name: 'a' }, 'invalid score'],
-  [{ gameKey: 'bird', score: 3, name: '' }, 'invalid name'],
-])('rejects %o with invalid-argument "%s" before touching Firestore', ...)
-  await expect(run(data)).rejects.toMatchObject({ code: 'invalid-argument', message });
-  expect(runTransaction).not.toHaveBeenCalled();
-it('creates the board when the document does not exist', ...)
-  stored = undefined → result { qualified: true, entries: [{ name: 'とり', score: 3, at: 1_700_000_000_000 }] };
-  tx.get called with { path: 'leaderboards/bird' }; tx.set called once with ({ path: 'leaderboards/bird' }, { entries: result.entries }).
-it('does not write when the score does not reach the top five', ...)
-  stored = { entries: five entries scored 50..10 } and score 5 → qualified false; tx.set not called; entries equal stored.
-it('rejects a missing request body as unknown game', ...)
-  run(undefined) rejects with { code: 'invalid-argument', message: 'unknown game' }.
-```
+**Files:** `functions/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`
 
-- [ ] **Step 2: Run on the current versions**
+- [ ] Capture the raw emulator responses on the pre-bump build to `<scratch>/baseline.txt`, using a curl script in the scratchpad.
+- [ ] `pnpm --dir functions add firebase-admin@^14.5.1 firebase-functions@^7.4.0`; remove the `overrides` block; `pnpm install`.
+- [ ] The lockfile has no `uuid@` entry, no `@grpc/grpc-js` below 1.13.6, and no unmet peer for firebase-admin. Root deps are unchanged.
+- [ ] Task 1 and Task 2 tests pass **without edits**, on Node 26 and on Node 24 (functions). If one fails, stop and tell the user.
+- [ ] The raw emulator responses diff against the baseline only in `at`.
+- [ ] Everything CI runs: install (frozen), lint, test, build, functions build, functions tests on Node 24, emulator tests, action-pin checker tests and check. Audits: `pnpm audit --prod --audit-level high`, `pnpm audit --audit-level high`, and `pnpm audit --prod` with no GHSA-w5hq-g745-h8pq. Commit.
 
-Run: `pnpm install --frozen-lockfile && pnpm exec vitest run functions/src/__tests__`
-Expected: all tests PASS on firebase-admin 13.10.0 / firebase-functions 6.6.0. These are characterization tests, so green is the expected result.
+### Task 4: PR
 
-- [ ] **Step 3: Prove the tests bite**
-
-Temporarily change `tx.set(ref, { entries: result.entries })` to `tx.set(ref, { entries: [] })` and `REGION` to `'us-central1'`. Run the same command. Expected: the "creates the board" and "declares asia-northeast1" tests FAIL. Revert with `git checkout functions/src/index.ts`, then confirm `git diff --stat functions/src/index.ts` is empty.
-
-- [ ] **Step 4: Lint and typecheck**
-
-Run: `pnpm lint && pnpm --dir functions run build`
-Expected: both exit 0 (the tsconfig excludes `src/__tests__`, so the build only proves `index.ts` still compiles).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add functions/src/__tests__/submitScore.test.ts
-git commit -m "Pin submitScore's Firestore and callable behaviour before the firebase-admin bump"
-```
-
-### Task 2: Bump firebase-admin to 14 and firebase-functions to 7
-
-**Files:**
-- Modify: `functions/package.json` (the two dependency ranges only)
-- Modify: `pnpm-lock.yaml`
-
-**Interfaces:**
-- Consumes: Task 1's tests (unchanged).
-- Produces: a lockfile with no `uuid@` entry.
-
-- [ ] **Step 1: Bump**
-
-Run: `pnpm --dir functions add firebase-admin@^14.5.1 firebase-functions@^7.4.0`
-Expected: `functions/package.json` shows `"firebase-admin": "^14.5.1"` and `"firebase-functions": "^7.4.0"`, and pnpm prints no unmet-peer warning for firebase-admin.
-
-- [ ] **Step 2: Check lockfile scope and uuid**
-
-Run: `git diff --stat; grep -c '^  uuid@' pnpm-lock.yaml; pnpm why uuid -r`
-Expected: only `functions/package.json` and `pnpm-lock.yaml` changed. The grep prints `0` and `pnpm why` finds nothing. Root `package.json` deps (`firebase`, `phaser`, the toolchain) still resolve to the same versions: `git diff pnpm-lock.yaml | grep -E '^[-+]  (firebase|phaser|vite|vitest|typescript|@biomejs/biome)@'` prints nothing.
-
-- [ ] **Step 3: Run Task 1's tests and the existing startup test unchanged**
-
-Run: `pnpm exec vitest run functions/src/__tests__`
-Expected: PASS with no edits to any test file. If anything fails, stop and use superpowers:systematic-debugging. Do not adjust the test to fit.
-
-- [ ] **Step 4: Full CI-equivalent verification**
-
-Run, in order: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm test`, `pnpm run build`, `pnpm --dir functions run build`
-Expected: each exits 0, and `pnpm --dir functions run build` emits `functions/lib/index.js`. Delete the build output afterwards if it is not gitignored (`git status` must be clean apart from Task 2's files).
-
-- [ ] **Step 5: Audits at the nightly's level, plus the moderate**
-
-Run: `pnpm audit --prod --audit-level high; pnpm audit --audit-level high; pnpm audit --prod`
-Expected: the first two exit 0. The third shows **no** GHSA-w5hq-g745-h8pq (ideally "No known vulnerabilities found"). Record any remaining advisory in the PR body.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add functions/package.json pnpm-lock.yaml
-git commit -m "Upgrade firebase-admin to 14.5 and firebase-functions to 7.4 to drop uuid 9 (GHSA-w5hq-g745-h8pq)"
-```
-
-### Task 3: Emulator smoke test of the callable HTTP protocol (needs the user's OK)
-
-Only run this if the user approves using the already-installed `firebase` CLI 15.22.0 and its cached emulator jar. Otherwise skip it and record the gap in the PR body. Nothing is committed. The scripts live in the scratchpad.
-
-**Files:** none in the repo.
-
-- [ ] **Step 1: Baseline on the pre-bump commit**
-
-In a temporary worktree at the commit before Task 2 (`git worktree add <scratch>/base HEAD~1`, then `pnpm install --frozen-lockfile` and `pnpm --dir functions run build` there), run:
-`firebase emulators:exec --only functions,firestore --project demo-aoharu '<scratch>/smoke.sh'`
-`smoke.sh` POSTs to `http://127.0.0.1:5001/demo-aoharu/asia-northeast1/submitScore` with `Content-Type: application/json` and prints status and body for:
-`{"data":{"gameKey":"cat","score":3,"name":"a"}}`, `{"data":{"gameKey":"bird","score":3,"name":"とり"}}`, then the same request again.
-Expected: `400 {"error":{"message":"unknown game","status":"INVALID_ARGUMENT"}}`; `200 {"result":{"entries":[…1 entry…],"qualified":true}}`; `200` with 2 entries. Save the output as `baseline.txt`.
-
-- [ ] **Step 2: Same run on the branch**
-
-Build functions on the branch and run the same command. Save the output as `after.txt`.
-Expected: `diff baseline.txt after.txt` differs only in the `at` timestamps. Then remove the temporary worktree.
-
-### Task 4: Hand-off
-
-- [ ] **Step 1:** Report the verification output from Task 2 Steps 2–5 (and Task 3, or say it was skipped), and wait for the user before pushing or opening a PR. The PR body must say that merging auto-deploys `submitScore`, and that the first nightly after the deploy (`deployed-image`, `runtime`) is the post-deploy check.
+- [ ] Push and open a PR to `main`. The body covers: the uuid advisory and chain; the two majors and why; that no source change was needed; tests added; check results; the auto-deploy on merge; the post-deploy check (deploy job green; manual or nightly `deployed-image` and `runtime` jobs; a score submission in the live game); and rollback via `git revert <merge sha>` on `main`, which redeploys the previous versions.
 
 ## Out of scope
 
-- Root `firebase` web SDK, `phaser`, the toolchain, and workflow files (including the `firebase-tools@15.28.2` pin in `deploy.yml`).
-- Removing the `@grpc/grpc-js` override, which is now inert because 1.14.7 resolves anyway.
-- The other repos in the survey (owlet, hamster).
-- Post-deploy checks in production (the nightly jobs do them; no GCP access in this task).
+- cross-spawn, the root `firebase` web SDK, `phaser`, the toolchain, and `deploy.yml`'s firebase-tools pin.
+- Other repos in the survey.
