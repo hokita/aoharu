@@ -152,6 +152,6 @@ jobs:
             exit 1
           fi
           REPOSITORY=$(node scripts/audit/runtime-repository.ts "$PRODUCTION")
-          gcloud artifacts docker tags list "$REPOSITORY" --format='value(tag)' > "$RUNNER_TEMP/tags.txt"
+          gcloud artifacts docker tags list "$REPOSITORY" --format='value(tag,version)' > "$RUNNER_TEMP/tags.txt"
           curl -fsS https://nodejs.org/dist/index.json > "$RUNNER_TEMP/index.json"
           node scripts/audit/runtime-check.ts "$PRODUCTION" "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/tags.txt"
