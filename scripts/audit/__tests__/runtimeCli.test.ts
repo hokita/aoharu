@@ -22,6 +22,8 @@ function run(args: string[], summary?: string) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env });
 }
 
+const sha = (n: number) => `sha256:${String(n).padStart(64, '0')}`;
+
 const releases = [
   { version: 'v24.22.3', security: true, date: 'x' },
   { version: 'v24.22.1', security: false, date: 'x' },
@@ -46,39 +48,51 @@ describe('runtime-check CLI', () => {
   });
 
   it('warns with exit 0 and writes the summary', () => {
-    const f = fixture(releases, ['nodejs24_20261118_24_22_1_RC00', 'latest']);
+    const f = fixture(releases, [
+      `nodejs24_20261118_24_22_1_RC00\t${sha(1)}`,
+      `latest\t${sha(1)}`,
+      `public-image-current\t${sha(1)}`,
+    ]);
     const summary = join(f.dir, 'summary.md');
     const result = run(['v24.22.1', f.index, f.tagsFile], summary);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("::warning::Google hasn't published");
+    expect(result.stdout).toContain('::warning::Node v24.22.3 is a security release');
     expect(readFileSync(summary, 'utf8')).toContain('v24.22.3');
   });
 
-  it('fails with exit 1 and ::error:: when Google has the target', () => {
+  it('fails with exit 1 and ::error:: when public-image-current has the target', () => {
     const f = fixture(releases, [
-      'asia-northeast1-docker.pkg.dev/p/r/nodejs24:nodejs24_20261120_24_22_3_RC00',
+      `nodejs24_20261120_24_22_3_RC00\t${sha(2)}`,
+      `public-image-current\t${sha(2)}`,
     ]);
     const result = run(['v24.22.1', f.index, f.tagsFile]);
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain('::error::Google has published');
+    expect(result.stdout).toContain('::error::public-image-current is nodejs24');
+    expect(result.stdout).toContain('rebuild_submit_score=true');
   });
 
   it('exits 0 quietly when ok', () => {
-    const f = fixture(releases, ['nodejs24_20261120_24_22_3_RC00']);
+    const f = fixture(releases, [
+      `nodejs24_20261120_24_22_3_RC00\t${sha(2)}`,
+      `public-image-current\t${sha(2)}`,
+    ]);
     const result = run(['v24.22.3', f.index, f.tagsFile]);
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain('::');
   });
 
-  it('exits 2 when no Google tag parses', () => {
-    const f = fixture(releases, ['latest']);
+  it('exits 2 when public-image-current is missing', () => {
+    const f = fixture(releases, [`latest\t${sha(1)}`]);
     const result = run(['v24.22.1', f.index, f.tagsFile]);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain("cannot read Google's nodejs24 tags");
+    expect(result.stderr).toContain('no public-image-current tag');
   });
 
   it('exits 2 when production is missing from index.json', () => {
-    const f = fixture(releases, ['nodejs24_20261118_24_22_1_RC00']);
+    const f = fixture(releases, [
+      `nodejs24_20261118_24_22_1_RC00\t${sha(1)}`,
+      `public-image-current\t${sha(1)}`,
+    ]);
     const result = run(['v24.22.0', f.index, f.tagsFile]);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('index.json has no entry for v24.22.0');
@@ -96,7 +110,7 @@ describe('runtime-repository CLI', () => {
     const result = runRepository(['v26.13.1']);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(
-      'asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/runtimes/nodejs26\n',
+      'asia-northeast1-docker.pkg.dev/serverless-runtimes/google-24-full/scratch/nodejs26\n',
     );
   });
 
