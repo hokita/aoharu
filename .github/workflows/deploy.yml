@@ -21,6 +21,11 @@ on:
       - 'functions/**'
       - 'firestore.rules'
   workflow_dispatch:
+    inputs:
+      rebuild_submit_score:
+        description: 'Only rebuild submitScore, even if unchanged (picks up the newest runtime base image)'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-hosting
@@ -73,4 +78,9 @@ jobs:
           export_environment_variables: true
 
       - name: Deploy to Firebase
+        if: ${{ !inputs.rebuild_submit_score }}
         run: npx firebase-tools@15.28.2 deploy --only hosting,functions,firestore:rules --project aoharu-34d5b0 --non-interactive --force
+
+      - name: Rebuild submitScore
+        if: ${{ inputs.rebuild_submit_score }}
+        run: npx firebase-tools@15.28.2 deploy --only functions:submitScore --project aoharu-34d5b0 --non-interactive --force
