@@ -86,7 +86,8 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Scan deployed image
+      - name: Resolve deployed image
+        id: deployed
         run: |
           REVISION=$(gcloud run services describe submitscore --region asia-northeast1 --project aoharu-34d5b0 --format='value(status.latestReadyRevisionName)')
           if [ -z "$REVISION" ]; then
@@ -107,13 +108,43 @@ jobs:
             echo "::error::The deployed image $IMAGE is not in gcf-artifacts (deleted by the cleanup policy before keep-latest-2 existed?). Force a functions rebuild: npx firebase-tools@15.28.2 deploy --only functions:submitScore"
             exit 1
           fi
+          if [[ ! "$IMAGE" =~ @sha256:([0-9a-f]{64})$ ]]; then
+            echo "::error::The deployed image $IMAGE is not pinned by a sha256 digest"
+            exit 1
+          fi
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "cache-key=deployed-sbom-${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached SBOM
+        id: cached
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/deployed-sbom
+          key: ${{ steps.deployed.outputs.cache-key }}
+
+      - name: Generate SBOM from the deployed image
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          IMAGE: ${{ steps.deployed.outputs.image }}
+        run: |
           TOKEN=$(gcloud auth print-access-token)
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | docker login asia-northeast1-docker.pkg.dev -u oauth2accesstoken --password-stdin
           docker pull "$IMAGE"
           docker save "$IMAGE" -o "$RUNNER_TEMP/function-image.tar"
           docker logout asia-northeast1-docker.pkg.dev
-          docker run --rm -v "$RUNNER_TEMP:/scan:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --input /scan/function-image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+          mkdir -p "$RUNNER_TEMP/deployed-sbom"
+          docker run --rm -v "$RUNNER_TEMP:/scan" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --quiet --input /scan/function-image.tar --format cyclonedx --output /scan/deployed-sbom/sbom.cdx.json
+
+      - name: Cache generated SBOM
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/deployed-sbom
+          key: ${{ steps.deployed.outputs.cache-key }}
+
+      - name: Scan deployed image
+        run: docker run --rm -v "$RUNNER_TEMP/deployed-sbom:/sbom:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb sbom --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /sbom/sbom.cdx.json
 
   runtime:
     name: Deployed Node runtime
