@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["src/**/__tests__/**/*.test.ts", "scripts/**/__tests__/**/*.test.ts"]
+    },
+    "functions": {
+      "entry": ["src/**/__tests__/**/*.{test,emulator}.ts"]
+    }
+  }
+}

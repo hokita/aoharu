@@ -40,6 +40,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Unused code and dependencies
+        run: pnpm knip
+
       - name: Test
         run: pnpm test
 
