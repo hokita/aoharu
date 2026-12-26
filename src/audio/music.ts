@@ -13,7 +13,7 @@ export interface MelodyNote {
   beats: number;
 }
 
-export interface NoteEvent {
+interface NoteEvent {
   time: number;
   duration: number;
   freq: number;

@@ -275,8 +275,6 @@ export class LifeLobbyScene extends Phaser.Scene {
   private commit(next: Room): void {
     if (next === this.room) return;
 
-    void commitRoom(next, this.room.version).catch((error) => {
-      console.warn('room commit rejected', error);
-    });
+    void commitRoom(next, this.room.version).catch(() => {});
   }
 }

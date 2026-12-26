@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
+    "knip": "knip --no-progress",
     "test": "vitest run",
     "test:emulator": "vitest run --config vitest.emulator.config.ts"
   },
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.5.11",
     "@types/node": "^26.6.6",
+    "knip": "^6.58.0",
     "typescript": "^5.6.0",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"

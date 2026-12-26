@@ -2,7 +2,7 @@ import { clampFieldValue, sanitizeName } from '../core/leaderboard';
 
 const FONT = '"Zen Maru Gothic", sans-serif';
 
-export type NamePromptTheme = 'night' | 'day';
+type NamePromptTheme = 'night' | 'day';
 
 interface PromptPalette {
   overlayBg: string;

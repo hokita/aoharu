@@ -18,7 +18,7 @@ export const BIRD_START_Y = 360;
 export const GROUND_HEIGHT = 90;
 export const PLAY_BOTTOM = HEIGHT - GROUND_HEIGHT;
 
-export const GAP_EDGE_MARGIN = 40;
+const GAP_EDGE_MARGIN = 40;
 export const GAP_MIN_CENTER = GAP_EDGE_MARGIN + PIPE_GAP / 2;
 export const GAP_MAX_CENTER = PLAY_BOTTOM - GAP_EDGE_MARGIN - PIPE_GAP / 2;
 

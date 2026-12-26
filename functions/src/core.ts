@@ -1,6 +1,6 @@
-export const TOP_N = 5;
-export const MAX_SCORE = 999;
-export const MAX_NAME_LENGTH = 10;
+const TOP_N = 5;
+const MAX_SCORE = 999;
+const MAX_NAME_LENGTH = 10;
 
 export interface Entry {
   name: string;

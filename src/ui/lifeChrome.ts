@@ -6,10 +6,10 @@ import { cssColor, ensureRoundedRect } from './lifeTextures';
 export const DAY_INK = 0x22406b;
 export const DAY_INK_CSS = cssColor(DAY_INK);
 
-export const DIM_INK = 0x62718a;
+const DIM_INK = 0x62718a;
 export const DIM_INK_CSS = cssColor(DIM_INK);
 
-export const FLOAT_STROKE = 0x06121f;
+const FLOAT_STROKE = 0x06121f;
 export const FLOAT_STROKE_CSS = cssColor(FLOAT_STROKE);
 
 export function floatStrokeWidth(fontSize: number): number {

@@ -170,7 +170,7 @@ import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
-export const ACCENT_CSS = '#ffb347';
+const ACCENT_CSS = '#ffb347';
 export const ACCENT_TEXT_CSS = '#a36000';
 export const GAIN = '#317a53';
 export const LOSS = '#b24a3f';
@@ -1223,7 +1223,7 @@ export class LifeScene extends Phaser.Scene {
     );
   }
 
-  private commitOrRestore(next: Room, restore: () => void, what: string): void {
+  private commitOrRestore(next: Room, restore: () => void): void {
     const generation = this.generation;
     const version = this.room.version;
     const attempt = ++this.commitAttempt;
@@ -1242,10 +1242,7 @@ export class LifeScene extends Phaser.Scene {
       .then((landed) => {
         if (!landed) guarded();
       })
-      .catch((error) => {
-        console.warn(`${what} rejected`, error);
-        guarded();
-      })
+      .catch(guarded)
       .finally(() => stalled.remove());
   }
 
@@ -1257,15 +1254,11 @@ export class LifeScene extends Phaser.Scene {
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
-    this.commitOrRestore(
-      applySpin(this.room, { type: 'spin', roll, draw }),
-      () => {
-        this.refreshSpin();
-        this.refreshCardsButton();
-        this.refreshRestButton();
-      },
-      'spin',
-    );
+    this.commitOrRestore(applySpin(this.room, { type: 'spin', roll, draw }), () => {
+      this.refreshSpin();
+      this.refreshCardsButton();
+      this.refreshRestButton();
+    });
   }
 
   private onSpinPressed(): void {
@@ -1914,7 +1907,7 @@ export class LifeScene extends Phaser.Scene {
     if (log != null) this.renderEventPanel(log, 'waiting');
     else this.nextButton.disableInteractive();
 
-    this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton(), 'advance');
+    this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton());
   }
 
   private rearmNextButton(): void {
@@ -2396,7 +2389,7 @@ export class LifeScene extends Phaser.Scene {
     if (!mustChooseJob(this.room, this.clientId)) return;
 
     for (const row of this.jobRows) row.button.disableInteractive();
-    this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice(), 'choose');
+    this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice());
   }
 
   private buildExamUi(): void {
@@ -2485,7 +2478,7 @@ export class LifeScene extends Phaser.Scene {
 
     this.examButton.disableInteractive();
     const roll = rollRoulette(Math.random);
-    this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam(), 'exam');
+    this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam());
   }
 
   private buildResultUi(): void {
@@ -2566,9 +2559,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private commitReset(): void {
-    void commitRoom(resetRoom(this.room), this.room.version).catch((error) => {
-      console.warn('reset rejected', error);
-    });
+    void commitRoom(resetRoom(this.room), this.room.version).catch(() => {});
   }
 
   private setStatusActive(active: boolean): void {
@@ -2950,15 +2941,11 @@ export class LifeScene extends Phaser.Scene {
     this.restButton.disableInteractive();
     this.cardsButton.disableInteractive();
     this.setSpinMode('disabled');
-    this.commitOrRestore(
-      applyRest(this.room),
-      () => {
-        this.refreshSpin();
-        this.refreshRestButton();
-        this.refreshCardsButton();
-      },
-      'rest',
-    );
+    this.commitOrRestore(applyRest(this.room), () => {
+      this.refreshSpin();
+      this.refreshRestButton();
+      this.refreshCardsButton();
+    });
   }
 
   private onCardsPressed(): void {
@@ -2974,23 +2961,23 @@ export class LifeScene extends Phaser.Scene {
       this.renderHandPanel();
       return;
     }
-    this.commitCard(applyPlay(this.room, { card: id }), 'play');
+    this.commitCard(applyPlay(this.room, { card: id }));
   }
 
   private onTargetPressed(target: number): void {
     const card = this.pendingCard;
     if (card === null) return;
-    this.commitCard(applyPlay(this.room, { card, target }), 'play');
+    this.commitCard(applyPlay(this.room, { card, target }));
   }
 
   private onFacePressed(face: number): void {
     const card = this.pendingCard;
     if (card === null) return;
-    this.commitCard(applyPlay(this.room, { card, face }), 'play');
+    this.commitCard(applyPlay(this.room, { card, face }));
   }
 
   private onBuyPressed(): void {
-    this.commitCard(applyBuy(this.room, Math.random()), 'buy');
+    this.commitCard(applyBuy(this.room, Math.random()));
   }
 
   private onHandBack(): void {
@@ -3003,13 +2990,13 @@ export class LifeScene extends Phaser.Scene {
     this.renderHandPanel();
   }
 
-  private commitCard(next: Room, what: string): void {
+  private commitCard(next: Room): void {
     if (this.halted) return;
     if (!canUseCards(this.room, this.clientId)) return;
 
     this.setHandActive(false);
     this.cardsButton.disableInteractive();
-    this.commitOrRestore(next, () => this.refreshCardsButton(), what);
+    this.commitOrRestore(next, () => this.refreshCardsButton());
   }
 
   private refreshBoardButtons(): void {
