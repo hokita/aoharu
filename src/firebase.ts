@@ -36,9 +36,7 @@ try {
     provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true,
   });
-} catch (error) {
-  console.warn('App Check init failed', error);
-}
+} catch {}
 
 const db = getFirestore(app);
 const fns = getFunctions(app, 'asia-northeast1');

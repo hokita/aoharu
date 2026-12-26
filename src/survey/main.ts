@@ -190,12 +190,11 @@ async function submit(): Promise<void> {
     form.hidden = true;
     thanks.hidden = false;
     back.hidden = true;
-  } catch (error) {
+  } catch {
     if (slowTimer !== null) {
       clearTimeout(slowTimer);
       slowTimer = null;
     }
-    console.warn('submitSuggestion failed', error);
     say('おくれませんでした。もういちどためしてね');
     setFormEnabled(true);
   }
