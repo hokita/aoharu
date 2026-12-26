@@ -1,5 +1,5 @@
 export const BIRD_GAME_KEY = 'bird';
-export const TOP_N = 5;
+const TOP_N = 5;
 export const MAX_NAME_LENGTH = 10;
 export const MAX_SCORE = 999;
 

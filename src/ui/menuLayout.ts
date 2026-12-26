@@ -9,7 +9,7 @@ export const HEADER_HEIGHT = 100;
 export const TOGGLE_HEIGHT = 36;
 export const COLLAPSED_CARD_HEIGHT = HEADER_HEIGHT + TOGGLE_HEIGHT;
 
-export const RANKING_ROW_HEIGHT = 34;
+const RANKING_ROW_HEIGHT = 34;
 export const RANKING_ROWS = 5;
 const RANKING_PAD_TOP = 12;
 const RANKING_PAD_BOTTOM = 8;

@@ -170,7 +170,7 @@ import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
-export const ACCENT_CSS = '#ffb347';
+const ACCENT_CSS = '#ffb347';
 export const ACCENT_TEXT_CSS = '#a36000';
 export const GAIN = '#317a53';
 export const LOSS = '#b24a3f';

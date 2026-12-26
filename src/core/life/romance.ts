@@ -1,7 +1,7 @@
 import { TIERS, type Tier } from './board';
 import type { Effects } from './stats';
 
-export const PARTNERS = ['none', 'dating', 'married'] as const;
+const PARTNERS = ['none', 'dating', 'married'] as const;
 
 export type Partner = (typeof PARTNERS)[number];
 

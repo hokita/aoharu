@@ -24,7 +24,7 @@ export function othersLine(event: LifeEvent | null): string | null {
   return parts.length === 0 ? null : `みんな ${parts.join('  ')}`;
 }
 
-export interface EventButton {
+interface EventButton {
   label: string | null;
   spinner: boolean;
 }
