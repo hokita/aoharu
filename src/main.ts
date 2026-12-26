@@ -53,7 +53,7 @@ function boot(): void {
   watchLoop(game);
 
   if (isDebug(window.location.search)) {
-    (window as unknown as { game: Phaser.Game }).game = game;
+    Object.assign(window, { game });
   }
 }
 

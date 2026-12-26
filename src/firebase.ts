@@ -29,8 +29,7 @@ const app = initializeApp({
 const RECAPTCHA_SITE_KEY = '6Ld9L6EtAAAAADs7N14opbwdM8iuT5nEvD1KT6tn';
 
 if (import.meta.env.DEV) {
-  (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
-    true;
+  Object.assign(self, { FIREBASE_APPCHECK_DEBUG_TOKEN: true });
 }
 try {
   initializeAppCheck(app, {
