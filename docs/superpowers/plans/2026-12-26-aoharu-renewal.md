@@ -1,0 +1,486 @@
+# aoharu Renewal (effects, online, ranking, friends) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Keep aoharu 2D. Add richer effects, a cheat-resistant turn-based online mode with several rooms and presence, rankings for both games and friends, and do the refactoring first wherever it lowers the risk of those features.
+
+**Architecture:** Firebase stays the backend. The client stops writing game state: a callable Cloud Function owns turn order, dice and draw randomness, and every write to rooms, scores and friends. Players get a Firebase Anonymous Auth uid, with optional Google linking. Realtime Database is added only for presence (`onDisconnect`). Phaser 4's filters plus the existing tweens and particles provide the effects. No Rive or Spine.
+
+**Tech Stack:** Phaser 3.90.0 → 4.3.x, TypeScript 5.9.3, Vite 6.4.6, Vitest 4.1.12, Biome 2.5.11, pnpm 11.18.0, Firebase JS SDK 12.18.0, firebase-functions 7.4.0 / firebase-admin 14.5.1 on Node 24 (gen2, asia-northeast1).
+
+**Spec:** the 2026-12-26 renewal brief (goals: keep 2D, richer effects, stronger turn-based online, ranking and friends). This document doubles as its design record (§0–§3). Before a phase starts, write that phase's own spec under `docs/superpowers/specs/` and settle the decisions in §5 that block it.
+
+**Baseline:** origin/main `0a18e7d02f25f8d4ae772a27a38b155490d6a0bf` (2026-12-22 11:39 +0900, "deps: bump semver to 7.8.6 … (#99)"). Every file:line below refers to that SHA. Facts were checked on 2026-12-26.
+
+## Global Constraints
+
+- No code comments and no lint suppression. That rules out `biome-ignore`, `@ts-ignore`, `@ts-expect-error`, and rules turned off for one place (user CLAUDE.md).
+- Red/green TDD: write a failing test first, then the minimal code, then refactor.
+- PRs and commits are written in English. Each PR goes through the Codex review loop before it is squash-merged.
+- `pnpm lint`, `pnpm test`, `pnpm run build`, `pnpm --dir functions run build` and the emulator job must stay green (`.github/workflows/ci.yml`).
+- Rendering stays 2D. Nothing 3D gets in: no WebGL 3D libraries and no Three.js.
+- Inset safe areas inside the Phaser scene. The canvas stays full-bleed (memory: safe-area-handled-in-scene).
+- Overlays must toggle `disableInteractive()`/`setInteractive()` along with their visibility, and DOM overlays must call `swallowGameInput` (memory).
+- Production changes (enabling Auth or RTDB, enforcing App Check, budgets) are console or IaC steps that the user approves. No PR changes production config by itself.
+- Out of scope here, and handled by a separate PR: the tests-only `useLiteralKeys` override in `biome.json:25-35`, the `/// <reference types="vite/client" />` in `src/vite-env.d.ts:1`, and the tracked `.github/scripts/__pycache__/*.pyc`.
+
+## Review Focus
+
+1. **Two tabs, one uid.** Anonymous Auth gives both tabs of one browser the same uid. Expected: the second tab joins as a spectator of the same seat and never double-acts. Test: PR 3.3, `lifeAction` rejects a duplicate `spin` with the same `expectedSeq`.
+2. **Reconnect mid-reveal.** A player drops while `last.step < 2`. Expected: after the deadline any member may advance or skip, and the returning player sees the current state with no replay loop. Test: PR 3.5, `canSkip` at the deadline boundary.
+3. **Old client after cutover.** A cached old bundle subscribes to `rooms/life` and tries `commitRoom`. Expected: the rules deny the write, the old UI shows `せつぞくできません` (`src/scenes/LifeScene.ts:902-913`) and doesn't crash. Test: PR 3.3 rules test, legacy write denied.
+4. **Storage cleared.** An anonymous player clears storage and gets a new uid. Expected: friends and rank are gone, which the friends screen states up front (D5), and the old uid's scores stay as unlinked rows. Test: PR 5.1 view-model test for the guest banner.
+5. **Effects on a low-end phone.** Particle bursts during the ceremony overlap the confetti. Expected: the live particle count stays under the budget and frames hold. Test: PR 2.2, `particleBudget` caps the emitters.
+
+---
+
+## 0. Current state at 0a18e7d
+
+### 0.1 Stack (versions in the lockfile, not the ranges)
+
+| Item | package.json | pnpm-lock.yaml |
+|---|---|---|
+| phaser | `^3.80.0` (`package.json:17`) | **3.90.0** (`pnpm-lock.yaml:1308`). The brief's "3.80" is the range floor, not what ships. |
+| firebase (web) | `^12.18.0` | 12.18.0 (`:1042`) |
+| typescript | `^5.6.0` | 5.9.3 (`:1483`) |
+| vite / vitest | `^6.4.6` / `^4.1.12` | 6.4.6 / 4.1.12 |
+| @biomejs/biome | `^2.5.11` | 2.5.11 |
+| firebase-functions / firebase-admin | `^7.4.0` / `^14.5.1` (`functions/package.json`) | 7.4.0 / 14.5.1 |
+| Node | volta 26.13.1 (web), engines 24 (functions) | functions deployed on `nodejs24`, gen2 (`gcloud functions list`) |
+| pnpm | `packageManager: pnpm@11.18.0` | n/a |
+
+Build output: `main` 1,608 kB (378.7 kB gzip) and `firebase` 616 kB (161 kB gzip) (`pnpm run build`, 2026-12-26).
+
+### 0.2 Scenes and the LifeScene hotspot
+
+`src/main.ts:51` registers `[MenuScene, BirdScene, LifeScene, LifeLobbyScene]`. 人生ゲーム is `unreleased: true` (`src/games.ts:30`) and only shows with `?debug=true` (`src/core/debug.ts:2`).
+
+| File | Lines |
+|---|---|
+| `src/scenes/LifeScene.ts` | **3,092** |
+| `src/core/life/room.ts` | 575 |
+| `src/core/life/state.ts` | 533 |
+| `src/ui/lifeChrome.ts` | 500 |
+| `src/scenes/BirdScene.ts` | 466 |
+| `src/scenes/MenuScene.ts` | 426 |
+| `src/scenes/LifeLobbyScene.ts` | 282 |
+
+LifeScene responsibilities by range:
+
+| Range | Responsibility |
+|---|---|
+| 1–297 | imports plus about 130 layout and timing constants |
+| 298–419 | about 95 fields: 9 overlay containers, timers, net state |
+| 432–576 | `create()`: buttons, `subscribeRoom` (555), stall ticker (561) |
+| 836–1019 | **net plus turn queue**: `onRoom`, `drain`, `isSameTurn`, `playTurn` |
+| 1020–1225 | rendering of tokens, stats, status, stall banner and turn banner |
+| 1226–1270 | `commitOrRestore` (6 s stall restore) and `takeTurn` (**client RNG at 1258–1259**) |
+| 1271–1440 | dice tumble, throw and walk animation |
+| 1441–1942 | reveal, splash, stage advance, job, exam, card and rest animations |
+| 1943–2093 | result screen and rank ceremony |
+| 2155–3091 | panel builders (event, status, job, exam, result, hand, pause) and active toggles |
+
+Effects inventory: LifeScene has 31 tween or particle call sites, MenuScene 11 and `lifeChrome.ts` 6. There are 4 particle emitters: exam burst `LifeScene.ts:1846`, `starBurst` 2209, `puffBurst` 2217 and `confetti` 2538. There is 1 geometry mask (749). There are 0 shaders, 0 pre/post FX, 0 camera effects and 0 physics. BirdScene has 0 tweens.
+
+### 0.3 Online sync: the single `rooms/life` document
+
+- **Shape** (`src/core/life/room.ts:28-35`): `{phase:'lobby'|'playing', seats:(clientId|null)[4], names:(string|null)[4], owners:clientId[], state:LifeState|null, version:int}`.
+- **Who writes:** every client writes the whole document through `runTransaction` (`src/firebase.ts:89-98`). The transaction rejects the write if `version` moved. Writers: lobby claim, release, start and reset (`LifeLobbyScene.ts:98,105,249,267,278`), turn actions (`LifeScene.ts:1241`) and reset from the result screen or pause menu (`LifeScene.ts:2528,2569,2842`).
+- **Write frequency:** one write per action. A turn is `spin` plus up to two `advance` reveal steps (`state.ts:505,525-533`), plus job, exam, card and rest actions. Model estimate: about 95 writes per player per game (5 stages × 29 squares ÷ 3.5 average roll ≈ 41 spins, plus about 50 advances, plus about 5 others), so **about 380 writes for a 4-player game**.
+- **Conflicts:** optimistic version check only. A rejected write calls `restore()` (`LifeScene.ts:1226-1250`). The lobby just logs (`LifeLobbyScene.ts:275-280`).
+- **Turn ownership:** checked **only on the client** (`isMyTurn`, `room.ts:248-253`). The rules check shape and `version == old+1` and nothing else (`firestore.rules:9-45`).
+- **Randomness:** the client rolls (`Math.random`, `LifeScene.ts:1258-1259,2487,2993`), so a modified client picks its own rolls and card draws.
+- **Disconnects:** no presence. `tableStalled` shows a "waiting on X" banner after 10 s with no change (`src/ui/lifeStall.ts:1-17`). The only way out is リセット, which anyone can press at any time.
+- **Identity in the room:** `clientId` is a random UUID in localStorage (`src/core/clientId.ts`).
+
+### 0.4 Leaderboard (青鳥 only)
+
+- Storage is `leaderboards/{gameKey}.entries[]`, top 5 of `{name, score, at}` (`functions/src/core.ts:1-18`).
+- The write path is the callable `submitScore` (`functions/src/index.ts:16-40`, `maxInstances: 1`). It validates `gameKey ∈ {'bird'}`, `score` as an integer 1–999 and the name at 1–10 code points with control characters stripped. Firestore rules deny client writes (`firestore.rules:4-7`).
+- Anti-cheat: none beyond the range check. There is no auth and no run token, `enforceAppCheck` is not set, and any caller can post 999. Names aren't unique, so anyone can post as anyone.
+- Reads: `fetchTop` on the menu (`MenuScene.ts:361-365`) and at game start (`BirdScene.ts:133`). The live board has 5 entries (screenshot `asis-ranking-live.png`).
+
+### 0.5 Auth and identity
+
+- **No Firebase Auth anywhere.** The project's Identity Toolkit config returns `CONFIGURATION_NOT_FOUND`, which means Auth was never set up (admin v2 `projects/aoharu-34d5b0/config`, 2026-12-26).
+- A player is a localStorage `aoharu:clientId` UUID (`src/core/clientId.ts:1-22`) plus a free-text name (`aoharu:life:name`, `src/core/playerName.ts:1`).
+- What follows for ranking and friends: no stable or verifiable identity exists, rules can't say "only you", and clearing storage starts a new player.
+
+### 0.6 Rules
+
+| Path | Allows | Gap |
+|---|---|---|
+| `leaderboards/{gameKey}` (`:4-7`) | read by anyone, no client writes | unauthenticated reads with no cap (cost) |
+| `rooms/life` (`:9-15`) | read by anyone; anyone may create or update if the shape is valid and `version+1`; no delete | **anyone can rewrite seats, owners and state, or reset** |
+| `suggestions/{id}` (`:47-50, 52-65`) | create only, text 1–40, enum stage and tier, `createdAt == request.time` | no rate limit (spam costs writes) |
+| everything else (`:67-69`) | denied | n/a |
+
+There are no Storage or RTDB rules files (`firebase.json`). The RTDB Management API is disabled on the project, so no RTDB instance is in use.
+
+### 0.7 Cloud Functions and the platform
+
+- `submitScore` is gen2 on nodejs24, Cloud Run service `submitscore` revision `submitscore-00012-von`, base image `serverless-runtimes/google-24-full/runtimes/nodejs24` (`gcloud run services describe`, 2026-12-26).
+- For context only: the nightly `deployed-image` job (`.github/workflows/audit-nightly.yml`, Trivy HIGH/CRITICAL) fails on known Go stdlib CVEs in the buildpacks launcher inside that image. Nothing in this plan changes that, but every new function adds another image the job must scan (see R9).
+- **App Check:** enforcement is `UNENFORCED` for both Firestore and Identity Toolkit (`firebaseappcheck v1 services`, 2026-12-26). The client initializes reCAPTCHA Enterprise (`src/firebase.ts:29-42`).
+- Billing is enabled (Blaze). Whether a budget alert exists is **unknown**: the Budget API can't be read with the current credentials.
+
+### 0.8 Measured usage and cost exposure
+
+Measured (Cloud Monitoring, 42 days to 2026-12-26): **8 Firestore document reads, 0 writes, 1 `submitscore` request**.
+
+| Scenario (assumptions) | Reads/day | Writes/day | Firestore $/month |
+|---|---|---|---|
+| Today (measured) | 0.2 | 0 | $0 |
+| Launch: 20 four-player games plus 200 bird sessions per day | 40,420 | 8,020 | $0 (inside the 50k reads / 20k writes daily free tier) |
+| 10x: 200 games plus 2,000 sessions per day | 404,200 | 80,200 | about $6.1 ($4.0 reads + $2.1 writes) |
+| Abuse: one script reading `leaderboards/bird` 50 times a second | 4.3 M | 0 | about $49 |
+
+Model: about 2,000 reads and 400 writes per 4-player game. Each of about 400 commits costs 1 transaction read, 1 write, and 4 listener reads. A bird session costs about 2.1 reads. Rates: free tier 50,000 reads, 20,000 writes and 20,000 deletes per day ([Firestore pricing](https://cloud.google.com/firestore/pricing), checked 2026-12-26). Tokyo rates of $0.038 per 100k reads and $0.115 per 100k writes come from a third party ([dev.to, data as of 2025-07-09](https://dev.to/apstndb/is-spanner-really-that-expensive-the-surprising-break-even-point-with-firestore-2ma9)). **Confirm them against the official Tokyo row.**
+
+### 0.9 Tests and CI
+
+- 50 web test files with **1,416 passing tests** (`vitest run --dir src`). Functions have 3 files with **34 tests**, plus an emulator suite (`functions/src/__tests__/submitScore.emulator.ts`) run in CI with `firebase-tools@15.28.2 emulators:exec`. Test runs: 2026-12-26.
+- Tests mock `phaser` (9 files, for example `src/__tests__/lifeStatus.test.ts:25`) and call scene methods on stub objects.
+- **There are no Firestore rules tests.**
+- CI (`ci.yml`) runs lint, test, build and the functions typecheck, then functions on Node 24, the emulator job, `pnpm audit --prod`, and the action-pin checker. `deploy.yml` deploys hosting, functions and rules on push to main. The nightly audit adds the dev audit, the deployed-image SBOM scan and the runtime check.
+
+## 1. Comparisons and recommendations
+
+### 1.1 Phaser 4 vs staying on Phaser 3
+
+| | Stay on 3.90.0 | Upgrade to 4.3.x |
+|---|---|---|
+| Status | 3.90 (2025-05-23) is "very likely the last v3"; only browser-break fixes are promised ([phaser.io](https://phaser.io/news/2025/05/phaser-v390-released)) | 4.0.0 shipped 2026-04-10; 4.3.0 shipped 2026-12-10 ([changelog](https://raw.githubusercontent.com/phaserjs/phaser/HEAD/changelog/v4/4.0/CHANGELOG-v4.0.0.md), [4.3.0](https://newreleases.io/project/npm/phaser/release/4.3.0)) |
+| Effects | v3 preFX/postFX | One filter system on any object or camera (glow, blur, masks) ([migration guide](https://raw.githubusercontent.com/phaserjs/phaser/HEAD/changelog/v4/4.0/MIGRATION-GUIDE.md)) |
+| Breaking changes that hit this code | none | 1 `createGeometryMask` (`LifeScene.ts:749`) becomes the mask filter; 7 `setTint(` call sites need checking under the new tint modes; 7 `generateTexture` and 2 `textures.createCanvas` call sites need checking under the new renderer. No pipelines, FX, physics or compressed textures are used. |
+| Plugins | none used | none used. If Spine is ever added, `spine-phaser-v4` needs Phaser ≥ 4.2.1 ([esotericsoftware](https://esotericsoftware.com/spine-phaser)). |
+| Effort and risk | 0 now; growing drift | about 1 PR. The risk is pixel differences in the procedural textures, which harness screenshots catch. |
+
+**Recommendation: upgrade to Phaser 4, after the LifeScene split and before the effects work** (PR 2.1). The effects goal is the main reason: building them on v3 FX means building them twice. The trade-off is one PR of renderer risk on a frozen-but-stable v3 codebase.
+
+### 1.2 Rive vs Spine vs Phaser built-ins
+
+| | Rive | Spine | Built-ins (tweens, particles, v4 filters, sprite sheets) |
+|---|---|---|---|
+| Phaser runtime | none official; the documented path is an offscreen canvas copied into a texture, with input mapped by hand ([Phaser forum](https://phaser.discourse.group/t/phaser-need-rive-animator-support/13132)) | official `spine-phaser-v4` 4.3.13 | built in |
+| Cost | free tier puts a Rive splash on runtime exports. Paid plans are about $9–$120 per seat per month, from third-party listings ([rive.app/pricing](https://rive.app/pricing)). | Editor about $69 Essential, and Professional listed as $369 on the official page vs $379 in third-party listings ([purchase](https://esotericsoftware.com/spine-purchase)). Shipping a game needs a license. | $0 |
+| Bundle | the WASM runtime is about 1.67 MB uncompressed (the table's labels are garbled; [runtime sizes](https://rive.app/docs/runtimes/runtime-sizes.md)) | runtime plus atlas per character | +0 |
+| Workflow fit | needs an animator and the Rive editor | needs rigged art. Today's art is SVG icons (`public/life-icons/*.svg`). | code-driven, testable as pure "cue plans" |
+
+**Recommendation: neither for now. Use Phaser built-ins.** No animator exists, there is no rigged character art, and the effects asked for (impacts, bursts, glows, transitions) are what tweens, particles and filters do. The trade-off is no skeletal character animation. If animated portraits become a goal, Spine is the one to pick, since it has an official v4 runtime (D2).
+
+### 1.3 Firestore vs Realtime Database vs a WebSocket service
+
+| | Firestore + callable Functions (+ RTDB presence) | Realtime Database only | Colyseus (self-hosted on Cloud Run, or Colyseus Cloud) |
+|---|---|---|---|
+| Latency for turn-based | listener fan-out within about a second; cold starts add seconds unless `minInstances ≥ 1` (D8) | lower | lowest (live socket) |
+| Presence | not native; the official pattern is RTDB `onDisconnect` mirrored into Firestore ([guide](https://firebase.google.com/docs/firestore/solutions/presence)) | native `onDisconnect` ([docs](https://firebase.google.com/docs/database/web/offline-capabilities)) | native (socket lifetime) |
+| Rooms and matchmaking | documents plus queries with `limit` | paths, weak queries | built-in rooms; filter-based matchmaking ([third-party review](https://gsb.supercraft.host/blog/colyseus-vs-managed-backend/)) |
+| Ranking and friends | queries, `in` lookups, already in use | awkward ordering and pagination | needs a separate database anyway |
+| Cost model | per operation; $0 at launch scale (§0.8) | 10 GB/month downloads free then about $1/GB, $5/GB stored ([pricing](https://firebase.google.com/pricing)) | Cloud Run Tier 1 at about $0.000018–0.000024 per vCPU-s, sockets capped at 60 min per request ([websockets](https://docs.cloud.google.com/run/docs/triggering/websockets)); Colyseus Cloud from $15/month ([pricing](https://www.colyseus.io/pricing)) |
+| Security | rules plus Auth plus App Check. All writes go through functions. | rules plus Auth | your own auth glue for Firebase tokens |
+| Ops | none new | a second database to migrate | a server to deploy, scale, reconnect and patch, plus another image for the nightly audit |
+| Fit with today | high (same SDK, rules, emulator CI) | rewrite of the sync layer | rewrite plus new infrastructure |
+
+**Recommendation: stay on Firestore. Move authority into a callable `lifeAction` function, and add RTDB only for presence.** Four-player turn-based play doesn't need sockets, and ranking and friends need Firestore queries anyway. The trade-off is about 1 s of fan-out latency and possible cold starts, which D8 covers.
+
+## 2. Target architecture
+
+```
+client (Phaser 4) --callable lifeAction{roomId, action, expectedSeq}--> Cloud Function (auth uid, App Check)
+      ^                                                                    | tx: read room, check turn owner,
+      | onSnapshot rooms/{roomId} (read-only to clients)                   |     server RNG, reduce(), seq+1
+      |                                                                    v
+      +------------------------------------------------------------- Firestore rooms/{roomId}
+client --RTDB status/{uid} + onDisconnect--> RTDB --(function mirror)--> rooms/{roomId}.presence
+match end -> function writes scores/{game}/{period}/{uid} and the top-N cache doc
+friends   -> callable addFriend / respondFriend -> users/{uid}/friends/{fid}
+```
+
+Data model (new):
+
+| Path | Writer | Readers |
+|---|---|---|
+| `users/{uid}` `{name, friendCode, createdAt, legacyClientId?}` | function | self; name and code readable by friends |
+| `friendCodes/{code}` → `{uid}` | function | none (lookups happen in a function) |
+| `users/{uid}/friends/{fid}` `{since}` and `users/{uid}/requests/{fid}` | function | self |
+| `rooms/{roomId}` = today's Room plus `{code, hostUid, members[], seq, turnDeadline, updatedAt, presence{}}` | function | members, and the open lobby list |
+| `leaderboards/{game}` `{entries[]}` (top-N cache, **same shape as today**) | function | anyone |
+| `scores/{game}_{period}/entries/{uid}` `{name, best, at}` with period `all` or `2026-W52` | function | anyone (`limit`-ed queries) |
+
+## 3. Phased plan (PR-sized)
+
+Order: phase 0 → 1 → 2 can ship to users without Auth. Phase 3 is the identity and authority cutover. Phases 4 and 5 depend on phase 3.
+
+### Phase 0: safety net
+
+### Task 0.1: Firestore rules tests that pin today's rules
+
+**Files:** Create `rules/__tests__/firestore.rules.emulator.ts`. Modify `vitest.emulator.config.ts:5` (add the `rules/**/*.emulator.ts` include), `package.json` (devDependency `@firebase/rules-unit-testing`), and `.github/workflows/ci.yml:96` (`--only functions,firestore` already starts Firestore, so no change is needed there).
+
+- [ ] **Step 1: Write the failing tests.** Cover the current behaviour, including the gaps, so later PRs flip them on purpose:
+```ts
+it('denies client writes to leaderboards', () => assertFails(setDoc(doc(anon, 'leaderboards/bird'), { entries: [] })));
+it('allows any client to reset rooms/life today', () => assertSucceeds(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 2 })));
+it('rejects a suggestion longer than 40 chars', () => assertFails(addDoc(collection(anon, 'suggestions'), { ...validSuggestion, text: 'x'.repeat(41) })));
+```
+- [ ] **Step 2:** Run `npx firebase-tools@15.28.2 emulators:exec --only firestore --project demo-aoharu "pnpm test:emulator"`. Expected: FAIL (the module is missing).
+- [ ] **Step 3:** Add the dependency and the include, then write the rest of the cases (all four match blocks).
+- [ ] **Step 4:** Re-run. Expected: PASS. CI's `functions-emulator` job runs the tests.
+- [ ] **Step 5:** Commit `test: pin current Firestore rules with emulator tests`.
+
+Risk: low. Rollback: revert. Migration: none. Cost: $0.
+
+### Task 0.2: Scenario harness for visual checks
+
+**Files:** Create `tools/harness/index.html`, `tools/harness/harness.ts`, `tools/harness/fakeFirebase.ts`, `tools/harness/vite.config.ts`, `tools/harness/scenarios.ts` and `src/__tests__/harnessScenarios.test.ts`. Modify `package.json` (scripts `harness`, `shots`) and `biome.json:8` (add `tools/**` to `files.includes`).
+
+**Interfaces:** Produces `scenarioRoom(name: 'lobby' | 'game' | 'event' | 'result'): Room` from `tools/harness/scenarios.ts`. Phases 1 and 2 use it for before/after screenshots.
+
+- [ ] **Step 1: Failing test.** `expect(isRenderable(scenarioRoom('game'))).toBe(true)`, `expect(scenarioRoom('lobby').seats.filter(Boolean)).toHaveLength(3)`, and `expect(scenarioRoom('result').state?.finished).toBe(true)`.
+- [ ] **Step 2:** Run `pnpm vitest run src/__tests__/harnessScenarios.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Build `scenarioRoom` from `createRoom`, `claimSeat`, `startMatch`, `applySpin` and `applyAdvance` (`src/core/life/room.ts`). Alias `../firebase` to the fake module in the harness Vite config. A working prototype of this harness produced the as-is images on the plan page; it was not committed.
+- [ ] **Step 4:** PASS. `pnpm shots` writes PNGs of the 4 scenarios at 420×912.
+- [ ] **Step 5:** Commit `test: add life scenario harness for screenshots`.
+
+Risk: low. Rollback: revert. Migration: none. Cost: $0.
+
+### Task 0.3 (ops, user-approved, no PR): guardrails
+
+A budget alert at $5/month (D11), a check of App Check metrics in the console, and registering the dev App Check debug token (memory: appcheck-debug-token-unregistered). Do these before Phase 3 enforces App Check.
+
+### Phase 1: refactor LifeScene (3,092 lines → under 1,000)
+
+Every task keeps behaviour unchanged, which the existing 1,416 tests and harness screenshots before and after confirm.
+
+### Task 1.1: Pure turn-animation classifier
+
+**Files:** Create `src/core/life/turnPlan.ts` and `src/__tests__/turnPlan.test.ts`. Modify `src/scenes/LifeScene.ts:932-1018`.
+
+**Interfaces:** Produces `turnPlan(log: TurnLog, drawn: TurnLog | null, drawnStage: number, stage: number): 'final' | 'reveal' | 'card' | 'bought' | 'rest' | 'job' | 'exam' | 'walk'`.
+
+- [ ] **Step 1: Failing test.** For a `log` with `card` set, expect `'card'`. For `bought` with `roll === 0`, expect `'bought'`. For the same turn with `step 2`, expect `'final'`. For the same turn with `step 0`, expect `'reveal'`. For a plain spin, expect `'walk'`.
+- [ ] **Step 2:** `pnpm vitest run src/__tests__/turnPlan.test.ts` fails.
+- [ ] **Step 3:** Move the `isSameTurn` and branch order from `LifeScene.ts:932-1018` into `turnPlan`. `playTurn` then switches on the result.
+- [ ] **Step 4:** PASS, and the full `pnpm test` passes.
+- [ ] **Step 5:** Commit `refactor(life): extract turn animation classifier`.
+
+### Task 1.2: Room session (net boundary)
+
+**Files:** Create `src/net/roomSession.ts` and `src/__tests__/roomSession.test.ts`. Modify `src/scenes/LifeScene.ts:836-931,1149-1176,1226-1250` and `src/scenes/LifeLobbyScene.ts:127-131,275-280`.
+
+**Interfaces:** Produces `interface RoomBackend { subscribe(onRoom: (r: Room | null) => void, onError: (e: Error) => void): () => void; commit(next: Room, expectedVersion: number): Promise<boolean> }` and `createRoomSession(backend: RoomBackend, clock: () => number): RoomSession` with `commitOrRestore(next: Room, restore: () => void): void`, `stalled(waitingOnOther: boolean, animating: boolean, queued: number): boolean`, and `dispose(): void`. Phase 3 swaps the backend for `lifeAction`.
+
+- [ ] **Step 1: Failing tests.** `restore` is called once when `commit` resolves `false`. `restore` is called after 6,000 ms when the version hasn't moved (`COMMIT_STALLED_MS`, `LifeScene.ts:205`). `restore` is not called when a newer version arrives first. `stalled` becomes true at 10,000 ms (`STALL_MS`, `lifeStall.ts:1`).
+- [ ] **Steps 2–4:** fail, implement with a fake backend and clock, pass.
+- [ ] **Step 5:** Commit `refactor(life): move room sync into RoomSession`.
+
+### Task 1.3: Effects module
+
+**Files:** Create `src/ui/life/fx.ts` and `src/__tests__/lifeFx.test.ts`. Modify `LifeScene.ts:1271-1440` (dice and walk), `1703-1750` (splash), `2010-2093` (ceremony), and the emitters at `1846,2209,2217,2538`.
+
+**Interfaces:** Produces `createLifeFx(scene: Phaser.Scene, layers: { board: Container; overlay: Container }): LifeFx` with `throwDie(roll: number, done: () => void)`, `walk(token: Image, squares: number[], player: number, done: () => void)`, `burst(kind: 'star' | 'puff' | 'exam', x: number, y: number)`, `confetti(on: boolean)` and `stopAll()`. Also produces the pure `walkPath(from: number, to: number, player: number): {x: number; y: number}[]`.
+
+- [ ] **Step 1: Failing test.** `walkPath(3, 6, 0)` has length 3 and ends at `tokenCenter(6, 0)`. `stopAll` kills every tween it started (stub scene; memory: killTweensOf strands properties, so assert that alpha and scale end at rest).
+- [ ] **Steps 2–5:** fail, move the code, pass, commit `refactor(life): extract effects into LifeFx`.
+
+### Task 1.4: Overlay panels
+
+**Files:** Create `src/ui/life/panels/{event,status,hand,job,exam,result,pause}.ts` and `src/__tests__/lifePanels.test.ts`. Modify `LifeScene.ts:2155-2590,2588-3091`.
+
+**Interfaces:** Each panel exports `create(scene, deps): Panel` with `Panel = { container: Container; setActive(active: boolean): void; render(view: unknown): void }`.
+
+- [ ] **Step 1: Failing test.** `setActive(false)` calls `disableInteractive()` on every button in the panel, and `setActive(true)` restores `setInteractive()` (memory: phaser-hidden-container-input).
+- [ ] **Steps 2–5:** fail, move one panel per commit, pass, commit `refactor(life): split overlay panels`. Done when `wc -l src/scenes/LifeScene.ts` is under 1000.
+
+Phase 1 risk: medium (behaviour drift). Rollback: revert per task. Migration: none. Cost: $0.
+
+### Phase 2: engine and effects
+
+### Task 2.1: Phaser 4 upgrade (blocked by D1)
+
+**Files:** Modify `package.json:17` (`"phaser": "^4.3.0"`), `pnpm-lock.yaml`, `src/ui/life/panels/status.ts` (the portrait mask that was `LifeScene.ts:749` becomes the v4 mask filter), the `setTint` call sites, and `src/main.ts:41-52` if config keys changed.
+
+- [ ] **Step 1: Failing test.** In `src/__tests__/gameConfig.test.ts`, assert `Phaser.VERSION.startsWith('4.')` (real import, not the mock).
+- [ ] **Step 2:** Fails on 3.90.0.
+- [ ] **Step 3:** Bump the version, fix the compile errors, and apply the mask filter as the [migration guide](https://raw.githubusercontent.com/phaserjs/phaser/HEAD/changelog/v4/4.0/MIGRATION-GUIDE.md) describes.
+- [ ] **Step 4:** `pnpm test && pnpm run build` pass. `pnpm shots` matches the 0.2 baseline by eye, with any differences listed in the PR. Record the new bundle size against 1,608 kB / 378.7 kB gzip.
+- [ ] **Step 5:** Commit `deps: upgrade Phaser to 4.3`.
+
+Risk: medium-high (renderer). Rollback: revert the PR. Hosting serves the previous bundle on redeploy. Migration: none. Cost: Hosting bytes change by the bundle delta.
+
+### Task 2.2: Effect cues, pass 1 (dice impact, landing glow, event card)
+
+**Files:** Create `src/ui/life/fxPlan.ts` and `src/__tests__/fxPlan.test.ts`. Modify `src/ui/life/fx.ts`.
+
+**Interfaces:** Produces `fxPlan(log: TurnLog, reducedMotion: boolean): FxCue[]` with `FxCue = { kind: 'shake' | 'dust' | 'glow' | 'burst' | 'flip' | 'deltaChip'; tier?: Tier; stat?: StatKey; amount?: number }`, and `particleBudget(active: number, requested: number): number` with a cap of `MAX_LIVE_PARTICLES = 120`.
+
+- [ ] **Step 1: Failing tests.** A `terrible` tier yields `shake` and a red `glow`. With `reducedMotion` true, no `shake` or `burst` cues appear. `particleBudget(100, 50) === 20`. Each stat delta in `event.effects` yields one `deltaChip`.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(life): richer landing and event effects`. Read `prefers-reduced-motion` with `matchMedia`.
+
+### Task 2.3: Effect cues, pass 2 (stage transition, ceremony, ambient petals)
+
+Same pattern: `fxPlan` gains `stageWipe`, `podium` and `ambient` cues. Test: the ceremony emits at most `MAX_LIVE_PARTICLES` and the ambient cue is off when `reducedMotion` is true. Commit `feat(life): stage and ceremony effects`.
+
+Phase 2 migration: none. Cost: $0 server-side.
+
+### Phase 3: identity and authoritative online
+
+### Task 3.1: Shared life core for functions (blocked by D6)
+
+**Files:** Move `src/core/life/*.ts` and `src/core/leaderboard.ts` to `packages/life-core/src/`. Modify `pnpm-workspace.yaml:1-2` (add `packages/*`), the imports in `src/**`, `functions/package.json` (dependency `"@aoharu/life-core": "workspace:*"`) and `functions/tsconfig.json`.
+
+- [ ] **Step 1: Failing test.** `functions/src/__tests__/lifeCore.test.ts` imports `reduce` from `@aoharu/life-core` and asserts that a spin moves a player.
+- [ ] **Steps 2–5:** fail, move the files and keep the web tests green, pass, commit `refactor: share life core with functions`.
+
+Risk: medium (the functions bundle and deploy must include the workspace package, which the emulator job and a `firebase deploy --only functions` dry run verify). Rollback: revert.
+
+### Task 3.2: Anonymous Auth on the client (blocked by D5; console step: enable the Anonymous provider)
+
+**Files:** Create `src/auth.ts` and `src/__tests__/auth.test.ts`. Modify `src/firebase.ts:20-50` (`getAuth`, `connectAuthEmulator`), `src/scenes/LifeScene.ts:433` and `src/scenes/LifeLobbyScene.ts:71` (`getClientId()` becomes `await currentUid()`), and `firebase.json` (auth emulator on port 9099).
+
+**Interfaces:** Produces `currentUid(): Promise<string>` (it signs in anonymously once and caches the result) and `legacyClientId(): string | null` (reads `aoharu:clientId` without minting one).
+
+- [ ] **Step 1: Failing test.** With a mocked `firebase/auth`, `currentUid()` calls `signInAnonymously` once across two calls and returns the uid. `legacyClientId()` returns the stored UUID or `null`.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat: anonymous Firebase Auth identity`.
+
+Migration: the first sign-in records `legacyClientId` in `users/{uid}` (Task 5.1). Old clients keep working until Task 3.3 changes the rules. Cost: Anonymous Auth is Tier 1, with a free allowance of about 50k MAU ([Identity Platform pricing](https://cloud.google.com/identity-platform/pricing)), so $0.
+
+### Task 3.3: `lifeAction` callable and multi-room data (cutover)
+
+**Files:** Create `functions/src/lifeAction.ts`, `functions/src/__tests__/lifeAction.test.ts` and `functions/src/__tests__/lifeAction.emulator.ts`. Modify `functions/src/index.ts` (export), `firestore.rules:9-45` (rooms become client read-only), `rules/__tests__/firestore.rules.emulator.ts` (flip the "anyone can reset" case to `assertFails`), `src/firebase.ts:74-98` (`RoomBackend` implemented by the callable), and `src/net/roomSession.ts`.
+
+**Interfaces:** Produces `lifeAction({ roomId: string; expectedSeq: number; action: { type: 'create' } | { type: 'join'; code: string; seat: number; name: string } | { type: 'leave' } | { type: 'start' } | { type: 'spin' } | { type: 'advance' } | { type: 'choose'; job: string } | { type: 'exam' } | { type: 'buy' } | { type: 'play'; card: string; target?: number; face?: number } | { type: 'rest' } | { type: 'skip' } | { type: 'reset' } }): { seq: number }`. The server draws `roll` and `draw` with `crypto.randomInt` and `crypto.getRandomValues`.
+
+- [ ] **Step 1: Failing tests (unit, with the reducer from `@aoharu/life-core`).**
+```ts
+it('rejects a spin from a uid that does not own the turn', async () => expect(run(uidB, { type: 'spin' })).rejects.toThrow('permission-denied'));
+it('ignores client-supplied roll', async () => { const r = await run(uidA, { type: 'spin', roll: 6 } as never); expect(r.state.last.roll).toBeGreaterThanOrEqual(1); expect(r.state.last.roll).toBeLessThanOrEqual(6); expect(rng).toHaveBeenCalled(); });
+it('rejects a stale expectedSeq', async () => expect(run(uidA, { type: 'spin' }, { expectedSeq: 0 })).rejects.toThrow('aborted'));
+it('only the host may reset', async () => expect(run(uidB, { type: 'reset' })).rejects.toThrow('permission-denied'));
+```
+- [ ] **Step 2:** `pnpm exec vitest run functions/src` fails.
+- [ ] **Step 3:** Implement it as a transaction: read the room, check that the uid is a member and owns the turn, call `reduce`, then write `seq+1` and `updatedAt`. Rules: `rooms/{roomId}` allows `read: if request.auth != null` and `write: if false`. `rooms/life` gets `write: if false`.
+- [ ] **Step 4:** Unit, emulator and rules tests pass.
+- [ ] **Step 5:** Commit `feat(life): server-authoritative lifeAction and per-room documents`.
+
+Risk: **high** (cutover). Rollback: revert the PR. That restores the old rules and client together, because `deploy.yml` ships both in one run. Migration: `rooms/life` is ephemeral and saw 0 writes in 42 days, so the deploy resets it (D7) and leaves it read-only for cached old bundles, which then show `せつぞくできません`. Cost: about 380 invocations per game, 2.28 M per month at 10x. The first 2 M are free, then about $0.40 per million, so about $0.11. Reads and writes per commit are unchanged (§0.8).
+
+### Task 3.4: Lobby with codes, open rooms and invites (UI)
+
+**Files:** Modify `src/scenes/LifeLobbyScene.ts` (room list plus a code entry). Create `src/core/life/lobbyView.ts` and `src/__tests__/lobbyView.test.ts`.
+
+**Interfaces:** Produces `lobbyView(rooms: RoomSummary[], friends: Set<string>, now: number): { friendRooms; openRooms; }`. It sorts friend rooms first and drops rooms idle for more than 1 h.
+
+- [ ] **Step 1: Failing test.** A room with `updatedAt` older than now − 3,600,000 ms is excluded. Friend rooms come first. The query is capped at `limit(20)`, asserted on the query builder.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(life): room lobby with codes`.
+
+Cost: the lobby listener reads up to 20 documents, plus 1 read per change.
+
+### Task 3.5: Presence, turn deadline and skip (blocked by D4)
+
+**Files:** Create `src/net/presence.ts`, `functions/src/presenceMirror.ts`, `src/core/life/deadline.ts`, `src/__tests__/deadline.test.ts` and `database.rules.json`. Modify `firebase.json` (database rules plus the emulator), `src/ui/lifeStall.ts` (replaced by presence plus the deadline), and the turn banner in the status panel.
+
+**Interfaces:** Produces `canSkip(room: Room, now: number, presence: Record<string, 'online' | 'offline'>): boolean` and `TURN_SECONDS = 60`.
+
+- [ ] **Step 1: Failing test.** `canSkip` is false at `turnDeadline - 1` and true at `turnDeadline` when the current owner is offline. It is false for an online owner until `turnDeadline + 30_000`. It is false when the room is finished.
+- [ ] **Steps 2–5:** fail, implement (`onDisconnect().set('offline')` on `status/{uid}`, with the mirror function writing `rooms/{roomId}.presence.{uid}`), pass, commit `feat(life): presence and turn deadline`.
+
+Cost: RTDB data is a few bytes per status change, inside the 10 GB/month free download allowance. The mirror function adds 2 invocations per connect or disconnect.
+
+### Task 3.6: Enforce App Check (blocked by D10)
+
+**Files:** Modify `functions/src/index.ts:16` and `functions/src/lifeAction.ts` (`enforceAppCheck: true`). The console step is turning on Firestore and RTDB enforcement.
+
+- [ ] **Step 1: Failing test.** In the emulator test, a call with no App Check token gets `unauthenticated`.
+- [ ] **Steps 2–5:** implement, pass, commit `feat: enforce App Check on callables`.
+
+Risk: medium (locks out unregistered dev tokens). Rollback: flip the flag back.
+
+### Phase 4: ranking
+
+### Task 4.1: Per-player scores keyed by uid, with a legacy-compatible top-N cache
+
+**Files:** Modify `functions/src/core.ts` (`applyScore` keyed by uid), `functions/src/index.ts:16-40` (require `request.auth`), and `src/firebase.ts:52-72`.
+
+**Interfaces:** Produces `applyBest(entries: Entry[], candidate: Entry & { uid: string }): { entries: Entry[]; qualified: boolean }`. Each uid holds at most one row. Legacy rows without a uid are kept until they are pushed out.
+
+- [ ] **Step 1: Failing tests.** The same uid posting 10 and then 20 leaves one row with 20. The same uid posting 20 and then 10 keeps 20 with `qualified: false`. The 5 legacy rows `{name, score, at}` survive a merge.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): one best score per player`.
+
+Migration: the existing `leaderboards/bird.entries` keep their shape. Old clients read them unchanged (D9).
+
+### Task 4.2: Bird run token (plausibility)
+
+**Files:** Create `functions/src/startRun.ts`. Modify `functions/src/index.ts` and `src/scenes/BirdScene.ts:221`.
+
+**Interfaces:** `startRun(): { runId: string }` stores `runs/{runId}` as `{uid, startedAt}`. `submitScore({ runId, score, name })` rejects when `now - startedAt < score * MIN_MS_PER_PIPE`. Take `MIN_MS_PER_PIPE` from `src/core/tuning.ts` (pipe spacing divided by scroll speed).
+
+- [ ] **Step 1: Failing test.** A score of 50 submitted 2 s after `startRun` is rejected. A reused `runId` is rejected.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): run tokens for bird scores`.
+
+Cost: +1 write and +1 read per run, which is negligible against the free tier.
+
+### Task 4.3: Life results, weekly and friends boards, and RankingScene
+
+**Files:** Modify `functions/src/lifeAction.ts` (at `finished`, write `rankPlayers` totals, `room.ts:562-575`). Create `src/scenes/RankingScene.ts`, `src/core/rankingView.ts` and `src/__tests__/rankingView.test.ts`. Modify `src/main.ts:51` and `src/scenes/MenuScene.ts`.
+
+**Interfaces:** `periodKey(date: Date): string` returns ISO weeks in Asia/Tokyo, such as `'2026-W52'`. `rankingView(rows: Row[], me: string): { top3; rest; mine: Row | null }`.
+
+- [ ] **Step 1: Failing tests.** `periodKey(new Date('2026-12-27T15:30:00Z'))` is `'2026-W53'`. The week crosses the year at the Tokyo midnight boundary, so pin both sides. `mine` is pinned when the player ranks outside the top 50. The friends board uses chunks of at most 30 uids per `in` query.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): ranking screen with weekly and friends boards`.
+
+Cost: the screen reads up to 50 rows, plus `ceil(friends/30)` queries.
+
+### Phase 5: friends
+
+### Task 5.1: Profiles and friend codes
+
+**Files:** Create `functions/src/friends.ts` (`ensureProfile`, `addFriend`, `respondFriend`, `removeFriend`) and `functions/src/__tests__/friends.test.ts`. Modify `firestore.rules` (users, friends and requests can only be read by their owner, and nobody writes them from a client) and the rules tests.
+
+**Interfaces:** `ensureProfile({ name, legacyClientId? }): { friendCode: string }` makes an 8-character code from an alphabet without 0, O, 1 or I. `addFriend({ code })` creates `users/{target}/requests/{me}`. `respondFriend({ from, accept })` creates both `friends` documents in one transaction. The cap is `MAX_FRIENDS = 50`.
+
+- [ ] **Step 1: Failing tests.** Adding yourself is rejected. A duplicate request is idempotent. Accepting makes both sides list each other. The 51st friend is rejected. A rules test checks that uid A can't read `users/B/friends`.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(friends): profiles, codes and requests`.
+
+### Task 5.2: Friends screen, invites and account linking (blocked by D5)
+
+**Files:** Create `src/scenes/FriendsScene.ts`, `src/core/friendsView.ts` and `src/__tests__/friendsView.test.ts`. Modify `src/auth.ts` (`linkWithGoogle()` through `linkWithPopup`, keeping the uid).
+
+- [ ] **Step 1: Failing test.** `friendsView` puts online friends first and shows the guest banner only while `user.isAnonymous`. An invite produces the share text `あおはる 人生ゲーム コード XXXX` and calls `navigator.share`, falling back to the clipboard.
+- [ ] **Steps 2–5:** fail, implement, pass, commit `feat(friends): friends screen and invites`.
+
+Cost: 1 listener on your own friends subcollection (at most 50 documents).
+
+## 4. Risks
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|---|
+| R1 | Cutover (3.3) breaks old cached clients | high | low (unreleased game) | the rules deny old writes with a clear error, and old and new ship in one deploy |
+| R2 | Phaser 4 renderer changes procedural textures | medium | medium | harness screenshots before and after (0.2), one PR, easy revert |
+| R3 | Cold starts make turns feel slow | medium | medium | D8 (`minInstances: 1` on `lifeAction` costs about one idle instance) and an optimistic "rolling…" animation |
+| R4 | Refactor drift in LifeScene | medium | medium | 1,416 existing tests, small tasks, harness |
+| R5 | Anonymous players lose friends or rank when storage is cleared | high | medium | Google linking (5.2) and an up-front banner |
+| R6 | App Check enforcement locks out dev or legit users | low | high | register the debug token first and watch the metrics for 7 days (D10) |
+| R7 | Abuse reads drive cost (unauthenticated reads with no cap) | low | medium | Auth on reads, App Check, a budget alert (0.3) |
+| R8 | Tokyo rates in §0.8 are third-party | n/a | low | confirm on the official page before budgeting |
+| R9 | Each new function is another image for the nightly Trivy job, which already fails on buildpacks Go CVEs | high | low | group callables in one codebase and extend `deployed-image` to loop over the services |
+| R10 | Friend names and room names expose offensive text | medium | medium | reuse `sanitizeName`, and decide on a word filter (D12) |
+
+## 5. Decisions for the user (recommended answer first)
+
+| # | Decision | Recommended | Why | Trade-off |
+|---|---|---|---|---|
+| D1 | Phaser 4? | **Yes, after Phase 1** | v3 is frozen at 3.90; v4 filters are the effects toolkit; little exposure (1 mask, 7 tints) | one PR of renderer risk |
+| D2 | Rive or Spine? | **Neither for now** | no rigged art or animator; built-ins cover the requested effects | no skeletal characters; Spine if that changes |
+| D3 | Online backend | **Firestore + callable functions** | fits ranking and friends queries, no new ops, $0 at launch scale | about 1 s fan-out latency, cold starts |
+| D4 | Presence | **RTDB `onDisconnect`** | official pattern, server-side disconnect detection | a second database in the project |
+| D5 | Identity | **Anonymous Auth + optional Google linking** | no sign-up friction, stable uid, linking keeps the uid | guests can lose data |
+| D6 | Sharing the reducer with functions | **pnpm workspace package `packages/life-core`** | one source of truth, already a pnpm workspace (`pnpm-workspace.yaml`) | deploy packaging must be checked |
+| D7 | Existing `rooms/life` at cutover | **Reset it and make it read-only** | ephemeral, 0 writes in 42 days | an in-progress game is lost (none expected) |
+| D8 | `minInstances` for `lifeAction` | **0 at launch, 1 if p95 latency exceeds 1.5 s** | no idle cost until it's needed | the first turn after idle is slow |
+| D9 | Legacy 青鳥 entries (5 rows, no uid) | **Keep until displaced** | no visible reset for players | they can never be claimed |
+| D10 | App Check enforcement | **After the debug token is registered and 7 days of metrics** | avoids a lockout | abuse stays possible meanwhile |
+| D11 | Budget alert | **$5/month alert on the project** | 10x is about $6/month, so an alert means abuse or a bug | email noise if growth is real |
+| D12 | Name moderation | **Existing sanitizer plus a small blocklist; no free-text chat** | friends and ranking show names to strangers | blocklists miss things |
+| D13 | Release 人生ゲーム from `?debug=true` | **After Phase 3** | the current room is unsafe in public (§0.3) | online play waits for the cutover |
