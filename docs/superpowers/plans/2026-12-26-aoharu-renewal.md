@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Keep aoharu 2D. Add richer effects, a cheat-resistant turn-based online mode with several rooms and presence, rankings for both games and friends, and do the refactoring first wherever it lowers the risk of those features.
+**Goal:** Keep aoharu 2D. Add richer effects, a cheat-resistant turn-based online mode with several rooms and presence, rankings for both games and friends. Do the refactoring and code hygiene first wherever they lower the risk of those features: split files, remove type escapes and private-access tests, delete stale docs and dead exports, untrack generated files, and audit the console calls.
 
 **Architecture:** Firebase stays the backend. The client stops writing game state: a callable Cloud Function owns turn order, dice and draw randomness, and every write to rooms, scores and friends. Players get a Firebase Anonymous Auth uid, with optional Google linking. Realtime Database is added only for presence (`onDisconnect`). Phaser 4's filters plus the existing tweens and particles provide the effects. No Rive or Spine.
 
@@ -22,7 +22,9 @@
 - Inset safe areas inside the Phaser scene. The canvas stays full-bleed (memory: safe-area-handled-in-scene).
 - Overlays must toggle `disableInteractive()`/`setInteractive()` along with their visibility, and DOM overlays must call `swallowGameInput` (memory).
 - Production changes (enabling Auth or RTDB, enforcing App Check, budgets) are console or IaC steps that the user approves. No PR changes production config by itself.
-- Out of scope here, and handled by a separate PR: the tests-only `useLiteralKeys` override in `biome.json:25-35`, the `/// <reference types="vite/client" />` in `src/vite-env.d.ts:1`, and the tracked `.github/scripts/__pycache__/*.pyc`.
+- Every implementer and worker invokes `unslop-code` before writing code and before reporting done. No file grows past about 400 lines and no function past about 40.
+- No type escapes (`as unknown`, `as any`, `@ts-*`). External data is parsed at the boundary. Tests use typed builders and fakes and never use bracket access to private members.
+- The one directive kept is `rules_version = '2';` (`firestore.rules:1`), which the rules language requires.
 
 ## Review Focus
 
@@ -31,6 +33,7 @@
 3. **Old client after cutover.** A cached old bundle subscribes to `rooms/life` and tries `commitRoom`. Expected: the rules deny the write, the old UI shows `せつぞくできません` (`src/scenes/LifeScene.ts:902-913`) and doesn't crash. Test: PR 3.3 rules test, legacy write denied.
 4. **Storage cleared.** An anonymous player clears storage and gets a new uid. Expected: friends and rank are gone, which the friends screen states up front (D5), and the old uid's scores stay as unlinked rows. Test: PR 5.1 view-model test for the guest banner.
 5. **Effects on a low-end phone.** Particle bursts during the ceremony overlap the confetti. Expected: the live particle count stays under the budget and frames hold. Test: PR 2.2, `particleBudget` caps the emitters.
+6. **Malformed or legacy room document.** A room document misses `names`, has `step: undefined`, or has a string where a number belongs, as old rooms and hand-edited documents do. Expected: `parseRoom` returns `null` or a normalized `Room`, and the scene shows `エラー` instead of throwing. Test: Task 1.5 moves today's 47 malformed-data cases onto `parseRoom(unknown)`.
 
 ---
 
@@ -122,7 +125,7 @@ There are no Storage or RTDB rules files (`firebase.json`). The RTDB Management 
 - `submitScore` is gen2 on nodejs24, Cloud Run service `submitscore` revision `submitscore-00012-von`, base image `serverless-runtimes/google-24-full/runtimes/nodejs24` (`gcloud run services describe`, 2026-12-26).
 - For context only: the nightly `deployed-image` job (`.github/workflows/audit-nightly.yml`, Trivy HIGH/CRITICAL) fails on known Go stdlib CVEs in the buildpacks launcher inside that image. Nothing in this plan changes that, but every new function adds another image the job must scan (see R9).
 - **App Check:** enforcement is `UNENFORCED` for both Firestore and Identity Toolkit (`firebaseappcheck v1 services`, 2026-12-26). The client initializes reCAPTCHA Enterprise (`src/firebase.ts:29-42`).
-- Billing is enabled (Blaze). Whether a budget alert exists is **unknown**: the Budget API can't be read with the current credentials.
+- Billing is enabled (Blaze). Whether a budget alert exists is **unknown**: the Budget API can't be read with the current credentials. PR #18 ("Drop stopBilling; keep maxInstances and use a native spend cap", 2026-08-29) suggests a spend cap was set in the console, so check it before acting on D11.
 
 ### 0.8 Measured usage and cost exposure
 
@@ -143,6 +146,41 @@ Model: about 2,000 reads and 400 writes per 4-player game. Each of about 400 com
 - Tests mock `phaser` (9 files, for example `src/__tests__/lifeStatus.test.ts:25`) and call scene methods on stub objects.
 - **There are no Firestore rules tests.**
 - CI (`ci.yml`) runs lint, test, build and the functions typecheck, then functions on Node 24, the emulator job, `pnpm audit --prod`, and the action-pin checker. `deploy.yml` deploys hosting, functions and rules on push to main. The nightly audit adds the dev audit, the deployed-image SBOM scan and the runtime check.
+
+### 0.10 Code hygiene baseline (the seven unslop items plus the vite reference)
+
+Each count below was checked on 0a18e7d on 2026-12-26 with the command shown.
+
+| # | Item | User's number | Verified | Command / source |
+|---|---|---|---|---|
+| 1 | Large files | LifeScene 3092 | **3,092** ✔. Source files over 400 lines: `LifeScene.ts` 3,092, `room.ts` 575, `state.ts` 533, `lifeChrome.ts` 500, `BirdScene.ts` 466, `board.ts` 458, `MenuScene.ts` 426. Test files over 400: `lifeStatus.test.ts` **3,227**, `lifeState.test.ts` **2,035**, `lifeRoom.test.ts` **1,759**, `lifeEvent.test.ts` **412** (next is `scripts/audit/__tests__/runtime.test.ts` at 395). 38 functions run over 40 lines: the longest are `isRenderable` at **292** (`room.ts:262-553`), `LifeScene.create` 144 (`:432-575`) and `reduce` 107 (`state.ts:408-514`). | `wc -l`; TypeScript AST scan over `git ls-files '*.ts'` |
+| 2 | `as unknown` | 57 | **57** ✔ (54 `as unknown as` and 3 plain `as unknown`/`as unknown[]`). By class: **production global access 2**, **external-data fixtures 47**, **test convenience 8** (table below). | `git grep -n "as unknown" -- '*.ts'` |
+| 3 | Bracket access to private members | ~104 | **104** private-member accesses in 8 files: `lifeStatus.test.ts` 86, `rewardOverlay` 4, `lifeLobbyRouting` 3, `lifeStall` 3, `lifeLobbyPrompt` 3, `rankingFlow` 3, `lifeBgmRecovery` 1, `menuBoards` 1. There are 10 more data-key brackets (`['last']`, `['stats']` and so on) that `biome check --write` rewrites. The override is `biome.json:25-35`. | regex `[\w)]\['name'\]` over the test dirs, matched against the `private` members of `src/scenes`, `src/ui` (114 hits in all) |
+| 4 | Stale docs | n/a | 31 files under `docs/superpowers/` (19 plans, 12 specs). **30 are implemented** (each maps to merged PRs #3–#99). Keeper: this plan. Nothing outside `docs/` refers to them: `git grep "docs/" -- ':!docs/'` is empty, and there is no CLAUDE.md or AGENTS.md. The only links are plan → spec inside `docs/`. | `git grep`, `git log` |
+| 5 | Tracked generated files | `.pyc` | 1 file: `.github/scripts/__pycache__/test_check_action_pins.cpython-310.pyc` (added in #84). `.gitignore` has no `__pycache__/`, `*.pyc` or `.DS_Store`. `git ls-files -ci --exclude-standard -x '__pycache__/' -x '*.pyc' -x '.DS_Store'` lists exactly that file. | `git ls-files` |
+| 6 | `console.*` | 12 | **12** ✔. 7 in `scripts/audit` (CLI output, consumed by `audit-nightly.yml`) and 5 browser `console.warn` calls. Keep or remove for each is in the table below. | `git grep -nE "console\." -- '*.ts' ':!*__tests__*'` |
+| 7 | Dead code | n/a | Tool: **knip 6.58.0** (ts-prune is in maintenance mode and points to knip; [ts-prune README](https://github.com/nadeesha/ts-prune)). Dry run with explicit entries: **0 unused files, 0 unused dependencies, 10 unused exports and 3 unused exported types**. All 13 are still used inside their own file, so the fix is to drop `export`, not delete code. Production mode (`--production`) adds **57 exports and 2 types used only by tests**; Task 1.6 deals with those. | `pnpm dlx knip@6.58.0 --config knip.json --no-progress` and the same with `--production` |
+| – | Vite reference | n/a | `src/vite-env.d.ts:1` is the only directive. Deleting the file and adding `"types": ["vite/client", "node"]` to `tsconfig.json` passes `tsc --noEmit`, `biome check` and 1,416 tests, verified in this worktree and then reverted. 0 source comments remain. | `pnpm exec tsc --noEmit` |
+
+`as unknown` by class:
+
+| Class | Count | Where | Replacement |
+|---|---|---|---|
+| Production global access | 2 | `src/firebase.ts:32` (`FIREBASE_APPCHECK_DEBUG_TOKEN`), `src/main.ts:56` (`window.game`) | `Object.assign(self, { FIREBASE_APPCHECK_DEBUG_TOKEN: true })` and `Object.assign(window, { game })`. Verified: `tsc` passes. Task C0. |
+| External-data fixtures (malformed or legacy Firestore documents fed to validators) | 47 | `lifeRoom.test.ts` 28, `lifeState.test.ts` 7, `lifeEvent.test.ts` 6, `lifeStatus.test.ts` 4, `lifeCards.test.ts:64` 1, `lifeTheme.test.ts:142` 1 | The validators take typed input (`isRenderable(room: Room)` `room.ts:262`, `revealStep(log: TurnLog)` `state.ts:518`, `othersLine` `lifeEvent.ts:12`, `turnKind` `:70`, `eventCue` `:103`, `dieIcon` `lifeTheme.ts:80`, `isMatchLive`, `nameAt`), so tests cast garbage into those types. They become parsers over `unknown` (`parseRoom`, `parseTurnLog`, `parseEvent`), called at the boundary where there are 4 more unchecked casts today: `src/firebase.ts:54,82,90` and `functions/src/index.ts:35`. Tests then pass raw literals with no cast. Task 1.5. |
+| Test convenience | 8 | `lifeChrome.test.ts:32-34,51-53` (6 scene stubs), `lifeStall.test.ts:129`, `lifeStatus.test.ts:898` | Narrow `popIn` and `restOverlay` parameters to the members they use (`Pick<Phaser.Scene, 'tweens'>`, and so on) so fakes fit without casts. The 2 widenings become type annotations. Task 1.6. |
+
+`console.*` keep or remove:
+
+| Call | Verdict | Reason |
+|---|---|---|
+| `scripts/audit/runtime-check.ts:5,11,46,47` | keep (4) | CLI interface. `::warning::` and `::error::` are GitHub annotations read by `audit-nightly.yml`. |
+| `scripts/audit/runtime-repository.ts:5,10,12` | keep (3) | `:10` is the stdout that the workflow captures (`REPOSITORY=$(node …)`); the others are usage and error text. |
+| `src/survey/main.ts:198` | remove | The UI already says `おくれませんでした…` (`:199`), and the warn reaches nobody. |
+| `src/scenes/LifeScene.ts:1246` | remove | `restore()` already re-enables the controls. The error moves into `RoomSession`'s error callback (Task 1.2). |
+| `src/scenes/LifeScene.ts:2570` | remove | The reset failure is silent apart from the warn, so add a visible `せつぞくできません` state through `RoomSession` (Task 1.2). |
+| `src/scenes/LifeLobbyScene.ts:279` | remove | Same as above, in the lobby (Task 1.2). |
+| `src/firebase.ts:41` | remove (D17) | App Check init failure. No log collection exists, so the warn only shows in devtools. Later calls already fail visibly. |
 
 ## 1. Comparisons and recommendations
 
@@ -210,7 +248,71 @@ Data model (new):
 
 ## 3. Phased plan (PR-sized)
 
-Order: phase 0 → 1 → 2 can ship to users without Auth. Phase 3 is the identity and authority cutover. Phases 4 and 5 depend on phase 3.
+Phases C0, 0, 1 and 2 ship without Auth. Phase 3 is the identity and authority cutover. Phases 4 and 5 depend on Phase 3.
+
+### 3.0 Sequencing
+
+```mermaid
+graph LR
+  C0[C0 hygiene] --> T16
+  P01[0.1 rules tests] --> P33
+  P02[0.2 harness] --> P11 & P12 & P13 & P14
+  P11[1.1 turnPlan] --> T16
+  P12[1.2 RoomSession] --> T16
+  P12 --> P33
+  P13[1.3 LifeFx] --> T16
+  P13 --> P22
+  P14[1.4 panels] --> T16
+  P14 --> P21
+  P15[1.5 parseRoom] --> T16
+  P15 --> P31
+  P17[1.7 split other >400 files] --> T16
+  T16[1.6 typed fakes + drop useLiteralKeys override] --> P21
+  P21[2.1 Phaser 4] --> P22[2.2 fx pass 1] --> P23[2.3 fx pass 2]
+  P31[3.1 life-core] --> P33
+  P32[3.2 Anonymous Auth] --> P33
+  P33[3.3 lifeAction cutover] --> P34[3.4 lobby] & P35[3.5 presence] & P36[3.6 App Check]
+  P32 --> P41[4.1 best per uid] --> P42[4.2 run token]
+  P41 --> P43[4.3 RankingScene]
+  P33 --> P43
+  P32 --> P51[5.1 friends core] --> P52[5.2 friends screen]
+  P34 --> P52
+```
+
+| PR | Prerequisites | Can run in parallel with | Risk | Verification (red first) | Rollback |
+|---|---|---|---|---|---|
+| C0 hygiene | none | 0.1, 0.2 | low | CI `hygiene` job red on the tracked `.pyc` before `git rm --cached`; `tsc`, lint, 1,416 tests, build; knip clean | revert |
+| 0.1 rules tests | none | C0, 0.2 | low | new emulator tests | revert |
+| 0.2 harness | none | C0, 0.1 | low | `harnessScenarios.test.ts` | revert |
+| 1.1 turnPlan | 0.2 | 1.2–1.5, 1.7 | med | `turnPlan.test.ts`, harness shots | revert |
+| 1.2 RoomSession | 0.2 | 1.1, 1.3–1.5, 1.7 | med | `roomSession.test.ts` (restore at 6,000 ms, stall at 10,000 ms, error state) | revert |
+| 1.3 LifeFx | 0.2 | 1.1, 1.2, 1.4, 1.5, 1.7 | med | `lifeFx.test.ts` (alpha and scale at rest) | revert |
+| 1.4 panels | 0.2 | 1.1–1.3, 1.5, 1.7 | med | `lifePanels.test.ts` (interactivity toggles) | revert |
+| 1.5 parseRoom | none | all of Phase 1 | med | the 47 malformed cases run against `parseRoom(unknown)` | revert |
+| 1.7 split other files | none | all of Phase 1 | low | existing tests stay green; `wc -l` under 400 | revert |
+| 1.6 typed fakes, override removal, size gate | 1.1–1.5, 1.7, C0 | 3.2 | low | `biome check` red after deleting the `biome.json:25-35` override, green once 0 brackets remain; `git grep "as unknown"` returns 0; file-size gate passes | revert |
+| 2.1 Phaser 4 | 1.4, 1.6 | 3.1, 3.2 | med-high | `Phaser.VERSION` test plus harness shots | revert (previous bundle) |
+| 2.2 / 2.3 fx | 2.1, 1.3 | Phase 3 | low | `fxPlan.test.ts` | revert |
+| 3.1 life-core | 1.5 | Phase 2 | med | functions import `reduce` and `parseRoom` | revert |
+| 3.2 Anonymous Auth | console step | Phases 1 and 2 | med | `auth.test.ts` | revert |
+| 3.3 cutover | 0.1, 1.2, 3.1, 3.2 | 2.2, 2.3 | **high** | lifeAction unit, emulator and rules tests | revert (rules and client ship together) |
+| 3.4 / 3.5 / 3.6 | 3.3 | each other | low / med / med | `lobbyView`, `canSkip`, emulator App Check | revert / flag |
+| 4.1 → 4.2, 4.3 | 3.2 (4.3 also needs 3.3) | Phase 5 | med | `applyBest`, run token, `periodKey` | revert |
+| 5.1 → 5.2 | 3.2 (5.2 also needs 3.4) | Phase 4 | med | friends unit and rules tests | revert |
+
+**A separate small cleanup PR ahead of the plan: still recommended (D14), as C0 below.** It changes no behaviour. In files that Phase 1 rewrites, it only drops `export` keywords (`LifeScene.ts:173`, `lifeChrome.ts:9,12`), and it removes noise from every later diff. The test-hygiene items (bracket access, test casts, the override and the test file splits) are **not** in C0. They need the Phase 1 seams first, because 86 of the 104 bracket accesses reach into `LifeScene` through `lifeStatus.test.ts`.
+
+### Task C0: Repo hygiene (no behaviour change)
+
+**Files:** Delete `.github/scripts/__pycache__/test_check_action_pins.cpython-310.pyc`, `src/vite-env.d.ts`, and the 30 implemented docs (every file in `docs/superpowers/{plans,specs}/` except `plans/2026-12-26-aoharu-renewal.md`). Modify `.gitignore` (`__pycache__/`, `*.pyc`, `.DS_Store`, `coverage/`), `tsconfig.json` (`"types": ["vite/client", "node"]`), `src/firebase.ts:32-33` and `src/main.ts:56` (`Object.assign`), and `src/survey/main.ts:198` (delete the warn). Drop `export` from the 13 knip findings: `functions/src/core.ts:1-3`, `src/core/leaderboard.ts:2`, `src/core/life/romance.ts:4`, `src/core/tuning.ts:21`, `src/scenes/LifeScene.ts:173`, `src/ui/lifeChrome.ts:9,12`, `src/ui/menuLayout.ts:12`, `src/audio/music.ts:16`, `src/ui/lifeEvent.ts:27`, `src/ui/nameInput.ts:5`. Create `knip.json`. Modify `package.json` (devDependency `knip@6.58.0`, script `"knip": "knip --no-progress"`) and `.github/workflows/ci.yml` (new `hygiene` job).
+
+- [ ] **Step 1: Failing check.** Add the `hygiene` job with two steps: `test -z "$(git ls-files -ci --exclude-standard)"` (it fails while the `.pyc` is tracked under the new `.gitignore`) and `pnpm knip`, which fails on the 13 exports.
+- [ ] **Step 2:** Push to a draft branch, or run both commands locally. Expected: both fail and list the `.pyc` and the 13 exports.
+- [ ] **Step 3:** `git rm --cached` the `.pyc`, drop the 13 `export` keywords, apply the vite and `Object.assign` changes, delete the survey warn, and `git rm` the 30 docs.
+- [ ] **Step 4:** `pnpm lint && pnpm test && pnpm run build && pnpm --dir functions run build && pnpm knip` and the `git ls-files -ci` check all pass. `git grep -n "as unknown" -- src/firebase.ts src/main.ts` returns nothing.
+- [ ] **Step 5:** Commit as separate commits in one PR: `chore: untrack generated files and guard in CI`, `chore: drop vite-env reference for tsconfig types`, `refactor: remove the production as-unknown casts`, `chore: drop unused exports and add knip`, `docs: remove implemented plans and specs`.
+
+Risk: low. Rollback: revert. Migration: none. Cost: $0. Deleting the docs loses no information that git history and PRs #3–#99 don't hold (D16).
 
 ### Phase 0: safety net
 
@@ -249,9 +351,9 @@ Risk: low. Rollback: revert. Migration: none. Cost: $0.
 
 A budget alert at $5/month (D11), a check of App Check metrics in the console, and registering the dev App Check debug token (memory: appcheck-debug-token-unregistered). Do these before Phase 3 enforces App Check.
 
-### Phase 1: refactor LifeScene (3,092 lines → under 1,000)
+### Phase 1: refactor LifeScene (3,092 lines → under 400) and the code-hygiene items
 
-Every task keeps behaviour unchanged, which the existing 1,416 tests and harness screenshots before and after confirm.
+Every task keeps behaviour unchanged, which the existing 1,416 tests and harness screenshots before and after confirm. Each task also moves the matching cases out of `lifeStatus.test.ts` (3,227 lines) into the new module's own test file, rewritten against the module's public API, and deletes the bracket accesses it replaces. The 86 bracket accesses in `lifeStatus.test.ts` are spread over Tasks 1.1–1.4. The other 18, in 7 files, go in Task 1.6.
 
 ### Task 1.1: Pure turn-animation classifier
 
@@ -272,7 +374,7 @@ Every task keeps behaviour unchanged, which the existing 1,416 tests and harness
 **Interfaces:** Produces `interface RoomBackend { subscribe(onRoom: (r: Room | null) => void, onError: (e: Error) => void): () => void; commit(next: Room, expectedVersion: number): Promise<boolean> }` and `createRoomSession(backend: RoomBackend, clock: () => number): RoomSession` with `commitOrRestore(next: Room, restore: () => void): void`, `stalled(waitingOnOther: boolean, animating: boolean, queued: number): boolean`, and `dispose(): void`. Phase 3 swaps the backend for `lifeAction`.
 
 - [ ] **Step 1: Failing tests.** `restore` is called once when `commit` resolves `false`. `restore` is called after 6,000 ms when the version hasn't moved (`COMMIT_STALLED_MS`, `LifeScene.ts:205`). `restore` is not called when a newer version arrives first. `stalled` becomes true at 10,000 ms (`STALL_MS`, `lifeStall.ts:1`).
-- [ ] **Steps 2–4:** fail, implement with a fake backend and clock, pass.
+- [ ] **Steps 2–4:** fail, implement with a fake backend and clock, pass. `RoomSession` takes an `onFailure(kind: 'commit' | 'reset')` callback. The scenes render `せつぞくできません` from it, which replaces the three `console.warn` calls at `LifeScene.ts:1246,2570` and `LifeLobbyScene.ts:279`. Test: the reset failure calls `onFailure('reset')`.
 - [ ] **Step 5:** Commit `refactor(life): move room sync into RoomSession`.
 
 ### Task 1.3: Effects module
@@ -291,7 +393,41 @@ Every task keeps behaviour unchanged, which the existing 1,416 tests and harness
 **Interfaces:** Each panel exports `create(scene, deps): Panel` with `Panel = { container: Container; setActive(active: boolean): void; render(view: unknown): void }`.
 
 - [ ] **Step 1: Failing test.** `setActive(false)` calls `disableInteractive()` on every button in the panel, and `setActive(true)` restores `setInteractive()` (memory: phaser-hidden-container-input).
-- [ ] **Steps 2–5:** fail, move one panel per commit, pass, commit `refactor(life): split overlay panels`. Done when `wc -l src/scenes/LifeScene.ts` is under 1000.
+- [ ] **Steps 2–5:** fail, move one panel per commit, pass, commit `refactor(life): split overlay panels`. Move the about 130 layout constants (`LifeScene.ts:171-296`) into `src/ui/life/layout.ts`. Done when `wc -l src/scenes/LifeScene.ts` is under 400.
+
+### Task 1.5: Parse external data at the boundary
+
+**Files:** Create `src/core/life/parse.ts` and `src/__tests__/lifeParse.test.ts`. Modify `src/core/life/room.ts:262-553` (`isRenderable`, 292 lines, becomes per-type guards), `src/core/life/state.ts:518` (`revealStep`), `src/ui/lifeEvent.ts:12,70,103`, `src/ui/lifeTheme.ts:80`, `src/firebase.ts:54,82,90` and `functions/src/index.ts:35`. Split `lifeRoom.test.ts` (1,759 lines) into `lifeRoomTransitions.test.ts` and `lifeParse.test.ts`.
+
+**Interfaces:** Produces `parseRoom(data: unknown): Room | null`, `parsePlayer(data: unknown, playerCount: number): Player | null`, `parseTurnLog(data: unknown, playerCount: number): TurnLog | null`, `parseEvent(data: unknown): LifeEvent | null` and `parseEntries(data: unknown): Entry[]`. Each guard stays under 40 lines. Task 3.1 moves them into `life-core` so `lifeAction` uses the same code.
+
+- [ ] **Step 1: Failing tests.** The 47 malformed-data cases listed in §0.10 are rewritten with no cast, for example `expect(parseRoom({ ...createRoom(), names: [42, null, null, null] })).toEqual({ ...createRoom(), names: [null, null, null, null] })`, `expect(parseRoom(null)).toBeNull()` and `expect(parseTurnLog({ player: 0, roll: 1, from: 0, to: 1, event: null }, 1)?.step).toBe(2)`. Add `subscribeRoom` emitting `null` for `{ phase: 'playing', state: 'x' }` (fake snapshot).
+- [ ] **Step 2:** `pnpm vitest run src/__tests__/lifeParse.test.ts` fails because the module is missing.
+- [ ] **Step 3:** Move each `isRenderable` block into its guard. `isRenderable(room)` becomes `parseRoom(room) !== null` until callers switch. `firebase.ts` calls `parseRoom(snap.data())` and `parseEntries(snap.data()?.entries)` instead of the `as Room` / `as Entry[]` casts.
+- [ ] **Step 4:** Pass. `git grep -n "as unknown" -- src/__tests__/lifeRoom* src/__tests__/lifeState* src/__tests__/lifeEvent* src/__tests__/lifeCards* src/__tests__/lifeTheme*` returns nothing.
+- [ ] **Step 5:** Commit `refactor(life): parse room documents at the boundary`.
+
+### Task 1.6: Typed fakes, no private access, override removed
+
+**Prerequisites:** Tasks 1.1–1.5 and 1.7 have landed.
+
+**Files:** Modify `biome.json:25-35` (delete the `overrides` entry), `src/ui/lifeChrome.ts` (`popIn` and `restOverlay` take `Pick<…>` parameter types), `src/__tests__/lifeChrome.test.ts`, `lifeStall.test.ts`, `rewardOverlay.test.ts`, `lifeLobbyRouting.test.ts`, `lifeLobbyPrompt.test.ts`, `rankingFlow.test.ts`, `lifeBgmRecovery.test.ts` and `menuBoards.test.ts` (the remaining 18 bracket accesses, through extracted seams: `rankingFlow` and `rewardOverlay` move to `src/ui/birdOverlays.ts` from Task 1.7, and `toggleSeat` moves to `src/core/life/lobbyActions.ts`). Commit `knip.json` production-mode findings as a review list.
+
+- [ ] **Step 1: Failing check.** Delete the override. `pnpm lint` fails with `useLiteralKeys` at every remaining bracket.
+- [ ] **Step 2:** Confirm the failure list matches the 18 private-member and 10 data-key sites.
+- [ ] **Step 3:** Run `biome check --write` for the data keys. Rewrite each private poke against a public seam, and narrow the `lifeChrome` parameter types so the 6 stub casts and 2 widenings go.
+- [ ] **Step 4:** `pnpm lint && pnpm test` pass. `git grep -nE "as unknown" -- '*.ts'` returns **0**. The bracket regex from §0.10 finds 0 private-member hits. Go through `pnpm knip --production`: for each of the 57 test-only exports, test through behaviour and drop the `export`, or keep it because a test legitimately asserts the constant (for example `STALL_MS`, `REWARD_SCORE`), listing each kept one in the PR.
+- [ ] **Step 5:** Add the CI step `node scripts/checkFileSize.ts 400 src functions/src scripts`, which must report nothing. Commit `test: use public seams and typed fakes; remove the useLiteralKeys override; gate file size`.
+
+### Task 1.7: Split the remaining files over 400 lines
+
+**Files:** `src/ui/lifeChrome.ts` (500) becomes `lifeChrome.ts` (buttons, press effect) plus `lifeBackdrop.ts` (`buildCampus` `:181-231` and the sky). `src/scenes/BirdScene.ts` (466) gets `src/ui/birdOverlays.ts` (`buildGameOverUi` `:400-465`, `buildRewardUi` `:304-347`, the ranking flow `:196-230`). `src/scenes/MenuScene.ts` (426) gets `src/ui/menuRanking.ts` (`buildRanking` `:217-279`, `loadBoard` `:361-396`). `src/core/life/board.ts` (458) splits stage tables from logic. `src/core/life/state.ts` (533) becomes `reduce` plus one file per action (`spin`, `card`, `exam`, `rest`, `buy`). `lifeState.test.ts` (2,035) splits along the same lines.
+
+- [ ] **Step 1: Failing test.** Write `scripts/__tests__/checkFileSize.test.ts`: `overLimit(files, 400)` returns a 401-line fixture and not a 400-line one.
+- [ ] **Step 2:** It fails because `scripts/checkFileSize.ts` is missing.
+- [ ] **Step 3:** Implement `overLimit(paths: string[], max: number): { path: string; lines: number }[]`. Then split one file per commit, with tests green after each.
+- [ ] **Step 4:** `node scripts/checkFileSize.ts 400` reports none of the files this task owns. Task 1.6 turns the check into a CI gate once 1.1–1.5 are in, so no allowlist is ever needed.
+- [ ] **Step 5:** Commit `refactor: split files over 400 lines`.
 
 Phase 1 risk: medium (behaviour drift). Rollback: revert per task. Migration: none. Cost: $0.
 
@@ -466,6 +602,9 @@ Cost: 1 listener on your own friends subcollection (at most 50 documents).
 | R8 | Tokyo rates in §0.8 are third-party | n/a | low | confirm on the official page before budgeting |
 | R9 | Each new function is another image for the nightly Trivy job, which already fails on buildpacks Go CVEs | high | low | group callables in one codebase and extend `deployed-image` to loop over the services |
 | R10 | Friend names and room names expose offensive text | medium | medium | reuse `sanitizeName`, and decide on a word filter (D12) |
+| R11 | Rewriting 104 private-access tests against seams silently drops coverage | medium | medium | move cases one-for-one per task, compare test counts in each PR (1,416 today), check that no `it(` disappears without a replacement |
+| R12 | knip misreads dynamic use (Phaser scene keys, texture keys) as dead | low | low | knip only drops `export`; nothing is deleted without a failing build or test to prove it's unused |
+| R13 | Deleted docs held rationale someone still needs | low | low | git history and PR bodies keep it; README keeps the operational how-to |
 
 ## 5. Decisions for the user (recommended answer first)
 
@@ -481,6 +620,12 @@ Cost: 1 listener on your own friends subcollection (at most 50 documents).
 | D8 | `minInstances` for `lifeAction` | **0 at launch, 1 if p95 latency exceeds 1.5 s** | no idle cost until it's needed | the first turn after idle is slow |
 | D9 | Legacy 青鳥 entries (5 rows, no uid) | **Keep until displaced** | no visible reset for players | they can never be claimed |
 | D10 | App Check enforcement | **After the debug token is registered and 7 days of metrics** | avoids a lockout | abuse stays possible meanwhile |
-| D11 | Budget alert | **$5/month alert on the project** | 10x is about $6/month, so an alert means abuse or a bug | email noise if growth is real |
+| D11 | Budget alert | **$5/month alert on the project, if the spend cap from PR #18 doesn't already cover it** | 10x is about $6/month, so an alert means abuse or a bug | email noise if growth is real |
 | D12 | Name moderation | **Existing sanitizer plus a small blocklist; no free-text chat** | friends and ranking show names to strangers | blocklists miss things |
 | D13 | Release 人生ゲーム from `?debug=true` | **After Phase 3** | the current room is unsafe in public (§0.3) | online play waits for the cutover |
+| D14 | A separate cleanup PR ahead of the plan? | **Yes: C0** (untrack the `.pyc` + `.gitignore` + CI check, vite reference, the 2 production casts, 13 `export`s + knip in CI, the 30 stale docs, the survey warn) | no behaviour change, independent of every phase, removes noise from later diffs | the test-hygiene items wait for the Phase 1 seams (Task 1.6) |
+| D15 | How to parse room documents | **Hand-written guards in `life-core`, each under 40 lines** | reuses today's `isRenderable` checks, no new dependency in the client bundle or functions, one implementation for client and server | more lines than a schema library such as valibot or zod |
+| D16 | Stale docs | **Delete all 30 implemented plans and specs** | nothing links to them outside `docs/`; git and PRs #3–#99 keep them | rationale lives only in history (README keeps the how-to) |
+| D17 | Browser `console.warn` | **Remove all 5; keep the 7 CLI outputs in `scripts/audit`** | no log collection exists, so the warns reach nobody; failures become visible UI states | less devtools detail until a real logger such as Sentry is chosen |
+| D18 | Dead-code gate | **knip 6.58.0 in CI (default mode); production mode as a review list** | catches new unused exports mechanically | `knip.json` to maintain |
+| D19 | File-size limit | **CI gate at 400 lines after Task 1.6** | stops the next 3,000-line scene | some cohesive data tables need splitting too (`board.ts`) |
