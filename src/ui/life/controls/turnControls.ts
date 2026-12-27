@@ -86,15 +86,20 @@ export class SideButton {
     const { button, label, count: countText } = this.parts;
     for (const part of [button, label, countText]) part?.setVisible(visible);
     if (count !== undefined) countText?.setText(count);
-    button.setAlpha(live ? LIVE_ALPHA : DEAD_BUTTON_ALPHA);
-    label.setAlpha(live ? LIVE_ALPHA : DEAD_LABEL_ALPHA);
-    countText?.setAlpha(live ? LIVE_ALPHA : DEAD_LABEL_ALPHA);
-    if (live) button.setInteractive({ useHandCursor: true });
-    else button.disableInteractive();
+    this.arm(live);
   }
 
   disarm(): void {
-    this.parts.button.disableInteractive();
+    this.arm(false);
+  }
+
+  private arm(live: boolean): void {
+    const { button, label, count } = this.parts;
+    button.setAlpha(live ? LIVE_ALPHA : DEAD_BUTTON_ALPHA);
+    label.setAlpha(live ? LIVE_ALPHA : DEAD_LABEL_ALPHA);
+    count?.setAlpha(live ? LIVE_ALPHA : DEAD_LABEL_ALPHA);
+    if (live) button.setInteractive({ useHandCursor: true });
+    else button.disableInteractive();
   }
 }
 
