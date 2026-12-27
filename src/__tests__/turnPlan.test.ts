@@ -57,17 +57,17 @@ describe('turnPlan, on a turn not yet drawn', () => {
 });
 
 describe('turnPlan, on a further step of the turn already drawn', () => {
-  it('reveals at step 1', () => {
-    expect(turnPlan(spin(1), 0, { last: spin(0), stage: 0 })).toBe('reveal');
+  it('finishes when the event closes', () => {
+    expect(turnPlan(spin(2), 0, { last: spin(0), stage: 0 })).toBe('final');
   });
 
-  it('finishes at step 2', () => {
-    expect(turnPlan(spin(2), 0, { last: spin(1), stage: 0 })).toBe('final');
+  it('reopens the open event when the same turn arrives again', () => {
+    expect(turnPlan(spin(0), 0, { last: spin(0), stage: 0 })).toBe('reopen');
   });
 
-  it('reveals a card step instead of replaying the card', () => {
+  it('closes a card turn instead of replaying the card', () => {
     const card = { roll: 0, card: { id: 'c', left: 1 } };
-    expect(turnPlan(spin(1, card), 0, { last: spin(0, card), stage: 0 })).toBe('reveal');
+    expect(turnPlan(spin(2, card), 0, { last: spin(0, card), stage: 0 })).toBe('final');
   });
 
   it('walks a same-tuple log at a different stage', () => {

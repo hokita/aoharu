@@ -145,7 +145,6 @@ describe('the playback host', () => {
     const host = playbackHost(table, {
       board: fakeBoard(seatOf),
       header: { showStage: vi.fn() },
-      event: { showStats: vi.fn() },
       fx: { play: record('play'), cover: () => ({ lift: () => {} }) },
       motion: { reduced: () => true },
       hand: { panel: { visible: false } },
@@ -166,7 +165,7 @@ describe('the playback host', () => {
         setJobActive: record('setJobActive'),
         setExamActive: record('setExamActive'),
       },
-      reveal: { content: record('content'), phase: record('phase') },
+      reveal: { content: record('content') },
       tumble: { throw: record('throw') },
     });
     return { table, host, calls };
@@ -193,7 +192,6 @@ describe('the playback host', () => {
     host.setJobActive(false);
     host.setExamActive(true);
     host.renderEventContent(log, state);
-    host.renderEventPanel(log);
     host.fx.play(cues, 7);
 
     expect(host.reducedMotion()).toBe(true);
@@ -212,7 +210,6 @@ describe('the playback host', () => {
       ['setJobActive', [false]],
       ['setExamActive', [true]],
       ['content', [log, state]],
-      ['phase', [log]],
       ['play', [cues, 7]],
     ]);
   });

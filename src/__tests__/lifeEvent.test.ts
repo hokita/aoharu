@@ -1,7 +1,7 @@
 import type { LifeEvent } from '@aoharu/life-core';
 import { parseEvent } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { boardButtons, eventPanel, othersLine, RETRY_LABEL } from '../ui/lifeEvent';
+import { boardButtons, eventButton, othersLine, RETRY_LABEL } from '../ui/lifeEvent';
 
 describe('othersLine', () => {
   it('is null for no event, and for an event that touches nobody else', () => {
@@ -45,58 +45,33 @@ describe('othersLine', () => {
   });
 });
 
-describe('eventPanel', () => {
-  it('shows the card alone first, offering to go on', () => {
-    expect(eventPanel(0, true)).toEqual({
-      showStats: false,
-      button: { label: 'つぎへ', spinner: false },
-    });
-  });
-
-  it('adds the stat changes on the second step, offering to close', () => {
-    expect(eventPanel(1, true)).toEqual({
-      showStats: true,
-      button: { label: 'とじる', spinner: false },
-    });
+describe('eventButton', () => {
+  it('offers the thrower one tap to close the event', () => {
+    expect(eventButton(0, true)).toEqual({ label: 'とじる', spinner: false });
   });
 
   it('gives a player who did not throw no button at all', () => {
-    expect(eventPanel(0, false)).toEqual({ showStats: false, button: null });
-    expect(eventPanel(1, false)).toEqual({ showStats: true, button: null });
+    expect(eventButton(0, false)).toBeNull();
   });
 
   it('offers nothing once the popup is closed', () => {
-    expect(eventPanel(2, true).button).toBeNull();
-    expect(eventPanel(2, false).button).toBeNull();
+    expect(eventButton(2, true)).toBeNull();
+    expect(eventButton(2, false)).toBeNull();
   });
 
   it('turns the ring in the button while the write is in flight', () => {
-    expect(eventPanel(0, true, 'waiting')).toEqual({
-      showStats: false,
-      button: { label: null, spinner: true },
-    });
-    expect(eventPanel(1, true, 'waiting')).toEqual({
-      showStats: true,
-      button: { label: null, spinner: true },
-    });
+    expect(eventButton(0, true, 'waiting')).toEqual({ label: null, spinner: true });
   });
 
   it('asks for the tap again when the last one never landed', () => {
-    expect(eventPanel(0, true, 'retry')).toEqual({
-      showStats: false,
-      button: { label: RETRY_LABEL, spinner: false },
-    });
-    expect(eventPanel(1, true, 'retry')).toEqual({
-      showStats: true,
-      button: { label: RETRY_LABEL, spinner: false },
-    });
+    expect(eventButton(0, true, 'retry')).toEqual({ label: RETRY_LABEL, spinner: false });
   });
 
   it('offers nothing where there was no button', () => {
-    expect(eventPanel(0, false, 'retry').button).toBeNull();
-    expect(eventPanel(0, false, 'waiting').button).toBeNull();
-    expect(eventPanel(2, true, 'retry').button).toBeNull();
-    expect(eventPanel(2, true, 'waiting').button).toBeNull();
+    expect(eventButton(0, false, 'retry')).toBeNull();
+    expect(eventButton(0, false, 'waiting')).toBeNull();
+    expect(eventButton(2, true, 'retry')).toBeNull();
+    expect(eventButton(2, true, 'waiting')).toBeNull();
   });
 });
 

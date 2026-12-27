@@ -30,32 +30,25 @@ export function othersLine(event: LifeEvent | null): string | null {
   return parts.length === 0 ? null : `みんな ${parts.join('  ')}`;
 }
 
-interface EventButton {
+export interface EventButton {
   label: string | null;
   spinner: boolean;
-}
-
-export interface EventPhaseView {
-  showStats: boolean;
-  button: EventButton | null;
 }
 
 export type TapPhase = 'ready' | 'waiting' | 'retry';
 
 export const RETRY_LABEL = 'もういちど';
 
-export function eventPanel(
+const CLOSE_LABEL = 'とじる';
+
+export function eventButton(
   step: RevealStep,
   isOwner: boolean,
   phase: TapPhase = 'ready',
-): EventPhaseView {
-  const showStats = step >= 1;
-  if (!isOwner || step >= 2) return { showStats, button: null };
-
-  if (phase === 'waiting') return { showStats, button: { label: null, spinner: true } };
-
-  const label = step === 0 ? 'つぎへ' : 'とじる';
-  return { showStats, button: { label: phase === 'retry' ? RETRY_LABEL : label, spinner: false } };
+): EventButton | null {
+  if (!isOwner || step >= 2) return null;
+  if (phase === 'waiting') return { label: null, spinner: true };
+  return { label: phase === 'retry' ? RETRY_LABEL : CLOSE_LABEL, spinner: false };
 }
 
 export interface OpenPanels {

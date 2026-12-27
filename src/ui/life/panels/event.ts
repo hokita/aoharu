@@ -4,7 +4,7 @@ import type Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../../../gameConfig';
 import { type Repaintable, repaintText } from '../../fontReady';
 import { addPressEffect, DAY_INK_CSS, makeButton, type OverlayTweens } from '../../lifeChrome';
-import { type EventPhaseView, othersLine, STRESS_NOTE, signed } from '../../lifeEvent';
+import { type EventButton, othersLine, STRESS_NOTE, signed } from '../../lifeEvent';
 import { ensureRoundedRect, SPINNER_TEXTURE } from '../../lifeTextures';
 import { TIER_GLOW, TIER_THEME } from '../../lifeTheme';
 import { px, TYPE } from '../../typeScale';
@@ -114,24 +114,22 @@ export class EventPanel {
         cell.delta.setText('').setVisible(false);
         return;
       }
-      cell.value.setText(`${STAT_LABELS[line.key]} ${line.value}`).setColor(DAY_INK_CSS);
+      cell.value
+        .setText(`${STAT_LABELS[line.key]} ${line.value}`)
+        .setColor(DAY_INK_CSS)
+        .setVisible(true);
       cell.delta
         .setText(signed(line.delta))
         .setColor(isGain(line.key, line.delta) ? GAIN : LOSS)
         .setVisible(true);
     });
-    this.parts.others.setText(othersLine(event) ?? '');
+    const others = othersLine(event);
+    this.parts.others.setText(others ?? '').setVisible(others !== null);
   }
 
-  showPhase(view: EventPhaseView): void {
-    const { statCells, others, next, nextLabel } = this.parts;
-    for (const cell of statCells) {
-      cell.value.setVisible(view.showStats && cell.value.text.length > 0);
-      cell.delta.setVisible(view.showStats && cell.delta.text.length > 0);
-    }
-    others.setVisible(view.showStats && others.text.length > 0);
-
-    if (view.button === null) {
+  showButton(button: EventButton | null): void {
+    const { next, nextLabel } = this.parts;
+    if (button === null) {
       next.setVisible(false);
       next.disableInteractive();
       nextLabel.setVisible(false);
@@ -139,12 +137,12 @@ export class EventPanel {
       return;
     }
     next.setVisible(true);
-    this.setSpinnerActive(view.button.spinner);
-    if (view.button.spinner) next.disableInteractive();
+    this.setSpinnerActive(button.spinner);
+    if (button.spinner) next.disableInteractive();
     else next.setInteractive({ useHandCursor: true });
 
-    nextLabel.setVisible(view.button.label !== null);
-    if (view.button.label !== null) repaintText(nextLabel, view.button.label);
+    nextLabel.setVisible(button.label !== null);
+    if (button.label !== null) repaintText(nextLabel, button.label);
   }
 
   setActive(active: boolean): void {
@@ -249,7 +247,7 @@ export function buildEventPanel(scene: Phaser.Scene, onNext: () => void): EventP
     .text(0, 78, '', { ...TEXT_STYLE, fontSize: px(TYPE.body), color: DIM })
     .setOrigin(0.5)
     .setVisible(false);
-  const next = makeButton(scene, 0, 118, 220, 52, 'つぎへ', 'primary', TYPE.label);
+  const next = makeButton(scene, 0, 118, 220, 52, 'とじる', 'primary', TYPE.label);
   next.image.on('pointerdown', onNext);
   addPressEffect(scene, next);
   const spinner = scene.add.image(0, 118, SPINNER_TEXTURE).setVisible(false);

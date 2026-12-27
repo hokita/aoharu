@@ -7,7 +7,7 @@ import type { TableButtons } from './tableButtons';
 import type { TableScreen } from './tableScreen';
 
 export interface PlaybackWiring
-  extends Pick<PlaybackHost, 'board' | 'header' | 'event' | 'hand' | 'status' | 'fx'> {
+  extends Pick<PlaybackHost, 'board' | 'header' | 'hand' | 'status' | 'fx'> {
   readonly audio: Pick<PlaybackHost, 'cue'>;
   readonly screen: Pick<
     TableScreen,
@@ -18,7 +18,7 @@ export interface PlaybackWiring
     PanelDeck,
     'setEventActive' | 'setHandActive' | 'setStatusActive' | 'setJobActive' | 'setExamActive'
   >;
-  readonly reveal: Pick<EventReveal, 'content' | 'phase'>;
+  readonly reveal: Pick<EventReveal, 'content'>;
   readonly tumble: { throw(roll: number, hooks: ThrowHooks): void };
   readonly motion: { reduced(): boolean };
 }
@@ -37,7 +37,6 @@ export function playbackHost(table: LifeTable, wiring: PlaybackWiring): Playback
     },
     board: wiring.board,
     header: wiring.header,
-    event: wiring.event,
     hand: wiring.hand,
     status: wiring.status,
     fx: wiring.fx,
@@ -57,6 +56,5 @@ export function playbackHost(table: LifeTable, wiring: PlaybackWiring): Playback
     setJobActive: (active) => deck.setJobActive(active),
     setExamActive: (active) => deck.setExamActive(active),
     renderEventContent: (log, state) => reveal.content(log, state),
-    renderEventPanel: (log) => reveal.phase(log),
   };
 }

@@ -148,31 +148,41 @@ describe('EventPanel.showOwner', () => {
   });
 });
 
-describe('EventPanel.showPhase', () => {
-  it('hides the stats before the reveal and shows them after, with their deltas', () => {
+describe('EventPanel.showStats visibility', () => {
+  it('shows the moved stats with their deltas and the others line at once', () => {
     const { parts, event } = setup();
+
     event.showStats(applyEffects(START_STATS, { money: 60 }), {
       label: 'x',
       effects: { money: 60 },
       others: { money: -20 },
     });
 
-    event.showPhase({ showStats: false, button: null });
-    expect(parts.statCells[0].value.visible).toBe(false);
-    expect(parts.others.visible).toBe(false);
-
-    event.showPhase({ showStats: true, button: null });
     expect(parts.statCells[0].value.visible).toBe(true);
     expect(parts.statCells[0].delta.visible).toBe(true);
+    expect(parts.statCells[1].value.visible).toBe(false);
     expect(parts.statCells[1].delta.visible).toBe(false);
     expect(parts.others.visible).toBe(true);
   });
 
+  it('hides the others line when the event touches nobody else', () => {
+    const { parts, event } = setup();
+
+    event.showStats(applyEffects(START_STATS, { money: 60 }), {
+      label: 'x',
+      effects: { money: 60 },
+    });
+
+    expect(parts.others.visible).toBe(false);
+  });
+});
+
+describe('EventPanel.showButton', () => {
   it('hides and disarms the button when there is none', () => {
     const { parts, event } = setup();
-    event.showPhase({ showStats: true, button: { label: 'つぎへ', spinner: false } });
+    event.showButton({ label: 'とじる', spinner: false });
 
-    event.showPhase({ showStats: true, button: null });
+    event.showButton(null);
 
     expect([parts.next.visible, parts.next.interactive, parts.nextLabel.visible]).toEqual([
       false,
@@ -185,7 +195,7 @@ describe('EventPanel.showPhase', () => {
   it('arms a labelled button', () => {
     const { parts, event } = setup();
 
-    event.showPhase({ showStats: true, button: { label: 'とじる', spinner: false } });
+    event.showButton({ label: 'とじる', spinner: false });
 
     expect([parts.next.visible, parts.next.interactive, parts.next.cursor]).toEqual([
       true,
@@ -199,7 +209,7 @@ describe('EventPanel.showPhase', () => {
   it('swaps the label for a turning spinner while the write is in flight', () => {
     const { fx, parts, event } = setup();
 
-    event.showPhase({ showStats: true, button: { label: null, spinner: true } });
+    event.showButton({ label: null, spinner: true });
 
     expect([parts.next.visible, parts.next.interactive, parts.nextLabel.visible]).toEqual([
       true,
@@ -224,7 +234,7 @@ describe('EventPanel.setActive', () => {
   it('disarms the button and stops the spinner when it closes', () => {
     const { fx, overlay, parts, event } = setup();
     event.setActive(true);
-    event.showPhase({ showStats: true, button: { label: null, spinner: true } });
+    event.showButton({ label: null, spinner: true });
 
     event.setActive(false);
 

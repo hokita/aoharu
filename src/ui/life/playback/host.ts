@@ -1,4 +1,4 @@
-import type { LifeEvent, LifeState, Stats, TurnLog } from '@aoharu/life-core';
+import type { LifeState, TurnLog } from '@aoharu/life-core';
 import type { ToneSpec } from '../../../audio/sfx';
 import type { SpinMode } from '../../lifeDice';
 import type { ThrowHooks } from '../die';
@@ -21,9 +21,6 @@ export interface PlaybackHost {
   state: LifeState | null;
   readonly board: PlaybackBoard;
   readonly header: { showStage(title: string): void };
-  readonly event: {
-    showStats(stats: Stats, event: LifeEvent | null): void;
-  };
   readonly fx: {
     play(cues: FxCue[], square: number): void;
     cover(stage: number): { lift(): void };
@@ -46,5 +43,4 @@ export interface PlaybackHost {
   setJobActive(active: boolean): void;
   setExamActive(active: boolean): void;
   renderEventContent(log: TurnLog, state: LifeState): void;
-  renderEventPanel(log: TurnLog): void;
 }

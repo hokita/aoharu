@@ -35,7 +35,7 @@ export interface Player {
   shield: boolean;
 }
 
-export type RevealStep = 0 | 1 | 2;
+export type RevealStep = 0 | 2;
 
 export interface TurnLog {
   player: number;

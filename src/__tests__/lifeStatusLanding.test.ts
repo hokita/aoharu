@@ -146,7 +146,7 @@ describe('onError, with an event popup open', () => {
     expect(scene.eventUi.visible).toBe(false);
   });
 
-  it('takes つぎへ away from the thrower', () => {
+  it('takes とじる away from the thrower', () => {
     const scene = fakeErrorScene('cid-a');
     scene.eventUi.visible = true;
     scene.nextButton.setVisible(true).setInteractive();

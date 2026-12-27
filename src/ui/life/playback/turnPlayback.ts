@@ -47,7 +47,7 @@ export class TurnPlayback {
     const plan = turnPlan(log, state.stage, this.host.state);
     switch (plan) {
       case 'final':
-      case 'reveal':
+      case 'reopen':
         this.playStep(plan, log, state);
         done();
         return;
@@ -162,18 +162,15 @@ export class TurnPlayback {
     );
   }
 
-  private playStep(plan: 'final' | 'reveal', log: TurnLog, state: LifeState): void {
+  private playStep(plan: 'final' | 'reopen', log: TurnLog, state: LifeState): void {
     this.host.state = state;
     if (plan === 'final') {
       this.host.setEventActive(false);
       this.host.finishTurn();
       return;
     }
-    this.host.event.showStats(state.players[log.player].stats, log.event ?? null);
-    this.host.renderEventPanel(log);
+    this.host.renderEventContent(log, state);
     this.host.setEventActive(true);
-    const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    this.host.fx.play(this.cues(log, tier, 'reveal'), log.to);
   }
 
   private revealLanding(log: TurnLog, state: LifeState, done: () => void): void {

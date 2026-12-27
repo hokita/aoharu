@@ -226,7 +226,7 @@ describe('EventReveal', () => {
       showOwner: vi.fn(),
       showLanding: vi.fn(),
       showStats: vi.fn(),
-      showPhase: vi.fn(),
+      showButton: vi.fn(),
     };
 
     new EventReveal(tableAt(twoPlayers()), event).owner(twoPlayers(), 1);
@@ -280,16 +280,16 @@ describe('board controls follow the server rules', () => {
 
     expect(parts.session.commitOrRestore).not.toHaveBeenCalled();
   });
-  it('offers the roller つぎへ only while the room still waits on that reveal', () => {
+  it('offers the roller とじる only while the room still waits on that reveal', () => {
     const live = revealingFor('cid-a');
     const log = live.state?.last;
     if (log == null) throw new Error('no turn');
-    const done = applyAdvance(applyAdvance(live.room));
+    const done = applyAdvance(live.room);
     const panel = () => ({
       showOwner: vi.fn(),
       showLanding: vi.fn(),
       showStats: vi.fn(),
-      showPhase: vi.fn(),
+      showButton: vi.fn(),
     });
     const waiting = panel();
     const passed = panel();
@@ -297,7 +297,7 @@ describe('board controls follow the server rules', () => {
     new EventReveal(live, waiting).phase(log);
     new EventReveal({ ...live, room: done }, passed).phase(log);
 
-    expect(waiting.showPhase.mock.calls[0][0].button).not.toBeNull();
-    expect(passed.showPhase.mock.calls[0][0].button).toBeNull();
+    expect(waiting.showButton.mock.calls[0][0]).not.toBeNull();
+    expect(passed.showButton.mock.calls[0][0]).toBeNull();
   });
 });
