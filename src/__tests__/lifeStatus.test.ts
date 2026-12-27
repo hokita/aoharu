@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-
+import type { ToneSpec } from '../audio/sfx';
 import { GOAL_INDEX, STAGE_NAMES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
@@ -8,6 +8,7 @@ import { START_STATS } from '../core/life/stats';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { Tumble } from '../ui/life/controls/tumble';
 import type { CounterConfig, TweenConfig } from '../ui/life/fxScene';
+import { LifeAudio } from '../ui/life/lifeAudio';
 import { OverlayPanel } from '../ui/life/overlay';
 import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
@@ -16,6 +17,13 @@ import { JobPanel } from '../ui/life/panels/job';
 import { ResultPanel } from '../ui/life/panels/result';
 import { createCelebration } from '../ui/life/particles';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
+import { EventReveal, eventOwnerText } from '../ui/life/table/eventReveal';
+import { createTable, myIndex } from '../ui/life/table/lifeTable';
+import { PanelDeck } from '../ui/life/table/panelDeck';
+import { playbackHost } from '../ui/life/table/playbackHost';
+import { RoomFeed } from '../ui/life/table/roomFeed';
+import { TableButtons } from '../ui/life/table/tableButtons';
+import { TurnActions } from '../ui/life/table/turnActions';
 import type { OverlayTweens } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
@@ -23,6 +31,16 @@ import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { fakeBoard } from './support/fakeBoard';
 import { asHost, played, resulted, splashSpy } from './support/fakePlayback';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
+import {
+  fakeSheet,
+  fakeSpin,
+  fakeTumble,
+  idleDeckParts,
+  idleFeed,
+  modal,
+  type Sheet,
+  wireTable,
+} from './support/fakeTable';
 import {
   fakeEventParts,
   fakeOverlayParts,
@@ -63,44 +81,25 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { LifeScene } = await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
 
-function fakeScene(clientId: string) {
-  return {
-    room: room([
-      [0, 'cid-a'],
-      [2, 'cid-c'],
-    ]),
-    clientId,
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    eventOwnerText: LifeScene.prototype['eventOwnerText'],
-  };
-}
-
 describe('eventOwnerText', () => {
   it('names the acting player for everyone else', () => {
-    const scene = fakeScene('cid-a');
-
-    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 1)).toBe(
+    expect(eventOwnerText(stateOf(player('ひろ'), player('さくら')), 1, 0)).toBe(
       'さくら のイベント',
     );
   });
 
   it('says あなた for your own event', () => {
-    const scene = fakeScene('cid-a');
-
-    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0)).toBe(
+    expect(eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0, 0)).toBe(
       'あなたのイベント',
     );
   });
 
   it('names every player for a spectator', () => {
-    const scene = fakeScene('cid-watcher');
-
-    expect(scene.eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0)).toBe(
+    expect(eventOwnerText(stateOf(player('ひろ'), player('さくら')), 0, null)).toBe(
       'ひろ のイベント',
     );
   });
@@ -130,8 +129,12 @@ function fakeWalkScene(clientId: string) {
       }),
       killTweensOf: vi.fn(),
     },
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    showYouRing: LifeScene.prototype['showYouRing'],
+    myPlayerIndex() {
+      return myIndex(this);
+    },
+    showYouRing(square: number | null) {
+      this.board.showYouRing(square, myIndex(this));
+    },
     hopLands(this: { counters: CounterConfig[] }) {
       const hop = this.counters.shift();
       if (hop?.onComplete === undefined) throw new Error('no hop is in the air');
@@ -208,8 +211,12 @@ function fakeAdvanceHomeScene(clientId: string) {
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    showYouRing: LifeScene.prototype['showYouRing'],
+    myPlayerIndex() {
+      return myIndex(this);
+    },
+    showYouRing(square: number | null) {
+      this.board.showYouRing(square, myIndex(this));
+    },
   };
 }
 
@@ -226,9 +233,15 @@ function fakePlayWalkScene() {
     header: { showStage: vi.fn() },
     setSpinMode: vi.fn(),
     throwDie: vi.fn(),
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    showYouRing: LifeScene.prototype['showYouRing'],
-    syncTokens: LifeScene.prototype['syncTokens'],
+    myPlayerIndex() {
+      return myIndex(this);
+    },
+    showYouRing(square: number | null) {
+      this.board.showYouRing(square, myIndex(this));
+    },
+    syncTokens(state: LifeState) {
+      this.board.placeTokens(state, myIndex(this));
+    },
   };
 }
 
@@ -281,8 +294,10 @@ describe('playStageAdvance', () => {
   });
 });
 
-function fakeControlsScene(options: { clientId?: string; stress?: number; turn?: number } = {}) {
-  const closed = { panel: { visible: false } };
+function fakeControlsScene(
+  options: { clientId?: string; stress?: number; turn?: number; covered?: boolean } = {},
+) {
+  const closed = () => ({ panel: { visible: false } });
   const rester = { ...player('ひろ'), stats: { ...START_STATS, stress: options.stress ?? 90 } };
   const state: LifeState = {
     ...stateOf({ ...rester, cards: ['boots'] }, player('さくら')),
@@ -297,7 +312,7 @@ function fakeControlsScene(options: { clientId?: string; stress?: number; turn?:
     stopTumble: vi.fn(),
     throw: vi.fn(),
   };
-  return {
+  const fake = {
     room: {
       ...room([
         [0, 'cid-a'],
@@ -310,75 +325,69 @@ function fakeControlsScene(options: { clientId?: string; stress?: number; turn?:
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    event: closed,
-    result: closed,
-    status: closed,
-    job: closed,
-    exam: closed,
-    hand: closed,
-    pause: closed,
+    rendered: true,
+    leaving: false,
+    stalled: false,
+    event: closed(),
+    result: closed(),
+    status: { panel: { visible: options.covered ?? false } },
+    job: closed(),
+    exam: closed(),
+    hand: closed(),
+    pause: closed(),
     die,
     tumble: new Tumble(die, { now: 0 }),
     cards: cards.side,
     cardsButton: cards.button,
     rest: rest.side,
     restButton: rest.button,
-    spinMode: null as SpinMode | null,
-    setSpinMode(mode: SpinMode) {
-      this.spinMode = mode;
-    },
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    seatedPlayer: LifeScene.prototype['seatedPlayer'],
-    tableGate: LifeScene.prototype['tableGate'],
-    cancelTumble: LifeScene.prototype['cancelTumble'],
-    refreshSpin: LifeScene.prototype['refreshSpin'],
-    refreshRestButton: LifeScene.prototype['refreshRestButton'],
-    refreshCardsButton: LifeScene.prototype['refreshCardsButton'],
+    spin: fakeSpin(),
   };
+  return Object.assign(fake, { buttons: new TableButtons(fake, fake) });
 }
 
 describe('the turn controls, wired to the table', () => {
   it('arms ルーレット on your own turn and offers なげる！ once the die is in hand', () => {
     const scene = fakeControlsScene();
 
-    scene.refreshSpin();
-    const before = scene.spinMode;
+    scene.buttons.refreshSpin();
+    const before = scene.spin.mode;
     scene.tumble.start();
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect([before, scene.spinMode]).toEqual(['roll', 'throw']);
+    expect([before, scene.spin.mode]).toEqual(['roll', 'throw']);
   });
 
   it('takes a tumbling die down when the turn is not yours', () => {
     const scene = fakeControlsScene({ turn: 1 });
     scene.tumble.start();
 
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect(scene.spinMode).toBe('disabled');
+    expect(scene.spin.mode).toBe('disabled');
     expect(scene.tumble.active).toBe(false);
     expect(scene.die.hide).toHaveBeenCalled();
   });
 
   it('takes a tumbling die down when a panel opens over it', () => {
-    const scene = { ...fakeControlsScene(), status: { panel: { visible: true } } };
+    const scene = fakeControlsScene({ covered: true });
     scene.tumble.start();
 
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
     expect(scene.tumble.active).toBe(false);
   });
 
   it('offers やすむ on your own turn, but not with a die in hand or on someone else’s turn', () => {
     const scene = fakeControlsScene();
-    scene.refreshRestButton();
+    scene.buttons.refreshRest();
     const offered = scene.restButton.interactive;
 
     scene.tumble.start();
-    scene.refreshRestButton();
+    scene.buttons.refreshRest();
     const inHand = scene.restButton.interactive;
     const othersTurn = fakeControlsScene({ turn: 1 });
-    othersTurn.refreshRestButton();
+    othersTurn.buttons.refreshRest();
 
     expect([offered, inHand, othersTurn.restButton.interactive]).toEqual([true, false, false]);
     expect(othersTurn.restButton.visible).toBe(true);
@@ -387,8 +396,8 @@ describe('the turn controls, wired to the table', () => {
   it('keeps やすむ and カード off a spectator’s screen', () => {
     const scene = fakeControlsScene({ clientId: 'cid-watcher' });
 
-    scene.refreshRestButton();
-    scene.refreshCardsButton();
+    scene.buttons.refreshRest();
+    scene.buttons.refreshCards();
 
     expect([scene.restButton.visible, scene.cardsButton.visible]).toEqual([false, false]);
   });
@@ -397,8 +406,8 @@ describe('the turn controls, wired to the table', () => {
     const mine = fakeControlsScene();
     const others = fakeControlsScene({ turn: 1 });
 
-    mine.refreshCardsButton();
-    others.refreshCardsButton();
+    mine.buttons.refreshCards();
+    others.buttons.refreshCards();
 
     expect([mine.cardsButton.interactive, others.cardsButton.interactive]).toEqual([true, false]);
   });
@@ -406,104 +415,127 @@ describe('the turn controls, wired to the table', () => {
 
 describe('the turn controls, under a snapshot the board rejects', () => {
   it('completes the error screen without judging the rejected state', () => {
-    const base = fakeControlsScene();
-    const scene = {
-      ...base,
-      leaving: false,
-      stalled: false,
-      header: { notice: vi.fn() },
-      hushAudio: vi.fn(),
-      setEventActive(this: typeof base) {
-        this.refreshRestButton();
-        this.refreshCardsButton();
+    const scene = fakeControlsScene();
+    const { buttons } = scene;
+    const header = { notice: vi.fn() };
+    const audio = { sync: vi.fn(), hush: vi.fn() };
+    const feed = new RoomFeed(scene, {
+      ...idleFeed(),
+      deck: {
+        ...idleFeed().deck,
+        setEventActive: () => {
+          buttons.refreshRest();
+          buttons.refreshCards();
+        },
       },
-      setResultActive: vi.fn(),
-      setJobActive: vi.fn(),
-      setExamActive: vi.fn(),
-      setHandActive: vi.fn(),
-      showRoomError: LifeScene.prototype['showRoomError'],
-      onRoom: LifeScene.prototype['onRoom'],
-    };
+      buttons,
+      header,
+      audio,
+    });
     const broken = { ...player('ひろ'), stats: null };
     const rejected = {
-      ...base.room,
-      version: base.room.version + 1,
+      ...scene.room,
+      version: scene.room.version + 1,
       state: { ...stateOf(player('さくら')), players: [broken, player('さくら')], turn: 0 },
     };
 
-    expect(() => scene.onRoom(rejected as never, true)).not.toThrow();
+    expect(() => feed.onRoom(rejected as never, true)).not.toThrow();
 
     expect(scene.halted).toBe(true);
-    expect(scene.header.notice).toHaveBeenCalledWith('エラー');
-    expect(scene.hushAudio).toHaveBeenCalled();
+    expect(header.notice).toHaveBeenCalledWith('エラー');
+    expect(audio.hush).toHaveBeenCalled();
     expect([scene.restButton.interactive, scene.cardsButton.interactive]).toEqual([false, false]);
   });
 });
 
 describe('the playback host', () => {
-  const forwarded = [
-    'myPlayerIndex',
-    'cue',
-    'finishTurn',
-    'renderAll',
-    'renderStage',
-    'syncTokens',
-    'showYouRing',
-    'setSpinMode',
-    'throwDie',
-    'setEventActive',
-    'setHandActive',
-    'setStatusActive',
-    'setJobActive',
-    'setExamActive',
-    'renderEventContent',
-    'renderEventPanel',
-  ] as const;
-
   function hostRig() {
     const calls: [string, unknown[]][] = [];
-    const scene = {
-      halted: false,
-      state: null as LifeState | null,
+    const record =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push([name, args]);
+      };
+    const table = { ...createTable(), room: room([[0, 'cid-a']]), clientId: 'cid-a' };
+    const host = playbackHost(table, {
       board: fakeBoard(seatOf),
       header: { showStage: vi.fn() },
       event: { showStats: vi.fn(), burst: vi.fn() },
       hand: { panel: { visible: false } },
       status: { panel: { visible: false } },
-      ...Object.fromEntries(
-        forwarded.map((name) => [name, (...args: unknown[]) => calls.push([name, args])]),
-      ),
-      playbackHost: LifeScene.prototype['playbackHost'],
-    };
-    return { scene, calls, host: scene.playbackHost() };
+      audio: { cue: record('cue') },
+      screen: {
+        finishTurn: record('finishTurn'),
+        renderAll: record('renderAll'),
+        renderStage: record('renderStage'),
+        syncTokens: record('syncTokens'),
+        showYouRing: record('showYouRing'),
+      },
+      buttons: { setSpinMode: record('setSpinMode') },
+      deck: {
+        setEventActive: record('setEventActive'),
+        setHandActive: record('setHandActive'),
+        setStatusActive: record('setStatusActive'),
+        setJobActive: record('setJobActive'),
+        setExamActive: record('setExamActive'),
+      },
+      reveal: { content: record('content'), phase: record('phase') },
+      tumble: { throw: record('throw') },
+    });
+    return { table, host, calls };
   }
 
-  it('forwards every call to the scene member of the same name, with its arguments', () => {
+  it('forwards each call to the module that owns it, with its arguments', () => {
     const { host, calls } = hostRig();
+    const log = turnAt(0);
+    const state = stateAt(0);
+    const done = vi.fn();
 
-    const arity = (name: string) =>
-      ['myPlayerIndex', 'finishTurn'].includes(name)
-        ? 0
-        : ['throwDie', 'renderEventContent'].includes(name)
-          ? 2
-          : 1;
+    host.cue(HOP);
+    host.finishTurn();
+    host.renderAll(state);
+    host.renderStage(state);
+    host.syncTokens(state);
+    host.showYouRing(4);
+    host.setSpinMode('throw');
+    host.throwDie(5, done);
+    host.setEventActive(true);
+    host.setHandActive(false);
+    host.setStatusActive(true);
+    host.setJobActive(false);
+    host.setExamActive(true);
+    host.renderEventContent(log, state);
+    host.renderEventPanel(log);
 
-    for (const name of forwarded) Reflect.apply(host[name], host, ['first', 'second']);
-
-    expect(calls).toEqual(
-      forwarded.map((name) => [name, ['first', 'second'].slice(0, arity(name))]),
-    );
+    expect(calls).toEqual([
+      ['cue', [HOP]],
+      ['finishTurn', []],
+      ['renderAll', [state]],
+      ['renderStage', [state]],
+      ['syncTokens', [state]],
+      ['showYouRing', [4]],
+      ['setSpinMode', ['throw']],
+      ['throw', [5, done]],
+      ['setEventActive', [true]],
+      ['setHandActive', [false]],
+      ['setStatusActive', [true]],
+      ['setJobActive', [false]],
+      ['setExamActive', [true]],
+      ['content', [log, state]],
+      ['phase', [log]],
+    ]);
   });
 
-  it('reads the scene’s live halted flag and state, and writes the state back', () => {
-    const { scene, host } = hostRig();
+  it('reads the table’s live halted flag, seat and state, and writes the state back', () => {
+    const { table, host } = hostRig();
     const state = stateOf(player('ひろ'));
 
-    scene.halted = true;
+    table.halted = true;
     host.state = state;
 
     expect(host.halted).toBe(true);
-    expect(scene.state).toBe(state);
+    expect(host.myPlayerIndex()).toBe(0);
+    expect(table.state).toBe(state);
   });
 });
 
@@ -560,7 +592,7 @@ function fakePanelScene() {
   const handParts = fakeOverlayParts();
   const closeHandButton = button();
 
-  return {
+  const fake = {
     ...eventFake(tweens),
     time,
     resultUi: resultParts.ui,
@@ -573,7 +605,6 @@ function fakePanelScene() {
       createCelebration(time, confetti),
       vi.fn(),
     ),
-    setResultActive: LifeScene.prototype['setResultActive'],
     handUi: handParts.ui,
     closeHandButton,
     hand: new HandPanel(
@@ -599,6 +630,7 @@ function fakePanelScene() {
         { ui: statusUi, dim: dimPiece(), inner: overlayPiece() },
         [closeStatusButton],
       ),
+      render: vi.fn(),
     },
     pauseUi,
     pauseDim,
@@ -614,7 +646,6 @@ function fakePanelScene() {
       ),
       resetButton: boardResetButton,
     },
-    cue: LifeScene.prototype['cue'],
     room: room([
       [0, 'cid-a'],
       [2, 'cid-c'],
@@ -624,63 +655,28 @@ function fakePanelScene() {
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    spinMode: null as SpinMode | null,
-    tumble: { active: false },
-    tableGate: LifeScene.prototype['tableGate'],
+    spin: fakeSpin(),
+    tumble: fakeTumble(),
     tweens,
     confetti,
-    bgmWanted: true,
-    bgmTheme: 0,
-    silenceBgm: LifeScene.prototype['silenceBgm'],
     statusButton: button(),
     cards: fakeSideButton().side,
-    renderExam: vi.fn(),
-    setExamActive: LifeScene.prototype['setExamActive'],
-    setHandActive: LifeScene.prototype['setHandActive'],
-    renderStatus: vi.fn(),
-    setSpinMode(mode: SpinMode) {
-      this.spinMode = mode;
-    },
-    cancelTumble() {
-      this.tumble.active = false;
-    },
-    refreshSpin: LifeScene.prototype['refreshSpin'],
-    refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
-    refreshExam() {},
-    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
-    refreshCardsButton() {},
-    refreshRestButton() {},
-    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
-    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
-    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
-    setStatusActive: LifeScene.prototype['setStatusActive'],
-    setEventActive: LifeScene.prototype['setEventActive'],
-    setPauseActive: LifeScene.prototype['setPauseActive'],
-    renderJobChoice: vi.fn(),
-    setJobActive: LifeScene.prototype['setJobActive'],
+    rest: fakeSideButton().side,
   };
+  return wireTable(Object.assign(fake, { audio: new LifeAudio(fake) }));
 }
 
 function fakeBgmScene(stage: number) {
-  return {
-    state: { ...stateOf(player('ひろ')), stage },
-    halted: false,
-    bgmWanted: true,
-    bgmTheme: -1,
-    onPointerDown: LifeScene.prototype['onPointerDown'],
-    syncBgm: LifeScene.prototype['syncBgm'],
-    hushAudio: LifeScene.prototype['hushAudio'],
-    silenceBgm: LifeScene.prototype['silenceBgm'],
-  };
+  const table = { halted: false };
+  const audio = new LifeAudio(table);
+  return { table, audio, tap: () => audio.unlock(stage) };
 }
 
 describe('the board’s cues', () => {
-  const cue = LifeScene.prototype['cue'];
-
   it('plays what the beat asks for', () => {
     vi.mocked(playSfx).mockClear();
 
-    cue.call({ halted: false } as never, HOP);
+    new LifeAudio({ halted: false }).cue(HOP);
 
     expect(playSfx).toHaveBeenCalledWith(HOP);
   });
@@ -688,7 +684,7 @@ describe('the board’s cues', () => {
   it('is mute while the board is halted', () => {
     vi.mocked(playSfx).mockClear();
 
-    cue.call({ halted: true } as never, HOP);
+    new LifeAudio({ halted: true }).cue(HOP);
 
     expect(playSfx).not.toHaveBeenCalled();
   });
@@ -699,7 +695,7 @@ describe('the board’s music', () => {
     const scene = fakeBgmScene(4);
     vi.mocked(startBgm).mockClear();
 
-    scene.onPointerDown();
+    scene.tap();
 
     expect(startBgm).toHaveBeenCalledTimes(1);
     expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(4));
@@ -707,57 +703,57 @@ describe('the board’s music', () => {
 
   it('leaves a tune alone while the stage keeps its theme', () => {
     const scene = fakeBgmScene(0);
-    scene.onPointerDown();
+    scene.tap();
     vi.mocked(startBgm).mockClear();
 
-    scene.syncBgm(1);
-    scene.syncBgm(2);
+    scene.audio.sync(1);
+    scene.audio.sync(2);
 
     expect(startBgm).not.toHaveBeenCalled();
   });
 
   it('swaps the tune where the stage turns the theme over', () => {
     const scene = fakeBgmScene(2);
-    scene.onPointerDown();
+    scene.tap();
     vi.mocked(startBgm).mockClear();
 
-    scene.syncBgm(3);
+    scene.audio.sync(3);
 
     expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
   });
 
   it('does not start over a board the room error has frozen', () => {
     const scene = fakeBgmScene(0);
-    scene.halted = true;
+    scene.table.halted = true;
     vi.mocked(startBgm).mockClear();
 
-    scene.onPointerDown();
+    scene.tap();
 
     expect(startBgm).not.toHaveBeenCalled();
   });
 
   it('takes the tune back when the room recovers', () => {
     const scene = fakeBgmScene(3);
-    scene.onPointerDown();
-    scene.halted = true;
-    scene.hushAudio();
+    scene.tap();
+    scene.table.halted = true;
+    scene.audio.hush();
     vi.mocked(startBgm).mockClear();
 
-    scene.halted = false;
-    scene.syncBgm(3);
+    scene.table.halted = false;
+    scene.audio.sync(3);
 
     expect(startBgm).toHaveBeenCalledWith(lifeBgmLoop(3));
   });
 
   it('stays down once the result has silenced it, however often the board is tapped', () => {
     const scene = fakeBgmScene(4);
-    scene.onPointerDown();
-    scene.silenceBgm();
+    scene.tap();
+    scene.audio.silence();
     vi.mocked(startBgm).mockClear();
 
-    scene.onPointerDown();
-    scene.onPointerDown();
-    scene.syncBgm(4);
+    scene.tap();
+    scene.tap();
+    scene.audio.sync(4);
 
     expect(startBgm).not.toHaveBeenCalled();
   });
@@ -766,9 +762,9 @@ describe('the board’s music', () => {
 describe('panels that cover each other', () => {
   it('closes the status panel when an event popup opens', () => {
     const scene = fakePanelScene();
-    scene.setStatusActive(true);
+    scene.deck.setStatusActive(true);
 
-    scene.setEventActive(true);
+    scene.deck.setEventActive(true);
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.closeStatusButton.interactive).toBe(false);
@@ -776,9 +772,9 @@ describe('panels that cover each other', () => {
 
   it('closes the status panel when the result panel opens', () => {
     const scene = fakePanelScene();
-    scene.setStatusActive(true);
+    scene.deck.setStatusActive(true);
 
-    scene.setResultActive(true);
+    scene.deck.setResultActive(true);
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.resetButton.interactive).toBe(true);
@@ -786,19 +782,19 @@ describe('panels that cover each other', () => {
 
   it('leaves ルーレット disabled through the handover', () => {
     const scene = fakePanelScene();
-    scene.setStatusActive(true);
+    scene.deck.setStatusActive(true);
 
-    scene.setEventActive(true);
+    scene.deck.setEventActive(true);
 
-    expect(scene.spinMode).toBe('disabled');
+    expect(scene.spin.mode).toBe('disabled');
   });
 
   it('does not reopen the status panel when a popup closes', () => {
     const scene = fakePanelScene();
-    scene.setStatusActive(true);
-    scene.setEventActive(true);
+    scene.deck.setStatusActive(true);
+    scene.deck.setEventActive(true);
 
-    scene.setEventActive(false);
+    scene.deck.setEventActive(false);
 
     expect(scene.statusUi.visible).toBe(false);
     expect(scene.statusButton.interactive).toBe(true);
@@ -808,7 +804,7 @@ describe('panels that cover each other', () => {
     const scene = fakePanelScene();
     scene.handUi.setVisible(true);
 
-    scene.setEventActive(true);
+    scene.deck.setEventActive(true);
 
     expect(scene.handUi.visible).toBe(false);
   });
@@ -817,7 +813,7 @@ describe('panels that cover each other', () => {
     const scene = fakePanelScene();
     scene.handUi.setVisible(true);
 
-    scene.setResultActive(true);
+    scene.deck.setResultActive(true);
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.resetButton.interactive).toBe(true);
@@ -826,21 +822,25 @@ describe('panels that cover each other', () => {
   it('takes the music down when the result panel opens', () => {
     const scene = fakePanelScene();
 
-    scene.setResultActive(true);
+    scene.deck.setResultActive(true);
+    vi.mocked(startBgm).mockClear();
+    scene.audio.unlock(0);
 
-    expect(scene.bgmWanted).toBe(false);
+    expect(startBgm).not.toHaveBeenCalled();
   });
 
   it('opens the panel without spending the celebration on it', () => {
     const scene = fakePanelScene();
     vi.mocked(playSfx).mockClear();
 
-    scene.setResultActive(true);
+    scene.deck.setResultActive(true);
 
     expect(scene.resultUi.visible).toBe(true);
     expect(scene.confetti.start).not.toHaveBeenCalled();
     expect(playSfx).not.toHaveBeenCalled();
-    expect(scene.bgmWanted).toBe(false);
+    vi.mocked(startBgm).mockClear();
+    scene.audio.unlock(0);
+    expect(startBgm).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -852,9 +852,9 @@ describe('panels that cover each other', () => {
     ['hand', 'setHandActive'],
   ] as const)('closes きゅうけい when the %s panel opens', (_name, method) => {
     const scene = fakePanelScene();
-    scene.setPauseActive(true);
+    scene.deck.setPauseActive(true);
 
-    scene[method](true);
+    scene.deck[method](true);
 
     expect(scene.pauseUi.visible).toBe(false);
     expect(scene.pauseMenuButton.interactive).toBe(false);
@@ -863,10 +863,10 @@ describe('panels that cover each other', () => {
 
   it('does not reopen きゅうけい when a popup closes', () => {
     const scene = fakePanelScene();
-    scene.setPauseActive(true);
-    scene.setEventActive(true);
+    scene.deck.setPauseActive(true);
+    scene.deck.setEventActive(true);
 
-    scene.setEventActive(false);
+    scene.deck.setEventActive(false);
 
     expect(scene.pauseUi.visible).toBe(false);
   });
@@ -882,7 +882,7 @@ describe('panels that cover each other', () => {
     const scene = fakePanelScene();
     scene[key].setVisible(true);
 
-    scene.setPauseActive(true);
+    scene.deck.setPauseActive(true);
 
     expect(scene.pauseUi.visible).toBe(true);
     expect(scene.pauseDim.interactive).toBe(true);
@@ -891,16 +891,16 @@ describe('panels that cover each other', () => {
   it('opens きゅうけい normally when nothing else is open', () => {
     const scene = fakePanelScene();
 
-    scene.setPauseActive(true);
+    scene.deck.setPauseActive(true);
 
     expect(scene.pauseUi.visible).toBe(true);
   });
 
   it('disarms the dim when きゅうけい closes', () => {
     const scene = fakePanelScene();
-    scene.setPauseActive(true);
+    scene.deck.setPauseActive(true);
 
-    scene.setPauseActive(false);
+    scene.deck.setPauseActive(false);
 
     expect(scene.pauseDim.interactive).toBe(false);
   });
@@ -915,7 +915,7 @@ describe('きゅうけい keeps the recovery reset reachable', () => {
     const scene = fakePanelScene();
     scene[key].setVisible(true);
 
-    scene.setPauseActive(true);
+    scene.deck.setPauseActive(true);
 
     expect(scene.pauseUi.visible).toBe(true);
     expect(scene.boardResetButton.interactive).toBe(true);
@@ -931,7 +931,7 @@ describe('きゅうけい keeps the recovery reset reachable', () => {
       const scene = fakePanelScene();
       scene[key].setVisible(true);
 
-      scene.setPauseActive(true);
+      scene.deck.setPauseActive(true);
 
       expect(scene.pauseUi.visible).toBe(true);
       expect(scene.boardResetButton.interactive).toBe(false);
@@ -956,7 +956,7 @@ function stateAt(step: RevealStep): LifeState {
   };
 }
 
-function fakeAdvanceScene(clientId: string) {
+function advanceParts(clientId: string) {
   const eventButton = () => ({
     visible: false,
     interactive: false,
@@ -973,21 +973,15 @@ function fakeAdvanceScene(clientId: string) {
       return this;
     },
   });
-  const panel = () => ({
-    visible: false,
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-  });
-
-  const statusUi = panel();
-  const pauseUi = panel();
-  const jobUi = panel();
-  const examUi = panel();
+  const statusUi = fakeSheet();
+  const pauseUi = fakeSheet();
+  const jobUi = fakeSheet();
+  const examUi = fakeSheet();
+  const handUi = fakeSheet();
+  const resultUi = fakeSheet();
   const tweens = { killTweensOf: vi.fn(), add: vi.fn() };
-  const handUi = panel();
-  const resultUi = panel();
+  const cards = fakeSideButton();
+  const rest = fakeSideButton();
   return {
     tweens,
     ...eventFake(tweens),
@@ -999,51 +993,54 @@ function fakeAdvanceScene(clientId: string) {
       state: stateAt(0),
     },
     clientId,
-    state: stateAt(0),
+    state: stateAt(0) as LifeState | null,
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    tumble: { active: false },
-    tableGate: LifeScene.prototype['tableGate'],
-    spinMode: null as SpinMode | null,
+    rendered: true,
+    leaving: false,
+    stalled: false,
+    tumble: fakeTumble(),
+    spin: fakeSpin(),
     resultUi,
-    result: { panel: resultUi },
+    result: modal(resultUi),
     statusUi,
-    status: { panel: statusUi },
+    status: { panel: statusUi, render: vi.fn() },
     jobUi,
-    job: { panel: jobUi },
+    job: { ...modal(jobUi), render: vi.fn(), disarm: vi.fn() },
     examUi,
-    exam: { panel: examUi },
+    exam: { ...modal(examUi), render: vi.fn(), disarm: vi.fn() },
     handUi,
-    hand: { panel: handUi },
+    hand: modal(handUi),
     pauseUi,
     pause: { panel: pauseUi, resetButton: eventButton() },
     statusButton: eventButton(),
-    ...(() => {
-      const { button, side } = fakeSideButton();
-      return { cardsButton: button, cards: side };
-    })(),
-    setHandActive(active: boolean) {
-      this.handUi.setVisible(active);
-    },
+    cardsButton: cards.button,
+    cards: cards.side,
+    restButton: rest.button,
+    rest: rest.side,
+    audio: { silence: vi.fn() },
     finishTurn: vi.fn(),
-    setSpinMode(mode: SpinMode) {
-      this.spinMode = mode;
-    },
-    cancelTumble() {
-      this.tumble.active = false;
-    },
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    renderEventPanel: LifeScene.prototype['renderEventPanel'],
-    refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
-    refreshCardsButton() {},
-    refreshRestButton() {},
-    closeCoveredStatus: LifeScene.prototype['closeCoveredStatus'],
-    closeCoveredHand: LifeScene.prototype['closeCoveredHand'],
-    closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
-    setEventActive: LifeScene.prototype['setEventActive'],
-    refreshSpin: LifeScene.prototype['refreshSpin'],
   };
+}
+
+function wirePlayback<T extends ReturnType<typeof advanceParts>>(fake: T) {
+  const wired = wireTable(fake);
+  const { buttons, deck } = wired;
+  const reveal = new EventReveal(fake, fake.event);
+  return Object.assign(wired, {
+    reveal,
+    myPlayerIndex: () => myIndex(fake),
+    setSpinMode: (mode: SpinMode) => buttons.setSpinMode(mode),
+    setEventActive: (active: boolean) => deck.setEventActive(active),
+    setHandActive: (active: boolean) => deck.setHandActive(active),
+    setStatusActive: (active: boolean) => deck.setStatusActive(active),
+    renderEventPanel: (log: TurnLog) => reveal.phase(log),
+  });
+}
+
+function fakeAdvanceScene(clientId: string) {
+  return wirePlayback(advanceParts(clientId));
 }
 
 describe('playTurn, on a further step of the turn already drawn', () => {
@@ -1063,9 +1060,9 @@ describe('playTurn, on a further step of the turn already drawn', () => {
     const scene = fakeAdvanceScene('cid-c');
 
     played(scene).playTurn(stateAt(1), vi.fn());
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect(scene.spinMode).toBe('disabled');
+    expect(scene.spin.mode).toBe('disabled');
   });
 
   it('re-opens without a button for a player who did not throw', () => {
@@ -1101,12 +1098,13 @@ describe('playTurn, on a further step of the turn already drawn', () => {
 });
 
 function fakeRevealScene(clientId: string) {
-  return {
-    cue: LifeScene.prototype['cue'],
-    ...fakeAdvanceScene(clientId),
+  const fake = fakeAdvanceScene(clientId);
+  const audio = new LifeAudio(fake);
+  return Object.assign(fake, {
+    cue: (tones: ToneSpec[]) => audio.cue(tones),
     syncTokens: vi.fn(),
     renderEventContent: vi.fn(),
-  };
+  });
 }
 
 describe('reveal, on a turn minted by a client that predates step', () => {
@@ -1130,9 +1128,9 @@ describe('reveal, on a turn minted by a client that predates step', () => {
     const legacyState = stateAt(undefined as unknown as RevealStep);
 
     played(scene).reveal(legacyLog, legacyState, vi.fn());
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect(scene.spinMode).toBe('roll');
+    expect(scene.spin.mode).toBe('roll');
   });
 });
 
@@ -1170,9 +1168,9 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     scene.eventUi.visible = true;
 
     played(scene).reveal(turnB(null, 2), stateB(null, 2), vi.fn());
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect(scene.spinMode).toBe('roll');
+    expect(scene.spin.mode).toBe('roll');
   });
 
   it('hides a stale popup when the new turn arrives already closed', () => {
@@ -1193,9 +1191,9 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     scene.eventUi.visible = true;
 
     played(scene).reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
-    scene.refreshSpin();
+    scene.buttons.refreshSpin();
 
-    expect(scene.spinMode).toBe('roll');
+    expect(scene.spin.mode).toBe('roll');
   });
 });
 
@@ -1228,12 +1226,7 @@ describe('reveal, on a カードマス landing over a full hand', () => {
 
   it('closes the カード panel and ステータス before playing the splash', () => {
     const splash = splashSpy();
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      setStatusActive(active: boolean) {
-        this.statusUi.setVisible(active);
-      },
-    };
+    const scene = fakeRevealScene('cid-a');
     scene.handUi.setVisible(true);
     scene.statusUi.setVisible(true);
     const log: TurnLog = { ...turnAt(0), event: null, handFull: true };
@@ -1272,12 +1265,7 @@ describe('reveal, on a カードマス landing', () => {
 
   it('closes the カード panel and ステータス before playing the draw splash', () => {
     const splash = splashSpy();
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      setStatusActive(active: boolean) {
-        this.statusUi.setVisible(active);
-      },
-    };
+    const scene = fakeRevealScene('cid-a');
     scene.handUi.setVisible(true);
     scene.statusUi.setVisible(true);
     const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
@@ -1304,31 +1292,35 @@ describe('reveal, on a カードマス landing', () => {
   });
 });
 
-function fakeErrorScene(clientId: string) {
+interface JobPart {
+  panel: Sheet;
+  setActive(active: boolean): void;
+  render(choices: boolean[]): void;
+  disarm(): void;
+}
+
+function fakeErrorScene(clientId: string, over: { job?: JobPart } = {}) {
   const backend = fakeBackend();
   const clock = fakeClock();
-  return {
-    ...fakeAdvanceScene(clientId),
-    backend,
-    clock,
-    session: createRoomSession(backend, clock, { onRoom() {}, onError() {} }),
-    leaving: false,
-    ...(() => {
-      const { button, side } = fakeSideButton();
-      return { restButton: button, rest: side };
-    })(),
-    header: { notice: vi.fn() },
-    setJobActive(_active: boolean) {},
-    setExamActive(_active: boolean) {},
-    setHandActive(_active: boolean) {},
-    bgmTheme: 0,
-    hushAudio: LifeScene.prototype['hushAudio'],
-    onError: LifeScene.prototype['onError'],
-    advanceEvent: LifeScene.prototype['advanceEvent'],
-    rearmNextButton: LifeScene.prototype['rearmNextButton'],
-    commitOrRestore: LifeScene.prototype['commitOrRestore'],
-    takeTurn: LifeScene.prototype['takeTurn'],
-  };
+  const parts = advanceParts(clientId);
+  const job: JobPart = over.job ?? parts.job;
+  const fake = wirePlayback(
+    Object.assign(parts, {
+      job,
+      backend,
+      clock,
+      session: createRoomSession(backend, clock, { onRoom() {}, onError() {} }),
+      header: { notice: vi.fn() },
+    }),
+  );
+  const audio = new LifeAudio(fake);
+  const actions = new TurnActions(fake, fake);
+  const feed = new RoomFeed(fake, {
+    ...idleFeed(),
+    ...fake,
+    audio: { sync: (stage: number) => audio.sync(stage), hush: () => audio.hush() },
+  });
+  return Object.assign(fake, { actions, feed });
 }
 
 describe('reveal, on a walk that collected a salary', () => {
@@ -1346,10 +1338,8 @@ describe('reveal, on a walk that collected a salary', () => {
         resume(false);
       }),
     });
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      renderEventContent: vi.fn(() => order.push('popup')),
-    };
+    const scene = fakeRevealScene('cid-a');
+    scene.renderEventContent.mockImplementation(() => order.push('popup'));
     const log = paidTurn();
 
     played(scene, { splash }).reveal(log, { ...stateAt(0), last: log }, vi.fn());
@@ -1375,12 +1365,7 @@ describe('reveal, on a walk that collected a salary', () => {
 
   it('closes the カード panel and ステータス before the salary splash', () => {
     const splash = splashSpy({ hold: vi.fn() });
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      setStatusActive(active: boolean) {
-        this.statusUi.setVisible(active);
-      },
-    };
+    const scene = fakeRevealScene('cid-a');
     scene.handUi.setVisible(true);
     scene.statusUi.setVisible(true);
     const log = paidTurn();
@@ -1422,7 +1407,7 @@ describe('onError, with an event popup open', () => {
     const scene = fakeErrorScene('cid-c');
     scene.eventUi.visible = true;
 
-    scene.onError();
+    scene.feed.onError();
 
     expect(scene.eventUi.visible).toBe(false);
   });
@@ -1432,7 +1417,7 @@ describe('onError, with an event popup open', () => {
     scene.eventUi.visible = true;
     scene.nextButton.setVisible(true).setInteractive();
 
-    scene.onError();
+    scene.feed.onError();
 
     expect(scene.nextButton.interactive).toBe(false);
   });
@@ -1442,7 +1427,7 @@ describe('onError, with an event popup open', () => {
     scene.eventUi.visible = true;
     scene.statusButton.disableInteractive();
 
-    scene.onError();
+    scene.feed.onError();
 
     expect(scene.statusButton.interactive).toBe(true);
   });
@@ -1451,10 +1436,10 @@ describe('onError, with an event popup open', () => {
     const scene = fakeErrorScene('cid-a');
     scene.eventUi.visible = true;
 
-    scene.onError();
+    scene.feed.onError();
 
     expect(scene.halted).toBe(true);
-    expect(scene.spinMode).toBe('disabled');
+    expect(scene.spin.mode).toBe('disabled');
   });
 });
 
@@ -1463,7 +1448,7 @@ describe('advanceEvent, under a latched error', () => {
     const scene = fakeErrorScene('cid-a');
     scene.halted = true;
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
 
     expect(scene.backend.commit).not.toHaveBeenCalled();
   });
@@ -1471,7 +1456,7 @@ describe('advanceEvent, under a latched error', () => {
   it('still writes the advance on the ordinary path', () => {
     const scene = fakeErrorScene('cid-a');
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
 
     expect(scene.backend.commit).toHaveBeenCalledTimes(1);
     expect(scene.nextButton.interactive).toBe(false);
@@ -1489,7 +1474,7 @@ describe('advanceEvent, when the write never lands', () => {
   it('turns the ring on つぎへ while the write is in flight', () => {
     const scene = open('cid-a');
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
 
     expect(scene.eventSpinner.visible).toBe(true);
     expect(scene.nextLabel.visible).toBe(false);
@@ -1498,7 +1483,7 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('takes the ring down once the step it was waiting for arrives', () => {
     const scene = open('cid-a');
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
 
     played(scene).playTurn(stateAt(1), vi.fn());
 
@@ -1509,7 +1494,7 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('takes the ring down when the popup is retired mid-write', () => {
     const scene = open('cid-a');
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
 
     scene.setEventActive(false);
 
@@ -1520,7 +1505,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = open('cid-a');
     scene.backend.commit.mockRejectedValue(new Error('offline'));
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     await settle();
 
     expect(scene.nextButton.interactive).toBe(true);
@@ -1532,7 +1517,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = open('cid-a');
     scene.backend.commit.mockResolvedValue(false);
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     await settle();
 
     expect(scene.nextButton.interactive).toBe(true);
@@ -1544,7 +1529,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = open('cid-a');
     scene.backend.commit.mockResolvedValue(false);
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     scene.halted = true;
     await settle();
 
@@ -1554,7 +1539,7 @@ describe('advanceEvent, when the write never lands', () => {
   it('leaves つぎへ down when the scene is leaving at the stall', () => {
     const scene = open('cid-a');
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     scene.leaving = true;
     scene.clock.advance(COMMIT_STALLED_MS);
 
@@ -1564,7 +1549,7 @@ describe('advanceEvent, when the write never lands', () => {
   it('puts つぎへ back when the write is still in flight at the stall', async () => {
     const scene = open('cid-a');
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     expect(scene.nextButton.interactive).toBe(false);
     scene.clock.advance(COMMIT_STALLED_MS);
 
@@ -1575,7 +1560,7 @@ describe('advanceEvent, when the write never lands', () => {
   it('leaves the button alone when the stall finds a room that moved on', () => {
     const scene = open('cid-a');
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     scene.backend.push({ ...scene.room, version: scene.room.version + 1 });
     scene.clock.advance(COMMIT_STALLED_MS);
 
@@ -1591,9 +1576,9 @@ describe('advanceEvent, when the write never lands', () => {
       }),
     );
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     scene.clock.advance(COMMIT_STALLED_MS);
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     expect(scene.eventSpinner.visible).toBe(true);
 
     refuseFirst(false);
@@ -1607,7 +1592,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = open('cid-a');
     scene.backend.commit.mockResolvedValue(true);
 
-    scene.advanceEvent();
+    scene.actions.advanceEvent();
     await settle();
     scene.clock.advance(COMMIT_STALLED_MS);
 
@@ -1621,11 +1606,12 @@ describe('advanceEvent, when the write never lands', () => {
     scene.state = { ...stateAt(2), turn: 0 };
     scene.backend.commit.mockResolvedValue(false);
 
-    scene.takeTurn();
-    expect(scene.spinMode).toBe('disabled');
+    scene.tumble.start();
+    scene.actions.spinPressed();
+    expect(scene.spin.mode).toBe('disabled');
     await settle();
 
-    expect(scene.spinMode).toBe('roll');
+    expect(scene.spin.mode).toBe('throw');
   });
 
   it('takes カード down with the die when a spin is minted', () => {
@@ -1634,7 +1620,8 @@ describe('advanceEvent, when the write never lands', () => {
     scene.state = { ...stateAt(2), turn: 0 };
     scene.cardsButton.interactive = true;
 
-    scene.takeTurn();
+    scene.tumble.start();
+    scene.actions.spinPressed();
 
     expect(scene.cardsButton.interactive).toBe(false);
   });
@@ -1645,7 +1632,8 @@ describe('advanceEvent, when the write never lands', () => {
     scene.state = { ...stateAt(2), turn: 0 };
     scene.restButton.interactive = true;
 
-    scene.takeTurn();
+    scene.tumble.start();
+    scene.actions.spinPressed();
 
     expect(scene.restButton.interactive).toBe(false);
   });
@@ -1656,45 +1644,43 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     [0, 'cid-a'],
     [2, 'cid-c'],
   ]);
-  const jobUi = { visible: false };
-  const examUi = { visible: false };
-  const eventUi = { visible: false };
-  const handUi = { visible: false };
-  const resultUi = { visible: false };
-  return {
-    room: { ...base, state: { ...stateOf(player('ひろ'), player('さくら')), stage } },
-    clientId,
-    pending: [] as LifeState[],
-    halted: false,
-    animating: false,
-    eventUi,
-    event: { panel: eventUi },
-    resultUi,
-    result: { panel: resultUi },
-    jobUi,
-    job: { panel: jobUi },
-    examUi,
-    exam: { panel: examUi },
-    handUi,
-    hand: { panel: handUi },
+  const state = { ...stateOf(player('ひろ'), player('さくら')), stage };
+  const parts = idleDeckParts();
+  const scene = {
+    jobUi: parts.job.panel,
+    examUi: parts.exam.panel,
     activated: [] as boolean[],
     rendered: 0,
-    setJobActive(active: boolean) {
-      this.activated.push(active);
-      this.jobUi.visible = active;
-    },
-    renderJobChoice() {
-      this.rendered += 1;
-    },
-    refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
   };
+  const table = {
+    room: { ...base, state },
+    clientId,
+    state,
+    pending: [],
+    halted: false,
+    animating: false,
+  };
+  const deck = new PanelDeck(table, {
+    ...parts,
+    job: {
+      panel: scene.jobUi,
+      setActive: (active: boolean) => {
+        scene.activated.push(active);
+        scene.jobUi.setVisible(active);
+      },
+      render: () => {
+        scene.rendered += 1;
+      },
+    },
+  });
+  return Object.assign(scene, { deck });
 }
 
 describe('refreshJobChoice', () => {
   it('opens for the turn owner with a pending choice', () => {
     const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
 
-    scene.refreshJobChoice();
+    scene.deck.refreshJobChoice();
 
     expect(scene.activated).toEqual([true]);
   });
@@ -1703,7 +1689,7 @@ describe('refreshJobChoice', () => {
     const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
     scene.jobUi.visible = true;
 
-    scene.refreshJobChoice();
+    scene.deck.refreshJobChoice();
 
     expect(scene.activated).toEqual([]);
     expect(scene.rendered).toBe(1);
@@ -1712,7 +1698,7 @@ describe('refreshJobChoice', () => {
   it('does nothing when the modal is closed and nothing is pending', () => {
     const scene = fakeJobChoiceScene('cid-a', 0);
 
-    scene.refreshJobChoice();
+    scene.deck.refreshJobChoice();
 
     expect(scene.activated).toEqual([]);
     expect(scene.rendered).toBe(0);
@@ -1722,7 +1708,7 @@ describe('refreshJobChoice', () => {
     const scene = fakeJobChoiceScene('cid-c', JOB_STAGE);
     scene.jobUi.visible = true;
 
-    scene.refreshJobChoice();
+    scene.deck.refreshJobChoice();
 
     expect(scene.activated).toEqual([false]);
   });
@@ -1731,7 +1717,7 @@ describe('refreshJobChoice', () => {
     const scene = fakeJobChoiceScene('cid-a', JOB_STAGE);
     scene.examUi.visible = true;
 
-    scene.refreshJobChoice();
+    scene.deck.refreshJobChoice();
 
     expect(scene.activated).toEqual([]);
   });
@@ -1756,64 +1742,59 @@ function fakeExamScene(clientId: string, stage: number) {
     [0, 'cid-a'],
     [2, 'cid-c'],
   ]);
-  const roomState = { ...stateOf(player('ひろ'), player('さくら')), stage };
-  const jobUi = { visible: false };
+  const state = { ...stateOf(player('ひろ'), player('さくら')), stage };
   const examParts = fakeOverlayParts();
   const examBar = fakeText();
   const examButton = fakeExamButton();
-  const eventUi = { visible: false };
-  const handUi = { visible: false };
-  const resultUi = { visible: false };
-  return {
-    room: { ...base, state: roomState },
-    clientId,
-    state: roomState as LifeState,
-    pending: [] as LifeState[],
-    halted: false,
-    animating: false,
-    eventUi,
-    event: { panel: eventUi },
-    resultUi,
-    result: { panel: resultUi },
-    jobUi,
+  const examPanel = new ExamPanel(
+    new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, examParts, [examButton]),
+    examBar,
+    examButton,
+  );
+  const parts = idleDeckParts();
+  const scene = {
     examUi: examParts.ui,
     examBar,
     examButton,
-    exam: new ExamPanel(
-      new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, examParts, [
-        examButton,
-      ]),
-      examBar,
-      examButton,
-    ),
-    job: { panel: jobUi },
-    handUi,
-    hand: { panel: handUi },
+    jobUi: parts.job.panel,
     activated: [] as boolean[],
-    setExamActive(active: boolean) {
-      this.activated.push(active);
-      this.examUi.visible = active;
-    },
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    renderExam: LifeScene.prototype['renderExam'],
-    refreshExam: LifeScene.prototype['refreshExam'],
   };
+  const table = {
+    room: { ...base, state },
+    clientId,
+    state,
+    pending: [],
+    halted: false,
+    animating: false,
+  };
+  const deck = new PanelDeck(table, {
+    ...parts,
+    exam: {
+      panel: examParts.ui,
+      setActive: (active: boolean) => {
+        scene.activated.push(active);
+        examParts.ui.setVisible(active);
+      },
+      render: (barText: string) => examPanel.render(barText),
+    },
+  });
+  return Object.assign(scene, { deck });
 }
 
 describe('refreshExam', () => {
   it('opens for the turn owner with a pending exam', () => {
     const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.activated).toEqual([true]);
   });
 
   it('repaints the bar when already open, without reopening', () => {
     const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
-    scene.examUi.visible = true;
+    scene.examUi.setVisible(true);
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.activated).toEqual([]);
     expect(scene.examBar.text).toBe(examBarText(START_STATS.smart));
@@ -1821,10 +1802,10 @@ describe('refreshExam', () => {
 
   it('leaves the exam button interactive after a repaint-while-open', () => {
     const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
-    scene.examUi.visible = true;
+    scene.examUi.setVisible(true);
     scene.examButton.disableInteractive();
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.examButton.interactive).toBe(true);
   });
@@ -1832,16 +1813,16 @@ describe('refreshExam', () => {
   it('does nothing when the modal is closed and nothing is pending', () => {
     const scene = fakeExamScene('cid-a', 0);
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.activated).toEqual([]);
   });
 
   it('closes a modal the room has moved past', () => {
     const scene = fakeExamScene('cid-c', UNIVERSITY_STAGE);
-    scene.examUi.visible = true;
+    scene.examUi.setVisible(true);
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.activated).toEqual([false]);
   });
@@ -1850,7 +1831,7 @@ describe('refreshExam', () => {
     const scene = fakeExamScene('cid-a', UNIVERSITY_STAGE);
     scene.jobUi.visible = true;
 
-    scene.refreshExam();
+    scene.deck.refreshExam();
 
     expect(scene.activated).toEqual([]);
   });
@@ -1889,31 +1870,31 @@ describe('onJobPressed', () => {
     const jobParts = fakeOverlayParts();
     jobParts.ui.setVisible(true);
     const jobRows = Array.from({ length: JOBS.length }, fakeJobRow);
-    const scene = {
-      ...fakeErrorScene('cid-c'),
-      jobUi: jobParts.ui,
+    const jobPanel = new JobPanel(
+      new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, jobParts, []),
       jobRows,
-      job: new JobPanel(
-        new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, jobParts, []),
-        jobRows,
-      ),
-      activated: [] as boolean[],
-      setJobActive(active: boolean) {
-        this.activated.push(active);
-        this.jobUi.visible = active;
+    );
+    const activated: boolean[] = [];
+    const jobUi = fakeSheet();
+    jobUi.setVisible(true);
+    const scene = fakeErrorScene('cid-c', {
+      job: {
+        panel: jobUi,
+        setActive: (active: boolean) => {
+          activated.push(active);
+          jobUi.setVisible(active);
+        },
+        render: (choices: boolean[]) => jobPanel.render(choices),
+        disarm: () => jobPanel.disarm(),
       },
-      onJobPressed: LifeScene.prototype['onJobPressed'],
-      refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
-      renderJobChoice: LifeScene.prototype['renderJobChoice'],
-      myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    };
+    });
     scene.room.state = { ...(scene.room.state as LifeState), stage: JOB_STAGE };
     scene.backend.commit.mockResolvedValue(false);
 
-    scene.onJobPressed('freeter');
-    expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
+    scene.actions.jobPressed('freeter');
+    expect(jobRows.every((row) => !row.button.interactive)).toBe(true);
 
-    scene.jobUi.visible = false;
+    jobUi.visible = false;
     const moved = scene.room.state as LifeState;
     scene.room = {
       ...scene.room,
@@ -1922,8 +1903,8 @@ describe('onJobPressed', () => {
 
     await settle();
 
-    expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);
-    expect(scene.activated).toEqual([]);
+    expect(jobRows.every((row) => !row.button.interactive)).toBe(true);
+    expect(activated).toEqual([]);
   });
 });
 
@@ -1943,7 +1924,9 @@ function fakeSplashRig() {
     return t;
   };
   return {
-    cue: LifeScene.prototype['cue'],
+    cue(tones: ToneSpec[]) {
+      new LifeAudio(this).cue(tones);
+    },
     add: { text: () => chainableText() },
     tweens: { add: vi.fn() },
     time: { delayedCall: vi.fn() },
@@ -2048,7 +2031,9 @@ function fakeExamResultScene(clientId: string) {
   const handUi = panel();
   return {
     halted: false,
-    cue: LifeScene.prototype['cue'],
+    cue(tones: ToneSpec[]) {
+      new LifeAudio(this).cue(tones);
+    },
     clientId,
     eventUi,
     event: { panel: eventUi },
@@ -2151,7 +2136,9 @@ function fakeCardUsedScene(clientId: string) {
   const handUi = panel();
   return {
     halted: false,
-    cue: LifeScene.prototype['cue'],
+    cue(tones: ToneSpec[]) {
+      new LifeAudio(this).cue(tones);
+    },
     clientId,
     eventUi,
     event: { panel: eventUi },
@@ -2207,7 +2194,9 @@ function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
   const handUi = panel();
   return {
     halted: false,
-    cue: LifeScene.prototype['cue'],
+    cue(tones: ToneSpec[]) {
+      new LifeAudio(this).cue(tones);
+    },
     clientId,
     eventUi,
     event: { panel: eventUi },

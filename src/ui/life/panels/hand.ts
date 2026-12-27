@@ -13,7 +13,7 @@ const LIVE_ALPHA = 1;
 const DEAD_BUTTON_ALPHA = 0.35;
 const DEAD_LABEL_ALPHA = 0.5;
 
-interface CardMove {
+export interface CardMove {
   card: string;
   target?: number;
   face?: number;
