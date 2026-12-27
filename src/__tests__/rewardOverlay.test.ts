@@ -1,168 +1,156 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { REWARD_SCORE, SUPER_REWARD_SCORE } from '../core/reward';
+import { HEIGHT } from '../gameConfig';
+import { REWARD_MESSAGE_Y, RewardOverlay, revealGameOver } from '../ui/birdOverlays';
 
-vi.mock('../audio/player', () => ({
-  playSfx: vi.fn(),
-  startBgm: vi.fn(),
-  stopBgm: vi.fn(),
-  stopSfx: vi.fn(),
-  unlockAudio: vi.fn(),
-  audioReady: () => true,
-}));
-vi.mock('../core/highScore', () => ({ saveBest: (_key: string, score: number) => score }));
-vi.mock('../firebase', () => ({ fetchTop: vi.fn(), submitScoreOnline: vi.fn() }));
-vi.mock('../ui/nameInput', () => ({ promptName: vi.fn() }));
-vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
-vi.mock('phaser', () => ({ default: { Scene: class {} } }));
+vi.mock('phaser', () => ({ default: {} }));
 
-const { BirdScene } = await import('../scenes/BirdScene');
-const { REWARD_SCORE, SUPER_REWARD_SCORE } = await import('../core/reward');
-const { REWARD_MESSAGE_Y } = await import('../scenes/BirdScene');
-const { HEIGHT } = await import('../gameConfig');
-
-function fakeScene(score: number) {
+function fakeButton() {
+  const pressed: { handler?: () => void } = {};
   return {
-    phase: 'playing',
-    scoreState: { value: score },
-    scene: { key: 'Bird' },
-    finalScoreText: { setText: vi.fn() },
-    setGameOverUiActive: vi.fn(),
-    showRewardPrompt: vi.fn(),
-    showReward: vi.fn(),
-    runRankingFlow: vi.fn().mockResolvedValue(undefined),
-    enterGameOver: BirdScene.prototype['enterGameOver'],
+    setInteractive: vi.fn(),
+    disableInteractive: vi.fn(),
+    once: vi.fn((_event: 'pointerdown', fn: () => void) => {
+      pressed.handler = fn;
+    }),
+    press() {
+      pressed.handler?.();
+    },
   };
 }
 
-function fakeRewardScene() {
-  const handlers: Record<string, () => void> = {};
-  const button = () => ({
-    setInteractive: vi.fn(),
-    disableInteractive: vi.fn(),
-    once: vi.fn((event: string, fn: () => void) => {
-      handlers[event] = fn;
-    }),
-  });
+function fakeParts() {
   return {
-    handlers,
-    rewardArt: { setTexture: vi.fn(), setScale: vi.fn(), width: 840, height: 1493 },
-    textures: { exists: vi.fn((_key: string) => true) },
-    rewardUi: { setVisible: vi.fn() },
-    rewardBackdrop: { setInteractive: vi.fn(), disableInteractive: vi.fn() },
-    rewardButton: button(),
-    rewardPromptUi: { setVisible: vi.fn() },
-    rewardPromptButton: button(),
-    showReward: BirdScene.prototype['showReward'],
-    showRewardPrompt: BirdScene.prototype['showRewardPrompt'],
-    setRewardArt: BirdScene.prototype['setRewardArt'],
+    ui: { setVisible: vi.fn() },
+    button: fakeButton(),
+    promptUi: { setVisible: vi.fn() },
+    promptButton: fakeButton(),
+    art: { setTexture: vi.fn(), setScale: vi.fn(), width: 840, height: 1493 },
+    hasTexture: vi.fn((_key: string) => true),
   };
+}
+
+function fakeReward() {
+  return { offer: vi.fn((_key: string, _onDone: () => void) => {}) };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('enterGameOver', () => {
+describe('revealGameOver', () => {
   it('goes straight to the panel below the reward score', () => {
-    const scene = fakeScene(REWARD_SCORE - 1);
+    const reward = fakeReward();
+    const showPanel = vi.fn();
 
-    scene.enterGameOver();
+    revealGameOver(REWARD_SCORE - 1, reward, showPanel);
 
-    expect(scene.showRewardPrompt).not.toHaveBeenCalled();
-    expect(scene.showReward).not.toHaveBeenCalled();
-    expect(scene.setGameOverUiActive).toHaveBeenCalledWith(true);
-    expect(scene.runRankingFlow).toHaveBeenCalledWith(REWARD_SCORE - 1);
+    expect(reward.offer).not.toHaveBeenCalled();
+    expect(showPanel).toHaveBeenCalledTimes(1);
   });
 
-  it('offers the picture rather than cutting to it', () => {
-    const scene = fakeScene(REWARD_SCORE);
+  it('offers the picture rather than cutting to the panel', () => {
+    const reward = fakeReward();
+    const showPanel = vi.fn();
 
-    scene.enterGameOver();
+    revealGameOver(REWARD_SCORE, reward, showPanel);
 
-    expect(scene.showRewardPrompt).toHaveBeenCalledTimes(1);
-    expect(scene.showReward).not.toHaveBeenCalled();
-    expect(scene.setGameOverUiActive).not.toHaveBeenCalled();
-    expect(scene.runRankingFlow).not.toHaveBeenCalled();
+    expect(reward.offer).toHaveBeenCalledTimes(1);
+    expect(showPanel).not.toHaveBeenCalled();
   });
 
   it('hands the picture each tier earned to the viewer', () => {
-    const base = fakeScene(REWARD_SCORE);
-    base.enterGameOver();
-    base.showRewardPrompt.mock.calls[0][0]();
-    expect(base.showReward).toHaveBeenCalledWith('reward', expect.any(Function));
+    const base = fakeReward();
+    revealGameOver(REWARD_SCORE, base, vi.fn());
+    expect(base.offer).toHaveBeenCalledWith('reward', expect.any(Function));
 
-    const rare = fakeScene(SUPER_REWARD_SCORE);
-    rare.enterGameOver();
-    rare.showRewardPrompt.mock.calls[0][0]();
-    expect(rare.showReward).toHaveBeenCalledWith('reward80', expect.any(Function));
-  });
-
-  it('walks prompt → picture → panel, one deliberate tap at a time', () => {
-    const scene = fakeScene(REWARD_SCORE);
-
-    scene.enterGameOver();
-    scene.showRewardPrompt.mock.calls[0][0]();
-
-    expect(scene.showReward).toHaveBeenCalledTimes(1);
-    expect(scene.setGameOverUiActive).not.toHaveBeenCalled();
-
-    scene.showReward.mock.calls[0][1]();
-
-    expect(scene.setGameOverUiActive).toHaveBeenCalledWith(true);
-    expect(scene.runRankingFlow).toHaveBeenCalledWith(REWARD_SCORE);
+    const rare = fakeReward();
+    revealGameOver(SUPER_REWARD_SCORE, rare, vi.fn());
+    expect(rare.offer).toHaveBeenCalledWith('reward80', expect.any(Function));
   });
 });
 
-describe('showReward', () => {
-  it('dismisses from its button only, never from a tap on the picture', () => {
-    const scene = fakeRewardScene();
+describe('RewardOverlay.offer', () => {
+  it('walks prompt → picture → panel, one deliberate tap at a time', () => {
+    const parts = fakeParts();
+    const onDone = vi.fn();
 
-    scene.showReward('reward', vi.fn());
+    new RewardOverlay(parts).offer('reward', onDone);
 
-    expect(scene.rewardBackdrop.setInteractive).not.toHaveBeenCalled();
-    expect(scene.rewardButton.setInteractive).toHaveBeenCalled();
-    expect(scene.rewardUi.setVisible).toHaveBeenCalledWith(true);
+    expect(parts.promptUi.setVisible).toHaveBeenCalledWith(true);
+    expect(parts.ui.setVisible).not.toHaveBeenCalled();
+
+    parts.promptButton.press();
+
+    expect(parts.ui.setVisible).toHaveBeenCalledWith(true);
+    expect(onDone).not.toHaveBeenCalled();
+
+    parts.button.press();
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RewardOverlay.show', () => {
+  it('waits on its button before handing back control', () => {
+    const parts = fakeParts();
+
+    new RewardOverlay(parts).show('reward', vi.fn());
+
+    expect(parts.button.setInteractive).toHaveBeenCalled();
+    expect(parts.ui.setVisible).toHaveBeenCalledWith(true);
   });
 
   it('hides the picture and hands back control when the button is pressed', () => {
-    const scene = fakeRewardScene();
+    const parts = fakeParts();
     const onDismiss = vi.fn();
 
-    scene.showReward('reward', onDismiss);
+    new RewardOverlay(parts).show('reward', onDismiss);
     expect(onDismiss).not.toHaveBeenCalled();
-    scene.handlers.pointerdown();
+    parts.button.press();
 
-    expect(scene.rewardUi.setVisible).toHaveBeenLastCalledWith(false);
-    expect(scene.rewardButton.disableInteractive).toHaveBeenCalled();
+    expect(parts.ui.setVisible).toHaveBeenLastCalledWith(false);
+    expect(parts.button.disableInteractive).toHaveBeenCalled();
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('setRewardArt', () => {
+describe('the reward artwork', () => {
   it('swaps the artwork to the picture the run earned', () => {
-    const scene = fakeRewardScene();
+    const parts = fakeParts();
 
-    scene.showReward('reward80', vi.fn());
+    new RewardOverlay(parts).show('reward80', vi.fn());
 
-    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
-    expect(scene.rewardArt.setScale).toHaveBeenCalled();
+    expect(parts.art.setTexture).toHaveBeenCalledWith('reward80');
+    expect(parts.art.setScale).toHaveBeenCalled();
   });
 
   it('substitutes the rare picture when the base one is what failed to load', () => {
-    const scene = fakeRewardScene();
-    scene.textures.exists = vi.fn((key: string): boolean => key === 'reward80');
+    const parts = { ...fakeParts(), hasTexture: (key: string) => key === 'reward80' };
+    const art = parts.art;
 
-    scene.showReward('reward', vi.fn());
+    new RewardOverlay(parts).show('reward', vi.fn());
 
-    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward80');
+    expect(art.setTexture).toHaveBeenCalledWith('reward80');
   });
 
   it('falls back to the base picture when the rarer one failed to load', () => {
-    const scene = fakeRewardScene();
-    scene.textures.exists = vi.fn((key: string): boolean => key !== 'reward80');
+    const parts = { ...fakeParts(), hasTexture: (key: string) => key !== 'reward80' };
+    const art = parts.art;
 
-    scene.showReward('reward80', vi.fn());
+    new RewardOverlay(parts).show('reward80', vi.fn());
 
-    expect(scene.rewardArt.setTexture).toHaveBeenCalledWith('reward');
+    expect(art.setTexture).toHaveBeenCalledWith('reward');
+  });
+
+  it('still opens when no artwork loaded at all', () => {
+    const { art: _art, ...parts } = fakeParts();
+    const onDismiss = vi.fn();
+
+    new RewardOverlay(parts).show('reward', onDismiss);
+    parts.button.press();
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -173,28 +161,28 @@ describe('reward layout', () => {
   });
 });
 
-describe('showRewardPrompt', () => {
+describe('RewardOverlay.prompt', () => {
   it('waits on its button instead of opening the picture itself', () => {
-    const scene = fakeRewardScene();
+    const parts = fakeParts();
     const onAccept = vi.fn();
 
-    scene.showRewardPrompt(onAccept);
+    new RewardOverlay(parts).prompt(onAccept);
 
-    expect(scene.rewardPromptUi.setVisible).toHaveBeenCalledWith(true);
-    expect(scene.rewardPromptButton.setInteractive).toHaveBeenCalled();
+    expect(parts.promptUi.setVisible).toHaveBeenCalledWith(true);
+    expect(parts.promptButton.setInteractive).toHaveBeenCalled();
     expect(onAccept).not.toHaveBeenCalled();
-    expect(scene.rewardUi.setVisible).not.toHaveBeenCalled();
+    expect(parts.ui.setVisible).not.toHaveBeenCalled();
   });
 
   it('closes itself before handing over to the picture', () => {
-    const scene = fakeRewardScene();
+    const parts = fakeParts();
     const onAccept = vi.fn(() => {
-      expect(scene.rewardPromptUi.setVisible).toHaveBeenLastCalledWith(false);
-      expect(scene.rewardPromptButton.disableInteractive).toHaveBeenCalled();
+      expect(parts.promptUi.setVisible).toHaveBeenLastCalledWith(false);
+      expect(parts.promptButton.disableInteractive).toHaveBeenCalled();
     });
 
-    scene.showRewardPrompt(onAccept);
-    scene.handlers.pointerdown();
+    new RewardOverlay(parts).prompt(onAccept);
+    parts.promptButton.press();
 
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
