@@ -1,3 +1,4 @@
+import { type Entry, highlightIndexOf } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
 import { HEIGHT, WIDTH } from '../gameConfig';
@@ -168,4 +169,131 @@ export function buildRewardOverlay(scene: Phaser.Scene): RewardOverlay {
   const viewer = rewardViewer(scene);
   const prompt = rewardPrompt(scene);
   return new RewardOverlay({ ...viewer, ...prompt, hasTexture: (k) => scene.textures.exists(k) });
+}
+
+const ROW_COUNT = 5;
+const PANEL = 0x0b1226;
+const DIM = 0x9fb4d8;
+const DIM_TEXT = '#9fb4d8';
+const MINE_TEXT = '#ffd76a';
+
+interface Line {
+  setText(text: string): unknown;
+}
+
+interface Row extends Line {
+  setColor(color: string): unknown;
+}
+
+interface Switch {
+  setInteractive(config: { useHandCursor: boolean }): unknown;
+  disableInteractive(): unknown;
+}
+
+export interface PanelParts {
+  ui: Toggle;
+  retry: Switch;
+  menu: Switch;
+  score: Line;
+  rows: Row[];
+  status: Line;
+}
+
+export interface PanelActions {
+  retry(): void;
+  menu(): void;
+}
+
+export class GameOverPanel {
+  constructor(private readonly parts: PanelParts) {}
+
+  setActive(active: boolean): void {
+    const { ui, retry, menu } = this.parts;
+    ui.setVisible(active);
+    for (const button of [retry, menu]) {
+      if (active) button.setInteractive({ useHandCursor: true });
+      else button.disableInteractive();
+    }
+  }
+
+  showScore(score: number, best: number): void {
+    this.parts.score.setText(`スコア: ${score}　ベスト: ${best}`);
+  }
+
+  render(entries: Entry[], highlight?: { name: string; score: number }): void {
+    const mine = highlightIndexOf(entries, highlight);
+    this.parts.rows.forEach((row, i) => {
+      const entry = entries[i];
+      if (!entry) {
+        row.setText(`${i + 1}  ---`);
+        row.setColor(DIM_TEXT);
+        return;
+      }
+      row.setText(`${i + 1}  ${entry.name}  ${entry.score}`);
+      row.setColor(i === mine ? MINE_TEXT : BIRD_TEXT_STYLE.color);
+    });
+    this.parts.status.setText('');
+  }
+
+  status(text: string): void {
+    this.parts.status.setText(text);
+  }
+
+  clear(): void {
+    this.render([]);
+  }
+}
+
+function panelText(
+  scene: Phaser.Scene,
+  y: number,
+  text: string,
+  style: Phaser.Types.GameObjects.Text.TextStyle,
+): Phaser.GameObjects.Text {
+  return scene.add.text(WIDTH / 2, y, text, { ...BIRD_TEXT_STYLE, ...style }).setOrigin(0.5);
+}
+
+function rankingRows(scene: Phaser.Scene, cy: number): Phaser.GameObjects.Text[] {
+  return Array.from({ length: ROW_COUNT }, (_, i) =>
+    scene.add
+      .text(WIDTH / 2 - 140, cy - 80 + i * 36, `${i + 1}  ---`, {
+        ...BIRD_TEXT_STYLE,
+        fontSize: '20px',
+        color: DIM_TEXT,
+      })
+      .setOrigin(0, 0.5),
+  );
+}
+
+function panelButtons(scene: Phaser.Scene, cy: number, actions: PanelActions) {
+  const cx = WIDTH / 2;
+  const retry = scene.add
+    .rectangle(cx, cy + 170, 220, 56, SKY)
+    .setInteractive({ useHandCursor: true })
+    .on('pointerdown', () => actions.retry());
+  const retryLabel = panelText(scene, cy + 170, 'もう一度', { fontSize: '24px', color: '#06121f' });
+  const menu = scene.add
+    .rectangle(cx, cy + 240, 220, 56, PANEL)
+    .setStrokeStyle(2, DIM)
+    .setInteractive({ useHandCursor: true })
+    .on('pointerdown', () => actions.menu());
+  const menuLabel = panelText(scene, cy + 240, 'メニューへ', { fontSize: '24px' });
+  return { retry, menu, layers: [retry, retryLabel, menu, menuLabel] };
+}
+
+export function buildGameOverPanel(scene: Phaser.Scene, actions: PanelActions): GameOverPanel {
+  const cy = HEIGHT / 2 - 30;
+  const panel = scene.add.rectangle(WIDTH / 2, cy, WIDTH - 80, 560, PANEL, 0.92);
+  panel.setStrokeStyle(2, SKY);
+  const title = panelText(scene, cy - 230, 'ゲームオーバー', { fontSize: '34px' });
+  const score = panelText(scene, cy - 175, '', { fontSize: '24px', align: 'center' });
+  const label = panelText(scene, cy - 120, 'ランキング', { fontSize: '22px', color: DIM_TEXT });
+  const rows = rankingRows(scene, cy);
+  const status = panelText(scene, cy + 115, '', { fontSize: '16px', color: DIM_TEXT });
+  const buttons = panelButtons(scene, cy, actions);
+  const ui = scene.add
+    .container(0, 0, [panel, title, score, label, ...rows, status, ...buttons.layers])
+    .setDepth(20)
+    .setVisible(false);
+  return new GameOverPanel({ ui, retry: buttons.retry, menu: buttons.menu, score, rows, status });
 }

@@ -26,8 +26,7 @@ function fakeScene(board: Entry[]) {
     topPromise: Promise.resolve(board),
     runs: { current: () => Promise.resolve({ uid: 'me', runId: 'run-1' }) },
     sys: { isActive: () => true },
-    rankingStatus: { setText: vi.fn() },
-    renderRanking: vi.fn(),
+    panel: { render: vi.fn(), status: vi.fn() },
     stillCurrent: BirdScene.prototype['stillCurrent'],
     runRankingFlow: BirdScene.prototype['runRankingFlow'],
     armBoardFetch: BirdScene.prototype['armBoardFetch'],
@@ -49,7 +48,7 @@ describe('runRankingFlow submit caching', () => {
     await scene.runRankingFlow(5);
 
     expect(await scene.topPromise).toEqual([entry('とり', 5)]);
-    expect(scene.renderRanking).toHaveBeenCalledWith([entry('とり', 5)], {
+    expect(scene.panel.render).toHaveBeenCalledWith([entry('とり', 5)], {
       name: 'とり',
       score: 5,
     });
@@ -68,7 +67,7 @@ describe('runRankingFlow submit caching', () => {
     await scene.runRankingFlow(5);
 
     expect(await scene.topPromise).toEqual(fresh);
-    expect(scene.renderRanking).not.toHaveBeenCalledWith([entry('とり', 5)], expect.anything());
+    expect(scene.panel.render).not.toHaveBeenCalledWith([entry('とり', 5)], expect.anything());
   });
 });
 
@@ -83,7 +82,7 @@ describe('runRankingFlow fetch recovery', () => {
 
     await scene.runRankingFlow(3);
 
-    expect(scene.rankingStatus.setText).toHaveBeenCalledWith('ランキングを取得できませんでした');
+    expect(scene.panel.status).toHaveBeenCalledWith('ランキングを取得できませんでした');
     expect(fetchTop).toHaveBeenCalled();
     await expect(scene.topPromise).resolves.toEqual(recovered);
   });
@@ -154,12 +153,12 @@ describe('runRankingFlow records every valid run', () => {
     submitScoreOnline.mockRejectedValue(new Error('offline'));
 
     await quiet.runRankingFlow(25);
-    expect(quiet.rankingStatus.setText).not.toHaveBeenCalled();
+    expect(quiet.panel.status).not.toHaveBeenCalled();
 
     const prompted = fakeScene(full);
     promptName.mockResolvedValue('とり');
     await prompted.runRankingFlow(90);
-    expect(prompted.rankingStatus.setText).toHaveBeenCalledWith('とうろくに失敗しました');
+    expect(prompted.panel.status).toHaveBeenCalledWith('とうろくに失敗しました');
   });
 
   it('saves quietly a run below my own best on a board with fewer than five players', async () => {

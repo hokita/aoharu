@@ -2,7 +2,6 @@ import {
   BIRD_GAME_KEY,
   type Entry,
   glyphsOf,
-  highlightIndexOf,
   type Submission,
   submissionFor,
 } from '@aoharu/life-core';
@@ -34,7 +33,9 @@ import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '..
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
   BIRD_TEXT_STYLE,
+  buildGameOverPanel,
   buildRewardOverlay,
+  type GameOverPanel,
   preloadRewards,
   type RewardOverlay,
   revealGameOver,
@@ -61,12 +62,7 @@ export class BirdScene extends Phaser.Scene {
   private pipesGfx!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
-  private gameOverUi!: Phaser.GameObjects.Container;
-  private retryButton!: Phaser.GameObjects.Rectangle;
-  private toMenuButton!: Phaser.GameObjects.Rectangle;
-  private finalScoreText!: Phaser.GameObjects.Text;
-  private rankingRows: Phaser.GameObjects.Text[] = [];
-  private rankingStatus!: Phaser.GameObjects.Text;
+  private panel!: GameOverPanel;
   private reward!: RewardOverlay;
   private topPromise!: Promise<Entry[]>;
   private readonly runs = runTicket(startRunOnline);
@@ -101,7 +97,10 @@ export class BirdScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(10);
 
-    this.buildGameOverUi();
+    this.panel = buildGameOverPanel(this, {
+      retry: () => this.resetRun(),
+      menu: () => this.scene.start('Menu'),
+    });
     this.reward = buildRewardOverlay(this);
 
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) => {
@@ -178,10 +177,10 @@ export class BirdScene extends Phaser.Scene {
     stopBgm();
     playSfx(GAME_OVER);
     const best = saveBest(this.scene.key, this.scoreState.value);
-    this.finalScoreText.setText(`スコア: ${this.scoreState.value}　ベスト: ${best}`);
+    this.panel.showScore(this.scoreState.value, best);
     const score = this.scoreState.value;
     const showPanel = () => {
-      this.setGameOverUiActive(true);
+      this.panel.setActive(true);
       void this.runRankingFlow(score);
     };
     revealGameOver(score, this.reward, showPanel);
@@ -200,7 +199,7 @@ export class BirdScene extends Phaser.Scene {
       [entries, started] = await Promise.all([pending, this.runs.current()]);
     } catch {
       if (this.stillCurrent(myRun)) {
-        this.rankingStatus.setText('ランキングを取得できませんでした');
+        this.panel.status('ランキングを取得できませんでした');
       }
       if (this.topPromise === pending) this.armBoardFetch();
       return;
@@ -210,7 +209,7 @@ export class BirdScene extends Phaser.Scene {
     await ensureGlyphs(glyphsOf(entries));
     if (!this.stillCurrent(myRun)) return;
 
-    this.renderRanking(entries);
+    this.panel.render(entries);
     const stored = loadPlayerName();
     const submission = submissionFor(entries, started.uid, score, stored);
     if (submission === 'skip') return;
@@ -225,26 +224,12 @@ export class BirdScene extends Phaser.Scene {
       this.topPromise = Promise.resolve(result.entries);
       await ensureGlyphs(glyphsOf(result.entries));
       if (!this.stillCurrent(myRun)) return;
-      this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
+      this.panel.render(result.entries, result.qualified ? { name, score } : undefined);
     } catch {
       if (submission !== 'silent' && this.stillCurrent(myRun)) {
-        this.rankingStatus.setText('とうろくに失敗しました');
+        this.panel.status('とうろくに失敗しました');
       }
     }
-  }
-
-  private renderRanking(entries: Entry[], highlight?: { name: string; score: number }): void {
-    const mine = highlightIndexOf(entries, highlight);
-    this.rankingRows.forEach((row, i) => {
-      const entry = entries[i];
-      if (!entry) {
-        row.setText(`${i + 1}  ---`).setColor('#9fb4d8');
-        return;
-      }
-      row.setText(`${i + 1}  ${entry.name}  ${entry.score}`);
-      row.setColor(i === mine ? '#ffd76a' : '#e8f4ff');
-    });
-    this.rankingStatus.setText('');
   }
 
   private resetRun(): void {
@@ -256,13 +241,10 @@ export class BirdScene extends Phaser.Scene {
     this.scoreState = createScore();
     this.scoreText.setText('0');
     this.hint.setVisible(true);
-    this.setGameOverUiActive(false);
+    this.panel.setActive(false);
     this.bird.setPosition(BIRD_X, BIRD_START_Y).setRotation(0);
     this.drawPipes();
-    this.rankingRows.forEach((row, i) => {
-      row.setText(`${i + 1}  ---`).setColor('#9fb4d8');
-    });
-    this.rankingStatus.setText('');
+    this.panel.clear();
   }
 
   private drawPipes(): void {
@@ -291,83 +273,5 @@ export class BirdScene extends Phaser.Scene {
     g.fillRect(0, PLAY_BOTTOM, WIDTH, GROUND_HEIGHT);
     g.fillStyle(0x7bb661);
     g.fillRect(0, PLAY_BOTTOM, WIDTH, 10);
-  }
-
-  private setGameOverUiActive(active: boolean): void {
-    this.gameOverUi.setVisible(active);
-    if (active) {
-      this.retryButton.setInteractive({ useHandCursor: true });
-      this.toMenuButton.setInteractive({ useHandCursor: true });
-    } else {
-      this.retryButton.disableInteractive();
-      this.toMenuButton.disableInteractive();
-    }
-  }
-
-  private buildGameOverUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2 - 30;
-
-    const panel = this.add.rectangle(cx, cy, WIDTH - 80, 560, 0x0b1226, 0.92);
-    panel.setStrokeStyle(2, 0x4da6ff);
-
-    const title = this.add
-      .text(cx, cy - 230, 'ゲームオーバー', { ...BIRD_TEXT_STYLE, fontSize: '34px' })
-      .setOrigin(0.5);
-
-    this.finalScoreText = this.add
-      .text(cx, cy - 175, '', { ...BIRD_TEXT_STYLE, fontSize: '24px', align: 'center' })
-      .setOrigin(0.5);
-
-    const rankingLabel = this.add
-      .text(cx, cy - 120, 'ランキング', { ...BIRD_TEXT_STYLE, fontSize: '22px', color: '#9fb4d8' })
-      .setOrigin(0.5);
-
-    this.rankingRows = [0, 1, 2, 3, 4].map((i) =>
-      this.add
-        .text(cx - 140, cy - 80 + i * 36, `${i + 1}  ---`, {
-          ...BIRD_TEXT_STYLE,
-          fontSize: '20px',
-          color: '#9fb4d8',
-        })
-        .setOrigin(0, 0.5),
-    );
-
-    this.rankingStatus = this.add
-      .text(cx, cy + 115, '', { ...BIRD_TEXT_STYLE, fontSize: '16px', color: '#9fb4d8' })
-      .setOrigin(0.5);
-
-    this.retryButton = this.add
-      .rectangle(cx, cy + 170, 220, 56, 0x4da6ff)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.resetRun());
-    const retryLabel = this.add
-      .text(cx, cy + 170, 'もう一度', { ...BIRD_TEXT_STYLE, fontSize: '24px', color: '#06121f' })
-      .setOrigin(0.5);
-
-    this.toMenuButton = this.add
-      .rectangle(cx, cy + 240, 220, 56, 0x0b1226)
-      .setStrokeStyle(2, 0x9fb4d8)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.scene.start('Menu'));
-    const toMenuLabel = this.add
-      .text(cx, cy + 240, 'メニューへ', { ...BIRD_TEXT_STYLE, fontSize: '24px' })
-      .setOrigin(0.5);
-
-    this.gameOverUi = this.add
-      .container(0, 0, [
-        panel,
-        title,
-        this.finalScoreText,
-        rankingLabel,
-        ...this.rankingRows,
-        this.rankingStatus,
-        this.retryButton,
-        retryLabel,
-        this.toMenuButton,
-        toMenuLabel,
-      ])
-      .setDepth(20)
-      .setVisible(false);
   }
 }
