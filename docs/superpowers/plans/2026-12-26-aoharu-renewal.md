@@ -232,7 +232,7 @@ client (Phaser 4) --callable lifeAction{roomId, action, expectedSeq}--> Cloud Fu
       | onSnapshot rooms/{roomId} (read-only to clients)                   |     server RNG, reduce(), seq+1
       |                                                                    v
       +------------------------------------------------------------- Firestore rooms/{roomId}
-client --RTDB status/{uid} + onDisconnect--> RTDB --(function mirror)--> rooms/{roomId}.presence
+client --RTDB status/{uid}/connections/{pushId} + onDisconnect().remove()--> RTDB --(mirror: online while any connection exists)--> rooms/{roomId}.presence
 match end -> function writes scores/{game}/{period}/{uid} and the top-N cache doc
 friends   -> callable addFriend / respondFriend -> users/{uid}/friends/{fid}
 ```
@@ -517,12 +517,17 @@ Cost: the lobby listener reads up to 20 documents, plus 1 read per change.
 
 ### Task 3.5: Presence, turn deadline and skip (blocked by D4)
 
-**Files:** Create `src/net/presence.ts`, `functions/src/presenceMirror.ts`, `src/core/life/deadline.ts`, `src/__tests__/deadline.test.ts` and `database.rules.json`. Modify `firebase.json` (database rules plus the emulator), `src/ui/lifeStall.ts` (replaced by presence plus the deadline), and the turn banner in the status panel.
+**Files:** Create `src/net/presence.ts`, `functions/src/presenceMirror.ts`, `functions/src/__tests__/presenceMirror.test.ts`, `src/core/life/deadline.ts`, `src/__tests__/deadline.test.ts` and `database.rules.json`. Modify `firebase.json` (database rules plus the emulator), `src/ui/lifeStall.ts` (replaced by presence plus the deadline), and the turn banner in the status panel.
 
-**Interfaces:** Produces `canSkip(room: Room, now: number, presence: Record<string, 'online' | 'offline'>): boolean` and `TURN_SECONDS = 60`.
+**Interfaces:** Produces `canSkip(room: Room, now: number, presence: Record<string, 'online' | 'offline'>): boolean`, `TURN_SECONDS = 60`, and `presenceOf(connections: unknown): 'online' | 'offline'` in `functions/src/presenceMirror.ts`.
 
-- [ ] **Step 1: Failing test.** `canSkip` is false at `turnDeadline - 1` and true at `turnDeadline` when the current owner is offline. It is false for an online owner until `turnDeadline + 30_000`. It is false when the room is finished.
-- [ ] **Steps 2–5:** fail, implement (`onDisconnect().set('offline')` on `status/{uid}`, with the mirror function writing `rooms/{roomId}.presence.{uid}`), pass, commit `feat(life): presence and turn deadline`.
+**Presence model:** one uid can have several connections (two tabs share one Anonymous Auth uid), so a single `status/{uid}` flag would let one tab's disconnect mark the player offline while the other tab is still playing, and `canSkip` would skip an active player. Each connection instead adds `status/{uid}/connections/{pushId}` (`push()` when `.info/connected` turns true) with `onDisconnect().remove()`, Firebase's documented per-connection pattern ([guide](https://firebase.google.com/docs/database/web/offline-capabilities#sample_presence_app)). The uid is online while any connection exists. The mirror is an RTDB `onValueWritten` trigger on `status/{uid}/connections/{pushId}`. It re-reads `status/{uid}/connections` instead of trusting the event payload, so out-of-order events converge, and it writes `offline` only when the last connection is gone. `database.rules.json` lets a uid write only under its own `status/{uid}/connections`.
+
+- [ ] **Step 1: Failing tests.**
+  - `canSkip` is false at `turnDeadline - 1` and true at `turnDeadline` when the current owner is offline. It is false for an online owner until `turnDeadline + 30_000`. It is false when the room is finished.
+  - `presenceOf`: `null` and `{}` → `'offline'`; `{a: true}` → `'online'`; `{a: true, b: true}` → `'online'`.
+  - Two connections, one disconnects (RTDB emulator, `presenceMirror.test.ts`): connections `a` and `b` for uid `u1` mirror `online`. Removing `a` leaves `rooms/{roomId}.presence.u1 == 'online'`, and `canSkip` stays false at `turnDeadline` for `u1`. Removing `b` then mirrors `offline`.
+- [ ] **Steps 2–5:** fail, implement (per-connection `push()` plus `onDisconnect().remove()` in `presence.ts`; the mirror writes `rooms/{roomId}.presence.{uid}` from `presenceOf` of the re-read connections), pass, commit `feat(life): presence and turn deadline`.
 
 Cost: RTDB data is a few bytes per status change, inside the 10 GB/month free download allowance. The mirror function adds 2 invocations per connect or disconnect.
 
@@ -615,7 +620,7 @@ Cost: 1 listener on your own friends subcollection (at most 50 documents).
 | D1 | Phaser 4? | **Yes, after Phase 1** | v3 is frozen at 3.90; v4 filters are the effects toolkit; little exposure (1 mask, 7 tints) | one PR of renderer risk | approved 2026-12-27 |
 | D2 | Rive or Spine? | **Neither for now** | no rigged art or animator; built-ins cover the requested effects | no skeletal characters; Spine if that changes | approved 2026-12-27 |
 | D3 | Online backend | **Firestore + callable functions** | fits ranking and friends queries, no new ops, $0 at launch scale | about 1 s fan-out latency, cold starts | approved 2026-12-27 |
-| D4 | Presence | **RTDB `onDisconnect`** | official pattern, server-side disconnect detection | a second database in the project | approved 2026-12-27 |
+| D4 | Presence | **RTDB per-connection `onDisconnect().remove()`** | official pattern, server-side disconnect detection; a second tab can't mark the player offline | a second database in the project | approved 2026-12-27 |
 | D5 | Identity | **Anonymous Auth + optional Google linking** | no sign-up friction, stable uid, linking keeps the uid | guests can lose data | approved 2026-12-27 |
 | D6 | Sharing the reducer with functions | **pnpm workspace package `packages/life-core`** | one source of truth, already a pnpm workspace (`pnpm-workspace.yaml`) | deploy packaging must be checked | approved 2026-12-27 |
 | D7 | Existing `rooms/life` at cutover | **Reset it and make it read-only** | ephemeral, 0 writes in 42 days | an in-progress game is lost (none expected) | approved 2026-12-27 |
