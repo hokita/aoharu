@@ -1,6 +1,8 @@
 import { HEIGHT, WIDTH } from '../gameConfig';
 
 const HORIZON = 205;
+export const GRASS_CREST_Y = HORIZON - 20;
+export const GRASS_EDGE_Y = HORIZON - 12;
 
 export interface BackdropPen {
   beginPath(): unknown;
@@ -309,13 +311,11 @@ function drawTrees(g: BackdropPen, pal: ScenePalette, horizon: number, rand: () 
   }
 }
 
-function drawGrass(g: BackdropPen, pal: ScenePalette, horizon: number): void {
-  const edgeY = horizon - 12;
-  const crestY = horizon - 20;
+function drawGrass(g: BackdropPen, pal: ScenePalette): void {
   const curve = sampleQuad(
-    { x: 0, y: edgeY },
-    { x: WIDTH / 2, y: crestY },
-    { x: WIDTH, y: edgeY },
+    { x: 0, y: GRASS_EDGE_Y },
+    { x: WIDTH / 2, y: GRASS_CREST_Y },
+    { x: WIDTH, y: GRASS_EDGE_Y },
     24,
   );
 
@@ -383,7 +383,7 @@ export function drawBackdrop<G extends BackdropPen>(
     pal.scene === 'campus' ? buildCampus : pal.scene === 'city' ? buildCity : buildSchool;
   build(g, pal, horizon);
 
-  drawGrass(g, pal, horizon);
+  drawGrass(g, pal);
   drawBlossom(g, pal, rand);
   if (pal.treesInFront) treeLine();
 

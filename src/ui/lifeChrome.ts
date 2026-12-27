@@ -21,13 +21,13 @@ export function floatStrokeWidth(fontSize: number): number {
 
 export const DIM_FLOAT_CSS = '#7f93b3';
 
-export function floatTextStyle(size: TypeStep) {
+const SCENERY_INK_CSS = cssColor(0x1a3357);
+
+export function sceneryTextStyle(size: TypeStep) {
   return {
     fontFamily: '"Zen Maru Gothic", sans-serif',
     fontSize: px(size),
-    color: DIM_FLOAT_CSS,
-    stroke: FLOAT_STROKE_CSS,
-    strokeThickness: floatStrokeWidth(size),
+    color: SCENERY_INK_CSS,
   };
 }
 
