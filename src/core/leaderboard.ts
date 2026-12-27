@@ -7,12 +7,18 @@ export interface Entry {
   name: string;
   score: number;
   at: number;
+  uid?: string;
 }
 
-export function qualifies(entries: Entry[], score: number): boolean {
+export function qualifies(entries: Entry[], score: number, uid: string): boolean {
   if (score < 1 || score > MAX_SCORE) return false;
-  if (entries.length < TOP_N) return true;
-  return score > entries[entries.length - 1].score;
+  const held = entries.find((entry) => entry.uid === uid);
+  if (held !== undefined && held.score >= score) return false;
+  const others = entries
+    .filter((entry) => entry !== held)
+    .map((entry) => entry.score)
+    .sort((a, b) => b - a);
+  return others.length < TOP_N || score > others[TOP_N - 1];
 }
 
 export function trimToCodePoints(value: string, max: number): string {
@@ -49,4 +55,17 @@ export function sanitizeField(raw: string, max: number): string | null {
 
 export function sanitizeName(raw: string): string | null {
   return sanitizeField(raw, MAX_NAME_LENGTH);
+}
+
+export type Submission = 'skip' | 'ranked' | 'name' | 'silent';
+
+export function submissionFor(
+  entries: Entry[],
+  uid: string,
+  score: number,
+  storedName: string,
+): Submission {
+  if (!Number.isInteger(score) || score < 1 || score > MAX_SCORE) return 'skip';
+  if (qualifies(entries, score, uid)) return 'ranked';
+  return sanitizeName(storedName) === null ? 'name' : 'silent';
 }

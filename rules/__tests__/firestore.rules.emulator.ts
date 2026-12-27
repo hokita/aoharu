@@ -46,6 +46,22 @@ describe('leaderboards', () => {
     assertFails(setDoc(doc(anon, 'leaderboards/bird'), { entries: [] })));
 });
 
+describe('scores', () => {
+  const best = { uid: 'u1', name: 'とり', best: 25, at: 1 };
+
+  it('lets anyone read a player best', async () => {
+    await seed('scores/bird_all/entries/u1', best);
+    await assertSucceeds(getDoc(doc(anon, 'scores/bird_all/entries/u1')));
+  });
+
+  it('denies client writes, even to the player own row', async () => {
+    await assertFails(setDoc(doc(anon, 'scores/bird_all/entries/u1'), best));
+    const signedIn = env.authenticatedContext('u1').firestore();
+    await assertFails(setDoc(doc(signedIn, 'scores/bird_all/entries/u1'), best));
+    await assertFails(setDoc(doc(signedIn, 'scores/bird_all'), { open: true }));
+  });
+});
+
 describe('rooms/life', () => {
   it('lets anyone read the room', () => assertSucceeds(getDoc(doc(anon, 'rooms/life'))));
 

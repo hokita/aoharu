@@ -109,8 +109,8 @@ jobs:
       - name: Build functions
         run: pnpm --dir functions run build
 
-      - name: Test submitScore against the emulators
-        run: npx --yes firebase-tools@15.28.2 emulators:exec --only functions,firestore --project demo-aoharu "pnpm test:emulator"
+      - name: Test functions and rules against the emulators
+        run: npx --yes firebase-tools@15.28.2 emulators:exec --only functions,firestore,auth --project demo-aoharu "pnpm test:emulator"
 
   audit-prod:
     name: Audit prod deps

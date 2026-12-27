@@ -6,6 +6,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /scores/{board}/entries/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /rooms/life {
       allow read: if true;
       allow create: if isValidRoom() && request.resource.data.version == 1;

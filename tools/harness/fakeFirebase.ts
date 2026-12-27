@@ -23,9 +23,10 @@ export const currentUid: typeof Real.currentUid = () =>
 
 export const fetchTop: typeof Real.fetchTop = async () => BOARD;
 
-export const submitScoreOnline: typeof Real.submitScoreOnline = async () => ({
+export const submitScoreOnline: typeof Real.submitScoreOnline = async (_gameKey, score) => ({
   qualified: false,
   entries: BOARD,
+  best: score,
 });
 
 export const roomBackend: typeof Real.roomBackend = {

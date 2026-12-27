@@ -9,7 +9,8 @@ import {
   type Entry,
   glyphsOf,
   highlightIndexOf,
-  qualifies,
+  type Submission,
+  submissionFor,
 } from '../core/leaderboard';
 import {
   createPipes,
@@ -18,6 +19,7 @@ import {
   step as pipesStep,
   rectsOf,
 } from '../core/pipes';
+import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
@@ -28,11 +30,11 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
-import { fetchTop, submitScoreOnline } from '../firebase';
+import { currentUid, fetchTop, submitScoreOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
-import { promptName } from '../ui/nameInput';
+import { type NamePromptOptions, promptName } from '../ui/nameInput';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
 
@@ -47,6 +49,12 @@ export const REWARD_MESSAGE_Y = HEIGHT / 2 + 130;
 export const REWARD_DISMISS_LABEL = 'とじる';
 export const REWARD_PROMPT_LABEL = 'スペシャル画像を表示';
 const REWARD_SCRIM_FADE = 110;
+
+const NAME_LABEL = 'なまえを入力';
+
+function promptFor(submission: Submission, stored: string): NamePromptOptions {
+  return submission === 'name' ? { label: NAME_LABEL, value: stored } : { value: stored };
+}
 
 export class BirdScene extends Phaser.Scene {
   private phase: Phase = 'ready';
@@ -197,8 +205,9 @@ export class BirdScene extends Phaser.Scene {
     const myRun = this.runId;
     const pending = this.topPromise;
     let entries: Entry[];
+    let uid: string;
     try {
-      entries = await pending;
+      [entries, uid] = await Promise.all([pending, currentUid()]);
     } catch {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
@@ -212,11 +221,14 @@ export class BirdScene extends Phaser.Scene {
     if (!this.stillCurrent(myRun)) return;
 
     this.renderRanking(entries);
-    if (!qualifies(entries, score)) return;
+    const stored = loadPlayerName();
+    const submission = submissionFor(entries, uid, score, stored);
+    if (submission === 'skip') return;
 
-    const name = await promptName();
+    const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
     if (name === null || !this.stillCurrent(myRun)) return;
 
+    savePlayerName(name);
     try {
       const result = await submitScoreOnline(BIRD_GAME_KEY, score, name);
       if (!this.stillCurrent(myRun)) return;
@@ -225,7 +237,7 @@ export class BirdScene extends Phaser.Scene {
       if (!this.stillCurrent(myRun)) return;
       this.renderRanking(result.entries, result.qualified ? { name, score } : undefined);
     } catch {
-      if (this.stillCurrent(myRun)) {
+      if (submission !== 'silent' && this.stillCurrent(myRun)) {
         this.rankingStatus.setText('とうろくに失敗しました');
       }
     }
