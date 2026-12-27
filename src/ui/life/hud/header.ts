@@ -71,7 +71,6 @@ function banner(
 ) {
   const texture = ensureRoundedRect(scene, key, width, height, radius, {
     fill: PANEL_FILL,
-    raised: false,
   });
   scene.add.image(WIDTH / 2, y, texture);
 }

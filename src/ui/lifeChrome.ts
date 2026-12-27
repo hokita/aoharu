@@ -31,7 +31,7 @@ export const BUTTON_STYLE: Record<ButtonVariant, Parameters<typeof ensureRounded
   primary: { fill: 0xf7c948, stroke: 0xe0a92b },
   ghost: { fill: 0xffffff, stroke: 0xb8d9f7 },
   rest: { fill: 0xffffff, stroke: 0xcfe8bd },
-  disabled: { fill: 0xe4e9f0, raised: false },
+  disabled: { fill: 0xe4e9f0 },
 };
 
 export const BUTTON_LABEL_CSS: Record<ButtonVariant, string> = {

@@ -10,7 +10,7 @@ import {
   rankingRowY,
   TOGGLE_HEIGHT,
 } from './menuLayout';
-import { MENU_BRIGHT, MENU_DIM, MENU_FONT } from './menuStyle';
+import { MENU_BRIGHT, MENU_DIM, MENU_FONT, MENU_LINE, MENU_LINE_ALPHA } from './menuStyle';
 
 export class BoardCache {
   private readonly boards = new Map<string, Promise<Entry[]>>();
@@ -117,11 +117,17 @@ function rows(scene: Phaser.Scene) {
 
 export function buildRanking(
   scene: Phaser.Scene,
-  accent: number,
   onToggle: () => void,
   children: Phaser.GameObjects.GameObject[],
 ): RankingBoard {
-  const divider = scene.add.rectangle(0, HEADER_HEIGHT, CARD_WIDTH - 24, 1, accent, 0.35);
+  const divider = scene.add.rectangle(
+    0,
+    HEADER_HEIGHT,
+    CARD_WIDTH - 24,
+    1,
+    MENU_LINE,
+    MENU_LINE_ALPHA,
+  );
   const toggleY = HEADER_HEIGHT + TOGGLE_HEIGHT / 2;
   const toggleLabel = rowText(scene, -CARD_WIDTH / 2 + 24, toggleY, 'ランキング', 16).setOrigin(
     0,

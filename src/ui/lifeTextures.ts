@@ -64,8 +64,40 @@ interface RoundedRectStyle {
   raised?: boolean;
 }
 
+type ChipContext = Pick<
+  CanvasRenderingContext2D,
+  | 'save'
+  | 'restore'
+  | 'beginPath'
+  | 'moveTo'
+  | 'arcTo'
+  | 'closePath'
+  | 'fill'
+  | 'stroke'
+  | 'clip'
+  | 'fillRect'
+  | 'createLinearGradient'
+  | 'fillStyle'
+  | 'strokeStyle'
+  | 'lineWidth'
+  | 'shadowColor'
+  | 'shadowBlur'
+  | 'shadowOffsetY'
+>;
+
+interface ChipTextures {
+  textures: {
+    exists(key: string): boolean;
+    createCanvas(
+      key: string,
+      width: number,
+      height: number,
+    ): { getContext(): ChipContext; refresh(): unknown } | null;
+  };
+}
+
 function traceRoundedRect(
-  ctx: CanvasRenderingContext2D,
+  ctx: ChipContext,
   x: number,
   y: number,
   width: number,
@@ -81,8 +113,16 @@ function traceRoundedRect(
   ctx.closePath();
 }
 
+function reliefOf(ctx: ChipContext, fill: number, height: number): CanvasGradient {
+  const { top, bottom } = chipGradient(fill);
+  const body = ctx.createLinearGradient(0, CHIP_PAD, 0, CHIP_PAD + height);
+  body.addColorStop(0, cssColor(top));
+  body.addColorStop(1, cssColor(bottom));
+  return body;
+}
+
 export function ensureRoundedRect(
-  scene: Phaser.Scene,
+  scene: ChipTextures,
   key: string,
   width: number,
   height: number,
@@ -93,7 +133,7 @@ export function ensureRoundedRect(
   const texture = scene.textures.createCanvas(key, width + CHIP_PAD * 2, height + CHIP_PAD * 2);
   if (!texture) return key;
   const ctx = texture.getContext();
-  const { fill, stroke, strokeWidth = 2, shadow = true, raised = true } = style;
+  const { fill, stroke, strokeWidth = 2, shadow = true, raised = false } = style;
 
   ctx.save();
   if (shadow) {
@@ -102,16 +142,7 @@ export function ensureRoundedRect(
     ctx.shadowOffsetY = 3;
   }
   traceRoundedRect(ctx, CHIP_PAD, CHIP_PAD, width, height, radius);
-  const body = ctx.createLinearGradient(0, CHIP_PAD, 0, CHIP_PAD + height);
-  if (raised) {
-    const { top, bottom } = chipGradient(fill);
-    body.addColorStop(0, cssColor(top));
-    body.addColorStop(1, cssColor(bottom));
-  } else {
-    body.addColorStop(0, cssColor(fill));
-    body.addColorStop(1, cssColor(fill));
-  }
-  ctx.fillStyle = body;
+  ctx.fillStyle = raised ? reliefOf(ctx, fill, height) : cssColor(fill);
   ctx.fill();
   ctx.restore();
 
@@ -309,30 +340,36 @@ export function ensureLifeTextures(scene: Phaser.Scene): void {
     ensureRoundedRect(scene, tileTexture(tier), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
       fill: theme.fill,
       stroke: theme.stroke,
+      raised: true,
     });
     drawBadge(scene, badgeTexture(tier), theme.badge);
   }
   ensureRoundedRect(scene, tileTexture('start'), ENDPOINT_CHIP_SIZE, ENDPOINT_CHIP_SIZE, 17, {
     fill: 0x4cb87f,
     stroke: 0x3da06c,
+    raised: true,
   });
   ensureRoundedRect(scene, tileTexture('goal'), ENDPOINT_CHIP_SIZE, ENDPOINT_CHIP_SIZE, 17, {
     fill: 0xef6f8e,
     stroke: 0xd75a78,
+    raised: true,
   });
   ensureRoundedRect(scene, tileTexture('card'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: CARD_THEME.fill,
     stroke: CARD_THEME.stroke,
+    raised: true,
   });
   drawBadge(scene, badgeTexture('card'), CARD_THEME.badge);
   ensureRoundedRect(scene, tileTexture('heart'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: HEART_THEME.fill,
     stroke: HEART_THEME.stroke,
+    raised: true,
   });
   drawBadge(scene, badgeTexture('heart'), HEART_THEME.badge);
   ensureRoundedRect(scene, tileTexture('payday'), CHIP_SIZE, CHIP_SIZE, CHIP_RADIUS, {
     fill: PAYDAY_THEME.fill,
     stroke: PAYDAY_THEME.stroke,
+    raised: true,
   });
   drawBadge(scene, badgeTexture('payday'), PAYDAY_THEME.badge);
   PLAYER_COLORS.forEach((color, seat) => {

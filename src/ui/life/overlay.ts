@@ -77,7 +77,6 @@ export function buildOverlay(
       ensureRoundedRect(scene, key, width, height, 20, {
         fill: PANEL_FILL,
         stroke: ACCENT,
-        raised: false,
       }),
     )
     .setAlpha(PANEL_ALPHA);
