@@ -1,3 +1,4 @@
+import { nextDeadline } from './deadline';
 import { type HostedRoom, isHostOf } from './hosted';
 import { authorize, type Refusal } from './hostedAuthorize';
 import {
@@ -108,5 +109,10 @@ export function actOnRoom(
   const refusal = authorize(room, uid, action, env.now);
   if (refusal !== null) return { ok: false, refusal };
   if (room === null) return { ok: true, room: freshRoom(uid, env.drawCode(), env.now) };
-  return transition(room, uid, action, env);
+  const result = transition(room, uid, action, env);
+  if (!result.ok || result.room === null) return result;
+  return {
+    ok: true,
+    room: { ...result.room, turnDeadline: nextDeadline(room, result.room, env.now) },
+  };
 }

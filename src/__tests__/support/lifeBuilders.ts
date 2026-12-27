@@ -37,7 +37,7 @@ export function room(seated: [number, string][]): Room {
 }
 
 export function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0 };
+  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0, turnCount: 0 };
 }
 
 export function fakeButton() {

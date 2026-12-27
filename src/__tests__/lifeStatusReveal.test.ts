@@ -41,6 +41,7 @@ function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
     last: turnB(event, step),
     finished: false,
     seq: 0,
+    turnCount: 0,
   };
 }
 

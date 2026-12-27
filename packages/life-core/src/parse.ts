@@ -185,12 +185,12 @@ function degreeKnown(players: unknown[], stage: unknown): boolean {
 
 export function parseLifeState(data: unknown, playerCount: number): LifeState | null {
   if (!isRecord(data)) return null;
-  const { players, turn, stage, seq } = data;
+  const { players, turn, stage, seq, turnCount } = data;
   if (!Array.isArray(players) || players.length < 1 || players.length > SEAT_COUNT) return null;
   if (players.length !== playerCount || !degreeKnown(players, stage)) return null;
   if (!players.every(isPlayer)) return null;
   if (!intIn(turn, 0, players.length - 1) || !intIn(stage, 0, STAGES.length - 1)) return null;
-  if (!absentOr(seq, isSeq)) return null;
+  if (!absentOr(seq, isSeq) || !absentOr(turnCount, isSeq)) return null;
 
   const last = data.last === null ? null : parseTurnLog(data.last, players.length);
   if (last === null && data.last !== null) return null;
@@ -202,6 +202,7 @@ export function parseLifeState(data: unknown, playerCount: number): LifeState | 
     last,
     finished: data.finished === true,
     seq: isSeq(seq) ? seq : 0,
+    turnCount: isSeq(turnCount) ? turnCount : 0,
   };
 }
 

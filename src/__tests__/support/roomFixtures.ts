@@ -35,7 +35,7 @@ export function player(name: string, stats = START_STATS): Player {
 }
 
 export function stateWith(...players: Player[]): LifeState {
-  return { players, turn: 0, stage: 0, last: null, finished: false, seq: 0 };
+  return { players, turn: 0, stage: 0, last: null, finished: false, seq: 0, turnCount: 0 };
 }
 
 export function lobbyWith(...claims: [number, string, string?][]): Room {

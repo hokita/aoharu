@@ -1,3 +1,4 @@
+import { TURN_SECONDS } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { lobbyWith, playing } from '../../../src/__tests__/support/roomFixtures';
@@ -11,6 +12,7 @@ import {
   roomExists,
   run,
   serverDraws,
+  stored,
   uidA,
   uidB,
   uidC,
@@ -167,6 +169,14 @@ describe('creating, joining and leaving a room', () => {
     const r = await run(uidB, { type: 'start' }, { room });
 
     expect(r).toMatchObject({ phase: 'playing', owners: [uidA, uidB] });
+  });
+
+  it('stores the first turn deadline with the started match', async () => {
+    const room = hosted(lobbyWith([0, uidA], [1, uidB]), { members: [uidA, uidB] });
+
+    await run(uidB, { type: 'start' }, { room });
+
+    expect(stored().turnDeadline).toBe(NOW + TURN_SECONDS * 1000);
   });
 });
 
