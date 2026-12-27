@@ -136,13 +136,7 @@ export class MenuScene extends Phaser.Scene {
 
     const icon = this.buildIcon(entry);
 
-    const left = -CARD_WIDTH / 2 + 96;
-    const title = this.add
-      .text(left, 34, entry.title, { fontFamily: MENU_FONT, fontSize: '30px', color: MENU_BRIGHT })
-      .setOrigin(0, 0.5);
-    const tagline = this.add
-      .text(left, 68, entry.tagline, { fontFamily: MENU_FONT, fontSize: '16px', color: MENU_DIM })
-      .setOrigin(0, 0.5);
+    const [title, tagline] = this.buildHeading(entry);
 
     const playHit = this.add
       .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
@@ -157,8 +151,26 @@ export class MenuScene extends Phaser.Scene {
 
     const container = this.add.container(WIDTH / 2, 0, children);
 
-    const card: Card = { entry, container, panel, stripe, ranking, size: { h: height } };
+    this.armPlay(playHit, container, entry.sceneKey);
+    return { entry, container, panel, stripe, ranking, size: { h: height } };
+  }
 
+  private buildHeading(entry: GameEntry): Phaser.GameObjects.Text[] {
+    const left = -CARD_WIDTH / 2 + 96;
+    const title = this.add
+      .text(left, 34, entry.title, { fontFamily: MENU_FONT, fontSize: '30px', color: MENU_BRIGHT })
+      .setOrigin(0, 0.5);
+    const tagline = this.add
+      .text(left, 68, entry.tagline, { fontFamily: MENU_FONT, fontSize: '16px', color: MENU_DIM })
+      .setOrigin(0, 0.5);
+    return [title, tagline];
+  }
+
+  private armPlay(
+    playHit: Phaser.GameObjects.Rectangle,
+    container: Phaser.GameObjects.Container,
+    sceneKey: string,
+  ): void {
     playHit.on('pointerdown', () => {
       this.tweens.add({ targets: container, scale: 0.97, duration: 90, ease: 'Sine.easeOut' });
     });
@@ -167,10 +179,8 @@ export class MenuScene extends Phaser.Scene {
     });
     playHit.on('pointerup', () => {
       this.tweens.add({ targets: container, scale: 1, duration: 60 });
-      this.scene.start(entry.sceneKey);
+      this.scene.start(sceneKey);
     });
-
-    return card;
   }
 
   private buildIcon(entry: GameEntry): Phaser.GameObjects.GameObject {
