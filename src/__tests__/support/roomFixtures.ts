@@ -3,6 +3,7 @@ import {
   applySpin,
   claimSeat,
   createRoom,
+  isRenderable,
   JOB_STAGE,
   parseLifeState,
   parsePlayer,
@@ -93,4 +94,9 @@ export function parsedState(data: unknown, playerCount = 1): LifeState {
   const parsed = parseLifeState(data, playerCount);
   if (parsed === null) throw new Error('the document does not parse as a match');
   return parsed;
+}
+
+export function renders(data: unknown): boolean {
+  const room = parseRoom(data);
+  return room !== null && isRenderable(room);
 }
