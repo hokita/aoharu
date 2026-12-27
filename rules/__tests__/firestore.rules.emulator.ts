@@ -159,7 +159,13 @@ describe('suggestions', () => {
   it('never lets a client read, update or delete one', async () => {
     await seed('suggestions/s1', { ...validSuggestion, createdAt: new Date(0) });
     await assertFails(getDoc(doc(anon, 'suggestions/s1')));
-    await assertFails(setDoc(doc(anon, 'suggestions/s1'), { ...validSuggestion, text: 'x' }));
+    await assertFails(
+      setDoc(doc(anon, 'suggestions/s1'), {
+        ...validSuggestion,
+        text: 'x',
+        createdAt: serverTimestamp(),
+      }),
+    );
     await assertFails(deleteDoc(doc(anon, 'suggestions/s1')));
   });
 });
