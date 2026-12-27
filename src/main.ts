@@ -5,6 +5,7 @@ import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
 import { BirdScene } from './scenes/BirdScene';
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
+import { LifeRoomScene } from './scenes/LifeRoomScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
 import { REWARD_DISMISS_LABEL, REWARD_MESSAGE, REWARD_PROMPT_LABEL } from './ui/birdOverlays';
@@ -39,7 +40,7 @@ function boot(): void {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.NO_CENTER,
     },
-    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene],
+    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene],
   });
 
   watchLoop(game);

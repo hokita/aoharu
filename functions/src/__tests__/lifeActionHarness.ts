@@ -10,18 +10,23 @@ const store = vi.hoisted(() => {
 });
 const draws = vi.hoisted(() => {
   const queue: number[] = [];
-  return { queue, used: 0 };
+  const codes: string[] = [];
+  return { queue, codes, used: 0 };
 });
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: vi.fn() }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => store.current?.db }));
-vi.mock('../random', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../random')>()),
-  randomFraction: () => {
-    draws.used += 1;
-    return draws.queue.shift() ?? 0.5;
-  },
-}));
+vi.mock('../random', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../random')>();
+  return {
+    ...original,
+    randomFraction: () => {
+      draws.used += 1;
+      return draws.queue.shift() ?? 0.5;
+    },
+    drawCode: (length: number) => draws.codes.shift() ?? original.drawCode(length),
+  };
+});
 
 store.current = memoryFirestore();
 export const { lifeAction } = await import('../index');
@@ -70,11 +75,12 @@ export async function run(
   if (opts.rolls !== undefined) draws.queue = opts.rolls.map(rollDraw);
   const current = parseHostedRoom(docs().get(PATH));
   const expectedSeq = opts.expectedSeq ?? current?.version ?? 0;
-  const { seq } = await lifeAction.run({
-    data: { roomId: 'table', expectedSeq, action },
-    auth: { uid },
-  } as never);
+  const { seq } = await callLifeAction(uid, { roomId: 'table', expectedSeq, action });
   return docs().has(PATH) ? { ...stored(), seq } : { seq };
+}
+
+export function callLifeAction(uid: string, data: Record<string, unknown>) {
+  return lifeAction.run({ data, auth: { uid } } as never);
 }
 
 export const reject = (promise: Promise<unknown>, code: string) =>
@@ -85,6 +91,7 @@ export const table = () => hosted(playing([0, uidA], [1, uidB]), { members: [uid
 export function resetHarness() {
   docs().clear();
   draws.queue = [];
+  draws.codes = [];
   draws.used = 0;
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   docs().set(PATH, table());
@@ -92,3 +99,13 @@ export function resetHarness() {
 
 export const serverDraws = () => draws.used;
 export const roomExists = () => docs().has(PATH);
+
+export const queueCodes = (...codes: string[]) => {
+  draws.codes = codes;
+};
+
+export const storedAt = (roomId: string) => parseHostedRoom(docs().get(`rooms/${roomId}`));
+
+export const seedRoom = (roomId: string, room: HostedRoom) => {
+  docs().set(`rooms/${roomId}`, room);
+};

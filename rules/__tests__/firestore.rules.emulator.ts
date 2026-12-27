@@ -12,10 +12,12 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { lobbyQuery } from '../../src/net/lobbyQuery';
 import { emptyRoom, playingRoom, validSuggestion } from './fixtures';
 
 let env: RulesTestEnvironment;
@@ -124,9 +126,18 @@ describe('rooms', () => {
   const player = () => env.authenticatedContext('uid-a').firestore();
 
   it('lets a signed-in player read a room, and nobody signed out', async () => {
-    await seed('rooms/table', emptyRoom);
-    await assertSucceeds(getDoc(doc(player(), 'rooms/table')));
-    await assertFails(getDoc(doc(anon, 'rooms/table')));
+    await seed('rooms/ABC234', emptyRoom);
+    await assertSucceeds(getDoc(doc(player(), 'rooms/ABC234')));
+    await assertFails(getDoc(doc(anon, 'rooms/ABC234')));
+  });
+
+  it('lets a signed-in player list the lobby, and nobody signed out', async () => {
+    await seed('rooms/ABC234', { ...emptyRoom, updatedAt: Date.now() });
+    const listed = await assertSucceeds(
+      getDocs(lobbyQuery(collection(player(), 'rooms'), Date.now())),
+    );
+    await assertFails(getDocs(lobbyQuery(collection(anon, 'rooms'), Date.now())));
+    expect(listed.docs.map((entry) => entry.id)).toEqual(['ABC234']);
   });
 
   it('refuses the writes an old bundle makes to rooms/life', async () => {
@@ -137,11 +148,11 @@ describe('rooms', () => {
     await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 2 }));
   });
 
-  it('keeps every client write off the shared table, so only lifeAction changes it', async () => {
-    await assertFails(setDoc(doc(player(), 'rooms/table'), emptyRoom));
-    await seed('rooms/table', emptyRoom);
-    await assertFails(setDoc(doc(player(), 'rooms/table'), { ...emptyRoom, version: 2 }));
-    await assertFails(deleteDoc(doc(player(), 'rooms/table')));
+  it('keeps every client write off a room, so only lifeAction changes it', async () => {
+    await assertFails(setDoc(doc(player(), 'rooms/ABC234'), emptyRoom));
+    await seed('rooms/ABC234', emptyRoom);
+    await assertFails(setDoc(doc(player(), 'rooms/ABC234'), { ...emptyRoom, version: 2 }));
+    await assertFails(deleteDoc(doc(player(), 'rooms/ABC234')));
   });
 });
 

@@ -8,14 +8,18 @@ import {
   connectFirestoreEmulator,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
   onSnapshot,
+  type QuerySnapshot,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { uidSource } from './auth';
+import { type RoomSummary, roomSummary } from './core/lobbyView';
 import type { Suggestion } from './core/suggestion';
+import { lobbyQuery } from './net/lobbyQuery';
 import type { RoomBackend } from './net/roomSession';
 
 const app = initializeApp({
@@ -128,15 +132,13 @@ export function removeFriendOnline(uid: string): Promise<FriendStatus> {
   return friendCall('removeFriend', { uid });
 }
 
-const TABLE_ID = 'table';
-const roomRef = doc(db, 'rooms', TABLE_ID);
-
 function subscribeRoom(
+  roomId: string,
   onChange: (room: HostedRoom | null) => void,
   onError: (error: Error) => void,
 ): () => void {
   return onSnapshot(
-    roomRef,
+    doc(db, 'rooms', roomId),
     (snap) => onChange(snap.exists() ? parseHostedRoom(snap.data()) : null),
     onError,
   );
@@ -151,13 +153,13 @@ interface ActionRequest {
   action: RoomAction;
 }
 
-async function commitAction(action: RoomAction, expectedSeq: number): Promise<boolean> {
+async function commitAction(
+  roomId: string,
+  action: RoomAction,
+  expectedSeq: number,
+): Promise<boolean> {
   try {
-    await callAuthed<ActionRequest, { seq: number }>('lifeAction', {
-      roomId: TABLE_ID,
-      expectedSeq,
-      action,
-    });
+    await callAuthed<ActionRequest, { seq: number }>('lifeAction', { roomId, expectedSeq, action });
     return true;
   } catch (error) {
     if (isStaleSequence(error)) return false;
@@ -165,7 +167,50 @@ async function commitAction(action: RoomAction, expectedSeq: number): Promise<bo
   }
 }
 
-export const roomBackend: RoomBackend = { subscribe: subscribeRoom, commit: commitAction };
+export function roomBackendFor(roomId: string): RoomBackend {
+  return {
+    subscribe: (onRoom, onError) => subscribeRoom(roomId, onRoom, onError),
+    commit: (action, expectedSeq) => commitAction(roomId, action, expectedSeq),
+  };
+}
+
+export async function createRoomOnline(): Promise<string> {
+  const { roomId } = await callAuthed<{ action: RoomAction }, { roomId: string; seq: number }>(
+    'lifeAction',
+    { action: { type: 'create' } },
+  );
+  return roomId;
+}
+
+function lobbySummaries(snap: QuerySnapshot): RoomSummary[] {
+  return snap.docs.flatMap((entry) => {
+    const room = parseHostedRoom(entry.data());
+    return room === null ? [] : [roomSummary(entry.id, room)];
+  });
+}
+
+export function watchLobby(
+  onRooms: (rooms: RoomSummary[]) => void,
+  onError: (error: Error) => void,
+  now: number,
+): () => void {
+  let stopped = false;
+  let stop: (() => void) | null = null;
+  const recent = lobbyQuery(collection(db, 'rooms'), now);
+  currentUid().then(() => {
+    if (!stopped) stop = onSnapshot(recent, (snap) => onRooms(lobbySummaries(snap)), onError);
+  }, onError);
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
+export async function fetchFriendUids(): Promise<Set<string>> {
+  const uid = await currentUid();
+  const snap = await getDocs(collection(db, 'users', uid, 'friends'));
+  return new Set(snap.docs.map((entry) => entry.id));
+}
 
 export function newSuggestionId(): string {
   return doc(collection(db, 'suggestions')).id;

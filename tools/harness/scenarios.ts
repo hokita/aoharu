@@ -15,11 +15,13 @@ import {
   revealStep,
   startMatch,
 } from '@aoharu/life-core';
+import { type RoomSummary, roomSummary } from '../../src/core/lobbyView';
 
 import type { ScenarioName } from './scenarioNames';
 
 export const HARNESS_CLIENT_ID = 'me';
 export const HARNESS_NAME = 'あおい';
+export const HARNESS_ROOM_ID = 'HARNES';
 
 const PLAYERS = [
   { id: HARNESS_CLIENT_ID, name: HARNESS_NAME },
@@ -122,6 +124,8 @@ function holdingCards(): Room {
 
 const BUILDERS: Record<ScenarioName, () => Room> = {
   lobby: () => seated(3),
+  'lobby-next': () => seated(3),
+  room: () => seated(3),
   game: midGame,
   event: revealingEvent,
   result: () => playToEnd(startMatch(seated(PLAYERS.length))),
@@ -136,10 +140,30 @@ export function scenarioRoom(name: ScenarioName): HostedRoom {
   return {
     ...room,
     version: room.version + 1,
-    code: 'HARNES',
+    code: HARNESS_ROOM_ID,
     hostUid: HARNESS_CLIENT_ID,
     members: room.seats.filter((uid): uid is string => uid !== null),
     updatedAt: 0,
     turnDeadline: null,
   };
+}
+
+export const HARNESS_FRIENDS: ReadonlySet<string> = new Set(['pal-uid']);
+
+export function lobbyRooms(now: number): RoomSummary[] {
+  return [
+    roomSummary(HARNESS_ROOM_ID, { ...scenarioRoom('lobby'), updatedAt: now - 30_000 }),
+    { id: 'PALS23', phase: 'lobby', members: ['pal-uid'], freeSeats: 3, updatedAt: now - 60_000 },
+    { id: 'OPEN45', phase: 'lobby', members: ['a', 'b'], freeSeats: 2, updatedAt: now - 90_000 },
+    { id: 'OPEN67', phase: 'lobby', members: ['c'], freeSeats: 3, updatedAt: now - 400_000 },
+    {
+      id: 'OPEN89',
+      phase: 'lobby',
+      members: ['d', 'e', 'f'],
+      freeSeats: 1,
+      updatedAt: now - 500_000,
+    },
+    { id: 'QUIET2', phase: 'lobby', members: ['g'], freeSeats: 3, updatedAt: now - 900_000 },
+    { id: 'QUIET3', phase: 'lobby', members: ['h', 'i'], freeSeats: 2, updatedAt: now - 1_200_000 },
+  ];
 }

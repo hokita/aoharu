@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { LAND, RESULT_FANFARE } from '../audio/lifeSfx';
 import { stopBgm, stopSfx } from '../audio/player';
 import { saveBest } from '../core/highScore';
-import { currentUid, roomBackend } from '../firebase';
+import { currentUid, roomBackendFor } from '../firebase';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { buildBoard } from '../ui/life/board/board';
@@ -27,6 +27,7 @@ import { examSplash } from '../ui/life/playback/examSplash';
 import { TurnPlayback } from '../ui/life/playback/turnPlayback';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
 import { resetShown } from '../ui/life/resetGate';
+import { roomRouteOf } from '../ui/life/roomRoute';
 import { EventReveal } from '../ui/life/table/eventReveal';
 import { createTable, type LifeTable, seatOf } from '../ui/life/table/lifeTable';
 import { PanelDeck } from '../ui/life/table/panelDeck';
@@ -98,12 +99,17 @@ export class LifeScene extends Phaser.Scene {
   private table: LifeTable = createTable();
   private hosted: HostedRoom | null = null;
   private generation = 0;
+  private roomId = '';
   private deck!: PanelDeck;
   private actions!: TurnActions;
   private feed!: RoomFeed;
 
   constructor() {
     super('Life');
+  }
+
+  init(data: object): void {
+    this.roomId = roomRouteOf(data).roomId;
   }
 
   preload(): void {
@@ -141,7 +147,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private openSession(table: LifeTable): RoomSession {
-    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
+    const rooms = identifiedBackend(roomBackendFor(this.roomId), currentUid, (uid) => {
       table.clientId = uid;
     });
     return createRoomSession(rooms, sceneClock(this.time), {
@@ -177,7 +183,7 @@ export class LifeScene extends Phaser.Scene {
       ...shared,
       screen,
       playback: new TurnPlayback(this, host, splash),
-      toLobby: () => this.scene.start('LifeLobby'),
+      toLobby: () => this.scene.start('LifeRoom', { roomId: this.roomId }),
       current: () => generation === this.generation,
     });
     return screen;

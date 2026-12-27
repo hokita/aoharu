@@ -4,17 +4,17 @@ const promptName = vi.hoisted(() => vi.fn());
 const savePlayerName = vi.hoisted(() => vi.fn());
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
+vi.mock('../firebase', () => ({ roomBackendFor: vi.fn() }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName }));
 
-const { LobbyController } = await import('../ui/life/lobbyController');
+const { RoomController } = await import('../ui/life/roomController');
 const { createRoom } = await import('@aoharu/life-core');
 const { hostedRoom } = await import('./support/fakeRoomBackend');
 
 function seatedController() {
   const commit = vi.fn();
-  const lobby = new LobbyController({ commit, render: vi.fn(), openBoard: vi.fn(), seen: vi.fn() });
+  const lobby = new RoomController({ commit, render: vi.fn(), openBoard: vi.fn() });
   lobby.identify('cid-a');
   lobby.onRoom(hostedRoom(createRoom()));
   return { lobby, commit };

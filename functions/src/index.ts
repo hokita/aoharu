@@ -11,7 +11,7 @@ import {
   removeFriend as removeFriendFor,
   respondFriend as respondFriendFor,
 } from './friends';
-import { recordAction } from './lifeAction';
+import { createRoom, recordAction } from './lifeAction';
 import { parseRoomAction } from './parseRoomAction';
 import { recordRun } from './scores';
 
@@ -91,6 +91,14 @@ export const removeFriend = onCall(callable, async (request) => {
 export const lifeAction = onCall(callable, async (request) => {
   const uid = callerUid(request.auth);
   const data = fieldsOf(request.data);
+  const action = parseRoomAction(data.action);
+  if (action === null) throw new HttpsError('invalid-argument', 'invalid action');
+  if (action.type === 'create') {
+    if (data.roomId !== undefined || data.expectedSeq !== undefined) {
+      throw new HttpsError('invalid-argument', 'create takes no room');
+    }
+    return createRoom(db, uid, Date.now());
+  }
   const { roomId, expectedSeq } = data;
   if (typeof roomId !== 'string' || !ROOM_ID.test(roomId)) {
     throw new HttpsError('invalid-argument', 'invalid room');
@@ -98,7 +106,5 @@ export const lifeAction = onCall(callable, async (request) => {
   if (typeof expectedSeq !== 'number' || !Number.isInteger(expectedSeq) || expectedSeq < 0) {
     throw new HttpsError('invalid-argument', 'invalid sequence');
   }
-  const action = parseRoomAction(data.action);
-  if (action === null) throw new HttpsError('invalid-argument', 'invalid action');
   return recordAction(db, { roomId, uid, expectedSeq, action, now: Date.now() });
 });

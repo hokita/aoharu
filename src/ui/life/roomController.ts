@@ -10,37 +10,44 @@ import { ensureGlyphs } from '../fontReady';
 import { promptName } from '../nameInput';
 import { joinAction, seatTapAction } from './lobbyActions';
 
-export interface LobbyHooks {
+export interface RoomHooks {
   commit(action: RoomAction, version: number): void;
   render(): void;
   openBoard(): void;
-  seen(room: HostedRoom | null, clientId: string): void;
 }
 
-export interface LobbySnapshot {
+export interface RoomSnapshot {
   room: Room;
   hosted: HostedRoom | null;
   clientId: string;
   offline: boolean;
+  missing: boolean;
 }
 
-export class LobbyController {
+export class RoomController {
   private room: Room = createRoom();
   private hosted: HostedRoom | null = null;
   private clientId = '';
   private offline = false;
+  private missing = false;
   private leavingNow = false;
   private closed = false;
   private promptAbort: AbortController | null = null;
 
-  constructor(private readonly hooks: LobbyHooks) {}
+  constructor(private readonly hooks: RoomHooks) {}
 
   get leaving(): boolean {
     return this.leavingNow;
   }
 
-  snapshot(): LobbySnapshot {
-    return { room: this.room, hosted: this.hosted, clientId: this.clientId, offline: this.offline };
+  snapshot(): RoomSnapshot {
+    return {
+      room: this.room,
+      hosted: this.hosted,
+      clientId: this.clientId,
+      offline: this.offline,
+      missing: this.missing,
+    };
   }
 
   identify(uid: string): void {
@@ -60,9 +67,9 @@ export class LobbyController {
     if (this.leavingNow) return;
 
     this.offline = false;
+    this.missing = room === null;
     this.hosted = room;
     this.room = room ?? createRoom();
-    this.hooks.seen(room, this.clientId);
 
     void ensureGlyphs(this.room.names?.join('') ?? '').then(() => {
       if (this.closed || this.leavingNow) return;

@@ -4,7 +4,7 @@ import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { hostedRoom } from './support/fakeRoomBackend';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
+vi.mock('../firebase', () => ({ roomBackendFor: vi.fn() }));
 vi.mock('../ui/fontReady', () => ({
   ensureGlyphs: () => Promise.resolve(),
   repaintText: (target: { setText: (value: string) => void }, value: string) =>
@@ -21,13 +21,13 @@ vi.mock('../ui/lifeTextures', () => ({
   PAWN_TEXTURES: ['p0', 'p1', 'p2', 'p3'],
 }));
 
-const { LobbyController } = await import('../ui/life/lobbyController');
-const { LobbyView } = await import('../ui/life/lobbyView');
+const { RoomController } = await import('../ui/life/roomController');
+const { RoomView } = await import('../ui/life/roomView');
 const { claimSeat, createRoom, startMatch } = await import('@aoharu/life-core');
 
 function fakeLobby() {
-  const hooks = { commit: vi.fn(), render: vi.fn(), openBoard: vi.fn(), seen: vi.fn() };
-  const lobby = new LobbyController(hooks);
+  const hooks = { commit: vi.fn(), render: vi.fn(), openBoard: vi.fn() };
+  const lobby = new RoomController(hooks);
   lobby.identify('cid-a');
   return { lobby, ...hooks };
 }
@@ -70,12 +70,13 @@ describe('the lobby following the room', () => {
     expect(render).toHaveBeenCalled();
   });
 
-  it('tells the table opener what it saw', () => {
-    const { lobby, seen } = fakeLobby();
+  it('notes that the room is gone when no document has its code', () => {
+    const { lobby, openBoard } = fakeLobby();
 
     lobby.onRoom(null);
 
-    expect(seen).toHaveBeenCalledWith(null, 'cid-a');
+    expect(lobby.snapshot().missing).toBe(true);
+    expect(openBoard).not.toHaveBeenCalled();
   });
 
   it('goes offline on a session error and back online with the next snapshot', () => {
@@ -152,11 +153,17 @@ function fakeRenderScene(room: HostedRoom | null, clientId = 'cid-a') {
     startLabel: fakeText(),
     statusText: fakeText(),
   };
-  const view = new LobbyView(parts, {
+  const view = new RoomView(parts, {
     seat: (mine) => (mine ? 'seat-mine' : 'seat-idle'),
     start: (live) => (live ? 'start-live' : 'start-off'),
   });
-  const state = { room: room ?? createRoom(), hosted: room, clientId, offline: false };
+  const state = {
+    room: room ?? createRoom(),
+    hosted: room,
+    clientId,
+    offline: false,
+    missing: false,
+  };
   return { ...parts, state, render: () => view.render(state, Date.now()) };
 }
 
@@ -194,6 +201,15 @@ describe('the lobby with a finished match still in the document', () => {
       false,
     ]);
     expect(scene.statusText.text).toBe('');
+  });
+
+  it('says the room is gone when no room has that code', () => {
+    const scene = fakeRenderScene(null);
+    scene.state.missing = true;
+
+    scene.render();
+
+    expect(scene.statusText.text).toBe('へやがみつかりません');
   });
 
   it('still says when it is offline', () => {

@@ -87,21 +87,6 @@ describe('lifeAction checks the caller and the sequence', () => {
 });
 
 describe('creating, joining and leaving a room', () => {
-  it('creates a room that does not exist yet, with the caller as host', async () => {
-    const r = await run(uidA, { type: 'create' }, { room: null, expectedSeq: 0 });
-
-    expect(r).toMatchObject({ hostUid: uidA, members: [uidA], phase: 'lobby', seq: 1 });
-    expect('code' in r && r.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
-  });
-
-  it('rejects create on an existing room', async () => {
-    await reject(run(uidB, { type: 'create' }, { expectedSeq: 1 }), 'already-exists');
-  });
-
-  it('rejects create with a sequence other than zero', async () => {
-    await reject(run(uidA, { type: 'create' }, { room: null, expectedSeq: 3 }), 'aborted');
-  });
-
   it('rejects any other action on a room that does not exist', async () => {
     await reject(run(uidA, { type: 'spin' }, { room: null, expectedSeq: 0 }), 'not-found');
   });
