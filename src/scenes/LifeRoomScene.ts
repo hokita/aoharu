@@ -1,6 +1,6 @@
 import { SEAT_COUNT, SEAT_LABELS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-import { currentUid, roomBackendFor } from '../firebase';
+import { currentUid, lifePresence, roomBackendFor } from '../firebase';
 import { WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
@@ -55,6 +55,7 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   create(): void {
+    lifePresence.enter();
     const lobby = new RoomController({
       commit: (action, version) => this.session.commit(action, version),
       render: () => this.render(),

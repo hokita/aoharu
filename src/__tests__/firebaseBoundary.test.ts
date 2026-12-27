@@ -42,6 +42,10 @@ vi.mock('firebase/firestore', () => {
     setDoc: async () => {},
   };
 });
+vi.mock('firebase/database', () => ({
+  connectDatabaseEmulator: () => {},
+  getDatabase: () => ({}),
+}));
 vi.mock('firebase/functions', () => ({
   connectFunctionsEmulator: () => {},
   getFunctions: () => ({}),

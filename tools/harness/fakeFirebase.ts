@@ -1,5 +1,6 @@
 import { actOnRoom, type Entry, type HostedRoom } from '@aoharu/life-core';
 import type * as Real from '../../src/firebase';
+import { presenceSession } from '../../src/net/presence';
 import type { RoomBackend } from '../../src/net/roomSession';
 import { parseScenarioName } from './scenarioNames';
 import {
@@ -72,3 +73,5 @@ export const watchLobby: typeof Real.watchLobby = (onRooms, onError, now) => {
 };
 
 export const fetchFriendUids: typeof Real.fetchFriendUids = async () => new Set(HARNESS_FRIENDS);
+
+export const lifePresence: typeof Real.lifePresence = presenceSession(async () => () => undefined);
