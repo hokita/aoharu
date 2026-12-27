@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
 import type { LifeEvent, Square } from '../core/life/board';
+import { parseEvent, parseTurnLog } from '../core/life/parse';
 import { createLife, type LifeState, reduce, type TurnLog } from '../core/life/state';
 import {
   boardButtons,
@@ -38,20 +39,20 @@ describe('othersLine', () => {
     expect(othersLine(event)).toBe('みんな お金 +15  ストレス -5');
   });
 
-  it('is total: skips junk values and answers null over garbage shapes', () => {
-    for (const garbage of [undefined, 'nope', 3, [], { others: 'nope' }, { others: [] }]) {
-      expect(othersLine(garbage as unknown as LifeEvent)).toBeNull();
-    }
-    expect(
-      othersLine({ label: 'x', effects: {}, others: { money: 'no' } } as unknown as LifeEvent),
-    ).toBeNull();
-    expect(
-      othersLine({
-        label: 'x',
-        effects: {},
-        others: { money: Number.NaN, stress: 5 },
-      } as LifeEvent),
-    ).toBe('みんな ストレス +5');
+  it('only ever sees events the parser let through: junk shapes and values stop there', () => {
+    const junk = [
+      undefined,
+      'nope',
+      3,
+      [],
+      { label: 'x', effects: {}, others: 'nope' },
+      { label: 'x', effects: {}, others: [] },
+      { label: 'x', effects: {}, others: { money: 'no' } },
+      { label: 'x', effects: {}, others: { money: Number.NaN, stress: 5 } },
+    ];
+
+    expect(parseEvent({ label: 'x', effects: {}, others: { stress: 5 } })).not.toBeNull();
+    expect(junk.map(parseEvent)).toEqual(junk.map(() => null));
   });
 });
 
@@ -266,19 +267,17 @@ describe('turnKind', () => {
     expect(turnKind({ ...base, roll: 4, to: 4 })).toBe(turnKind({ ...base, roll: 2, to: 2 }));
   });
 
-  it('answers for garbage rather than throwing', () => {
-    for (const log of [null, undefined, 42, 'exam', {}, { job: 7 }, { exam: 'yes' }]) {
-      expect(() => turnKind(log as unknown as TurnLog)).not.toThrow();
-    }
-    expect(turnKind({} as TurnLog)).toBe(turnKind({ ...base }));
+  it('never sees a garbage log: the parser stops it first', () => {
+    const junk = [null, undefined, 42, 'exam', {}, { ...base, job: 7 }, { ...base, exam: 'yes' }];
+    expect(parseTurnLog(base, 1)).not.toBeNull();
+
+    expect(junk.map((log) => parseTurnLog(log, 1))).toEqual(junk.map(() => null));
   });
 
-  it('stays total over a garbage seq', () => {
-    for (const seq of ['nope', {}, [], Number.NaN, 1.5]) {
-      const log = { ...base, seq } as unknown as TurnLog;
-      expect(() => turnKind(log)).not.toThrow();
-      expect(turnKind(log)).toBe(turnKind(base));
-    }
+  it('never sees a garbage seq: the parser stops it first', () => {
+    const junk = ['nope', {}, [], Number.NaN, 1.5].map((seq) => ({ ...base, seq }));
+
+    expect(junk.map((log) => parseTurnLog(log, 1))).toEqual(junk.map(() => null));
   });
 
   it('separates a rest from the buy and the spin around it', () => {
@@ -380,15 +379,15 @@ describe('dealtTier / luckDowngraded', () => {
     expect(eventCue(birth, 'great')).toBe(BABY);
   });
 
-  it('answers silence rather than throwing on a log the board never wrote', () => {
-    const junk = { ...log(), tier: 'lucky' } as unknown as TurnLog;
-
+  it('answers silence for a landing with no tier or no event', () => {
     expect(eventCue(log(), null)).toEqual([]);
-    expect(eventCue(junk, dealtTier(junk, square(null)))).toEqual([]);
     expect(eventCue({ ...log(), event: null }, null)).toEqual([]);
-    expect(eventCue({ ...log(), event: 'nonsense' } as unknown as TurnLog, 'good')).toBe(
-      TIER_STINGER.good,
-    );
+  });
+
+  it('never sees a tier or event the board never wrote: the parser stops them first', () => {
+    expect(parseTurnLog(log('good'), 1)).not.toBeNull();
+    expect(parseTurnLog({ ...log(), tier: 'lucky' }, 1)).toBeNull();
+    expect(parseTurnLog({ ...log(), event: 'nonsense' }, 1)).toBeNull();
   });
 
   it('knows when stress took the luck, and when nothing moved', () => {

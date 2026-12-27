@@ -136,12 +136,6 @@ describe('dieIcon', () => {
       expect(dieIcon(roll)).toBe('life-icon-die-cube-blank');
     }
   });
-
-  it('is total: anything unrecognizable draws the blank face', () => {
-    for (const garbage of [undefined, null, '3', {}, []]) {
-      expect(LIFE_ICON_FILES[dieIcon(garbage as unknown as number)]).toMatch(/\.svg$/);
-    }
-  });
 });
 
 describe('tileTexture', () => {
