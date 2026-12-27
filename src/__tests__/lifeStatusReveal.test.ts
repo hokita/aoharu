@@ -77,12 +77,19 @@ describe('playTurn, on a further step of the turn already drawn', () => {
     expect(scene.nextButton.interactive).toBe(false);
   });
 
-  it('reveals the stat cells at step 1', () => {
+  it('reveals the moved stats at step 1, and leaves the empty cells hidden', () => {
     const scene = fakeAdvanceScene('cid-a');
 
     played(scene).playTurn(stateAt(1), vi.fn());
 
-    expect(scene.statCells.every((cell) => cell.value.visible)).toBe(true);
+    expect(scene.statCells.map((cell) => cell.value.visible)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(scene.statCells[0].delta.text).toBe('+300');
     expect(scene.statCells[0].delta.visible).toBe(true);
   });

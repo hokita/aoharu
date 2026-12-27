@@ -22,6 +22,7 @@ import {
   MENU_LINE,
   MENU_LINE_ALPHA,
   MENU_PANEL,
+  SURVEY_LABEL,
 } from '../ui/menuStyle';
 import { px, TYPE } from '../ui/typeScale';
 
@@ -91,7 +92,6 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private buildSurveyButton(): void {
-    const LABEL = 'イベントをおくる';
     const y = surveyButtonY(HEIGHT);
 
     const panel = this.add
@@ -99,7 +99,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(2, MENU_LINE, MENU_LINE_ALPHA)
       .setInteractive({ useHandCursor: true });
     const label = this.add
-      .text(WIDTH / 2, y, LABEL, {
+      .text(WIDTH / 2, y, SURVEY_LABEL, {
         fontFamily: MENU_FONT,
         fontSize: px(TYPE.body),
         color: MENU_BRIGHT,
@@ -122,8 +122,8 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const generation = this.buildGen;
-    void ensureGlyphs(LABEL).then(() => {
-      if (this.buildGen === generation && label.active) repaintText(label, LABEL);
+    void ensureGlyphs(SURVEY_LABEL).then(() => {
+      if (this.buildGen === generation && label.active) repaintText(label, SURVEY_LABEL);
     });
   }
 

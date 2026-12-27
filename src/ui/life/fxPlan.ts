@@ -1,5 +1,6 @@
-import { STAT_KEYS, type StatKey, type Tier, type TurnLog } from '@aoharu/life-core';
+import type { Effects, StatKey, Tier, TurnLog } from '@aoharu/life-core';
 import { stageBlossom } from '../lifeBackdrop';
+import { namedStats } from '../lifeEvent';
 
 export const MAX_LIVE_PARTICLES = 120;
 
@@ -9,7 +10,7 @@ export type FxCue =
   | { kind: 'glow'; tier: Tier }
   | { kind: 'flip'; tier: Tier }
   | { kind: 'burst'; tier: Tier }
-  | { kind: 'deltaChip'; stat: StatKey; amount: number }
+  | { kind: 'deltaChip'; stat: StatKey; amount: number; slot: number }
   | { kind: 'stageWipe'; stage: number };
 
 export type CeremonyCue = { kind: 'podium' } | { kind: 'confetti' } | { kind: 'pop' };
@@ -37,10 +38,10 @@ export function fxPlan(log: TurnLog, { tier, mine, reducedMotion }: FxContext): 
   return cues;
 }
 
-function deltaChips(effects: Partial<Record<StatKey, number>>): FxCue[] {
-  return STAT_KEYS.flatMap((stat) => {
+function deltaChips(effects: Effects): FxCue[] {
+  return namedStats(effects).flatMap((stat, slot) => {
     const amount = effects[stat] ?? 0;
-    return amount === 0 ? [] : [{ kind: 'deltaChip', stat, amount } as const];
+    return amount === 0 ? [] : [{ kind: 'deltaChip', stat, amount, slot } as const];
   });
 }
 

@@ -100,8 +100,8 @@ describe('effects during a walk', () => {
     expect(plays).toEqual([
       {
         cues: [
-          { kind: 'deltaChip', stat: 'sport', amount: -25 },
-          { kind: 'deltaChip', stat: 'stress', amount: 10 },
+          { kind: 'deltaChip', stat: 'sport', amount: -25, slot: 0 },
+          { kind: 'deltaChip', stat: 'stress', amount: 10, slot: 1 },
         ],
         square: landed.to,
       },

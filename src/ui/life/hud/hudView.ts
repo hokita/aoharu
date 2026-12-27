@@ -5,6 +5,7 @@ import {
   jobById,
   type LifeState,
   mustChoose,
+  revealStep,
   STAGE_NAMES,
   STALLED_SUFFIX,
   STRESS_LIMIT,
@@ -27,22 +28,45 @@ export interface TurnInput {
   waitingOn: number;
 }
 
+const SETTLED = 2;
+
+function revealingPlayer(state: LifeState): number | null {
+  const last = state.last;
+  return last !== null && revealStep(last) < SETTLED ? last.player : null;
+}
+
+function bannerPlayer(state: LifeState): number {
+  return revealingPlayer(state) ?? state.turn;
+}
+
+function upLine(state: LifeState, me: number, up: number): Omit<TurnBanner, 'portrait'> {
+  return {
+    text: me === up ? 'あなたのばん' : `${state.players[up]?.name ?? ''} のばん`,
+    size: LARGE,
+  };
+}
+
 function turnLine({ state, me, stalled, waitingOn }: TurnInput): Omit<TurnBanner, 'portrait'> {
   if (stalled) {
     return { text: `${state.players[waitingOn]?.name ?? ''}${STALLED_SUFFIX}`, size: SMALL };
   }
   if (me === null) return { text: 'かんせん中', size: LARGE };
+  const roller = revealingPlayer(state);
+  if (roller !== null) return upLine(state, me, roller);
   const up = state.players[state.turn];
   const examining = !state.finished && state.stage === UNIVERSITY_STAGE && up?.graduated == null;
   if (examining && me !== state.turn) return { text: `${up.name}${EXAM_SUFFIX}`, size: SMALL };
   if (mustChoose(state) && up != null && me !== state.turn) {
     return { text: `${up.name}${CHOOSING_SUFFIX}`, size: SMALL };
   }
-  return { text: me === state.turn ? 'あなたのばん' : `${up.name} のばん`, size: LARGE };
+  return upLine(state, me, state.turn);
 }
 
 export function turnBanner(input: TurnInput): TurnBanner {
-  return { ...turnLine(input), portrait: input.stalled ? input.waitingOn : input.state.turn };
+  return {
+    ...turnLine(input),
+    portrait: input.stalled ? input.waitingOn : bannerPlayer(input.state),
+  };
 }
 
 function seated(state: LifeState, me: number | null): me is number {

@@ -56,19 +56,19 @@ describe('fxPlan', () => {
   it('sends one chip per stat the event changed', () => {
     const chips = plan('terrible').filter((cue) => cue.kind === 'deltaChip');
     expect(chips).toEqual([
-      { kind: 'deltaChip', stat: 'sport', amount: -25 },
-      { kind: 'deltaChip', stat: 'stress', amount: 10 },
+      { kind: 'deltaChip', stat: 'sport', amount: -25, slot: 0 },
+      { kind: 'deltaChip', stat: 'stress', amount: 10, slot: 1 },
     ]);
   });
 
-  it('skips a chip for a stat the event left unchanged', () => {
+  it('skips a chip for a stat the event left unchanged, starting the rest from their own cells', () => {
     const cues = fxPlan(landing({ label: 'ふつうの日', effects: { money: 0, art: 5 } }), {
       tier: 'good',
       mine: true,
       reducedMotion: false,
     });
     expect(cues.filter((cue) => cue.kind === 'deltaChip')).toEqual([
-      { kind: 'deltaChip', stat: 'art', amount: 5 },
+      { kind: 'deltaChip', stat: 'art', amount: 5, slot: 1 },
     ]);
   });
 

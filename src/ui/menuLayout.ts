@@ -41,7 +41,7 @@ export function cardTops(heights: number[], canvasHeight: number): number[] {
   });
 }
 
-export const SURVEY_BUTTON_WIDTH = 200;
+export const SURVEY_BUTTON_WIDTH = 260;
 export const SURVEY_BUTTON_HEIGHT = 40;
 
 export const SURVEY_BUTTON_CLEARANCE = 48;
