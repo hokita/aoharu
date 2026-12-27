@@ -32,18 +32,6 @@
       "quoteStyle": "single"
     }
   },
-  "overrides": [
-    {
-      "includes": ["**/__tests__/**"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "useLiteralKeys": "off"
-          }
-        }
-      }
-    }
-  ],
   "assist": {
     "enabled": true,
     "actions": {
