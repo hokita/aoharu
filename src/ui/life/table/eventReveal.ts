@@ -1,5 +1,5 @@
 import { type LifeState, revealStep, STAGES, type TurnLog } from '@aoharu/life-core';
-import { dealtTier, eventPanel, luckDowngraded, type TapPhase } from '../../lifeEvent';
+import { dealtTier, eventButton, luckDowngraded, type TapPhase } from '../../lifeEvent';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import type { EventPanel } from '../panels/event';
 import { mayPlay, myIndex, type PlayGate, seatOf } from './lifeTable';
@@ -14,7 +14,7 @@ export class EventReveal {
     private readonly table: PlayGate,
     private readonly event: Pick<
       EventPanel,
-      'showOwner' | 'showLanding' | 'showStats' | 'showPhase'
+      'showOwner' | 'showLanding' | 'showStats' | 'showButton'
     >,
   ) {}
 
@@ -37,6 +37,6 @@ export class EventReveal {
 
   phase(log: TurnLog, phase: TapPhase = 'ready'): void {
     const armed = log.player === myIndex(this.table) && mayPlay(this.table, 'advance');
-    this.event.showPhase(eventPanel(revealStep(log), armed, phase));
+    this.event.showButton(eventButton(revealStep(log), armed, phase));
   }
 }

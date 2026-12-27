@@ -46,7 +46,7 @@ describe('scenarioRoom', () => {
   it('stops on an event card that is still being revealed', () => {
     const last = scenarioRoom('event').state?.last;
     expect(last?.event).not.toBeNull();
-    expect(last && revealStep(last)).toBe(1);
+    expect(last && revealStep(last)).toBe(0);
   });
 
   it('plays a match to the end', () => {

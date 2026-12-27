@@ -45,12 +45,12 @@ function stateB(event: TurnLog['event'], step: RevealStep): LifeState {
   };
 }
 
-describe('playTurn, on a further step of the turn already drawn', () => {
+describe('playTurn, on the turn already drawn', () => {
   it('re-opens a popup that was closed underneath it', () => {
     const scene = fakeAdvanceScene('cid-a');
     const done = vi.fn();
 
-    played(scene).playTurn(stateAt(1), done);
+    played(scene).playTurn(stateAt(0), done);
 
     expect(scene.eventUi.visible).toBe(true);
     expect(scene.nextButton.visible).toBe(true);
@@ -61,7 +61,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
   it('leaves ルーレット disabled for the next player once the popup is back up', () => {
     const scene = fakeAdvanceScene('cid-c');
 
-    played(scene).playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(0), vi.fn());
     scene.buttons.refreshSpin();
 
     expect(scene.spin.mode).toBe('disabled');
@@ -70,17 +70,17 @@ describe('playTurn, on a further step of the turn already drawn', () => {
   it('re-opens without a button for a player who did not throw', () => {
     const scene = fakeAdvanceScene('cid-c');
 
-    played(scene).playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(0), vi.fn());
 
     expect(scene.eventUi.visible).toBe(true);
     expect(scene.nextButton.visible).toBe(false);
     expect(scene.nextButton.interactive).toBe(false);
   });
 
-  it('reveals the moved stats at step 1, and leaves the empty cells hidden', () => {
+  it('shows the moved stats when the open popup comes back, and leaves the empty cells hidden', () => {
     const scene = fakeAdvanceScene('cid-a');
 
-    played(scene).playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(0), vi.fn());
 
     expect(scene.statCells.map((cell) => cell.value.visible)).toEqual([
       true,
@@ -96,7 +96,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
 
   it('closes the popup at step 2', () => {
     const scene = fakeAdvanceScene('cid-a');
-    played(scene).playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(0), vi.fn());
 
     played(scene).playTurn(stateAt(2), vi.fn());
 

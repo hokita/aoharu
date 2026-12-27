@@ -122,7 +122,7 @@ export function parsePlayer(data: unknown): Player | null {
   return isPlayer(data) ? data : null;
 }
 
-type StoredTurnLog = Omit<TurnLog, 'step'> & { step?: RevealStep };
+type StoredTurnLog = Omit<TurnLog, 'step'> & { step?: number };
 
 function hasValidMove(l: Fields, playerCount: number): boolean {
   const { from, to, advancedFrom } = l;
@@ -173,9 +173,14 @@ function isStoredTurnLog(data: unknown, playerCount: number): data is StoredTurn
   return hasValidMove(data, playerCount) && hasValidOutcome(data, playerCount);
 }
 
+function storedStep(step: number | undefined): RevealStep {
+  if (step === undefined) return LEGACY_STEP;
+  return step === 2 ? 2 : 0;
+}
+
 export function parseTurnLog(data: unknown, playerCount: number): TurnLog | null {
   if (!isStoredTurnLog(data, playerCount)) return null;
-  return { ...data, step: data.step ?? LEGACY_STEP };
+  return { ...data, step: storedStep(data.step) };
 }
 
 function degreeKnown(players: unknown[], stage: unknown): boolean {

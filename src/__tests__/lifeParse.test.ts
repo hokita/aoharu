@@ -87,8 +87,12 @@ describe('parseTurnLog', () => {
     expect(parseTurnLog(log, 1)?.step).toBe(2);
   });
 
-  it.each([0, 1, 2])('keeps a stored step %i', (step) => {
+  it.each([0, 2])('keeps a stored step %i', (step) => {
     expect(parseTurnLog({ ...log, step }, 1)?.step).toBe(step);
+  });
+
+  it('reads a stored step 1 from the two-tap reveal as open', () => {
+    expect(parseTurnLog({ ...log, step: 1 }, 1)?.step).toBe(0);
   });
 
   it.each([null, 'nope', 3, {}, []])('refuses %p', (data) => {

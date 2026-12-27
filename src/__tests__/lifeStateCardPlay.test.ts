@@ -9,6 +9,7 @@ import {
   type LifeState,
   MAX_ROLL_DELTA,
   type Player,
+  type RevealStep,
   reduce,
   START_STATS,
   stressAmount,
@@ -172,29 +173,24 @@ describe('card actions wait for an open event reveal', () => {
     ),
   });
 
-  const openAt = (step: 0 | 1 | 2): LifeState => {
-    let state = withMeans(spin(createLife(['あなた', 'あいて']), 2, 0.1));
+  const openAt = (step: RevealStep): LifeState => {
+    const state = withMeans(spin(createLife(['あなた', 'あいて']), 2, 0.1));
     if (state.last === null || state.last.event === null) {
       throw new Error('square 2 is expected to have an event');
     }
-    for (let i = 0; i < step; i++) state = advance(state);
-    return state;
+    return step === 2 ? advance(state) : state;
   };
 
-  it('refuses a buy while the reveal is open (step 0 or 1)', () => {
-    for (const step of [0, 1] as const) {
-      const state = openAt(step);
-      expect(canBuy(state)).toBe(false);
-      expect(reduce(state, { type: 'buy', draw: 0 })).toBe(state);
-    }
+  it('refuses a buy while the reveal is open', () => {
+    const state = openAt(0);
+    expect(canBuy(state)).toBe(false);
+    expect(reduce(state, { type: 'buy', draw: 0 })).toBe(state);
   });
 
-  it('refuses a play while the reveal is open (step 0 or 1)', () => {
-    for (const step of [0, 1] as const) {
-      const state = openAt(step);
-      expect(canPlay(state)).toBe(false);
-      expect(reduce(state, { type: 'play', card: 'boots' })).toBe(state);
-    }
+  it('refuses a play while the reveal is open', () => {
+    const state = openAt(0);
+    expect(canPlay(state)).toBe(false);
+    expect(reduce(state, { type: 'play', card: 'boots' })).toBe(state);
   });
 
   it('allows both once the reveal is closed (step 2), and canBuy/canPlay agree', () => {

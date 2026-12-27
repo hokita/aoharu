@@ -147,8 +147,8 @@ describe('canAdvance', () => {
 });
 
 describe('applyAdvance', () => {
-  it('walks the popup forward', () => {
-    expect(liveState(applyAdvance(spun())).last?.step).toBe(1);
+  it('closes the popup', () => {
+    expect(liveState(applyAdvance(spun())).last?.step).toBe(2);
   });
 
   it('leaves a lobby alone', () => {

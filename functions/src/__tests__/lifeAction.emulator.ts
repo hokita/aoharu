@@ -68,9 +68,7 @@ describe('lifeAction over the callable protocol', () => {
     const step = Number(
       afterSpin.fields.state.mapValue.fields.last.mapValue.fields.step.integerValue,
     );
-    for (let pending = step; pending < 2; pending++) {
-      expect((await act(host, { type: 'advance' })).status).toBe(200);
-    }
+    if (step === 0) expect((await act(host, { type: 'advance' })).status).toBe(200);
 
     const stale = await callAs(host.token, 'lifeAction', {
       roomId,

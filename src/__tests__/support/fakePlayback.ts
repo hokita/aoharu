@@ -15,7 +15,6 @@ function idleHost(): PlaybackHost {
     state: null,
     board: fakeBoard((player) => player),
     header: { showStage: () => {} },
-    event: { showStats: () => {} },
     fx: { play: () => {}, cover: () => ({ lift: () => {} }) },
     reducedMotion: () => false,
     hand: closed,
@@ -35,7 +34,6 @@ function idleHost(): PlaybackHost {
     setJobActive: () => {},
     setExamActive: () => {},
     renderEventContent: () => {},
-    renderEventPanel: () => {},
   };
 }
 

@@ -103,7 +103,7 @@ function revealingEvent(): Room {
   for (const draw of [0.1, 0.3, 0.5, 0.7, 0.9]) {
     for (let roll = 1; roll <= 6; roll++) {
       const room = spin(midGame(), roll, draw);
-      if (room.state?.last?.event) return applyAdvance(room);
+      if (room.state?.last?.event) return room;
     }
   }
   throw new Error('no spin from the mid-game room lands on an event');

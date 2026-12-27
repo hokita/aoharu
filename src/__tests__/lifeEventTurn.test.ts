@@ -25,14 +25,14 @@ describe('turnKind', () => {
   it('is the same for two snapshots of one turn', () => {
     const log: TurnLog = { ...base, roll: 4, to: 4, step: 0 };
 
-    expect(turnKind(log)).toBe(turnKind({ ...log, step: 1 }));
+    expect(turnKind(log)).toBe(turnKind({ ...log, step: 2 }));
     expect(turnKind({ ...base, job: 'model' })).toBe(turnKind({ ...base, job: 'model' }));
   });
 
   it('is the same for two snapshots of one turn even when a seq is present', () => {
     const log: TurnLog = { ...base, roll: 4, to: 4, step: 0, seq: 7 };
 
-    expect(turnKind(log)).toBe(turnKind({ ...log, step: 1 }));
+    expect(turnKind(log)).toBe(turnKind({ ...log, step: 2 }));
   });
 
   it('a legacy log with no seq keeps its current identity string', () => {

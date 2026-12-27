@@ -61,14 +61,12 @@ describe('nextDeadline', () => {
     expect(nextDeadline(room, quiet, now)).toBe(now + TURN_MS);
   });
 
-  it('keeps the deadline through a half-finished reveal, then renews it when the reveal ends', () => {
+  it('renews the deadline when the reveal ends', () => {
     const spun = revealing();
-    const half = withMove(spun, applyAdvance(spun));
-    const done = withMove(half, applyAdvance(half));
+    const done = withMove(spun, applyAdvance(spun));
     const now = T + 70_000;
 
-    expect(nextDeadline(spun, half, now)).toBe(DEADLINE);
-    expect(nextDeadline(half, done, now)).toBe(now + TURN_MS);
+    expect(nextDeadline(spun, done, now)).toBe(now + TURN_MS);
   });
 
   it('leaves the deadline alone for a commit that ends no turn', () => {

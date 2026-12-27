@@ -31,13 +31,10 @@ describe('reveal step', () => {
     expect(state.last?.step).toBe(2);
   });
 
-  it('advances one step at a time', () => {
-    const zero = spin(createLife(['あなた']), 3, 0.5);
-    const one = advance(zero);
-    const two = advance(one);
+  it('closes an open event in one advance', () => {
+    const open = spin(createLife(['あなた']), 3, 0.5);
 
-    expect(one.last?.step).toBe(1);
-    expect(two.last?.step).toBe(2);
+    expect(advance(open).last?.step).toBe(2);
   });
 
   it('stops at closed rather than running past it', () => {
@@ -84,7 +81,7 @@ describe('reveal step', () => {
       last: { player: 0, roll: 1, from: 0, to: 1, event: null, advancedFrom: null, step: 0 },
     };
 
-    expect(advance(finished).last?.step).toBe(1);
+    expect(advance(finished).last?.step).toBe(2);
   });
 
   it('still refuses a spin once the match is finished', () => {
@@ -95,12 +92,20 @@ describe('reveal step', () => {
 });
 
 describe('revealStep', () => {
-  it.each([0, 1, 2] as const)('reads a stored step %i as itself', (step) => {
+  it.each([0, 2] as const)('reads a stored step %i as itself', (step) => {
     expect(
       revealStep(
         parsedLog({ player: 0, roll: 1, from: 0, to: 1, event: null, advancedFrom: null, step }),
       ),
     ).toBe(step);
+  });
+
+  it('reads a stored step 1 from the two-tap reveal as still open', () => {
+    expect(
+      revealStep(
+        parsedLog({ player: 0, roll: 1, from: 0, to: 1, event: null, advancedFrom: null, step: 1 }),
+      ),
+    ).toBe(0);
   });
 });
 

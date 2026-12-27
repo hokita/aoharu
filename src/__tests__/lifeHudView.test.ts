@@ -3,6 +3,7 @@ import {
   EXAM_SUFFIX,
   JOB_STAGE,
   jobById,
+  type RevealStep,
   STAGE_NAMES,
   STALLED_SUFFIX,
   STRESS_LIMIT,
@@ -17,7 +18,7 @@ const table = () => stateOf(player('ひろ'), player('さくら'));
 const banner = (over: Partial<Parameters<typeof turnBanner>[0]> = {}) =>
   turnBanner({ state: table(), me: 0, stalled: false, waitingOn: 0, ...over });
 
-const revealing = (step: 0 | 1 | 2) => ({
+const revealing = (step: RevealStep) => ({
   ...table(),
   turn: 1,
   last: { player: 0, roll: 3, from: 0, to: 3, event: null, advancedFrom: null, step },
@@ -25,7 +26,7 @@ const revealing = (step: 0 | 1 | 2) => ({
 
 describe('turnBanner', () => {
   it('keeps naming the roller while their move is still being revealed', () => {
-    expect(banner({ state: revealing(1), me: 0 })).toEqual({
+    expect(banner({ state: revealing(0), me: 0 })).toEqual({
       text: 'あなたのばん',
       size: TYPE.label,
       portrait: 0,

@@ -41,10 +41,9 @@ describe('turnCount', () => {
 
   it('counts an event spin once, when its reveal completes', () => {
     const spun = reduce(match(), { type: 'spin', roll: EVENT_ROLL, draw: 0.5 });
-    const half = reduce(spun, { type: 'advance' });
-    const done = reduce(half, { type: 'advance' });
+    const done = reduce(spun, { type: 'advance' });
 
-    expect([spun.turnCount, half.turnCount, done.turnCount]).toEqual([0, 0, 1]);
+    expect([spun.turnCount, done.turnCount]).toEqual([0, 1]);
   });
 
   it('counts a rest, a job choice and an exam', () => {

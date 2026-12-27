@@ -116,7 +116,7 @@ describe('particleBudget', () => {
 });
 
 describe('fxMoment', () => {
-  it('plays dust at the impact, chips at the reveal, and the rest at the landing', () => {
+  it('plays dust at the impact and everything else, chips included, at the landing', () => {
     const cues = plan('terrible');
     expect(cues.map((cue) => [cue.kind, fxMoment(cue)])).toEqual([
       ['dust', 'impact'],
@@ -124,8 +124,8 @@ describe('fxMoment', () => {
       ['shake', 'landing'],
       ['flip', 'landing'],
       ['burst', 'landing'],
-      ['deltaChip', 'reveal'],
-      ['deltaChip', 'reveal'],
+      ['deltaChip', 'landing'],
+      ['deltaChip', 'landing'],
     ]);
   });
 });

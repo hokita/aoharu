@@ -25,7 +25,7 @@ describe('advanceEvent, when the write never lands', () => {
     return scene;
   }
 
-  it('turns the ring on つぎへ while the write is in flight', () => {
+  it('turns the ring on とじる while the write is in flight', () => {
     const scene = open('cid-a');
 
     scene.actions.advanceEvent();
@@ -35,15 +35,15 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.nextButton.interactive).toBe(false);
   });
 
-  it('takes the ring down once the step it was waiting for arrives', () => {
+  it('takes the ring down and closes the popup once the closed step arrives', () => {
     const scene = open('cid-a');
     scene.actions.advanceEvent();
 
-    played(scene).playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(2), vi.fn());
 
     expect(scene.eventSpinner.visible).toBe(false);
-    expect(scene.nextLabel.visible).toBe(true);
-    expect(scene.nextButton.interactive).toBe(true);
+    expect(scene.eventUi.visible).toBe(false);
+    expect(scene.nextButton.interactive).toBe(false);
   });
 
   it('takes the ring down when the popup is retired mid-write', () => {
@@ -55,7 +55,7 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.eventSpinner.visible).toBe(false);
   });
 
-  it('puts つぎへ back after a rejected write', async () => {
+  it('puts とじる back after a rejected write', async () => {
     const scene = open('cid-a');
     scene.backend.commit.mockRejectedValue(new Error('offline'));
 
@@ -67,7 +67,7 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.eventSpinner.visible).toBe(false);
   });
 
-  it('puts つぎへ back after a write the version guard refused', async () => {
+  it('puts とじる back after a write the version guard refused', async () => {
     const scene = open('cid-a');
     scene.backend.commit.mockResolvedValue(false);
 
@@ -79,7 +79,7 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.eventSpinner.visible).toBe(false);
   });
 
-  it('leaves つぎへ down when the board halted before the refusal answered', async () => {
+  it('leaves とじる down when the board halted before the refusal answered', async () => {
     const scene = open('cid-a');
     scene.backend.commit.mockResolvedValue(false);
 
@@ -90,7 +90,7 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.nextButton.interactive).toBe(false);
   });
 
-  it('leaves つぎへ down when the scene is leaving at the stall', () => {
+  it('leaves とじる down when the scene is leaving at the stall', () => {
     const scene = open('cid-a');
 
     scene.actions.advanceEvent();
@@ -100,7 +100,7 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.nextButton.interactive).toBe(false);
   });
 
-  it('puts つぎへ back when the write is still in flight at the stall', async () => {
+  it('puts とじる back when the write is still in flight at the stall', async () => {
     const scene = open('cid-a');
 
     scene.actions.advanceEvent();

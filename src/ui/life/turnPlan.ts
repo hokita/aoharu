@@ -1,13 +1,13 @@
 import { type LifeState, revealStep, type TurnLog } from '@aoharu/life-core';
 import { turnKind } from '../lifeEvent';
 
-export type TurnPlan = 'final' | 'reveal' | 'card' | 'bought' | 'rest' | 'job' | 'exam' | 'walk';
+export type TurnPlan = 'final' | 'reopen' | 'card' | 'bought' | 'rest' | 'job' | 'exam' | 'walk';
 
 type Shown = Pick<LifeState, 'last' | 'stage'>;
 
 export function turnPlan(log: TurnLog, stage: number, shown: Shown | null): TurnPlan {
   if (shown !== null && isSameTurn(shown, log, stage)) {
-    return revealStep(log) >= 2 ? 'final' : 'reveal';
+    return revealStep(log) >= 2 ? 'final' : 'reopen';
   }
   if (log.card != null) return 'card';
   if (log.bought != null && log.roll === 0) return 'bought';

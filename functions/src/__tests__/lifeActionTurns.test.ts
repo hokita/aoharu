@@ -63,13 +63,13 @@ describe('resetting a room', () => {
 });
 
 describe('a pending reveal blocks everyone but the roller', () => {
-  it('lets the roller advance both reveal steps after an event spin', async () => {
+  it('lets the roller close the reveal in one advance after an event spin', async () => {
     const r = await run(uidA, { type: 'spin' }, { rolls: [EVENT_ROLL] });
     expect(r.state?.turn).toBe(1);
     expect(r.state?.last?.step).toBe(0);
 
     await expect(run(uidA, { type: 'advance' })).resolves.toMatchObject({ seq: 3 });
-    await expect(run(uidA, { type: 'advance' })).resolves.toMatchObject({ seq: 4 });
+    await reject(run(uidA, { type: 'advance' }), 'permission-denied');
   });
 
   it("rejects the next player advancing the roller's reveal", async () => {
@@ -82,7 +82,6 @@ describe('a pending reveal blocks everyone but the roller', () => {
     await run(uidA, { type: 'spin' }, { rolls: [EVENT_ROLL] });
     await reject(run(uidB, { type: 'spin' }), 'permission-denied');
 
-    await run(uidA, { type: 'advance' });
     await run(uidA, { type: 'advance' });
     await expect(run(uidB, { type: 'spin' })).resolves.toBeDefined();
   });

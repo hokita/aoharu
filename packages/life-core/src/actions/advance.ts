@@ -10,8 +10,7 @@ export function advance(state: LifeState): LifeState {
   const last = state.last;
   if (last === null) return state;
 
-  const step = revealStep(last);
-  if (step >= 2) return state;
+  if (revealStep(last) >= 2) return state;
 
-  return { ...state, last: { ...last, step: step === 0 ? 1 : 2 } };
+  return { ...state, last: { ...last, step: 2 } };
 }

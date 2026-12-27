@@ -139,7 +139,7 @@ function wirePlayback<T extends ReturnType<typeof advanceParts>>(fake: T) {
     setEventActive: (active: boolean) => deck.setEventActive(active),
     setHandActive: (active: boolean) => deck.setHandActive(active),
     setStatusActive: (active: boolean) => deck.setStatusActive(active),
-    renderEventPanel: (log: TurnLog) => reveal.phase(log),
+    renderEventContent: (log: TurnLog, state: LifeState) => reveal.content(log, state),
   });
 }
 

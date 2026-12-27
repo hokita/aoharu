@@ -45,12 +45,12 @@ function deltaChips(effects: Effects): FxCue[] {
   });
 }
 
-export type FxMoment = 'impact' | 'landing' | 'reveal' | 'advance';
+export type FxMoment = 'impact' | 'landing' | 'advance';
 
 export function fxMoment(cue: FxCue): FxMoment {
   if (cue.kind === 'dust') return 'impact';
   if (cue.kind === 'stageWipe') return 'advance';
-  return cue.kind === 'deltaChip' ? 'reveal' : 'landing';
+  return 'landing';
 }
 
 export function ceremonyPlan({

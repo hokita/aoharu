@@ -68,7 +68,7 @@ describe('effects during a walk', () => {
     expect(plays).toEqual([{ cues: [{ kind: 'dust' }], square: log.to }]);
   });
 
-  it('plays the landing effects on the square when a terrible event is revealed', () => {
+  it('plays the landing effects and the stat chips on the square when a terrible event opens', () => {
     const { host, plays } = fxHost();
     const log = landingOn('terrible');
 
@@ -76,18 +76,22 @@ describe('effects during a walk', () => {
 
     expect(plays).toHaveLength(1);
     expect(plays[0].square).toBe(log.to);
-    expect(kinds(plays[0].cues)).toEqual(['glow', 'shake', 'flip', 'burst']);
+    expect(plays[0].cues).toEqual([
+      { kind: 'glow', tier: 'terrible' },
+      { kind: 'shake' },
+      { kind: 'flip', tier: 'terrible' },
+      { kind: 'burst', tier: 'terrible' },
+      { kind: 'deltaChip', stat: 'sport', amount: -25, slot: 0 },
+      { kind: 'deltaChip', stat: 'stress', amount: 10, slot: 1 },
+    ]);
   });
 
-  it('sends the stat chips when 「つぎへ」 reveals the stats, after their cells are shown', () => {
-    const { host, plays } = fxHost();
+  it('sends the stat chips only after the stat cells are drawn', () => {
+    const { host } = fxHost();
     const order: string[] = [];
-    const landed = landingOn('terrible');
-    const revealed: TurnLog = { ...landed, step: 1 };
-    const shown = { ...twoPlayers(), last: landed };
-    const reveal = Object.assign(host, {
-      state: shown,
-      renderEventPanel: () => order.push('cells shown'),
+    const log = landingOn('terrible');
+    const drawn = Object.assign(host, {
+      renderEventContent: () => order.push('cells shown'),
     });
     const play = host.fx.play;
     host.fx.play = (cues, square) => {
@@ -95,28 +99,18 @@ describe('effects during a walk', () => {
       play(cues, square);
     };
 
-    played(reveal).playTurn({ ...twoPlayers(), last: revealed }, vi.fn());
+    played(drawn).reveal(log, { ...twoPlayers(), last: log }, vi.fn());
 
-    expect(plays).toEqual([
-      {
-        cues: [
-          { kind: 'deltaChip', stat: 'sport', amount: -25, slot: 0 },
-          { kind: 'deltaChip', stat: 'stress', amount: 10, slot: 1 },
-        ],
-        square: landed.to,
-      },
-    ]);
     expect(order).toEqual(['cells shown', 'fx']);
   });
 
-  it("sends no chips when another player's stats are revealed", () => {
+  it("sends no chips when another player's event opens", () => {
     const { host, plays } = fxHost({ mine: 1 });
-    const landed = landingOn('great');
-    const reveal = Object.assign(host, { state: { ...twoPlayers(), last: landed } });
+    const log = landingOn('great');
 
-    played(reveal).playTurn({ ...twoPlayers(), last: { ...landed, step: 1 } }, vi.fn());
+    played(host).reveal(log, { ...twoPlayers(), last: log }, vi.fn());
 
-    expect(plays.flatMap(({ cues }) => cues)).toEqual([]);
+    expect(plays.flatMap(({ cues }) => kinds(cues))).not.toContain('deltaChip');
   });
 
   it('keeps only the landing glow, and no dust, when reduced motion is preferred', () => {
