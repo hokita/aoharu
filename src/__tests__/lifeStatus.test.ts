@@ -5,15 +5,16 @@ import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
-import { applyEffects, START_STATS } from '../core/life/stats';
+import { START_STATS } from '../core/life/stats';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
 import { OverlayPanel } from '../ui/life/overlay';
+import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
 import { JobPanel } from '../ui/life/panels/job';
 import { createCelebration } from '../ui/life/particles';
-import { DIM_INK_CSS } from '../ui/lifeChrome';
+import type { OverlayTweens } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
 import { tileAngle, tileCenter } from '../ui/lifeLayout';
@@ -27,7 +28,30 @@ import {
 } from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
-import { fakeOverlayParts, fakeText, player, room, stateOf } from './support/lifeBuilders';
+import {
+  fakeEventParts,
+  fakeOverlayParts,
+  fakeText,
+  player,
+  room,
+  stateOf,
+} from './support/lifeBuilders';
+
+function eventFake(tweens: OverlayTweens) {
+  const parts = fakeEventParts();
+  const overlay = fakeOverlayParts();
+  return {
+    eventUi: overlay.ui,
+    statCells: parts.statCells,
+    eventOthers: parts.others,
+    nextButton: parts.next,
+    nextLabel: parts.nextLabel,
+    eventSpinner: parts.spinner,
+    starBurst: parts.star,
+    puffBurst: parts.puff,
+    event: new EventPanel(new OverlayPanel({ tweens }, overlay, []), parts, tweens, () => ''),
+  };
+}
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -42,8 +66,9 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } =
-  await import('../scenes/LifeScene');
+const { CARD_HEIGHT, CARD_Y, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } = await import(
+  '../scenes/LifeScene'
+);
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -85,21 +110,6 @@ describe('eventOwnerText', () => {
     );
   });
 });
-
-function fakeSpinner() {
-  return {
-    visible: false,
-    angle: 0,
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-    setAngle(angle: number) {
-      this.angle = angle;
-      return this;
-    },
-  };
-}
 
 function fakeRing() {
   return {
@@ -504,7 +514,7 @@ function fakeSpinScene(overlays: {
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    eventUi: { visible: overlays.event ?? false },
+    event: { panel: { visible: overlays.event ?? false } },
     resultUi: { visible: overlays.result ?? false },
     status: { panel: { visible: overlays.status ?? false } },
     job: { panel: { visible: overlays.job ?? false } },
@@ -708,6 +718,7 @@ function fakePanelScene() {
   const examButton = button();
 
   return {
+    ...eventFake(tweens),
     jobUi: jobParts.ui,
     job: new JobPanel(new OverlayPanel({ tweens }, jobParts, []), []),
     examUi: examParts.ui,
@@ -759,11 +770,8 @@ function fakePanelScene() {
     bgmWanted: true,
     bgmTheme: 0,
     silenceBgm: LifeScene.prototype['silenceBgm'],
-    eventUi: panel(),
     resultUi: panel(),
     handUi: panel(),
-    eventDim: overlayPiece(),
-    eventInner: overlayPiece(),
     resultDim: overlayPiece(),
     resultInner: overlayPiece(),
     handDim: overlayPiece(),
@@ -772,8 +780,6 @@ function fakePanelScene() {
     closeHandButton: button(),
     handMode: 'hand' as 'hand' | 'target' | 'shield',
     pendingCard: null as unknown,
-    nextButton: button(),
-    eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
     statusButton: button(),
@@ -800,7 +806,6 @@ function fakePanelScene() {
     closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
-    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     setResultActive: LifeScene.prototype['setResultActive'],
     setPauseActive: LifeScene.prototype['setPauseActive'],
     renderJobChoice: vi.fn(),
@@ -1086,107 +1091,6 @@ describe('きゅうけい keeps the recovery reset reachable', () => {
   );
 });
 
-function fakeEventScene() {
-  return {
-    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
-    eventOthers: fakeText(),
-    renderEventStats: LifeScene.prototype['renderEventStats'],
-  };
-}
-
-describe('renderEventStats', () => {
-  it('draws all six stats, not only the ones the event touched', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
-      label: 'x',
-      effects: { money: 300 },
-    });
-
-    expect(scene.statCells.map((cell) => cell.value.text)).toEqual([
-      'お金 400',
-      '賢さ 0',
-      '美容 0',
-      '芸術 0',
-      '運動 0',
-      'ストレス 0',
-    ]);
-  });
-
-  it('hangs a signed delta off the stats the event moved, and nothing off the rest', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300, stress: -10 }), {
-      label: 'x',
-      effects: { money: 300, stress: -10 },
-    });
-
-    expect(scene.statCells[0].delta.text).toBe('+300');
-    expect(scene.statCells[0].delta.visible).toBe(true);
-    expect(scene.statCells[5].delta.text).toBe('-10');
-    expect(scene.statCells[1].delta.text).toBe('');
-    expect(scene.statCells[1].delta.visible).toBe(false);
-  });
-
-  it('colours a delta by whether it is good news, not by its sign', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: -40, stress: -10 }), {
-      label: 'x',
-      effects: { money: -40, stress: -10 },
-    });
-
-    expect(scene.statCells[0].delta.color).toBe(LOSS);
-    expect(scene.statCells[5].delta.color).toBe(GAIN);
-  });
-
-  it('dims the stats the event left alone', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
-      label: 'x',
-      effects: { money: 300 },
-    });
-
-    expect(scene.statCells[0].value.color).toBe('#22406b');
-    expect(scene.statCells[1].value.color).toBe(DIM_INK_CSS);
-  });
-
-  it('rewrites every cell on a second event', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: 300 }), {
-      label: 'x',
-      effects: { money: 300 },
-    });
-    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), {
-      label: 'x',
-      effects: { smart: 25 },
-    });
-
-    expect(scene.statCells[0].delta.visible).toBe(false);
-    expect(scene.statCells[0].delta.text).toBe('');
-    expect(scene.statCells[1].delta.text).toBe('+25');
-  });
-
-  it('writes the crowd line for an interaction event, and blanks it otherwise', () => {
-    const scene = fakeEventScene();
-
-    scene.renderEventStats(applyEffects(START_STATS, { money: 60 }), {
-      label: 'x',
-      effects: { money: 60 },
-      others: { money: -20 },
-    });
-    expect(scene.eventOthers.text).toBe('みんな お金 -20');
-
-    scene.renderEventStats(applyEffects(START_STATS, { smart: 25 }), {
-      label: 'x',
-      effects: { smart: 25 },
-    });
-    expect(scene.eventOthers.text).toBe('');
-  });
-});
-
 const ADVANCE_EVENT = { label: 'たからくじが当たった', effects: { money: 300 } };
 
 function turnAt(step: RevealStep): TurnLog {
@@ -1228,20 +1132,15 @@ function fakeAdvanceScene(clientId: string) {
       return this;
     },
   });
-  const overlayPiece = () => ({
-    setAlpha() {
-      return this;
-    },
-    setScale() {
-      return this;
-    },
-  });
 
   const statusUi = panel();
   const pauseUi = panel();
   const jobUi = panel();
   const examUi = panel();
+  const tweens = { killTweensOf: vi.fn(), add: vi.fn() };
   return {
+    tweens,
+    ...eventFake(tweens),
     room: {
       ...room([
         [0, 'cid-a'],
@@ -1256,13 +1155,6 @@ function fakeAdvanceScene(clientId: string) {
     animating: false,
     tumbling: false,
     spinMode: null as SpinMode | null,
-    tweens: { killTweensOf: vi.fn(), add: vi.fn() },
-    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
-    eventOthers: fakeText(),
-    nextButton: eventButton(),
-    nextLabel: fakeText(),
-    eventSpinner: fakeSpinner(),
-    eventUi: panel(),
     resultUi: panel(),
     statusUi,
     status: { panel: statusUi },
@@ -1273,8 +1165,6 @@ function fakeAdvanceScene(clientId: string) {
     handUi: panel(),
     pauseUi,
     pause: { panel: pauseUi, resetButton: eventButton() },
-    eventDim: overlayPiece(),
-    eventInner: overlayPiece(),
     statusButton: eventButton(),
     cardsButton: eventButton(),
     setHandActive(active: boolean) {
@@ -1289,9 +1179,7 @@ function fakeAdvanceScene(clientId: string) {
     },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     playStep: LifeScene.prototype['playStep'],
-    renderEventStats: LifeScene.prototype['renderEventStats'],
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
-    setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     refreshCardsButton() {},
     refreshRestButton() {},
@@ -1364,8 +1252,6 @@ function fakeRevealScene(clientId: string) {
     ...fakeAdvanceScene(clientId),
     syncTokens: vi.fn(),
     renderEventContent: vi.fn(),
-    starBurst: { explode: vi.fn() },
-    puffBurst: { explode: vi.fn() },
     reveal: LifeScene.prototype['reveal'],
     revealLanding: LifeScene.prototype['revealLanding'],
   };
@@ -1918,13 +1804,15 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
   ]);
   const jobUi = { visible: false };
   const examUi = { visible: false };
+  const eventUi = { visible: false };
   return {
     room: { ...base, state: { ...stateOf(player('ひろ'), player('さくら')), stage } },
     clientId,
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    eventUi: { visible: false },
+    eventUi,
+    event: { panel: eventUi },
     resultUi: { visible: false },
     jobUi,
     job: { panel: jobUi },
@@ -2015,6 +1903,7 @@ function fakeExamScene(clientId: string, stage: number) {
   const examParts = fakeOverlayParts();
   const examBar = fakeText();
   const examButton = fakeExamButton();
+  const eventUi = { visible: false };
   return {
     room: { ...base, state: roomState },
     clientId,
@@ -2022,7 +1911,8 @@ function fakeExamScene(clientId: string, stage: number) {
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    eventUi: { visible: false },
+    eventUi,
+    event: { panel: eventUi },
     resultUi: { visible: false },
     jobUi,
     examUi: examParts.ui,
@@ -2209,10 +2099,12 @@ function fakeJobChosenScene(clientId: string) {
   });
   const statusUi = panel();
   const jobUi = panel();
+  const eventUi = panel();
   return {
     ...fakeSplashRig(),
     clientId,
-    eventUi: panel(),
+    eventUi,
+    event: { panel: eventUi },
     statusUi,
     status: { panel: statusUi },
     handUi: panel(),
@@ -2290,11 +2182,13 @@ function fakeExamResultScene(clientId: string) {
   });
   const statusUi = panel();
   const examUi = panel();
+  const eventUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
     clientId,
-    eventUi: panel(),
+    eventUi,
+    event: { panel: eventUi },
     statusUi,
     status: { panel: statusUi },
     handUi: panel(),
@@ -2371,11 +2265,13 @@ function fakeCardUsedScene(clientId: string) {
     },
   });
   const statusUi = panel();
+  const eventUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
     clientId,
-    eventUi: panel(),
+    eventUi,
+    event: { panel: eventUi },
     statusUi,
     status: { panel: statusUi },
     handUi: panel(),
@@ -2425,11 +2321,13 @@ function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
       return this;
     },
   });
+  const eventUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
     clientId,
-    eventUi: panel(),
+    eventUi,
+    event: { panel: eventUi },
     handUi: panel(),
     setEventActive(active: boolean) {
       this.eventUi.setVisible(active);
@@ -2541,6 +2439,7 @@ function fakeRestScene(options: {
   const pauseUi = panel();
   const jobUi = panel();
   const examUi = panel();
+  const eventUi = panel();
   return {
     room: seated,
     clientId: options.clientId ?? 'cid-a',
@@ -2551,7 +2450,8 @@ function fakeRestScene(options: {
     tumbling: options.tumbling ?? false,
     restButton: control(),
     restLabel: control(),
-    eventUi: panel(),
+    eventUi,
+    event: { panel: eventUi },
     resultUi: panel(),
     statusUi,
     status: { panel: statusUi },

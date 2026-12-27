@@ -29,7 +29,7 @@ interface EventButton {
   spinner: boolean;
 }
 
-export interface EventPanel {
+export interface EventPhaseView {
   showStats: boolean;
   button: EventButton | null;
 }
@@ -42,7 +42,7 @@ export function eventPanel(
   step: RevealStep,
   isOwner: boolean,
   phase: TapPhase = 'ready',
-): EventPanel {
+): EventPhaseView {
   const showStats = step >= 1;
   if (!isOwner || step >= 2) return { showStats, button: null };
 

@@ -71,7 +71,7 @@ function fakeStallScene(over: { halted?: boolean; quietFor?: number } = {}) {
     pending: [],
     halted: over.halted ?? false,
     stalled: false,
-    eventUi: { visible: false },
+    event: { panel: { visible: false } },
     renderTurn: vi.fn(),
     waitingOn: LifeScene.prototype['waitingOn'],
     refreshStall: LifeScene.prototype['refreshStall'],
