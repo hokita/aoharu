@@ -42,7 +42,7 @@ describe('parseRun', () => {
     });
   });
 
-  it('treats a missing or malformed run as unknown', () => {
+  it('reads a missing or malformed run as null', () => {
     expect(parseRun(undefined)).toBeNull();
     expect(parseRun({ uid: 'u1', startedAt: '5', used: false })).toBeNull();
     expect(parseRun({ uid: 'u1', startedAt: 5 })).toBeNull();
