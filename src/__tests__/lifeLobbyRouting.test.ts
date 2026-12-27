@@ -21,22 +21,15 @@ vi.mock('../ui/lifeTextures', () => ({
   PAWN_TEXTURES: ['p0', 'p1', 'p2', 'p3'],
 }));
 
-const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
+const { LobbyController } = await import('../ui/life/lobbyController');
+const { LobbyView } = await import('../ui/life/lobbyView');
 const { claimSeat, createRoom, startMatch } = await import('@aoharu/life-core');
 
-function fakeScene() {
-  return {
-    room: createRoom(),
-    clientId: 'cid-a',
-    generation: 1,
-    leaving: false,
-    offline: true,
-    hosted: null as HostedRoom | null,
-    opener: { seen: vi.fn() },
-    render: vi.fn(),
-    scene: { start: vi.fn() },
-    onRoom: LifeLobbyScene.prototype['onRoom'],
-  };
+function fakeLobby() {
+  const hooks = { commit: vi.fn(), render: vi.fn(), openBoard: vi.fn(), seen: vi.fn() };
+  const lobby = new LobbyController(hooks);
+  lobby.identify('cid-a');
+  return { lobby, ...hooks };
 }
 
 function playing(): HostedRoom {
@@ -50,49 +43,60 @@ function finished(): HostedRoom {
 
 describe('the lobby following the room', () => {
   it('opens the board while a match is being played', () => {
-    const scene = fakeScene();
+    const { lobby, openBoard } = fakeLobby();
 
-    scene.onRoom(playing());
+    lobby.onRoom(playing());
 
-    expect(scene.scene.start).toHaveBeenCalledWith('Life');
-    expect(scene.leaving).toBe(true);
+    expect(openBoard).toHaveBeenCalled();
+    expect(lobby.leaving).toBe(true);
   });
 
   it('stays put when the match in the document has finished', () => {
-    const scene = fakeScene();
+    const { lobby, openBoard, render } = fakeLobby();
 
-    scene.onRoom(finished());
+    lobby.onRoom(finished());
 
-    expect(scene.scene.start).not.toHaveBeenCalled();
-    expect(scene.leaving).toBe(false);
-    expect(scene.render).toHaveBeenCalled();
+    expect(openBoard).not.toHaveBeenCalled();
+    expect(lobby.leaving).toBe(false);
+    expect(render).toHaveBeenCalled();
   });
 
   it('stays put in the lobby', () => {
-    const scene = fakeScene();
+    const { lobby, openBoard, render } = fakeLobby();
 
-    scene.onRoom(hostedRoom(createRoom()));
+    lobby.onRoom(hostedRoom(createRoom()));
 
-    expect(scene.scene.start).not.toHaveBeenCalled();
-    expect(scene.render).toHaveBeenCalled();
+    expect(openBoard).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalled();
   });
 
   it('tells the table opener what it saw', () => {
-    const scene = fakeScene();
+    const { lobby, seen } = fakeLobby();
 
-    scene.onRoom(null);
+    lobby.onRoom(null);
 
-    expect(scene.opener.seen).toHaveBeenCalledWith(null, 'cid-a');
+    expect(seen).toHaveBeenCalledWith(null, 'cid-a');
+  });
+
+  it('goes offline on a session error and back online with the next snapshot', () => {
+    const { lobby, render } = fakeLobby();
+
+    lobby.onError();
+    const offline = lobby.snapshot().offline;
+    lobby.onRoom(hostedRoom(createRoom()));
+
+    expect([offline, lobby.snapshot().offline]).toEqual([true, false]);
+    expect(render).toHaveBeenCalledTimes(2);
   });
 
   it('ignores a snapshot once the scene is leaving', () => {
-    const scene = fakeScene();
-    scene.leaving = true;
+    const { lobby, openBoard, render } = fakeLobby();
+    lobby.leave();
 
-    scene.onRoom(playing());
+    lobby.onRoom(playing());
 
-    expect(scene.scene.start).not.toHaveBeenCalled();
-    expect(scene.render).not.toHaveBeenCalled();
+    expect(openBoard).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
   });
 });
 
@@ -138,22 +142,22 @@ function fakeImage() {
   };
 }
 
-function fakeRenderScene(room: HostedRoom, clientId = 'cid-a') {
-  return {
-    room,
-    hosted: room,
-    clientId,
+function fakeRenderScene(room: HostedRoom | null, clientId = 'cid-a') {
+  const parts = {
     resetButton: { image: fakeImage(), label: fakeText() },
-    offline: false,
     seatButtons: [fakeImage(), fakeImage(), fakeImage(), fakeImage()],
     seatNames: [fakeText(), fakeText(), fakeText(), fakeText()],
     seatStates: [fakeText(), fakeText(), fakeText(), fakeText()],
     startButton: fakeImage(),
     startLabel: fakeText(),
     statusText: fakeText(),
-    seatTexture: LifeLobbyScene.prototype['seatTexture'],
-    render: LifeLobbyScene.prototype['render'],
   };
+  const view = new LobbyView(parts, {
+    seat: (mine) => (mine ? 'seat-mine' : 'seat-idle'),
+    start: (live) => (live ? 'start-live' : 'start-off'),
+  });
+  const state = { room: room ?? createRoom(), hosted: room, clientId, offline: false };
+  return { ...parts, state, render: () => view.render(state, Date.now()) };
 }
 
 describe('the lobby with a finished match still in the document', () => {
@@ -194,7 +198,7 @@ describe('the lobby with a finished match still in the document', () => {
 
   it('still says when it is offline', () => {
     const scene = fakeRenderScene(hostedRoom(createRoom()));
-    scene.offline = true;
+    scene.state.offline = true;
 
     scene.render();
 
@@ -250,8 +254,18 @@ describe('lobby controls follow the server rules', () => {
     expect(outsider.startButton.interactive).toBe(false);
   });
 
+  it('keeps スタート and リセット off for the host while offline', () => {
+    const scene = fakeRenderScene(seated(), 'cid-a');
+    scene.state.offline = true;
+
+    scene.render();
+
+    expect(scene.startButton.interactive).toBe(false);
+    expect(scene.resetButton.image.visible).toBe(false);
+  });
+
   it('leaves every seat inert until the table exists', () => {
-    const scene = { ...fakeRenderScene(hostedRoom(createRoom())), hosted: null };
+    const scene = fakeRenderScene(null);
 
     scene.render();
 

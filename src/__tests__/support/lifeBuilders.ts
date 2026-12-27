@@ -1,5 +1,5 @@
-import type { LifeState, Player, Room } from '@aoharu/life-core';
-import { START_STATS } from '@aoharu/life-core';
+import type { Job, LifeState, Player, Room } from '@aoharu/life-core';
+import { jobById, START_STATS } from '@aoharu/life-core';
 import { vi } from 'vitest';
 import { SideButton } from '../../ui/life/controls/turnControls';
 import { FakeSprite } from './fakeFxScene';
@@ -231,4 +231,10 @@ export function fakeSkipDim() {
 export function fakeSideButton() {
   const button = Object.assign(new FakeSprite(), fakeButton());
   return { button, side: new SideButton({ button, label: new FakeSprite() }) };
+}
+
+export function knownJob(id: string): Job {
+  const job = jobById(id);
+  if (job === null) throw new Error(`no job with id ${id}`);
+  return job;
 }

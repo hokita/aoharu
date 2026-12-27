@@ -218,10 +218,6 @@ export function canAdvance(room: Room, clientId: string): boolean {
   return room.owners[last.player] === clientId;
 }
 
-export function resetRoom(room: Room): Room {
-  return { ...createRoom(), version: room.version };
-}
-
 export function isMatchLive(room: Room): boolean {
   if (room.phase !== 'playing') return false;
   if (room.state === null || !isRenderable(room)) return true;

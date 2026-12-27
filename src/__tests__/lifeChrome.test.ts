@@ -26,11 +26,7 @@ describe('popIn', () => {
     const dim = fakeOverlayPiece();
     const inner = fakeOverlayPiece();
 
-    popIn(
-      scene as unknown as Parameters<typeof popIn>[0],
-      dim as unknown as Parameters<typeof popIn>[1],
-      inner as unknown as Parameters<typeof popIn>[2],
-    );
+    popIn(scene, dim, inner);
 
     const configs = scene.tweens.add.mock.calls.map(([config]) => config);
     const dimTween = configs.find((config) => config.targets === dim);
@@ -45,11 +41,7 @@ describe('restOverlay', () => {
     const inner = fakeOverlayPiece();
     dim.alpha = 0;
 
-    restOverlay(
-      scene as unknown as Parameters<typeof restOverlay>[0],
-      dim as unknown as Parameters<typeof restOverlay>[1],
-      inner as unknown as Parameters<typeof restOverlay>[2],
-    );
+    restOverlay(scene, dim, inner);
 
     expect(dim.alpha).toBe(1);
     expect(inner.alpha).toBe(1);

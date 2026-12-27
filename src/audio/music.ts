@@ -67,7 +67,7 @@ export function bgmLoop(): Melody {
   return melodyToEvents(BGM_MELODY, BGM_BPM);
 }
 
-export interface Tune {
+interface Tune {
   notes: MelodyNote[];
   bpm: number;
 }

@@ -1,8 +1,31 @@
-import type Phaser from 'phaser';
-
 import { HEIGHT, WIDTH } from '../gameConfig';
 
 const HORIZON = 205;
+
+export interface BackdropPen {
+  beginPath(): unknown;
+  closePath(): unknown;
+  fillCircle(x: number, y: number, radius: number): unknown;
+  fillEllipse(x: number, y: number, width: number, height: number): unknown;
+  fillGradientStyle(
+    topLeft: number,
+    topRight: number,
+    bottomLeft: number,
+    bottomRight: number,
+    alpha: number,
+  ): unknown;
+  fillPath(): unknown;
+  fillRect(x: number, y: number, width: number, height: number): unknown;
+  fillRoundedRect(x: number, y: number, width: number, height: number, radius: number): unknown;
+  fillStyle(color: number, alpha: number): unknown;
+  fillTriangle(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): unknown;
+  lineStyle(width: number, color: number, alpha: number): unknown;
+  lineTo(x: number, y: number): unknown;
+  moveTo(x: number, y: number): unknown;
+  strokeCircle(x: number, y: number, radius: number): unknown;
+  strokePath(): unknown;
+  strokeRect(x: number, y: number, width: number, height: number): unknown;
+}
 
 interface ScenePalette {
   scene: 'school' | 'campus' | 'city';
@@ -120,7 +143,7 @@ function sampleQuad(p0: Point, c: Point, p1: Point, steps: number): Point[] {
   return pts;
 }
 
-function buildSchool(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: number): void {
+function buildSchool(g: BackdropPen, pal: ScenePalette, horizon: number): void {
   const bw = WIDTH * 0.46;
   const bh = horizon * 0.44;
   const bx = WIDTH * 0.5;
@@ -160,7 +183,7 @@ function buildSchool(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon:
   }
 }
 
-function buildCampus(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: number): void {
+function buildCampus(g: BackdropPen, pal: ScenePalette, horizon: number): void {
   const bw = WIDTH * 0.56;
   const bh = horizon * 0.42;
   const bx = WIDTH * 0.4;
@@ -229,7 +252,7 @@ const TOWERS: Tower[] = [
   { x: 0.89, w: 0.12, h: 0.52, back: true },
 ];
 
-function buildCity(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: number): void {
+function buildCity(g: BackdropPen, pal: ScenePalette, horizon: number): void {
   TOWERS.forEach((t, i) => {
     const tx = WIDTH * t.x;
     const tw = Math.min(WIDTH * t.w, WIDTH - tx);
@@ -263,12 +286,7 @@ function buildCity(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: n
   });
 }
 
-function drawClouds(
-  g: Phaser.GameObjects.Graphics,
-  pal: ScenePalette,
-  horizon: number,
-  rand: () => number,
-): void {
+function drawClouds(g: BackdropPen, pal: ScenePalette, horizon: number, rand: () => number): void {
   g.fillStyle(pal.cloud, 0.62);
   for (let i = 0; i < 5; i++) {
     const cx = rand() * WIDTH;
@@ -280,12 +298,7 @@ function drawClouds(
   }
 }
 
-function drawTrees(
-  g: Phaser.GameObjects.Graphics,
-  pal: ScenePalette,
-  horizon: number,
-  rand: () => number,
-): void {
+function drawTrees(g: BackdropPen, pal: ScenePalette, horizon: number, rand: () => number): void {
   for (let i = 0; i < 6; i++) {
     const tx = WIDTH * (0.06 + rand() * 0.9);
     const tr = WIDTH * (0.035 + rand() * 0.025);
@@ -296,7 +309,7 @@ function drawTrees(
   }
 }
 
-function drawGrass(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: number): void {
+function drawGrass(g: BackdropPen, pal: ScenePalette, horizon: number): void {
   const edgeY = horizon - 12;
   const crestY = horizon - 20;
   const curve = sampleQuad(
@@ -316,7 +329,7 @@ function drawGrass(g: Phaser.GameObjects.Graphics, pal: ScenePalette, horizon: n
   g.fillPath();
 }
 
-function drawBlossom(g: Phaser.GameObjects.Graphics, pal: ScenePalette, rand: () => number): void {
+function drawBlossom(g: BackdropPen, pal: ScenePalette, rand: () => number): void {
   if (pal.blossom === null) return;
 
   const branch = sampleQuad(
@@ -340,7 +353,10 @@ function drawBlossom(g: Phaser.GameObjects.Graphics, pal: ScenePalette, rand: ()
   }
 }
 
-export function drawBackdrop(scene: Phaser.Scene, stage: number): Phaser.GameObjects.Graphics {
+export function drawBackdrop<G extends BackdropPen>(
+  scene: { add: { graphics(): G } },
+  stage: number,
+): G {
   const g = scene.add.graphics();
   const pal = SCENES[stage];
   const horizon = HORIZON;

@@ -8,51 +8,47 @@ vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName }));
 
-const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
+const { LobbyController } = await import('../ui/life/lobbyController');
 const { createRoom } = await import('@aoharu/life-core');
 const { hostedRoom } = await import('./support/fakeRoomBackend');
 
-function fakeScene() {
-  return {
-    room: createRoom(),
-    hosted: hostedRoom(createRoom()),
-    clientId: 'cid-a',
-    generation: 1,
-    leaving: false,
-    promptAbort: null as AbortController | null,
-    commit: vi.fn(),
-    toggleSeat: LifeLobbyScene.prototype['toggleSeat'],
-    dismissPrompt: LifeLobbyScene.prototype['dismissPrompt'],
-  };
+function seatedController() {
+  const commit = vi.fn();
+  const lobby = new LobbyController({ commit, render: vi.fn(), openBoard: vi.fn(), seen: vi.fn() });
+  lobby.identify('cid-a');
+  lobby.onRoom(hostedRoom(createRoom()));
+  return { lobby, commit };
 }
 
 describe('the lobby name prompt', () => {
   it('is dismissed when the scene that opened it goes away', () => {
     promptName.mockReturnValue(new Promise<string | null>(() => {}));
-    const scene = fakeScene();
+    const { lobby } = seatedController();
 
-    void scene.toggleSeat(1);
+    void lobby.toggleSeat(1);
     const { signal } = promptName.mock.calls[0][0];
     expect(signal.aborted).toBe(false);
 
-    scene.dismissPrompt();
+    lobby.close();
 
     expect(signal.aborted).toBe(true);
-    expect(scene.promptAbort).toBeNull();
   });
 
   it('claims the seat when the prompt resolves in the same visit', async () => {
     promptName.mockResolvedValue('ひろ');
-    const scene = fakeScene();
+    const { lobby, commit } = seatedController();
 
-    await scene.toggleSeat(1);
+    await lobby.toggleSeat(1);
 
-    expect(scene.commit).toHaveBeenCalledWith({
-      type: 'join',
-      code: 'ABC234',
-      seat: 1,
-      name: 'ひろ',
-    });
+    expect(commit).toHaveBeenCalledWith(
+      {
+        type: 'join',
+        code: 'ABC234',
+        seat: 1,
+        name: 'ひろ',
+      },
+      0,
+    );
   });
 
   it('drops a claim whose prompt resolves into a later visit', async () => {
@@ -62,13 +58,13 @@ describe('the lobby name prompt', () => {
         settle = resolve;
       }),
     );
-    const scene = fakeScene();
+    const { lobby, commit } = seatedController();
 
-    const pending = scene.toggleSeat(1);
-    scene.generation = 2;
+    const pending = lobby.toggleSeat(1);
+    lobby.close();
     settle('ひろ');
     await pending;
 
-    expect(scene.commit).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
   });
 });

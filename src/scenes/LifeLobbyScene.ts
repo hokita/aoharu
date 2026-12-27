@@ -1,28 +1,15 @@
-import {
-  createRoom,
-  type HostedRoom,
-  isMatchLive,
-  mayAct,
-  nameAt,
-  type Room,
-  type RoomAction,
-  SEAT_COUNT,
-  SEAT_LABELS,
-} from '@aoharu/life-core';
+import { SEAT_COUNT, SEAT_LABELS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
-import { ensureGlyphs, repaintText } from '../ui/fontReady';
-import { joinAction, seatAllowed, seatTapAction, TableOpener } from '../ui/life/lobbyActions';
-import { lobbyStatus, seatTappable } from '../ui/life/lobbySeat';
-import { resetShown } from '../ui/life/resetGate';
+import { TableOpener } from '../ui/life/lobbyActions';
+import { LobbyController } from '../ui/life/lobbyController';
+import { LobbyView } from '../ui/life/lobbyView';
 import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
-  BUTTON_LABEL_CSS,
   buttonTexture,
   DAY_INK_CSS,
   DIM_FLOAT_CSS,
@@ -32,7 +19,6 @@ import {
   makeButton,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
-import { promptName } from '../ui/nameInput';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
@@ -50,40 +36,50 @@ const MENU_Y = HEIGHT - 92;
 const RESET_RECHECK_MS = 30_000;
 
 export class LifeLobbyScene extends Phaser.Scene {
-  private room: Room = createRoom();
-  private hosted: HostedRoom | null = null;
+  private lobby!: LobbyController;
+  private view!: LobbyView;
   private opener!: TableOpener;
-  private clientId = '';
   private session!: RoomSession;
-  private offline = false;
-  private leaving = false;
-  private generation = 0;
-  private promptAbort: AbortController | null = null;
-
-  private seatButtons!: Phaser.GameObjects.Image[];
-  private seatNames!: Phaser.GameObjects.Text[];
-  private seatStates!: Phaser.GameObjects.Text[];
-  private startButton!: Phaser.GameObjects.Image;
-  private startLabel!: Phaser.GameObjects.Text;
-  private resetButton!: { image: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text };
-  private statusText!: Phaser.GameObjects.Text;
 
   constructor() {
     super('LifeLobby');
   }
 
   create(): void {
-    this.clientId = '';
-    this.room = createRoom();
-    this.hosted = null;
-    this.offline = false;
-    this.leaving = false;
-    this.promptAbort = null;
-    this.generation += 1;
+    const lobby = new LobbyController({
+      commit: (action, version) => this.session.commit(action, version),
+      render: () => this.render(),
+      openBoard: () => this.scene.start('Life'),
+      seen: (room, clientId) => this.opener.seen(room, clientId),
+    });
+    this.lobby = lobby;
 
     ensureLifeTextures(this);
     drawBackdrop(this, 0);
 
+    this.buildTitle();
+    const seats = this.buildSeats();
+    const { start, reset } = this.buildButtons(lobby);
+    const statusText = this.buildStatus();
+
+    this.view = new LobbyView(
+      {
+        ...seats,
+        startButton: start.image,
+        startLabel: start.label,
+        resetButton: reset,
+        statusText,
+      },
+      {
+        seat: (mine) => this.seatTexture(mine),
+        start: (live) => buttonTexture(this, live ? 'primary' : 'disabled', 260, 60),
+      },
+    );
+    this.render();
+    this.connect(lobby);
+  }
+
+  private buildTitle(): void {
     this.add
       .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
       .setShadow(0, 3, '#000000', 6)
@@ -97,28 +93,29 @@ export class LifeLobbyScene extends Phaser.Scene {
         strokeThickness: floatStrokeWidth(19),
       })
       .setOrigin(0.5);
+  }
 
-    this.buildSeats();
-
+  private buildButtons(lobby: LobbyController) {
     const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', 26);
-    this.startButton = start.image.on('pointerdown', () => this.commit({ type: 'start' }));
-    this.startLabel = start.label;
+    start.image.on('pointerdown', () => lobby.commit({ type: 'start' }));
     addPressEffect(this, start);
 
     const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', 22);
-    reset.image.on('pointerdown', () => this.commit({ type: 'reset' }));
+    reset.image.on('pointerdown', () => lobby.commit({ type: 'reset' }));
     addPressEffect(this, reset);
-    this.resetButton = reset;
     this.time.addEvent({ delay: RESET_RECHECK_MS, loop: true, callback: () => this.render() });
 
     const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'メニューへ', 'ghost', 22);
     menu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-      this.leaving = true;
+      lobby.leave();
       this.scene.start('Menu');
     });
     addPressEffect(this, menu);
+    return { start, reset };
+  }
 
-    this.statusText = this.add
+  private buildStatus(): Phaser.GameObjects.Text {
+    return this.add
       .text(WIDTH / 2, RESET_Y - 46, '', {
         ...TEXT_STYLE,
         fontSize: '16px',
@@ -127,29 +124,24 @@ export class LifeLobbyScene extends Phaser.Scene {
         strokeThickness: floatStrokeWidth(16),
       })
       .setOrigin(0.5);
+  }
 
-    this.render();
-
-    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
-      this.clientId = uid;
-    });
+  private connect(lobby: LobbyController): void {
+    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => lobby.identify(uid));
     const clock = sceneClock(this.time);
     this.opener = new TableOpener({
       create: (restore) => this.session.commitOrRestore({ type: 'create' }, 0, restore),
       clock,
-      onRetrying: (retrying) => {
-        this.offline = retrying;
-        this.render();
-      },
+      onRetrying: (retrying) => lobby.setOffline(retrying),
     });
     this.session = createRoomSession(rooms, clock, {
-      onRoom: (room) => this.onRoom(room),
-      onError: () => this.onError(),
+      onRoom: (room) => lobby.onRoom(room),
+      onError: () => lobby.onError(),
     });
     this.events.once('shutdown', () => {
       this.session.dispose();
       this.opener.dispose();
-      this.dismissPrompt();
+      lobby.close();
     });
   }
 
@@ -166,18 +158,18 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
   }
 
-  private buildSeats(): void {
-    this.seatButtons = [];
-    this.seatNames = [];
-    this.seatStates = [];
+  private buildSeats() {
+    const seatButtons: Phaser.GameObjects.Image[] = [];
+    const seatNames: Phaser.GameObjects.Text[] = [];
+    const seatStates: Phaser.GameObjects.Text[] = [];
 
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       const y = SEAT_TOP + seat * (SEAT_HEIGHT + SEAT_GAP);
 
-      this.seatButtons.push(
+      seatButtons.push(
         this.add
           .image(WIDTH / 2, y, this.seatTexture(false))
-          .on('pointerdown', () => void this.toggleSeat(seat)),
+          .on('pointerdown', () => void this.lobby.toggleSeat(seat)),
       );
       this.add.image(WIDTH / 2 - SEAT_WIDTH / 2 + 30, y, PAWN_TEXTURES[seat]).setScale(0.9);
       this.add
@@ -187,10 +179,10 @@ export class LifeLobbyScene extends Phaser.Scene {
           color: PLAYER_TEXT_CSS[seat],
         })
         .setOrigin(0, 0.5);
-      this.seatNames.push(
+      seatNames.push(
         this.add.text(WIDTH / 2, y, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
       );
-      this.seatStates.push(
+      seatStates.push(
         this.add
           .text(WIDTH / 2 + SEAT_WIDTH / 2 - 22, y, '空', {
             ...TEXT_STYLE,
@@ -200,109 +192,10 @@ export class LifeLobbyScene extends Phaser.Scene {
           .setOrigin(1, 0.5),
       );
     }
-  }
-
-  private onRoom(room: HostedRoom | null): void {
-    if (this.leaving) return;
-
-    this.offline = false;
-    this.hosted = room;
-    this.room = room ?? createRoom();
-    this.opener.seen(room, this.clientId);
-
-    const generation = this.generation;
-    void ensureGlyphs(this.room.names?.join('') ?? '').then(() => {
-      if (generation !== this.generation || this.leaving) return;
-      this.render();
-    });
-
-    if (isMatchLive(this.room)) {
-      this.leaving = true;
-      this.scene.start('Life');
-      return;
-    }
-    this.render();
-  }
-
-  private onError(): void {
-    this.offline = true;
-    this.render();
+    return { seatButtons, seatNames, seatStates };
   }
 
   private render(): void {
-    const stale = this.room.phase !== 'lobby';
-    const now = Date.now();
-
-    for (let seat = 0; seat < SEAT_COUNT; seat++) {
-      const holder = this.room.seats[seat];
-      const mine = holder === this.clientId;
-
-      let state = '空';
-      if (mine) state = 'あなた';
-      else if (holder !== null) state = '使用中';
-
-      repaintText(this.seatNames[seat], nameAt(this.room, seat) ?? '');
-      this.seatNames[seat].setColor(mine ? PLAYER_TEXT_CSS[seat] : DAY_INK_CSS);
-      this.seatStates[seat].setText(state).setColor(mine ? PLAYER_TEXT_CSS[seat] : DIM);
-      this.seatButtons[seat].setTexture(this.seatTexture(mine));
-
-      const identified = this.clientId !== '';
-      const permitted = seatAllowed(this.hosted, this.clientId, seat, now);
-      if (seatTappable({ identified, offline: this.offline, stale, permitted })) {
-        this.seatButtons[seat].setInteractive({ useHandCursor: true });
-      } else {
-        this.seatButtons[seat].disableInteractive();
-      }
-    }
-
-    const live = !this.offline && mayAct(this.hosted, this.clientId, { type: 'start' }, now);
-    this.startButton.setTexture(buttonTexture(this, live ? 'primary' : 'disabled', 260, 60));
-    this.startLabel.setColor(live ? BUTTON_LABEL_CSS.primary : BUTTON_LABEL_CSS.disabled);
-    if (live) this.startButton.setInteractive({ useHandCursor: true });
-    else this.startButton.disableInteractive();
-
-    this.statusText.setText(
-      lobbyStatus({ identified: this.clientId !== '', offline: this.offline, stale }),
-    );
-
-    const shown = !this.offline && resetShown(this.hosted, this.clientId, now);
-    this.resetButton.image.setVisible(shown);
-    this.resetButton.label.setVisible(shown);
-    if (shown) this.resetButton.image.setInteractive({ useHandCursor: true });
-    else this.resetButton.image.disableInteractive();
-  }
-
-  private async toggleSeat(seat: number): Promise<void> {
-    const tap = seatTapAction(this.hosted, this.clientId, seat);
-    if (tap !== 'prompt') {
-      this.commit(tap);
-      return;
-    }
-
-    const generation = this.generation;
-    const controller = new AbortController();
-    this.promptAbort = controller;
-    const name = await promptName({
-      label: 'なまえを入力',
-      value: loadPlayerName(),
-      signal: controller.signal,
-      theme: 'day',
-    });
-    if (this.promptAbort === controller) this.promptAbort = null;
-    if (name === null) return;
-    if (generation !== this.generation || this.leaving) return;
-
-    savePlayerName(name);
-    const join = joinAction(this.hosted, seat, name);
-    if (join !== null) this.commit(join);
-  }
-
-  private dismissPrompt(): void {
-    this.promptAbort?.abort();
-    this.promptAbort = null;
-  }
-
-  private commit(action: RoomAction): void {
-    this.session.commit(action, this.room.version);
+    this.view.render(this.lobby.snapshot(), Date.now());
   }
 }
