@@ -1,7 +1,14 @@
 import { actOnRoom, type Entry, type HostedRoom } from '@aoharu/life-core';
 import type * as Real from '../../src/firebase';
+import type { RoomBackend } from '../../src/net/roomSession';
 import { parseScenarioName } from './scenarioNames';
-import { HARNESS_CLIENT_ID, scenarioRoom } from './scenarios';
+import {
+  HARNESS_CLIENT_ID,
+  HARNESS_FRIENDS,
+  HARNESS_ROOM_ID,
+  lobbyRooms,
+  scenarioRoom,
+} from './scenarios';
 
 const BOARD: Entry[] = [
   { name: 'そら', score: 42, at: 1 },
@@ -33,7 +40,7 @@ export const submitScoreOnline: typeof Real.submitScoreOnline = async (_gameKey,
   best: score,
 });
 
-export const roomBackend: typeof Real.roomBackend = {
+const backend: RoomBackend = {
   subscribe(onRoom) {
     listeners.add(onRoom);
     queueMicrotask(() => onRoom(room));
@@ -41,7 +48,7 @@ export const roomBackend: typeof Real.roomBackend = {
   },
   async commit(action, expectedVersion) {
     if ((room?.version ?? 0) !== expectedVersion) return false;
-    const env = { now: Date.now(), random: Math.random, drawCode: () => 'HARNES' };
+    const env = { now: Date.now(), random: Math.random, drawCode: () => HARNESS_ROOM_ID };
     const result = actOnRoom(room, HARNESS_CLIENT_ID, action, env);
     if (!result.ok) throw new Error(result.refusal);
     room = result.room === null ? null : { ...result.room, version: expectedVersion + 1 };
@@ -49,3 +56,14 @@ export const roomBackend: typeof Real.roomBackend = {
     return true;
   },
 };
+
+export const roomBackendFor: typeof Real.roomBackendFor = () => backend;
+
+export const createRoomOnline: typeof Real.createRoomOnline = async () => HARNESS_ROOM_ID;
+
+export const watchLobby: typeof Real.watchLobby = (onRooms, _onError, now) => {
+  queueMicrotask(() => onRooms(lobbyRooms(now)));
+  return () => {};
+};
+
+export const fetchFriendUids: typeof Real.fetchFriendUids = async () => new Set(HARNESS_FRIENDS);

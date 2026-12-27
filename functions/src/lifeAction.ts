@@ -4,6 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { drawCode, randomFraction } from './random';
 
 const ROOM_CODE_LENGTH = 6;
+const CREATE_ATTEMPTS = 5;
 
 export function recordAction(
   db: Firestore,
@@ -29,4 +30,37 @@ export function recordAction(
     else tx.set(ref, { ...result.room, version: seq, updatedAt: call.now });
     return { seq };
   });
+}
+
+function createAt(db: Firestore, uid: string, now: number): Promise<string | null> {
+  const roomId = drawCode(ROOM_CODE_LENGTH);
+  const ref = db.collection('rooms').doc(roomId);
+  return db.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).exists) return null;
+    const result = actOnRoom(
+      null,
+      uid,
+      { type: 'create' },
+      {
+        now,
+        random: randomFraction,
+        drawCode: () => roomId,
+      },
+    );
+    if (!result.ok || result.room === null) throw new HttpsError('internal', 'create refused');
+    tx.set(ref, { ...result.room, version: 1, updatedAt: now });
+    return roomId;
+  });
+}
+
+export async function createRoom(
+  db: Firestore,
+  uid: string,
+  now: number,
+): Promise<{ roomId: string; seq: number }> {
+  for (let attempt = 0; attempt < CREATE_ATTEMPTS; attempt++) {
+    const roomId = await createAt(db, uid, now);
+    if (roomId !== null) return { roomId, seq: 1 };
+  }
+  throw new HttpsError('resource-exhausted', 'no free room code');
 }

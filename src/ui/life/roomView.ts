@@ -3,46 +3,47 @@ import { repaintText } from '../fontReady';
 import { BUTTON_LABEL_CSS, DAY_INK_CSS, DIM_INK_CSS } from '../lifeChrome';
 import { PLAYER_TEXT_CSS } from '../playerColors';
 import { seatAllowed } from './lobbyActions';
-import type { LobbySnapshot } from './lobbyController';
 import { lobbyStatus, seatTappable } from './lobbySeat';
 import { resetShown } from './resetGate';
+import type { RoomSnapshot } from './roomController';
 
-interface LobbyImage {
+interface RoomImage {
   setTexture(key: string): unknown;
   setInteractive(config: { useHandCursor: boolean }): unknown;
   disableInteractive(): unknown;
   setVisible(visible: boolean): unknown;
 }
 
-interface LobbyText {
+interface RoomText {
   readonly text: string;
   setText(value: string): unknown;
   setColor(color: string): unknown;
   setVisible(visible: boolean): unknown;
 }
 
-export interface LobbyParts {
-  seatButtons: LobbyImage[];
-  seatNames: LobbyText[];
-  seatStates: LobbyText[];
-  startButton: LobbyImage;
-  startLabel: LobbyText;
-  resetButton: { image: LobbyImage; label: LobbyText };
-  statusText: LobbyText;
+export interface RoomParts {
+  seatButtons: RoomImage[];
+  seatNames: RoomText[];
+  seatStates: RoomText[];
+  startButton: RoomImage;
+  startLabel: RoomText;
+  resetButton: { image: RoomImage; label: RoomText };
+  statusText: RoomText;
 }
 
-export interface LobbyTextures {
+export interface RoomTextures {
   seat(mine: boolean): string;
   start(live: boolean): string;
 }
 
-export class LobbyView {
+export class RoomView {
   constructor(
-    private readonly parts: LobbyParts,
-    private readonly textures: LobbyTextures,
+    private readonly parts: RoomParts,
+    private readonly textures: RoomTextures,
   ) {}
 
-  render({ room, hosted, clientId, offline }: LobbySnapshot, now: number): void {
+  render(snapshot: RoomSnapshot, now: number): void {
+    const { room, hosted, clientId, offline } = snapshot;
     const stale = room.phase !== 'lobby';
     const { seatButtons, seatNames, seatStates } = this.parts;
 
@@ -69,11 +70,11 @@ export class LobbyView {
       }
     }
 
-    this.renderControls({ room, hosted, clientId, offline }, stale, now);
+    this.renderControls(snapshot, stale, now);
   }
 
   private renderControls(
-    { hosted, clientId, offline }: LobbySnapshot,
+    { hosted, clientId, offline, missing }: RoomSnapshot,
     stale: boolean,
     now: number,
   ): void {
@@ -84,7 +85,7 @@ export class LobbyView {
     if (live) startButton.setInteractive({ useHandCursor: true });
     else startButton.disableInteractive();
 
-    statusText.setText(lobbyStatus({ identified: clientId !== '', offline, stale }));
+    statusText.setText(lobbyStatus({ identified: clientId !== '', offline, stale, missing }));
 
     const shown = !offline && resetShown(hosted, clientId, now);
     resetButton.image.setVisible(shown);

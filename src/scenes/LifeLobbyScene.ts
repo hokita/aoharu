@@ -1,16 +1,11 @@
-import { SEAT_COUNT, SEAT_LABELS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-import { currentUid, roomBackend } from '../firebase';
+import { lobbyView, type RoomSummary } from '../core/lobbyView';
+import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { identifiedBackend } from '../net/identifiedBackend';
-import { createRoomSession, type RoomSession } from '../net/roomSession';
-import { TableOpener } from '../ui/life/lobbyActions';
-import { LobbyController } from '../ui/life/lobbyController';
-import { LobbyView } from '../ui/life/lobbyView';
+import { type LobbyRow, lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
 import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
-  buttonTexture,
   DAY_INK_CSS,
   DIM_FLOAT_CSS,
   DIM_INK_CSS,
@@ -18,184 +13,215 @@ import {
   floatStrokeWidth,
   makeButton,
 } from '../ui/lifeChrome';
-import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
-import { PLAYER_TEXT_CSS } from '../ui/playerColors';
-import { sceneClock } from '../ui/sceneClock';
+import { ensureLifeTextures, ensureRoundedRect } from '../ui/lifeTextures';
+import { promptName } from '../ui/nameInput';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
-const DIM = DIM_INK_CSS;
-
-const SEAT_TOP = 268;
-const SEAT_HEIGHT = 66;
-const SEAT_GAP = 16;
-const SEAT_WIDTH = 300;
-
-const START_Y = HEIGHT - 244;
-const RESET_Y = HEIGHT - 168;
+const CREATE_Y = 252;
+const CODE_Y = 320;
+const LIST_TOP = 384;
+const HEADER_HEIGHT = 34;
+const ROW_HEIGHT = 58;
+const ROW_GAP = 8;
+const ROW_WIDTH = 320;
+const MAX_ROOMS = 6;
+const STATUS_Y = HEIGHT - 150;
 const MENU_Y = HEIGHT - 92;
-const RESET_RECHECK_MS = 30_000;
+const IDLE_RECHECK_MS = 60_000;
 
 export class LifeLobbyScene extends Phaser.Scene {
-  private lobby!: LobbyController;
-  private view!: LobbyView;
-  private opener!: TableOpener;
-  private session!: RoomSession;
+  private rooms: RoomSummary[] | null = null;
+  private friends: ReadonlySet<string> = new Set();
+  private uid = '';
+  private offline = false;
+  private notice: string | null = null;
+  private leaving = false;
+  private promptAbort: AbortController | null = null;
+  private rowObjects: Phaser.GameObjects.GameObject[] = [];
+  private statusText!: Phaser.GameObjects.Text;
 
   constructor() {
     super('LifeLobby');
   }
 
   create(): void {
-    const lobby = new LobbyController({
-      commit: (action, version) => this.session.commit(action, version),
-      render: () => this.render(),
-      openBoard: () => this.scene.start('Life'),
-      seen: (room, clientId) => this.opener.seen(room, clientId),
-    });
-    this.lobby = lobby;
+    this.rooms = null;
+    this.friends = new Set();
+    this.uid = '';
+    this.offline = false;
+    this.notice = null;
+    this.leaving = false;
+    this.rowObjects = [];
 
     ensureLifeTextures(this);
     drawBackdrop(this, 0);
-
-    this.buildTitle();
-    const seats = this.buildSeats();
-    const { start, reset } = this.buildButtons(lobby);
-    const statusText = this.buildStatus();
-
-    this.view = new LobbyView(
-      {
-        ...seats,
-        startButton: start.image,
-        startLabel: start.label,
-        resetButton: reset,
-        statusText,
-      },
-      {
-        seat: (mine) => this.seatTexture(mine),
-        start: (live) => buttonTexture(this, live ? 'primary' : 'disabled', 260, 60),
-      },
-    );
+    this.buildChrome();
     this.render();
-    this.connect(lobby);
+    this.listen();
   }
 
-  private buildTitle(): void {
+  private buildChrome(): void {
     this.add
       .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
       .setShadow(0, 3, '#000000', 6)
       .setOrigin(0.5);
-    this.add
-      .text(WIDTH / 2, 184, 'プレイヤーをえらぶ', {
-        ...TEXT_STYLE,
-        fontSize: '19px',
-        color: DIM_FLOAT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(19),
-      })
-      .setOrigin(0.5);
+    this.add.text(WIDTH / 2, 184, 'へやをえらぶ', this.floatStyle(19)).setOrigin(0.5);
+    this.button(CREATE_Y, 'へやをつくる', 'primary', 60, () => void this.createRoom());
+    this.button(CODE_Y, 'コードではいる', 'ghost', 52, () => void this.enterCode());
+    this.button(MENU_Y, 'メニューへ', 'ghost', 52, () => this.leave('Menu'));
+    this.statusText = this.add.text(WIDTH / 2, STATUS_Y, '', this.floatStyle(16)).setOrigin(0.5);
   }
 
-  private buildButtons(lobby: LobbyController) {
-    const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', 26);
-    start.image.on('pointerdown', () => lobby.commit({ type: 'start' }));
-    addPressEffect(this, start);
-
-    const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', 22);
-    reset.image.on('pointerdown', () => lobby.commit({ type: 'reset' }));
-    addPressEffect(this, reset);
-    this.time.addEvent({ delay: RESET_RECHECK_MS, loop: true, callback: () => this.render() });
-
-    const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'メニューへ', 'ghost', 22);
-    menu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-      lobby.leave();
-      this.scene.start('Menu');
-    });
-    addPressEffect(this, menu);
-    return { start, reset };
+  private button(
+    y: number,
+    text: string,
+    variant: 'primary' | 'ghost',
+    height: number,
+    onPress: () => void,
+  ): void {
+    const button = makeButton(this, WIDTH / 2, y, 260, height, text, variant, 22);
+    button.image.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
+    addPressEffect(this, button);
   }
 
-  private buildStatus(): Phaser.GameObjects.Text {
-    return this.add
-      .text(WIDTH / 2, RESET_Y - 46, '', {
-        ...TEXT_STYLE,
-        fontSize: '16px',
-        color: DIM_FLOAT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(16),
-      })
-      .setOrigin(0.5);
+  private floatStyle(size: number) {
+    return {
+      ...TEXT_STYLE,
+      fontSize: `${size}px`,
+      color: DIM_FLOAT_CSS,
+      stroke: FLOAT_STROKE_CSS,
+      strokeThickness: floatStrokeWidth(size),
+    };
   }
 
-  private connect(lobby: LobbyController): void {
-    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => lobby.identify(uid));
-    const clock = sceneClock(this.time);
-    this.opener = new TableOpener({
-      create: (restore) => this.session.commitOrRestore({ type: 'create' }, 0, restore),
-      clock,
-      onRetrying: (retrying) => lobby.setOffline(retrying),
+  private listen(): void {
+    const stop = watchLobby(
+      (rooms) => {
+        this.rooms = rooms;
+        this.offline = false;
+        this.render();
+      },
+      () => this.onError(),
+      Date.now(),
+    );
+    const idleCheck = this.time.addEvent({
+      delay: IDLE_RECHECK_MS,
+      loop: true,
+      callback: () => this.render(),
     });
-    this.session = createRoomSession(rooms, clock, {
-      onRoom: (room) => lobby.onRoom(room),
-      onError: () => lobby.onError(),
-    });
+    currentUid().then(
+      (uid) => {
+        this.uid = uid;
+        this.render();
+      },
+      () => this.onError(),
+    );
+    fetchFriendUids().then(
+      (friends) => {
+        this.friends = friends;
+        this.render();
+      },
+      () => {},
+    );
     this.events.once('shutdown', () => {
-      this.session.dispose();
-      this.opener.dispose();
-      lobby.close();
+      stop();
+      idleCheck.remove();
+      this.promptAbort?.abort();
     });
   }
 
-  private seatTexture(mine: boolean): string {
-    if (mine) {
-      return ensureRoundedRect(this, 'life-seat-mine', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-        fill: 0xfff6e2,
-        stroke: 0xffb347,
-      });
-    }
-    return ensureRoundedRect(this, 'life-seat-idle', SEAT_WIDTH, SEAT_HEIGHT, 16, {
-      fill: 0xffffff,
-      stroke: 0xe4e9f0,
-    });
-  }
-
-  private buildSeats() {
-    const seatButtons: Phaser.GameObjects.Image[] = [];
-    const seatNames: Phaser.GameObjects.Text[] = [];
-    const seatStates: Phaser.GameObjects.Text[] = [];
-
-    for (let seat = 0; seat < SEAT_COUNT; seat++) {
-      const y = SEAT_TOP + seat * (SEAT_HEIGHT + SEAT_GAP);
-
-      seatButtons.push(
-        this.add
-          .image(WIDTH / 2, y, this.seatTexture(false))
-          .on('pointerdown', () => void this.lobby.toggleSeat(seat)),
-      );
-      this.add.image(WIDTH / 2 - SEAT_WIDTH / 2 + 30, y, PAWN_TEXTURES[seat]).setScale(0.9);
-      this.add
-        .text(WIDTH / 2 - SEAT_WIDTH / 2 + 52, y, SEAT_LABELS[seat], {
-          ...TEXT_STYLE,
-          fontSize: '24px',
-          color: PLAYER_TEXT_CSS[seat],
-        })
-        .setOrigin(0, 0.5);
-      seatNames.push(
-        this.add.text(WIDTH / 2, y, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
-      );
-      seatStates.push(
-        this.add
-          .text(WIDTH / 2 + SEAT_WIDTH / 2 - 22, y, '空', {
-            ...TEXT_STYLE,
-            fontSize: '19px',
-            color: DIM,
-          })
-          .setOrigin(1, 0.5),
-      );
-    }
-    return { seatButtons, seatNames, seatStates };
+  private onError(): void {
+    this.offline = true;
+    this.render();
   }
 
   private render(): void {
-    this.view.render(this.lobby.snapshot(), Date.now());
+    if (this.leaving) return;
+    for (const object of this.rowObjects) object.destroy();
+    this.rowObjects = [];
+    const view = lobbyView(this.rooms ?? [], this.friends, this.uid, Date.now());
+    let y = LIST_TOP;
+    for (const row of lobbyRows(view, MAX_ROOMS)) y = this.renderRow(row, y);
+    const empty = view.myRooms.length + view.friendRooms.length + view.openRooms.length === 0;
+    this.statusText.setText(
+      lobbyListStatus({
+        loaded: this.rooms !== null,
+        offline: this.offline,
+        empty,
+        notice: this.notice,
+      }),
+    );
+  }
+
+  private renderRow(row: LobbyRow, y: number): number {
+    if (row.kind === 'header') {
+      const header = this.add
+        .text(WIDTH / 2 - ROW_WIDTH / 2, y + HEADER_HEIGHT / 2, row.text, this.floatStyle(17))
+        .setOrigin(0, 0.5);
+      this.rowObjects.push(header);
+      return y + HEADER_HEIGHT;
+    }
+    const centre = y + ROW_HEIGHT / 2;
+    const texture = ensureRoundedRect(this, 'life-room-row', ROW_WIDTH, ROW_HEIGHT, 14, {
+      fill: 0xffffff,
+      stroke: 0xe4e9f0,
+    });
+    const plate = this.add
+      .image(WIDTH / 2, centre, texture)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.openRoom(row.roomId));
+    const code = this.add
+      .text(WIDTH / 2 - ROW_WIDTH / 2 + 22, centre, row.roomId, { ...TEXT_STYLE, fontSize: '22px' })
+      .setOrigin(0, 0.5);
+    const detail = this.add
+      .text(WIDTH / 2 + ROW_WIDTH / 2 - 22, centre, row.detail, {
+        ...TEXT_STYLE,
+        fontSize: '17px',
+        color: DIM_INK_CSS,
+      })
+      .setOrigin(1, 0.5);
+    this.rowObjects.push(plate, code, detail);
+    return y + ROW_HEIGHT + ROW_GAP;
+  }
+
+  private async createRoom(): Promise<void> {
+    this.notice = null;
+    try {
+      this.openRoom(await createRoomOnline());
+    } catch {
+      this.notice = 'へやをつくれませんでした';
+      this.render();
+    }
+  }
+
+  private async enterCode(): Promise<void> {
+    const controller = new AbortController();
+    this.promptAbort = controller;
+    const typed = await promptName({
+      label: 'へやのコード',
+      value: '',
+      signal: controller.signal,
+      theme: 'day',
+    });
+    if (this.promptAbort === controller) this.promptAbort = null;
+    if (typed === null || this.leaving) return;
+    const code = parseRoomCode(typed);
+    if (code === null) {
+      this.notice = 'コードがちがいます';
+      this.render();
+      return;
+    }
+    this.openRoom(code);
+  }
+
+  private openRoom(roomId: string): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.scene.start('LifeRoom', { roomId });
+  }
+
+  private leave(scene: string): void {
+    this.leaving = true;
+    this.scene.start(scene);
   }
 }

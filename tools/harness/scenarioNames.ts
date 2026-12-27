@@ -1,5 +1,6 @@
 export const SCENARIO_NAMES = [
   'lobby',
+  'room',
   'game',
   'event',
   'result',

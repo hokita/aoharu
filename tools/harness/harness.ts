@@ -3,16 +3,18 @@ import Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../../src/gameConfig';
 import { BirdScene } from '../../src/scenes/BirdScene';
 import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';
+import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
 import { FACE } from '../../src/ui/fontReady';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
-import { HARNESS_NAME } from './scenarios';
+import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
   lobby: 'LifeLobby',
+  room: 'LifeRoom',
   game: 'Life',
   event: 'Life',
   result: 'Life',
@@ -34,7 +36,7 @@ function tap(scene: Phaser.Scene, { x, y }: Tap): void {
 
 function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
   game.scene.stop('Menu');
-  game.scene.start(key);
+  game.scene.start(key, { roomId: HARNESS_ROOM_ID });
   const pending = [...taps];
   let nextTapAt = 0;
   const tapThenMarkReady = () => {
@@ -59,7 +61,7 @@ function boot(): void {
     height: HEIGHT,
     backgroundColor: '#8ed0ff',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
-    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene],
+    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene],
   });
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {

@@ -1,7 +1,24 @@
 import { canUseCards, isRenderable, mustChoose, mustExam, revealStep } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
-import { HARNESS_CLIENT_ID, scenarioRoom } from '../../tools/harness/scenarios';
+import {
+  HARNESS_CLIENT_ID,
+  HARNESS_FRIENDS,
+  lobbyRooms,
+  scenarioRoom,
+} from '../../tools/harness/scenarios';
+import { lobbyView } from '../core/lobbyView';
+
+describe('lobbyRooms', () => {
+  it("fills every lobby section: the harness player's room, a friend's and an open one", () => {
+    const now = 5_000_000;
+    const view = lobbyView(lobbyRooms(now), HARNESS_FRIENDS, HARNESS_CLIENT_ID, now);
+
+    expect(view.myRooms.map((room) => room.id)).toEqual(['HARNES']);
+    expect(view.friendRooms).toHaveLength(1);
+    expect(view.openRooms.length).toBeGreaterThanOrEqual(2);
+  });
+});
 
 describe('scenarioRoom', () => {
   it('hosts every scenario with the harness player, every seated player a member', () => {
@@ -12,8 +29,8 @@ describe('scenarioRoom', () => {
     }
   });
 
-  it('seats three players in the lobby', () => {
-    const room = scenarioRoom('lobby');
+  it('seats three players in the room scenario', () => {
+    const room = scenarioRoom('room');
     expect(room.phase).toBe('lobby');
     expect(room.seats.filter(Boolean)).toHaveLength(3);
   });

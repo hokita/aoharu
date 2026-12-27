@@ -59,7 +59,7 @@ beforeEach(() => {
 
 async function delivered(data: unknown) {
   stored.data = data;
-  const { roomBackend } = await import('../firebase');
+  const roomBackend = (await import('../firebase')).roomBackendFor('table');
   const rooms: unknown[] = [];
   roomBackend.subscribe((room) => rooms.push(room), vi.fn());
   return rooms;
@@ -93,7 +93,7 @@ describe('the room document, as it arrives', () => {
 
 describe('committing an action', () => {
   it('sends the action to lifeAction for the shared table with the expected sequence', async () => {
-    const { roomBackend } = await import('../firebase');
+    const roomBackend = (await import('../firebase')).roomBackendFor('table');
 
     expect(await roomBackend.commit({ type: 'spin' }, 3)).toBe(true);
     expect(callable.sent).toEqual([
@@ -103,14 +103,14 @@ describe('committing an action', () => {
 
   it('reports a stale sequence as a write that did not land', async () => {
     callable.failure = Object.assign(new Error('stale'), { code: 'functions/aborted' });
-    const { roomBackend } = await import('../firebase');
+    const roomBackend = (await import('../firebase')).roomBackendFor('table');
 
     expect(await roomBackend.commit({ type: 'spin' }, 2)).toBe(false);
   });
 
   it('passes any other refusal on as an error', async () => {
     callable.failure = Object.assign(new Error('no'), { code: 'functions/permission-denied' });
-    const { roomBackend } = await import('../firebase');
+    const roomBackend = (await import('../firebase')).roomBackendFor('table');
 
     await expect(roomBackend.commit({ type: 'spin' }, 2)).rejects.toThrow('no');
   });
