@@ -6,8 +6,8 @@ import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
-import { commitRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
@@ -21,9 +21,10 @@ import {
   YOU_RING_TEXTURES,
 } from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
+import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
 
 vi.mock('../audio/player', () => ({
@@ -1685,35 +1686,15 @@ describe('reveal, on a カードマス landing', () => {
   });
 });
 
-function fakeClock() {
-  const timers: { fire: () => void; removed: boolean }[] = [];
-
-  return {
-    timers,
-    delayedCall(_delay: number, fire: () => void) {
-      const timer = {
-        fire,
-        removed: false,
-        remove() {
-          this.removed = true;
-        },
-      };
-      timers.push(timer);
-      return timer;
-    },
-  };
-}
-
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 function fakeErrorScene(clientId: string) {
+  const backend = fakeBackend();
+  const clock = fakeClock();
   return {
     ...fakeAdvanceScene(clientId),
-    generation: 1,
+    backend,
+    clock,
+    session: createRoomSession(backend, clock, { onRoom() {}, onError() {} }),
     leaving: false,
-    commitAttempt: 0,
     restButton: {
       interactive: false,
       disableInteractive() {
@@ -1722,7 +1703,6 @@ function fakeErrorScene(clientId: string) {
       },
     },
     turnText: fakeText(),
-    time: fakeClock(),
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
     setHandActive(_active: boolean) {},
@@ -1932,21 +1912,19 @@ describe('onError, with an event popup open', () => {
 describe('advanceEvent, under a latched error', () => {
   it('refuses to write against a room this device has latched as untrusted', () => {
     const scene = fakeErrorScene('cid-a');
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
     scene.halted = true;
 
     scene.advanceEvent();
 
-    expect(commitRoom).not.toHaveBeenCalled();
+    expect(scene.backend.commit).not.toHaveBeenCalled();
   });
 
   it('still writes the advance on the ordinary path', () => {
     const scene = fakeErrorScene('cid-a');
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
 
     scene.advanceEvent();
 
-    expect(commitRoom).toHaveBeenCalledTimes(1);
+    expect(scene.backend.commit).toHaveBeenCalledTimes(1);
     expect(scene.nextButton.interactive).toBe(false);
   });
 });
@@ -1961,9 +1939,6 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('turns the ring on つぎへ while the write is in flight', () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValue(new Promise<boolean>(() => {}));
 
     scene.advanceEvent();
 
@@ -1974,9 +1949,6 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('takes the ring down once the step it was waiting for arrives', () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValue(new Promise<boolean>(() => {}));
     scene.advanceEvent();
 
     scene.playTurn(stateAt(1), vi.fn());
@@ -1988,9 +1960,6 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('takes the ring down when the popup is retired mid-write', () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValue(new Promise<boolean>(() => {}));
     scene.advanceEvent();
 
     scene.setEventActive(false);
@@ -2000,7 +1969,7 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('puts つぎへ back after a rejected write', async () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom).mockReset().mockRejectedValue(new Error('offline'));
+    scene.backend.commit.mockRejectedValue(new Error('offline'));
 
     scene.advanceEvent();
     await settle();
@@ -2012,7 +1981,7 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('puts つぎへ back after a write the version guard refused', async () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
+    scene.backend.commit.mockResolvedValue(false);
 
     scene.advanceEvent();
     await settle();
@@ -2022,15 +1991,33 @@ describe('advanceEvent, when the write never lands', () => {
     expect(scene.eventSpinner.visible).toBe(false);
   });
 
+  it('leaves つぎへ down when the board halted before the refusal answered', async () => {
+    const scene = open('cid-a');
+    scene.backend.commit.mockResolvedValue(false);
+
+    scene.advanceEvent();
+    scene.halted = true;
+    await settle();
+
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
+  it('leaves つぎへ down when the scene is leaving at the stall', () => {
+    const scene = open('cid-a');
+
+    scene.advanceEvent();
+    scene.leaving = true;
+    scene.clock.advance(COMMIT_STALLED_MS);
+
+    expect(scene.nextButton.interactive).toBe(false);
+  });
+
   it('puts つぎへ back when the write is still in flight at the stall', async () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValue(new Promise<boolean>(() => {}));
 
     scene.advanceEvent();
     expect(scene.nextButton.interactive).toBe(false);
-    scene.time.timers[0].fire();
+    scene.clock.advance(COMMIT_STALLED_MS);
 
     expect(scene.nextButton.interactive).toBe(true);
     expect(scene.nextLabel.text).toBe(RETRY_LABEL);
@@ -2038,13 +2025,10 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('leaves the button alone when the stall finds a room that moved on', () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValue(new Promise<boolean>(() => {}));
 
     scene.advanceEvent();
-    scene.room = { ...scene.room, version: scene.room.version + 1 };
-    scene.time.timers[0].fire();
+    scene.backend.push({ ...scene.room, version: scene.room.version + 1 });
+    scene.clock.advance(COMMIT_STALLED_MS);
 
     expect(scene.nextButton.interactive).toBe(false);
   });
@@ -2052,13 +2036,14 @@ describe('advanceEvent, when the write never lands', () => {
   it('ignores a superseded attempt answering while the retry is in flight', async () => {
     const scene = open('cid-a');
     let refuseFirst = (_landed: boolean) => {};
-    vi.mocked(commitRoom)
-      .mockReset()
-      .mockReturnValueOnce(new Promise<boolean>((resolve) => (refuseFirst = resolve)))
-      .mockReturnValue(new Promise<boolean>(() => {}));
+    scene.backend.commit.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        refuseFirst = resolve;
+      }),
+    );
 
     scene.advanceEvent();
-    scene.time.timers[0].fire();
+    scene.clock.advance(COMMIT_STALLED_MS);
     scene.advanceEvent();
     expect(scene.eventSpinner.visible).toBe(true);
 
@@ -2071,12 +2056,13 @@ describe('advanceEvent, when the write never lands', () => {
 
   it('cancels the stall watchdog once the write lands', async () => {
     const scene = open('cid-a');
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
+    scene.backend.commit.mockResolvedValue(true);
 
     scene.advanceEvent();
     await settle();
+    scene.clock.advance(COMMIT_STALLED_MS);
 
-    expect(scene.time.timers[0].removed).toBe(true);
+    expect(scene.clock.pending()).toBe(0);
     expect(scene.nextButton.interactive).toBe(false);
   });
 
@@ -2084,7 +2070,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = fakeErrorScene('cid-a');
     scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
     scene.state = { ...stateAt(2), turn: 0 };
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
+    scene.backend.commit.mockResolvedValue(false);
 
     scene.takeTurn();
     expect(scene.spinMode).toBe('disabled');
@@ -2098,7 +2084,6 @@ describe('advanceEvent, when the write never lands', () => {
     scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
     scene.state = { ...stateAt(2), turn: 0 };
     scene.cardsButton.interactive = true;
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
 
     scene.takeTurn();
 
@@ -2110,7 +2095,6 @@ describe('advanceEvent, when the write never lands', () => {
     scene.room = { ...scene.room, state: { ...stateAt(2), turn: 0 } };
     scene.state = { ...stateAt(2), turn: 0 };
     scene.restButton.interactive = true;
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(true);
 
     scene.takeTurn();
 
@@ -2325,7 +2309,6 @@ function fakeJobRow() {
 
 describe('onJobPressed', () => {
   it('a failed write does not re-arm rows under a modal the room closed', async () => {
-    vi.mocked(commitRoom).mockReset().mockResolvedValue(false);
     const scene = {
       ...fakeErrorScene('cid-c'),
       jobUi: { visible: true },
@@ -2341,6 +2324,7 @@ describe('onJobPressed', () => {
       myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     };
     scene.room.state = { ...(scene.room.state as LifeState), stage: JOB_STAGE };
+    scene.backend.commit.mockResolvedValue(false);
 
     scene.onJobPressed('freeter');
     expect(scene.jobRows.every((row) => !row.button.interactive)).toBe(true);

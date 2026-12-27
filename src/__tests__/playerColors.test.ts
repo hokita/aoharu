@@ -23,7 +23,7 @@ import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
 vi.mock('../audio/player', () => ({
   audioReady: vi.fn(),

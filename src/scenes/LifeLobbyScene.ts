@@ -16,8 +16,9 @@ import {
   startMatch,
 } from '../core/life/room';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
-import { commitRoom, subscribeRoom } from '../firebase';
+import { roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import {
   addPressEffect,
@@ -34,6 +35,7 @@ import {
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
+import { sceneClock } from '../ui/sceneClock';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const DIM = DIM_INK_CSS;
@@ -50,7 +52,7 @@ const MENU_Y = HEIGHT - 92;
 export class LifeLobbyScene extends Phaser.Scene {
   private room: Room = createRoom();
   private clientId = '';
-  private unsubscribe: (() => void) | null = null;
+  private session!: RoomSession;
   private offline = false;
   private leaving = false;
   private generation = 0;
@@ -124,13 +126,12 @@ export class LifeLobbyScene extends Phaser.Scene {
 
     this.render();
 
-    this.unsubscribe = subscribeRoom(
-      (room) => this.onRoom(room),
-      () => this.onError(),
-    );
+    this.session = createRoomSession(roomBackend, sceneClock(this.time), {
+      onRoom: (room) => this.onRoom(room),
+      onError: () => this.onError(),
+    });
     this.events.once('shutdown', () => {
-      this.unsubscribe?.();
-      this.unsubscribe = null;
+      this.session.dispose();
       this.dismissPrompt();
     });
   }
@@ -275,6 +276,6 @@ export class LifeLobbyScene extends Phaser.Scene {
   private commit(next: Room): void {
     if (next === this.room) return;
 
-    void commitRoom(next, this.room.version).catch(() => {});
+    this.session.commit(next, this.room.version);
   }
 }

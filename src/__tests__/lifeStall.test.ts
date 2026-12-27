@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { STALL_MS, type TableState, tableStalled } from '../ui/lifeStall';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
 vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
 vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
@@ -66,8 +66,7 @@ function fakeStallScene(over: { halted?: boolean; quietFor?: number } = {}) {
     room: createRoom(),
     clientId: 'cid-a',
     state: createLife(['ひろ', 'さくら']),
-    time: { now: over.quietFor ?? STALL_MS + 1 },
-    roomChangedAt: 0,
+    session: { quietFor: () => over.quietFor ?? STALL_MS + 1 },
     animating: false,
     pending: [],
     halted: over.halted ?? false,
@@ -129,9 +128,6 @@ function fakeRoomScene(stalled: boolean) {
     pending: [] as unknown[],
     room,
     state: createLife(['ひろ', 'さくら']),
-    time: { now: 5000 },
-    seenVersion: 7,
-    roomChangedAt: 0,
     stalled,
     drain: vi.fn(),
     syncBgm: vi.fn(),
@@ -144,28 +140,18 @@ describe('onRoom, when the room moves again under a stall', () => {
   it('repaints the banner itself rather than trusting the render paths', () => {
     const scene = fakeRoomScene(true);
 
-    scene.onRoom({ ...scene.room, version: 8 });
+    scene.onRoom({ ...scene.room, version: 8 }, true);
 
     expect(scene.stalled).toBe(false);
     expect(scene.renderTurn).toHaveBeenCalled();
   });
 
-  it('restarts the silence clock on a version that really moved', () => {
-    const scene = fakeRoomScene(false);
-    scene.time.now = 9000;
+  it('keeps the banner on a redelivery of the same version', () => {
+    const scene = fakeRoomScene(true);
 
-    scene.onRoom({ ...scene.room, version: 8 });
+    scene.onRoom({ ...scene.room }, false);
 
-    expect(scene.seenVersion).toBe(8);
-    expect(scene.roomChangedAt).toBe(9000);
-  });
-
-  it('leaves the clock alone on a redelivery of the same version', () => {
-    const scene = fakeRoomScene(false);
-    scene.time.now = 9000;
-
-    scene.onRoom({ ...scene.room });
-
-    expect(scene.roomChangedAt).toBe(0);
+    expect(scene.stalled).toBe(true);
+    expect(scene.renderTurn).not.toHaveBeenCalled();
   });
 });

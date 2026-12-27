@@ -93,8 +93,9 @@ import {
   type Stats,
   statLines,
 } from '../core/life/stats';
-import { commitRoom, subscribeRoom } from '../firebase';
+import { roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { turnPlan } from '../ui/life/turnPlan';
 import { handPanel, targetOptions } from '../ui/lifeCards';
@@ -167,6 +168,7 @@ import {
   TIER_THEME,
 } from '../ui/lifeTheme';
 import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
+import { sceneClock } from '../ui/sceneClock';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const ACCENT = 0xffb347;
@@ -201,8 +203,6 @@ const YOU_RING_PULSE = 780;
 
 const RIBBON_WIDTH = 54;
 const RIBBON_ALPHA = 0.38;
-
-const COMMIT_STALLED_MS = 6000;
 
 const SPINNER_TURN = 900;
 
@@ -298,7 +298,7 @@ const GRID_ROW_Y = [-16, 14, 44];
 export class LifeScene extends Phaser.Scene {
   private room: Room = createRoom();
   private clientId = '';
-  private unsubscribe: (() => void) | null = null;
+  private session!: RoomSession;
   private state: LifeState | null = null;
   private pending: LifeState[] = [];
   private animating = false;
@@ -306,7 +306,6 @@ export class LifeScene extends Phaser.Scene {
   private halted = false;
   private leaving = false;
   private generation = 0;
-  private commitAttempt = 0;
 
   private bgmWanted = true;
   private bgmTheme = -1;
@@ -324,8 +323,6 @@ export class LifeScene extends Phaser.Scene {
   private turnPortraitRing!: Phaser.GameObjects.Arc;
   private die!: Phaser.GameObjects.Image;
   private dieShadow!: Phaser.GameObjects.Ellipse;
-  private seenVersion = -1;
-  private roomChangedAt = 0;
   private stalled = false;
   private stallTicker: Phaser.Time.TimerEvent | null = null;
 
@@ -439,8 +436,6 @@ export class LifeScene extends Phaser.Scene {
     this.halted = false;
     this.leaving = false;
     this.tumbling = false;
-    this.seenVersion = -1;
-    this.roomChangedAt = this.time.now;
     this.stalled = false;
     this.stallTicker = null;
     this.bgmWanted = true;
@@ -552,10 +547,10 @@ export class LifeScene extends Phaser.Scene {
     this.buildPauseUi();
     this.setSpinMode('disabled');
 
-    this.unsubscribe = subscribeRoom(
-      (room) => this.onRoom(room),
-      () => this.onError(),
-    );
+    this.session = createRoomSession(roomBackend, sceneClock(this.time), {
+      onRoom: (room, moved) => this.onRoom(room, moved),
+      onError: () => this.onError(),
+    });
     this.input.on('pointerdown', () => this.onPointerDown());
 
     this.stallTicker = this.time.addEvent({
@@ -565,8 +560,7 @@ export class LifeScene extends Phaser.Scene {
     });
 
     this.events.once('shutdown', () => {
-      this.unsubscribe?.();
-      this.unsubscribe = null;
+      this.session.dispose();
       this.stallTicker?.remove();
       this.stallTicker = null;
       stopBgm();
@@ -833,7 +827,7 @@ export class LifeScene extends Phaser.Scene {
       .setOrigin(0.5);
   }
 
-  private onRoom(room: Room | null): void {
+  private onRoom(room: Room | null, moved: boolean): void {
     if (this.leaving) return;
 
     if (room === null || room.phase === 'lobby') {
@@ -844,13 +838,9 @@ export class LifeScene extends Phaser.Scene {
 
     this.room = room;
 
-    if (room.version !== this.seenVersion) {
-      this.seenVersion = room.version;
-      this.roomChangedAt = this.time.now;
-      if (this.stalled) {
-        this.stalled = false;
-        if (this.state !== null) this.renderTurn();
-      }
+    if (moved && this.stalled) {
+      this.stalled = false;
+      if (this.state !== null) this.renderTurn();
     }
 
     if (!isRenderable(room)) {
@@ -1143,7 +1133,7 @@ export class LifeScene extends Phaser.Scene {
     const next =
       state !== null &&
       tableStalled({
-        quietFor: this.time.now - this.roomChangedAt,
+        quietFor: this.session.quietFor(),
         animating: this.animating,
         queued: this.pending.length,
         halted: this.halted,
@@ -1211,26 +1201,9 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private commitOrRestore(next: Room, restore: () => void): void {
-    const generation = this.generation;
-    const version = this.room.version;
-    const attempt = ++this.commitAttempt;
-
-    const guarded = (): void => {
-      if (attempt !== this.commitAttempt) return;
-      if (generation !== this.generation) return;
-      if (this.halted || this.leaving) return;
-      restore();
-    };
-    const stalled = this.time.delayedCall(COMMIT_STALLED_MS, () => {
-      if (this.room.version === version) guarded();
+    this.session.commitOrRestore(next, this.room.version, () => {
+      if (!this.halted && !this.leaving) restore();
     });
-
-    void commitRoom(next, version)
-      .then((landed) => {
-        if (!landed) guarded();
-      })
-      .catch(guarded)
-      .finally(() => stalled.remove());
   }
 
   private takeTurn(): void {
@@ -2546,7 +2519,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private commitReset(): void {
-    void commitRoom(resetRoom(this.room), this.room.version).catch(() => {});
+    this.session.commit(resetRoom(this.room), this.room.version);
   }
 
   private setStatusActive(active: boolean): void {
