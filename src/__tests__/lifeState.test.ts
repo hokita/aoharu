@@ -257,6 +257,14 @@ describe('stages', () => {
     expect(advanced.players[0].stats).not.toEqual(START_STATS);
   });
 
+  it('opens the next stage on the first seat, even when the first seat arrived last', () => {
+    let state = createLife(['a', 'b']);
+    while (state.stage === 0) state = spin(state, state.turn === 0 ? 1 : 6);
+
+    expect(state.last?.player).toBe(0);
+    expect(state.turn).toBe(0);
+  });
+
   it('waits at the goal until every player arrives', () => {
     let state = createLife(['a', 'b']);
     for (let i = 0; i < SPINS_PER_STAGE; i++) {
@@ -1477,6 +1485,7 @@ describe('spins consuming card effects', () => {
 
     expect(state.last?.shielded).toBe(true);
     expect(state.last?.event).toBeNull();
+    expect(state.last?.tier).toBeUndefined();
     expect(state.players[0].shield).toBe(false);
   });
 
