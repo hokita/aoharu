@@ -1,5 +1,6 @@
 import { SEAT_COUNT } from '@aoharu/life-core';
 import type { LobbyView, RoomSummary } from '../../core/lobbyView';
+import type { LobbyPhase } from './lobbyConnection';
 import { SIGNING_IN_TEXT } from './lobbySeat';
 
 export type LobbyRow =
@@ -54,16 +55,32 @@ export function lobbyListStatus(state: LobbyListState): string {
 }
 
 export const OFFLINE_TEXT = 'せつぞくできません';
+export const RECONNECTING_TEXT = 'つなぎなおしています…';
 export const RETRY_TEXT = 'つなぎなおす';
+
+export interface OfflineNoticeView {
+  text: string;
+  retry: string;
+  retryLive: boolean;
+}
 
 export interface LobbyControls {
   joinLive: boolean;
-  offlineNotice: { text: string; retry: string } | null;
+  offlineNotice: OfflineNoticeView | null;
 }
 
-export function lobbyControls({ offline }: { offline: boolean }): LobbyControls {
-  return {
-    joinLive: !offline,
-    offlineNotice: offline ? { text: OFFLINE_TEXT, retry: RETRY_TEXT } : null,
-  };
+export function lobbyControls(phase: LobbyPhase): LobbyControls {
+  if (phase === 'offline') {
+    return {
+      joinLive: false,
+      offlineNotice: { text: OFFLINE_TEXT, retry: RETRY_TEXT, retryLive: true },
+    };
+  }
+  if (phase === 'reconnecting') {
+    return {
+      joinLive: false,
+      offlineNotice: { text: RECONNECTING_TEXT, retry: RETRY_TEXT, retryLive: false },
+    };
+  }
+  return { joinLive: true, offlineNotice: null };
 }

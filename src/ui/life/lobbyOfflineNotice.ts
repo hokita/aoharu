@@ -1,3 +1,5 @@
+import type { OfflineNoticeView } from './lobbyRows';
+
 interface Shown {
   setVisible(visible: boolean): unknown;
 }
@@ -15,7 +17,7 @@ export interface OfflineNoticeParts {
 export class LobbyOfflineNotice {
   constructor(private readonly parts: OfflineNoticeParts) {}
 
-  show(notice: { text: string; retry: string } | null): void {
+  show(notice: OfflineNoticeView | null): void {
     const { message, retry, setRetryLive } = this.parts;
     const visible = notice !== null;
     message.setVisible(visible);
@@ -25,6 +27,6 @@ export class LobbyOfflineNotice {
       message.setText(notice.text);
       retry.label.setText(notice.retry);
     }
-    setRetryLive(visible);
+    setRetryLive(notice?.retryLive ?? false);
   }
 }

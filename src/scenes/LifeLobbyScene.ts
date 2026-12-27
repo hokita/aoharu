@@ -3,7 +3,7 @@ import { lobbyView, type RoomSummary } from '../core/lobbyView';
 import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
 import { WIDTH } from '../gameConfig';
 import { addLifeHeading } from '../ui/life/lifeHeading';
-import { LobbyConnection } from '../ui/life/lobbyConnection';
+import { LobbyConnection, type LobbyPhase } from '../ui/life/lobbyConnection';
 import { LobbyFlow } from '../ui/life/lobbyFlow';
 import { LOBBY_LAYOUT, lobbyPages, type PlacedRow, pageWithin } from '../ui/life/lobbyLayout';
 import { LobbyOfflineNotice } from '../ui/life/lobbyOfflineNotice';
@@ -45,11 +45,16 @@ const MENU_SHAPE: ButtonShape = { variant: 'ghost', width: BUTTON_WIDTH, height:
 const RETRY_SHAPE: ButtonShape = { variant: 'primary', width: BUTTON_WIDTH, height: 52 };
 const IDLE_RECHECK_MS = 60_000;
 
+function laterOnWindow(ms: number, fire: () => void): () => void {
+  const timer = window.setTimeout(fire, ms);
+  return () => window.clearTimeout(timer);
+}
+
 export class LifeLobbyScene extends Phaser.Scene {
   private rooms: RoomSummary[] | null = null;
   private friends: ReadonlySet<string> = new Set();
   private uid = '';
-  private offline = false;
+  private phase: LobbyPhase = 'connecting';
   private notice: string | null = null;
   private creating = false;
   private leaving = false;
@@ -68,7 +73,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     },
   });
   private readonly connection = new LobbyConnection(
-    { watchLobby, currentUid, now: Date.now },
+    { watchLobby, currentUid, now: Date.now, later: laterOnWindow },
     {
       rooms: (rooms) => {
         this.rooms = rooms;
@@ -78,8 +83,8 @@ export class LifeLobbyScene extends Phaser.Scene {
         this.uid = uid;
         this.render();
       },
-      offline: (offline) => {
-        this.offline = offline;
+      phase: (phase) => {
+        this.phase = phase;
         this.render();
       },
     },
@@ -100,7 +105,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.rooms = null;
     this.friends = new Set();
     this.uid = '';
-    this.offline = false;
+    this.phase = 'connecting';
     this.notice = null;
     this.creating = false;
     this.leaving = false;
@@ -181,7 +186,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (this.leaving) return;
     for (const object of this.rowObjects) object.destroy();
     this.rowObjects = [];
-    const controls = lobbyControls({ offline: this.offline });
+    const controls = lobbyControls(this.phase);
     setButtonLive(this, this.createButton, CREATE_SHAPE, controls.joinLive);
     setButtonLive(this, this.codeButton, CODE_SHAPE, controls.joinLive);
     this.offlineNotice.show(controls.offlineNotice);
@@ -195,7 +200,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.statusText.setText(
       lobbyListStatus({
         loaded: this.rooms !== null,
-        offline: this.offline,
+        offline: !controls.joinLive,
         empty,
         notice: this.notice,
         creating: this.creating,
