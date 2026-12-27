@@ -14,7 +14,7 @@ export interface WalkHooks {
   land(): void;
 }
 
-interface Walker {
+export interface Walker {
   x: number;
   y: number;
   setPosition(x: number, y: number): this;
