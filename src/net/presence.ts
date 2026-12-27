@@ -8,7 +8,6 @@ export interface PresencePort {
   newConnectionId(): string;
   bumpSeq(): Promise<void>;
   armDisconnect(change: StatusChange): Promise<void>;
-  cancelDisconnect(): Promise<void>;
   write(change: StatusChange): Promise<void>;
 }
 
@@ -36,8 +35,6 @@ async function connect(tracker: Tracker, connection: string, live: () => boolean
 
 async function releaseAll(tracker: Tracker, setups: Promise<void>[]): Promise<void> {
   await Promise.allSettled(setups);
-  if (tracker.held.size === 0) return;
-  await tracker.port.cancelDisconnect();
   for (const connection of tracker.held) {
     await tracker.port.write({ connection, present: false });
   }

@@ -240,7 +240,6 @@ function presencePortFor(uid: string): PresencePort {
     newConnectionId: () => crypto.randomUUID(),
     bumpSeq: () => update(status, { seq: increment(1) }),
     armDisconnect: (change) => cleanup.update(asUpdate(change)),
-    cancelDisconnect: () => cleanup.cancel(),
     write: (change) => update(status, asUpdate(change)),
   };
 }

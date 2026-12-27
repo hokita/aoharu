@@ -27,9 +27,6 @@ function fakePort(hold: Partial<Record<'bump' | 'arm' | 'write', Promise<void>>>
       log.push(`arm ${show(change)}`);
       await hold.arm;
     },
-    cancelDisconnect: async () => {
-      log.push('cancel');
-    },
     write: async (change) => {
       log.push(`write ${show(change)}`);
       if (change.present) await hold.write;
@@ -116,7 +113,7 @@ describe('trackPresence', () => {
     await settle();
 
     expect(fake.listening()).toBe(false);
-    expect(fake.log).toEqual(['cancel', 'write {"connection":"conn1","present":false}']);
+    expect(fake.log).toEqual(['write {"connection":"conn1","present":false}']);
   });
 
   it('never announces a connection when the player left while the seq bump was pending', async () => {
@@ -147,7 +144,6 @@ describe('trackPresence', () => {
     expect(fake.log).toEqual([
       'bump',
       'arm {"connection":"conn1","present":false}',
-      'cancel',
       'write {"connection":"conn1","present":false}',
     ]);
   });
@@ -184,6 +180,19 @@ describe('trackPresence', () => {
     stop();
     await settle();
 
+    expect(onlineAfter(fake.log)).toEqual([]);
+  });
+
+  it('keeps the disconnect cleanup armed for good, so a tab closed mid-removal is still covered', async () => {
+    const fake = fakePort();
+    const stop = trackPresence(fake.port);
+    fake.connected(true);
+    await settle();
+
+    stop();
+    await settle();
+
+    expect(fake.log).not.toContain('cancel');
     expect(onlineAfter(fake.log)).toEqual([]);
   });
 
