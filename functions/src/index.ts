@@ -11,11 +11,14 @@ import {
   removeFriend as removeFriendFor,
   respondFriend as respondFriendFor,
 } from './friends';
+import { recordAction } from './lifeAction';
+import { parseRoomAction } from './roomAction';
 import { recordRun } from './scores';
 
 const GAME_KEYS = new Set(['bird']);
 const REGION = 'asia-northeast1';
 const RUN_ID = /^[A-Za-z0-9-]{1,40}$/;
+const ROOM_ID = /^[A-Za-z0-9-]{1,40}$/;
 
 initializeApp();
 const db = getFirestore();
@@ -83,4 +86,19 @@ export const respondFriend = onCall(callable, async (request) => {
 export const removeFriend = onCall(callable, async (request) => {
   const uid = callerUid(request.auth);
   return removeFriendFor(db, uid, uidField(fieldsOf(request.data).uid));
+});
+
+export const lifeAction = onCall(callable, async (request) => {
+  const uid = callerUid(request.auth);
+  const data = fieldsOf(request.data);
+  const { roomId, expectedSeq } = data;
+  if (typeof roomId !== 'string' || !ROOM_ID.test(roomId)) {
+    throw new HttpsError('invalid-argument', 'invalid room');
+  }
+  if (typeof expectedSeq !== 'number' || !Number.isInteger(expectedSeq) || expectedSeq < 0) {
+    throw new HttpsError('invalid-argument', 'invalid sequence');
+  }
+  const action = parseRoomAction(data.action);
+  if (action === null) throw new HttpsError('invalid-argument', 'invalid action');
+  return recordAction(db, { roomId, uid, expectedSeq, action, now: Date.now() });
 });

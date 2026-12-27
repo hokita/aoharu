@@ -1,20 +1,14 @@
-import { randomInt } from 'node:crypto';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
-export const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+import { CODE_ALPHABET, drawCode } from './random';
+
+export const FRIEND_CODE_ALPHABET = CODE_ALPHABET;
 export const MAX_FRIENDS = 50;
 const FRIEND_CODE_LENGTH = 8;
 const CODE_ATTEMPTS = 5;
 
 type Status = 'requested' | 'friends' | 'declined' | 'removed';
-
-function drawCode(): string {
-  return Array.from(
-    { length: FRIEND_CODE_LENGTH },
-    () => FRIEND_CODE_ALPHABET[randomInt(FRIEND_CODE_ALPHABET.length)],
-  ).join('');
-}
 
 const userRef = (db: Firestore, uid: string) => db.collection('users').doc(uid);
 const friendRef = (db: Firestore, uid: string, other: string) =>
@@ -29,7 +23,7 @@ async function friendCount(tx: Transaction, ref: DocumentReference): Promise<num
 
 async function unusedCode(db: Firestore, tx: Transaction): Promise<string> {
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
-    const code = drawCode();
+    const code = drawCode(FRIEND_CODE_LENGTH);
     if (!(await tx.get(db.collection('friendCodes').doc(code))).exists) return code;
   }
   throw new HttpsError('unavailable', 'try again');
