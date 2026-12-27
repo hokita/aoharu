@@ -16,8 +16,8 @@ import {
   type ButtonShape,
   DAY_INK_CSS,
   DIM_INK_CSS,
-  floatTextStyle,
   makeButton,
+  sceneryTextStyle,
   setButtonLive,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect } from '../ui/lifeTextures';
@@ -131,18 +131,18 @@ export class LifeLobbyScene extends Phaser.Scene {
     });
     this.button(MENU_Y, 'メニューへ', MENU_SHAPE, () => this.go('Menu', {}));
     this.offlineNotice = this.buildOfflineNotice();
-    this.pager = new LobbyPager(this, floatTextStyle(TYPE.body), (delta) => {
+    this.pager = new LobbyPager(this, sceneryTextStyle(TYPE.body), (delta) => {
       this.page += delta;
       this.render();
     });
     this.statusText = this.add
-      .text(WIDTH / 2, STATUS_Y, '', floatTextStyle(TYPE.body))
+      .text(WIDTH / 2, STATUS_Y, '', sceneryTextStyle(TYPE.body))
       .setOrigin(0.5);
   }
 
   private buildOfflineNotice(): LobbyOfflineNotice {
     const message = this.add
-      .text(WIDTH / 2, OFFLINE_Y, '', floatTextStyle(TYPE.label))
+      .text(WIDTH / 2, OFFLINE_Y, '', sceneryTextStyle(TYPE.label))
       .setOrigin(0.5);
     const retry = this.button(RETRY_Y, '', RETRY_SHAPE, () => this.connection.connect());
     return new LobbyOfflineNotice({
@@ -212,7 +212,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     const centre = top + height / 2;
     if (row.kind === 'header') {
       const header = this.add
-        .text(WIDTH / 2 - ROW_WIDTH / 2, centre, row.text, floatTextStyle(TYPE.body))
+        .text(WIDTH / 2 - ROW_WIDTH / 2, centre, row.text, sceneryTextStyle(TYPE.body))
         .setOrigin(0, 0.5);
       this.rowObjects.push(header);
       return;

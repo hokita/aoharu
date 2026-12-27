@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
 import { WIDTH } from '../../gameConfig';
-import { DAY_INK_CSS, floatTextStyle } from '../lifeChrome';
+import { DAY_INK_CSS, sceneryTextStyle } from '../lifeChrome';
 import { px, TYPE } from '../typeScale';
 
 const TITLE_Y = 128;
-const SUBTITLE_Y = 184;
+export const SUBTITLE_Y = 166;
+export const SUBTITLE_SIZE = TYPE.label;
 
 export function addLifeHeading(scene: Phaser.Scene, subtitle: string): void {
   scene.add
@@ -14,5 +15,5 @@ export function addLifeHeading(scene: Phaser.Scene, subtitle: string): void {
       color: DAY_INK_CSS,
     })
     .setOrigin(0.5);
-  scene.add.text(WIDTH / 2, SUBTITLE_Y, subtitle, floatTextStyle(TYPE.label)).setOrigin(0.5);
+  scene.add.text(WIDTH / 2, SUBTITLE_Y, subtitle, sceneryTextStyle(SUBTITLE_SIZE)).setOrigin(0.5);
 }

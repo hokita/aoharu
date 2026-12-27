@@ -27,8 +27,8 @@ import {
   buttonTexture,
   DAY_INK_CSS,
   DIM_INK_CSS,
-  floatTextStyle,
   makeButton,
+  sceneryTextStyle,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
@@ -139,7 +139,7 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildStatus(): Phaser.GameObjects.Text {
-    return this.add.text(WIDTH / 2, STATUS_Y, '', floatTextStyle(TYPE.body)).setOrigin(0.5);
+    return this.add.text(WIDTH / 2, STATUS_Y, '', sceneryTextStyle(TYPE.body)).setOrigin(0.5);
   }
 
   private connect(lobby: RoomController): void {
