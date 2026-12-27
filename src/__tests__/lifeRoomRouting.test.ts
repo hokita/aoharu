@@ -303,3 +303,36 @@ describe('RoomController while the room is read again', () => {
     expect(lobby.snapshot().resyncing).toBe(false);
   });
 });
+
+describe('RoomController.leave on もどる', () => {
+  it('gives up the seat so the room can empty', () => {
+    const { lobby, commit } = fakeLobby();
+    const room = hostedRoom(claimSeat(createRoom(), 0, 'cid-a', 'あお'), { version: 4 });
+    lobby.onRoom(room);
+
+    lobby.leave();
+
+    expect(commit).toHaveBeenCalledWith({ type: 'leave' }, 4);
+  });
+
+  it('leaves a room it is a member of without a seat', () => {
+    const { lobby, commit } = fakeLobby();
+    lobby.onRoom(hostedRoom(createRoom(), { members: ['cid-a'] }));
+
+    lobby.leave();
+
+    expect(commit).toHaveBeenCalledWith({ type: 'leave' }, 0);
+  });
+
+  it('sends nothing for a room it never joined, or one that is gone', () => {
+    const stranger = fakeLobby();
+    stranger.lobby.onRoom(hostedRoom(claimSeat(createRoom(), 0, 'cid-b', 'ボブ')));
+    const missing = fakeLobby();
+    missing.lobby.onRoom(null);
+
+    stranger.lobby.leave();
+    missing.lobby.leave();
+
+    expect([stranger.commit, missing.commit].map((c) => c.mock.calls.length)).toEqual([0, 0]);
+  });
+});

@@ -23,3 +23,9 @@ export function seatAllowed(
   const action = tap === 'prompt' ? joinAction(room, seat, '') : tap;
   return action !== null && mayAct(room, uid, action, now);
 }
+
+export function boardExitAction(room: HostedRoom | null, uid: string): RoomAction | null {
+  if (room === null || !room.members.includes(uid)) return null;
+  const alone = room.members.length === 1;
+  return alone || room.state?.finished === true ? { type: 'leave' } : null;
+}
