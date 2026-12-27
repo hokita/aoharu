@@ -27,9 +27,21 @@ afterEach(() => {
 });
 
 describe('highScore', () => {
-  it('returns 0 when nothing is stored', () => {
+  it('has no best when nothing is stored', () => {
     stubStorage({});
-    expect(loadBest('Bird')).toBe(0);
+    expect(loadBest('Bird')).toBeNull();
+  });
+
+  it('keeps a negative first score as the best instead of an unplayed 0', () => {
+    const store: Record<string, string> = {};
+    stubStorage(store);
+    expect(saveBest('LifeScene', -2690)).toBe(-2690);
+    expect(loadBest('LifeScene')).toBe(-2690);
+  });
+
+  it('replaces a negative best with a higher negative score', () => {
+    stubStorage({ 'aoharu:best:LifeScene': '-2690' });
+    expect(saveBest('LifeScene', -40)).toBe(-40);
   });
 
   it('round-trips a best score under the aoharu key', () => {
@@ -46,14 +58,15 @@ describe('highScore', () => {
     expect(loadBest('Bird')).toBe(10);
   });
 
-  it('returns 0 for garbage stored values', () => {
+  it('has no best for garbage stored values', () => {
     stubStorage({ 'aoharu:best:Bird': 'not-a-number' });
-    expect(loadBest('Bird')).toBe(0);
+    expect(loadBest('Bird')).toBeNull();
+    expect(saveBest('Bird', 3)).toBe(3);
   });
 
   it('never throws when storage is unavailable', () => {
     stubThrowingStorage();
-    expect(loadBest('Bird')).toBe(0);
+    expect(loadBest('Bird')).toBeNull();
     expect(saveBest('Bird', 5)).toBe(5);
   });
 });
