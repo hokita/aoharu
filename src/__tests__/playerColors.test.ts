@@ -5,11 +5,10 @@ import {
   ACCENT_TEXT_CSS,
   CARD_STRESS_WARN,
   CARD_STRESS_WARN_HEX,
-  DIM_COLOR,
   GAIN,
   LOSS,
-  PANEL_ALPHA,
 } from '../scenes/LifeScene';
+import { DIM_COLOR, PANEL_ALPHA } from '../ui/life/panelStyle';
 import {
   BUTTON_LABEL_CSS,
   BUTTON_STYLE,
