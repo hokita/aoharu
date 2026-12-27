@@ -37,10 +37,10 @@ describe('RankingList', () => {
 
     view.render([entry('はる', 9), entry('とり', 5)]);
 
-    expect(names.map((row) => [row.text, row.color, row.visible])).toEqual([
-      ['1  はる', RANKING_COLORS.entry, true],
-      ['2  とり', RANKING_COLORS.entry, true],
-      ['3  ---', RANKING_COLORS.empty, true],
+    expect(names.map((row) => [row.text, row.color])).toEqual([
+      ['1  はる', RANKING_COLORS.entry],
+      ['2  とり', RANKING_COLORS.entry],
+      ['3  ---', RANKING_COLORS.empty],
     ]);
     expect(scores.map((row) => [row.text, row.color])).toEqual([
       ['9', RANKING_COLORS.entry],
@@ -69,6 +69,16 @@ describe('RankingList', () => {
       ['3  ...', RANKING_COLORS.empty, true],
     ]);
     expect(scores.every((row) => row.visible && row.text === '')).toBe(true);
+  });
+
+  it('updates hidden rows without showing them, leaving visibility to its owner', () => {
+    const { names, scores, view } = list();
+    view.hide();
+
+    view.render([entry('はる', 9)]);
+
+    expect([...names, ...scores].some((row) => row.visible)).toBe(false);
+    expect([names[0].text, scores[0].text]).toEqual(['1  はる', '9']);
   });
 
   it('hides every row', () => {

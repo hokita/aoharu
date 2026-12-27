@@ -111,6 +111,17 @@ describe('RankingBoard', () => {
     expect(parts.scores.map((row) => row.text)).toEqual(['5', '', '']);
   });
 
+  it('keeps the rows hidden when the board arrives after the card has closed', () => {
+    const { parts, board } = fakeRanking();
+    board.reset();
+    for (const text of board.body) text.setVisible(false);
+
+    board.render([entry('とり', 5)]);
+
+    expect([...parts.names, ...parts.scores].some((row) => row.visible)).toBe(false);
+    expect(parts.names[0].text).toBe('1  とり');
+  });
+
   it('hides the rows and says so when the board cannot be fetched', () => {
     const { parts, board } = fakeRanking();
     board.reset();

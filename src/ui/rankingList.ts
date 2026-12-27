@@ -28,6 +28,7 @@ export class RankingList<T extends RankingText = RankingText> {
     this.names.forEach((_, row) => {
       this.paint(row, `${row + 1}  ${LOADING_MARK}`, '', RANKING_COLORS.empty);
     });
+    for (const text of this.texts) text.setVisible(true);
   }
 
   render(entries: Entry[], mine: number | null = null): void {
@@ -47,8 +48,8 @@ export class RankingList<T extends RankingText = RankingText> {
   }
 
   private paint(row: number, name: string, score: string, color: string): void {
-    this.names[row].setText(name).setColor(color).setVisible(true);
-    this.scores[row].setText(score).setColor(color).setVisible(true);
+    this.names[row].setText(name).setColor(color);
+    this.scores[row].setText(score).setColor(color);
   }
 }
 
