@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 
 import {
   CARD,
-  DIE_LAND,
   EXAM_FAIL,
   EXAM_PASS,
   GOAL_FANFARE,
@@ -11,8 +10,6 @@ import {
   PAYDAY,
   RESULT_FANFARE,
   SHIELD,
-  THROW,
-  TICK,
   TIER_STINGER,
 } from '../audio/lifeSfx';
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
@@ -97,9 +94,28 @@ import { roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
+import {
+  type Celebration,
+  confettiEmitter,
+  createCelebration,
+  puffBurst,
+  starBurst,
+} from '../ui/life/particles';
+import {
+  holdSplash,
+  SPLASH_DEPTH,
+  SPLASH_X,
+  SPLASH_Y,
+  type SplashTarget,
+  splashText,
+} from '../ui/life/splash';
 import { turnPlan } from '../ui/life/turnPlan';
+import { walkPath, walkToken } from '../ui/life/walk';
 import { handPanel, targetOptions } from '../ui/lifeCards';
 import {
+  ACCENT,
+  ACCENT_CSS,
   addPressEffect,
   BUTTON_LABEL_CSS,
   type Button,
@@ -117,7 +133,7 @@ import {
   popIn,
   restOverlay,
 } from '../ui/lifeChrome';
-import { canThrow, type SpinMode, spinControl, TUMBLE_FLOOR_MS, throwPose } from '../ui/lifeDice';
+import { canThrow, type SpinMode, spinControl } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
@@ -144,21 +160,17 @@ import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import { tableStalled } from '../ui/lifeStall';
 import {
   badgeTexture,
-  CONFETTI_TEXTURE,
   cssColor,
   ensureLifeTextures,
   ensureRoundedRect,
   PAWN_TEXTURES,
-  SPARK_TEXTURE,
   SPINNER_TEXTURE,
-  STAR_TEXTURE,
   tileTexture,
   YOU_RING_ENDPOINT_SCALE,
   YOU_RING_TEXTURES,
 } from '../ui/lifeTextures';
 import {
   CARD_THEME,
-  dieIcon,
   HEART_THEME,
   LIFE_ICON_FILES,
   MEDAL_ICON,
@@ -171,8 +183,6 @@ import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
-const ACCENT = 0xffb347;
-const ACCENT_CSS = '#ffb347';
 export const ACCENT_TEXT_CSS = '#a36000';
 export const GAIN = '#317a53';
 export const LOSS = '#b24a3f';
@@ -183,20 +193,7 @@ export const DIM_COLOR = 0x06121f;
 export const CARD_STRESS_WARN_HEX = 0xcc4242;
 export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
-const ICON_TEXTURE_SIZE = 96;
-export const DIE_SIZE = 72;
-const DIE_SCALE = DIE_SIZE / ICON_TEXTURE_SIZE;
-export const DIE_X = 210;
-export const DIE_Y = 430;
-const DIE_SHADOW_ALPHA = 0.35;
-export const DIE_SHADOW_DROP = DIE_SIZE / 2 + 8 + 9;
-const THROW_HEIGHT = 130;
-const THROW_DURATION = 620;
-const TUMBLE_TICK = 90;
-const PRE_THROW_TUMBLE = TUMBLE_FLOOR_MS;
-const THROW_HOLD = 380;
 const STALL_TICK = 1000;
-const HOP_DURATION = 120;
 
 const YOU_RING_DIM = 0.45;
 const YOU_RING_PULSE = 780;
@@ -226,7 +223,6 @@ const PORTRAIT_RING_WIDTH = 3;
 const TURN_TEXT_X =
   (PORTRAIT_X + PORTRAIT_RADIUS + 12 + (WIDTH / 2 + TURN_BANNER_WIDTH / 2 - 16)) / 2;
 
-const STAGE_SPLASH_HOLD = 900;
 const STAGE_RETURN_DURATION = 300;
 
 const SHIELD_SPLASH = 'おまもりはつどう';
@@ -240,7 +236,6 @@ const CEREMONY_GAP = 700;
 const CEREMONY_DRUMROLL = 1200;
 const CEREMONY_COUNT_UP = 520;
 const CEREMONY_FADE = 220;
-const CONFETTI_HOLD = 1600;
 const RESULT_ROW_SIZE = 20;
 const RESULT_ROW_MIN_SIZE = 10;
 const RESULT_MEDAL_X = -150;
@@ -321,14 +316,12 @@ export class LifeScene extends Phaser.Scene {
   private turnText!: Phaser.GameObjects.Text;
   private turnPortrait!: Phaser.GameObjects.Image;
   private turnPortraitRing!: Phaser.GameObjects.Arc;
-  private die!: Phaser.GameObjects.Image;
-  private dieShadow!: Phaser.GameObjects.Ellipse;
+  private die!: LifeDie;
   private stalled = false;
   private stallTicker: Phaser.Time.TimerEvent | null = null;
 
   private tumbling = false;
   private tumbleArmedAt = 0;
-  private tumbleTicker: Phaser.Time.TimerEvent | null = null;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
   private boardResetButton!: Phaser.GameObjects.Image;
@@ -409,10 +402,10 @@ export class LifeScene extends Phaser.Scene {
   private resetButton!: Phaser.GameObjects.Image;
   private toMenuButton!: Phaser.GameObjects.Image;
   private confetti!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private celebration!: Celebration;
   private ceremonyTimers: Phaser.Time.TimerEvent[] = [];
   private ceremonyTweens: Phaser.Tweens.Tween[] = [];
   private ceremonyRows: { row: number; entry: ResultRow }[] = [];
-  private confettiStop: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super('Life');
@@ -440,7 +433,6 @@ export class LifeScene extends Phaser.Scene {
     this.stallTicker = null;
     this.bgmWanted = true;
     this.bgmTheme = -1;
-    this.tumbleTicker = null;
     this.handMode = 'hand';
     this.pendingCard = null;
     this.handButtons = [];
@@ -455,15 +447,7 @@ export class LifeScene extends Phaser.Scene {
     this.buildHeader();
     this.buildStatCard();
 
-    this.dieShadow = this.add
-      .ellipse(DIE_X, DIE_Y + DIE_SIZE / 2 + 8, 64, 18, 0x000000, DIE_SHADOW_ALPHA)
-      .setDepth(15)
-      .setVisible(false);
-    this.die = this.add
-      .image(DIE_X, DIE_Y, 'life-icon-die-cube-blank')
-      .setScale(DIE_SCALE)
-      .setDepth(15)
-      .setVisible(false);
+    this.die = new LifeDie(this, (tones) => this.cue(tones));
 
     this.youRing = this.add
       .image(tileCenter(0).x, tileCenter(0).y, YOU_RING_TEXTURES[0])
@@ -1234,8 +1218,8 @@ export class LifeScene extends Phaser.Scene {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.tumbling = true;
     this.tumbleArmedAt = this.time.now;
-    this.showDie();
-    this.startTumbleTicker();
+    this.die.show();
+    this.die.startTumble();
     this.setSpinMode('throw');
     this.refreshRestButton();
   }
@@ -1243,152 +1227,25 @@ export class LifeScene extends Phaser.Scene {
   private cancelTumble(): void {
     if (!this.tumbling) return;
     this.tumbling = false;
-    this.stopTumbleTicker();
-    this.hideDie();
+    this.die.stopTumble();
+    this.die.hide();
     this.refreshRestButton();
   }
 
-  private showDie(): void {
-    if (this.die.visible) return;
-    this.dieShadow.setVisible(true).setAlpha(DIE_SHADOW_ALPHA).setScale(1);
-    this.die
-      .setVisible(true)
-      .setAlpha(1)
-      .setY(DIE_Y)
-      .setScale(DIE_SCALE * 0.3);
-    this.tweens.add({
-      targets: this.die,
-      scale: DIE_SCALE,
-      duration: 180,
-      ease: 'Back.easeOut',
-    });
-  }
-
-  private hideDie(): void {
-    this.tweens.killTweensOf([this.die, this.dieShadow]);
-    this.die.setVisible(false).setAlpha(1).setRotation(0).setY(DIE_Y).setScale(DIE_SCALE);
-    this.dieShadow.setVisible(false).setAlpha(DIE_SHADOW_ALPHA).setScale(1);
-  }
-
-  private startTumbleTicker(): void {
-    this.tumbleTicker?.remove();
-    this.tumbleTicker = this.time.addEvent({
-      delay: TUMBLE_TICK,
-      loop: true,
-      callback: () => {
-        this.die.setTexture(dieIcon(rollRoulette(Math.random)));
-        this.die.setRotation((Math.random() - 0.5) * 0.5);
-        this.cue(TICK);
-      },
-    });
-  }
-
-  private stopTumbleTicker(): void {
-    this.tumbleTicker?.remove();
-    this.tumbleTicker = null;
-  }
-
   private throwDie(roll: number, done: () => void): void {
-    const lead = this.die.visible ? 0 : PRE_THROW_TUMBLE;
-    if (lead > 0) {
-      this.showDie();
-      this.startTumbleTicker();
-    }
     this.tumbling = false;
-
-    this.time.delayedCall(lead, () => {
-      this.stopTumbleTicker();
-      this.tweens.killTweensOf(this.die);
-      this.die.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
-      this.cue(THROW);
-      this.tweens.addCounter({
-        from: 0,
-        to: 1,
-        duration: THROW_DURATION,
-        onUpdate: (tween) => {
-          const pose = throwPose(tween.getValue() ?? 1);
-          this.die
-            .setY(DIE_Y - pose.lift * THROW_HEIGHT)
-            .setRotation(pose.angle)
-            .setScale(DIE_SCALE * pose.scale);
-          this.dieShadow
-            .setAlpha(DIE_SHADOW_ALPHA * (1 - pose.lift * 0.7))
-            .setScale(1 - pose.lift * 0.45);
-        },
-        onComplete: () => {
-          this.cue(DIE_LAND);
-          this.tweens.killTweensOf(this.die);
-          this.die
-            .setY(DIE_Y)
-            .setRotation(0)
-            .setScale(DIE_SCALE * 1.3);
-          this.tweens.add({
-            targets: this.die,
-            scale: DIE_SCALE,
-            duration: 160,
-            ease: 'Back.easeOut',
-          });
-          this.time.delayedCall(THROW_HOLD, () => {
-            this.tweens.add({
-              targets: [this.die, this.dieShadow],
-              alpha: 0,
-              duration: 180,
-              onComplete: () => this.hideDie(),
-            });
-            done();
-          });
-        },
-      });
-    });
+    this.die.throw(roll, done);
   }
 
   private walk(player: number, from: number, to: number, done: () => void): void {
-    if (to === from) {
-      done();
-      return;
-    }
-    const token = this.tokens[player];
-    let at = from;
-    const hop = (): void => {
-      at += 1;
-      this.cue(HOP);
-      const start = { x: token.x, y: token.y };
-      const end = tokenCenter(at, player);
-      this.tweens.addCounter({
-        from: 0,
-        to: 1,
-        duration: HOP_DURATION,
-        ease: 'Sine.easeInOut',
-        onUpdate: (tween) => {
-          const t = tween.getValue() ?? 1;
-          token.x = start.x + (end.x - start.x) * t;
-          token.y = start.y + (end.y - start.y) * t - Math.sin(Math.PI * t) * 14;
-        },
-        onComplete: () => {
-          if (player === this.myPlayerIndex()) this.showYouRing(at);
-          if (at < to) hop();
-          else land();
-        },
-      });
+    const hooks = {
+      hop: () => this.cue(HOP),
+      reached: (at: number) => {
+        if (player === this.myPlayerIndex()) this.showYouRing(at);
+      },
+      land: () => this.cue(LAND),
     };
-    const land = (): void => {
-      this.cue(LAND);
-      const end = tokenCenter(at, player);
-      token.setPosition(end.x, end.y);
-      this.tweens.add({
-        targets: token,
-        scaleX: 1.15,
-        scaleY: 0.82,
-        duration: 60,
-        yoyo: true,
-        ease: 'Sine.easeInOut',
-        onComplete: () => {
-          token.setScale(1);
-          done();
-        },
-      });
-    };
-    hop();
+    walkToken(this, this.tokens[player], walkPath(from, to, player), hooks, done);
   }
 
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
@@ -1539,64 +1396,44 @@ export class LifeScene extends Phaser.Scene {
 
   private playStageAdvance(state: LifeState, done: () => void): void {
     this.cue(GOAL_FANFARE);
-    const splash = this.add
-      .text(WIDTH / 2, HEIGHT / 2 - 60, `${STAGE_NAMES[state.stage]}！`, {
-        ...TEXT_STYLE,
-        fontSize: '40px',
-        color: ACCENT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(40),
-      })
-      .setOrigin(0.5)
-      .setAlpha(0);
-
-    this.tweens.add({
-      targets: splash,
-      alpha: { from: 0, to: 1 },
-      scale: { from: 0.6, to: 1 },
-      duration: 350,
-      ease: 'Back.easeOut',
-      onComplete: () => {
-        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
-          if (this.halted) {
-            splash.destroy();
-            done();
-            return;
-          }
-          this.renderStage(state);
-          const home = tileCenter(0);
-          this.youRing.setRotation(tileAngle(0));
-          this.tweens.add({
-            targets: this.youRing,
-            x: home.x,
-            y: home.y,
-            duration: STAGE_RETURN_DURATION,
-            ease: 'Sine.easeInOut',
-          });
-          state.players.forEach((_, index) => {
-            const { x, y } = tokenCenter(0, index);
-            this.tweens.add({
-              targets: this.tokens[index],
-              x,
-              y,
-              duration: STAGE_RETURN_DURATION,
-              ease: 'Sine.easeInOut',
-            });
-          });
-          this.tweens.add({
-            targets: splash,
-            alpha: 0,
-            duration: 300,
-            delay: STAGE_RETURN_DURATION,
-            onComplete: () => {
-              splash.destroy();
-              this.syncTokens(state);
-              this.finishTurn();
-              done();
-            },
-          });
-        });
+    const splash = splashText(this, `${STAGE_NAMES[state.stage]}！`, { size: 40, depth: 0 });
+    holdSplash(
+      this,
+      splash,
+      () => this.halted,
+      {
+        cut: done,
+        held: () => this.returnHome(state),
+        faded: () => {
+          this.syncTokens(state);
+          this.finishTurn();
+          done();
+        },
       },
+      STAGE_RETURN_DURATION,
+    );
+  }
+
+  private returnHome(state: LifeState): void {
+    this.renderStage(state);
+    const home = tileCenter(0);
+    this.youRing.setRotation(tileAngle(0));
+    this.tweens.add({
+      targets: this.youRing,
+      x: home.x,
+      y: home.y,
+      duration: STAGE_RETURN_DURATION,
+      ease: 'Sine.easeInOut',
+    });
+    state.players.forEach((_, index) => {
+      const { x, y } = tokenCenter(0, index);
+      this.tweens.add({
+        targets: this.tokens[index],
+        x,
+        y,
+        duration: STAGE_RETURN_DURATION,
+        ease: 'Sine.easeInOut',
+      });
     });
   }
 
@@ -1612,43 +1449,16 @@ export class LifeScene extends Phaser.Scene {
     const player = state.players[log.player];
     const label = jobById(log.job)?.label ?? '';
     this.cue(TIER_STINGER.great);
-    const splash = this.add
-      .text(WIDTH / 2, HEIGHT / 2 - 60, `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`, {
-        ...TEXT_STYLE,
-        fontSize: '30px',
-        color: ACCENT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(30),
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(19);
+    const text = `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`;
+    this.holdTurnSplash(splashText(this, text, { size: 30, depth: SPLASH_DEPTH }), done);
+  }
 
-    this.tweens.add({
-      targets: splash,
-      alpha: { from: 0, to: 1 },
-      scale: { from: 0.6, to: 1 },
-      duration: 350,
-      ease: 'Back.easeOut',
-      onComplete: () => {
-        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
-          if (this.halted) {
-            splash.destroy();
-            done();
-            return;
-          }
-          this.tweens.add({
-            targets: splash,
-            alpha: 0,
-            duration: 300,
-            onComplete: () => {
-              splash.destroy();
-              this.finishTurn();
-              done();
-            },
-          });
-        });
+  private holdTurnSplash(splash: SplashTarget, done: () => void): void {
+    holdSplash(this, splash, () => this.halted, {
+      cut: done,
+      faded: () => {
+        this.finishTurn();
+        done();
       },
     });
   }
@@ -1661,43 +1471,9 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private holdSplash(text: string, resume: (halted: boolean) => void): void {
-    const splash = this.add
-      .text(WIDTH / 2, HEIGHT / 2 - 60, text, {
-        ...TEXT_STYLE,
-        fontSize: '28px',
-        color: ACCENT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(28),
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setAlpha(0)
-      .setDepth(19);
-
-    this.tweens.add({
-      targets: splash,
-      alpha: { from: 0, to: 1 },
-      scale: { from: 0.6, to: 1 },
-      duration: 350,
-      ease: 'Back.easeOut',
-      onComplete: () => {
-        this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
-          if (this.halted) {
-            splash.destroy();
-            resume(true);
-            return;
-          }
-          this.tweens.add({
-            targets: splash,
-            alpha: 0,
-            duration: 300,
-            onComplete: () => {
-              splash.destroy();
-              resume(this.halted);
-            },
-          });
-        });
-      },
+    holdSplash(this, splashText(this, text, { size: 28, depth: SPLASH_DEPTH }), () => this.halted, {
+      cut: () => resume(true),
+      faded: () => resume(this.halted),
     });
   }
 
@@ -1791,48 +1567,16 @@ export class LifeScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setLineSpacing(4);
       const splash = this.add
-        .container(WIDTH / 2, HEIGHT / 2 - 60, [verdict, detail])
+        .container(SPLASH_X, SPLASH_Y, [verdict, detail])
         .setAlpha(0)
-        .setDepth(19);
+        .setDepth(SPLASH_DEPTH);
 
       if (exam.passed) {
-        const burst = this.add.particles(0, -20, STAR_TEXTURE, {
-          speed: { min: 70, max: 240 },
-          angle: { min: 0, max: 360 },
-          scale: { start: 1, end: 0 },
-          lifespan: 700,
-          gravityY: 140,
-          emitting: false,
-        });
+        const burst = starBurst(this, 0, -20);
         splash.add(burst);
         burst.explode(26);
       }
-      this.tweens.add({
-        targets: splash,
-        alpha: { from: 0, to: 1 },
-        scale: { from: 0.6, to: 1 },
-        duration: 350,
-        ease: 'Back.easeOut',
-        onComplete: () => {
-          this.time.delayedCall(STAGE_SPLASH_HOLD, () => {
-            if (this.halted) {
-              splash.destroy();
-              done();
-              return;
-            }
-            this.tweens.add({
-              targets: splash,
-              alpha: 0,
-              duration: 300,
-              onComplete: () => {
-                splash.destroy();
-                this.finishTurn();
-                done();
-              },
-            });
-          });
-        },
-      });
+      this.holdTurnSplash(splash, done);
     });
   }
 
@@ -2013,15 +1757,10 @@ export class LifeScene extends Phaser.Scene {
     );
 
     if (winner) {
-      this.confetti.start();
-      this.confettiStop?.remove();
-      this.confettiStop = this.time.delayedCall(CONFETTI_HOLD, () => {
-        this.confetti.stop();
-        this.confettiStop = null;
-      });
+      this.celebration.celebrate();
       this.cue(RESULT_FANFARE);
     } else {
-      this.confetti.explode(8);
+      this.celebration.pop(8);
       this.cue(LAND);
     }
   }
@@ -2159,23 +1898,8 @@ export class LifeScene extends Phaser.Scene {
     addPressEffect(this, next);
     this.eventSpinner = this.add.image(0, 118, SPINNER_TEXTURE).setVisible(false);
 
-    this.starBurst = this.add.particles(0, -116, STAR_TEXTURE, {
-      speed: { min: 70, max: 240 },
-      angle: { min: 0, max: 360 },
-      scale: { start: 1, end: 0 },
-      lifespan: 700,
-      gravityY: 140,
-      emitting: false,
-    });
-    this.puffBurst = this.add.particles(0, -116, SPARK_TEXTURE, {
-      speed: { min: 30, max: 120 },
-      angle: { min: 0, max: 360 },
-      scale: { start: 1.8, end: 0 },
-      alpha: { start: 0.8, end: 0 },
-      tint: 0x5a4a5e,
-      lifespan: 650,
-      emitting: false,
-    });
+    this.starBurst = starBurst(this, 0, -116);
+    this.puffBurst = puffBurst(this, 0, -116);
 
     this.eventInner = this.add.container(cx, cy, [
       panel,
@@ -2488,17 +2212,8 @@ export class LifeScene extends Phaser.Scene {
     });
     addPressEffect(this, toMenu);
 
-    this.confetti = this.add.particles(0, -240, CONFETTI_TEXTURE, {
-      x: { min: -160, max: 160 },
-      speedY: { min: 120, max: 240 },
-      speedX: { min: -40, max: 40 },
-      rotate: { min: 0, max: 360 },
-      tint: [0xffb347, 0x7ddf8f, 0x8fc7ff, 0xff8a8a],
-      scale: { min: 0.7, max: 1.2 },
-      lifespan: 2200,
-      quantity: 2,
-      emitting: false,
-    });
+    this.confetti = confettiEmitter(this, 0, -240);
+    this.celebration = createCelebration(this.time, this.confetti);
 
     this.resultInner = this.add.container(cx, cy, [
       panel,
@@ -3006,9 +2721,7 @@ export class LifeScene extends Phaser.Scene {
     }
     if (!active) {
       this.finishCeremony();
-      this.confettiStop?.remove();
-      this.confettiStop = null;
-      this.confetti.stop();
+      this.celebration.stop();
     }
     if (!active) restOverlay(this, this.resultDim, this.resultInner);
     this.resultUi.setVisible(active);

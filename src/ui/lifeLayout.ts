@@ -1,7 +1,7 @@
 import { STAGE_LENGTH } from '../core/life/board';
 import { WIDTH } from '../gameConfig';
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
