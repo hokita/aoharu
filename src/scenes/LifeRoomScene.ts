@@ -1,11 +1,24 @@
 import { SEAT_COUNT, SEAT_LABELS } from '@aoharu/life-core';
 import Phaser from 'phaser';
 import { currentUid, roomBackendFor } from '../firebase';
-import { HEIGHT, WIDTH } from '../gameConfig';
+import { WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { addLifeHeading } from '../ui/life/lifeHeading';
 import { RoomController } from '../ui/life/roomController';
+import {
+  MENU_Y,
+  RESET_HEIGHT,
+  RESET_Y,
+  ROOM_BUTTON_WIDTH,
+  SEAT_GAP,
+  SEAT_HEIGHT,
+  SEAT_TOP,
+  SEAT_WIDTH,
+  START_HEIGHT,
+  START_Y,
+  STATUS_Y,
+} from '../ui/life/roomLayout';
 import { roomCodeLabel, roomRouteOf } from '../ui/life/roomRoute';
 import { RoomView } from '../ui/life/roomView';
 import { drawBackdrop } from '../ui/lifeBackdrop';
@@ -25,14 +38,6 @@ import { px, TYPE } from '../ui/typeScale';
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const DIM = DIM_INK_CSS;
 
-const SEAT_TOP = 268;
-const SEAT_HEIGHT = 66;
-const SEAT_GAP = 16;
-const SEAT_WIDTH = 300;
-
-const START_Y = HEIGHT - 244;
-const RESET_Y = HEIGHT - 168;
-const MENU_Y = HEIGHT - 92;
 const RESET_RECHECK_MS = 30_000;
 
 export class LifeRoomScene extends Phaser.Scene {
@@ -75,7 +80,8 @@ export class LifeRoomScene extends Phaser.Scene {
       },
       {
         seat: (mine) => this.seatTexture(mine),
-        start: (live) => buttonTexture(this, live ? 'primary' : 'disabled', 260, 60),
+        start: (live) =>
+          buttonTexture(this, live ? 'primary' : 'disabled', ROOM_BUTTON_WIDTH, START_HEIGHT),
       },
     );
     this.render();
@@ -87,16 +93,43 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildButtons(lobby: RoomController) {
-    const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', TYPE.title);
+    const start = makeButton(
+      this,
+      WIDTH / 2,
+      START_Y,
+      ROOM_BUTTON_WIDTH,
+      START_HEIGHT,
+      'スタート',
+      'primary',
+      TYPE.title,
+    );
     start.image.on('pointerdown', () => lobby.commit({ type: 'start' }));
     addPressEffect(this, start);
 
-    const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', TYPE.label);
+    const reset = makeButton(
+      this,
+      WIDTH / 2,
+      RESET_Y,
+      ROOM_BUTTON_WIDTH,
+      RESET_HEIGHT,
+      'リセット',
+      'ghost',
+      TYPE.label,
+    );
     reset.image.on('pointerdown', () => lobby.commit({ type: 'reset' }));
     addPressEffect(this, reset);
     this.time.addEvent({ delay: RESET_RECHECK_MS, loop: true, callback: () => this.render() });
 
-    const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'もどる', 'ghost', TYPE.label);
+    const menu = makeButton(
+      this,
+      WIDTH / 2,
+      MENU_Y,
+      ROOM_BUTTON_WIDTH,
+      RESET_HEIGHT,
+      'もどる',
+      'ghost',
+      TYPE.label,
+    );
     menu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
       lobby.leave();
       this.scene.start('LifeLobby');
@@ -106,7 +139,7 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildStatus(): Phaser.GameObjects.Text {
-    return this.add.text(WIDTH / 2, RESET_Y - 46, '', floatTextStyle(TYPE.body)).setOrigin(0.5);
+    return this.add.text(WIDTH / 2, STATUS_Y, '', floatTextStyle(TYPE.body)).setOrigin(0.5);
   }
 
   private connect(lobby: RoomController): void {
