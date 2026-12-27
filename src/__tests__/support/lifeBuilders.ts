@@ -160,3 +160,70 @@ export function fakeEventParts() {
     puff: { explode: vi.fn() },
   };
 }
+
+export function fakeRowText() {
+  return {
+    text: '',
+    color: '',
+    visible: false,
+    alpha: 1,
+    fontSize: 20,
+    get width(): number {
+      return (this.text.length * this.fontSize) / 2;
+    },
+    setText(value: string) {
+      this.text = value;
+      return this;
+    },
+    setColor(color: string) {
+      this.color = color;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setAlpha(alpha: number) {
+      this.alpha = alpha;
+      return this;
+    },
+    setFontSize(size: number) {
+      this.fontSize = size;
+      return this;
+    },
+  };
+}
+
+export function fakeMedal() {
+  return {
+    tint: 0,
+    alpha: 1,
+    visible: false,
+    setTint(tint: number) {
+      this.tint = tint;
+      return this;
+    },
+    setAlpha(alpha: number) {
+      this.alpha = alpha;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+export function fakeSkipDim() {
+  return Object.assign(new FakeSprite(), fakeButton(), {
+    handler: null as null | (() => void),
+    once(_event: string, handler: () => void) {
+      this.handler = handler;
+      return this;
+    },
+    off(_event: string) {
+      this.handler = null;
+      return this;
+    },
+  });
+}

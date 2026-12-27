@@ -14,6 +14,7 @@ import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
 import { HandPanel } from '../ui/life/panels/hand';
 import { JobPanel } from '../ui/life/panels/job';
+import { ResultPanel } from '../ui/life/panels/result';
 import { createCelebration } from '../ui/life/particles';
 import type { OverlayTweens } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
@@ -32,6 +33,7 @@ import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 import {
   fakeEventParts,
   fakeOverlayParts,
+  fakeSkipDim,
   fakeText,
   player,
   room,
@@ -516,7 +518,7 @@ function fakeSpinScene(overlays: {
     halted: false,
     animating: false,
     event: { panel: { visible: overlays.event ?? false } },
-    resultUi: { visible: overlays.result ?? false },
+    result: { panel: { visible: overlays.result ?? false } },
     status: { panel: { visible: overlays.status ?? false } },
     job: { panel: { visible: overlays.job ?? false } },
     exam: { panel: { visible: overlays.exam ?? false } },
@@ -706,7 +708,11 @@ function fakePanelScene() {
     ...button(),
   });
 
-  const tweens = { killTweensOf: vi.fn(), add: vi.fn() };
+  const tweens = { killTweensOf: vi.fn(), add: vi.fn(), addCounter: vi.fn() };
+  const time = { delayedCall: vi.fn() };
+  const resultParts = { ...fakeOverlayParts(), dim: fakeSkipDim() };
+  const resetButton = button();
+  const toMenuButton = button();
   const statusUi = panel();
   const closeStatusButton = button();
   const pauseUi = panel();
@@ -722,6 +728,18 @@ function fakePanelScene() {
 
   return {
     ...eventFake(tweens),
+    time,
+    resultUi: resultParts.ui,
+    resetButton,
+    toMenuButton,
+    result: new ResultPanel(
+      new OverlayPanel({ tweens }, resultParts, [resetButton, toMenuButton]),
+      { rows: [], medals: [], best: fakeText(), skip: resultParts.dim },
+      { tweens, time },
+      createCelebration(time, confetti),
+      vi.fn(),
+    ),
+    setResultActive: LifeScene.prototype['setResultActive'],
     handUi: handParts.ui,
     closeHandButton,
     hand: new HandPanel(
@@ -775,17 +793,10 @@ function fakePanelScene() {
     spinMode: null as SpinMode | null,
     tumbling: false,
     tweens,
-    time: { delayedCall: vi.fn() },
     confetti,
-    celebration: createCelebration({ delayedCall: vi.fn() }, confetti),
     bgmWanted: true,
     bgmTheme: 0,
     silenceBgm: LifeScene.prototype['silenceBgm'],
-    resultUi: panel(),
-    resultDim: overlayPiece(),
-    resultInner: overlayPiece(),
-    resetButton: button(),
-    toMenuButton: button(),
     statusButton: button(),
     cardsButton: button(),
     renderExam: vi.fn(),
@@ -809,7 +820,6 @@ function fakePanelScene() {
     closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setStatusActive: LifeScene.prototype['setStatusActive'],
     setEventActive: LifeScene.prototype['setEventActive'],
-    setResultActive: LifeScene.prototype['setResultActive'],
     setPauseActive: LifeScene.prototype['setPauseActive'],
     renderJobChoice: vi.fn(),
     setJobActive: LifeScene.prototype['setJobActive'],
@@ -1142,6 +1152,7 @@ function fakeAdvanceScene(clientId: string) {
   const examUi = panel();
   const tweens = { killTweensOf: vi.fn(), add: vi.fn() };
   const handUi = panel();
+  const resultUi = panel();
   return {
     tweens,
     ...eventFake(tweens),
@@ -1159,7 +1170,8 @@ function fakeAdvanceScene(clientId: string) {
     animating: false,
     tumbling: false,
     spinMode: null as SpinMode | null,
-    resultUi: panel(),
+    resultUi,
+    result: { panel: resultUi },
     statusUi,
     status: { panel: statusUi },
     jobUi,
@@ -1811,6 +1823,7 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
   const examUi = { visible: false };
   const eventUi = { visible: false };
   const handUi = { visible: false };
+  const resultUi = { visible: false };
   return {
     room: { ...base, state: { ...stateOf(player('ひろ'), player('さくら')), stage } },
     clientId,
@@ -1819,7 +1832,8 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     animating: false,
     eventUi,
     event: { panel: eventUi },
-    resultUi: { visible: false },
+    resultUi,
+    result: { panel: resultUi },
     jobUi,
     job: { panel: jobUi },
     examUi,
@@ -1912,6 +1926,7 @@ function fakeExamScene(clientId: string, stage: number) {
   const examButton = fakeExamButton();
   const eventUi = { visible: false };
   const handUi = { visible: false };
+  const resultUi = { visible: false };
   return {
     room: { ...base, state: roomState },
     clientId,
@@ -1921,7 +1936,8 @@ function fakeExamScene(clientId: string, stage: number) {
     animating: false,
     eventUi,
     event: { panel: eventUi },
-    resultUi: { visible: false },
+    resultUi,
+    result: { panel: resultUi },
     jobUi,
     examUi: examParts.ui,
     examBar,
@@ -2458,6 +2474,7 @@ function fakeRestScene(options: {
   const examUi = panel();
   const eventUi = panel();
   const handUi = panel();
+  const resultUi = panel();
   return {
     room: seated,
     clientId: options.clientId ?? 'cid-a',
@@ -2470,7 +2487,8 @@ function fakeRestScene(options: {
     restLabel: control(),
     eventUi,
     event: { panel: eventUi },
-    resultUi: panel(),
+    resultUi,
+    result: { panel: resultUi },
     statusUi,
     status: { panel: statusUi },
     jobUi,
@@ -2555,353 +2573,6 @@ describe('refreshRestButton', () => {
     scene.refreshRestButton();
 
     expect(scene.restButton.visible).toBe(false);
-  });
-});
-
-function fakeCeremonyScene(...names: string[]) {
-  const clock = { now: 0 };
-  const timers: { at: number; fire: () => void; removed: boolean }[] = [];
-  const tweenLog: {
-    config: { onUpdate?: (t: { getValue: () => number }) => void; onComplete?: () => void };
-    removed: boolean;
-  }[] = [];
-
-  const rowText = () => ({
-    text: '',
-    alpha: 1,
-    visible: false,
-    fontSize: 20,
-    get width() {
-      return this.text.length * 4;
-    },
-    setText(value: string) {
-      this.text = value;
-      return this;
-    },
-    setAlpha(alpha: number) {
-      this.alpha = alpha;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-    setFontSize(size: number) {
-      this.fontSize = size;
-      return this;
-    },
-    setColor() {
-      return this;
-    },
-  });
-  const medal = () => ({
-    alpha: 1,
-    visible: false,
-    setAlpha(alpha: number) {
-      this.alpha = alpha;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-    setTint() {
-      return this;
-    },
-  });
-
-  const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
-  const time = {
-    delayedCall: vi.fn(function (this: void, delay: number, fire: () => void) {
-      const timer = { at: clock.now + delay, fire, removed: false, remove: () => {} };
-      timer.remove = () => {
-        timer.removed = true;
-      };
-      timers.push(timer);
-      return timer;
-    }),
-  };
-
-  return {
-    timers,
-    tweenLog,
-    halted: false,
-    cue: LifeScene.prototype['cue'],
-    clientId: 'cid-a',
-    room: room([[0, 'cid-a']]),
-    state: stateOf(...names.map((name) => player(name))),
-    scene: { key: 'Life' },
-    resultRows: Array.from({ length: 4 }, rowText),
-    resultMedals: Array.from({ length: 4 }, medal),
-    bestText: rowText(),
-    resultUi: { visible: false },
-    resultDim: {
-      interactive: false,
-      handler: null as null | (() => void),
-      setInteractive() {
-        this.interactive = true;
-        return this;
-      },
-      disableInteractive() {
-        this.interactive = false;
-        return this;
-      },
-      once(_event: string, handler: () => void) {
-        this.handler = handler;
-        return this;
-      },
-      off() {
-        this.handler = null;
-        return this;
-      },
-      setAlpha() {
-        return this;
-      },
-      setScale() {
-        return this;
-      },
-    },
-    confetti,
-    celebration: createCelebration(time, confetti),
-    now: 0,
-    time,
-    tweens: {
-      add: vi.fn((config: Record<string, unknown>) => {
-        const tween = { config, removed: false, remove: () => {} };
-        tween.remove = () => {
-          tween.removed = true;
-        };
-        tweenLog.push(tween as never);
-        return tween;
-      }),
-      killTweensOf: vi.fn(),
-      addCounter: vi.fn((config: Record<string, unknown>) => {
-        const tween = { config, removed: false, remove: () => {} };
-        tween.remove = () => {
-          tween.removed = true;
-        };
-        tweenLog.push(tween as never);
-        return tween;
-      }),
-    },
-    setResultActive: vi.fn(function (this: { resultUi: { visible: boolean } }, active: boolean) {
-      this.resultUi.visible = active;
-    }),
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    showResult: LifeScene.prototype['showResult'],
-    playCeremony: LifeScene.prototype['playCeremony'],
-    revealRank: LifeScene.prototype['revealRank'],
-    finishCeremony: LifeScene.prototype['finishCeremony'],
-    ceremonyTimers: [] as never[],
-    ceremonyTweens: [] as never[],
-    ceremonyRows: [] as never[],
-    runClock(this: { timers: typeof timers; now: number }) {
-      const fired = new Set<(typeof timers)[number]>();
-      for (;;) {
-        const next = this.timers
-          .filter((timer) => !timer.removed && !fired.has(timer))
-          .sort((a, b) => a.at - b.at)[0];
-        if (next === undefined) return;
-        fired.add(next);
-        clock.now = next.at;
-        this.now = next.at;
-        next.fire();
-      }
-    },
-  };
-}
-
-describe('the result ceremony', () => {
-  it('reveals the ranking from last place up to first', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-    const revealed: number[] = [];
-
-    scene.showResult();
-    expect(scene.resultRows.slice(0, 3).every((row) => row.alpha === 0)).toBe(true);
-
-    const order = [...scene.timers].sort((a, b) => a.at - b.at);
-    for (const timer of order) {
-      const before = scene.resultRows.map((row) => row.text);
-      timer.fire();
-      scene.resultRows.forEach((row, index) => {
-        if (row.text !== before[index] && !revealed.includes(index)) revealed.push(index);
-      });
-    }
-
-    expect(revealed).toEqual([2, 1, 0]);
-  });
-
-  it('holds a drum roll before 1位, longer than the gap between the others', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-
-    scene.showResult();
-    const at = [...scene.timers].map((timer) => timer.at).sort((a, b) => a - b);
-
-    expect(at[2] - at[1]).toBeGreaterThan(at[1] - at[0]);
-  });
-
-  it('reserves the sustained confetti and the fanfare for 1位', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-
-    scene.showResult();
-    expect(scene.confetti.start).not.toHaveBeenCalled();
-
-    scene.runClock();
-
-    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
-    expect(scene.confetti.explode).toHaveBeenCalledTimes(2);
-  });
-
-  it('counts a revealed total up from zero to the score it settles on', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら');
-    scene.showResult();
-    scene.runClock();
-
-    const counter = scene.tweenLog.find((tween) => tween.config.onUpdate !== undefined);
-    if (counter === undefined) throw new Error('no count-up tween');
-    const seen: string[] = [];
-    for (const t of [0, 0.5, 1]) {
-      counter.config.onUpdate?.({ getValue: () => t });
-      seen.push(scene.resultRows[1].text);
-    }
-
-    expect(seen[0]).toContain('  0');
-    expect(seen[2]).toBe(scene.resultRows[1].text);
-    expect(seen[0]).not.toBe(seen[2]);
-  });
-
-  it('lands every row settled when the ceremony is skipped', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-    scene.showResult();
-    const settled = scene.resultRows.slice(0, 3).map((row) => row.text);
-
-    scene.resultDim.handler?.();
-
-    expect(scene.resultRows.slice(0, 3).map((row) => row.visible)).toEqual([true, true, true]);
-    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([1, 1, 1]);
-    expect(scene.resultRows.slice(0, 3).map((row) => row.text)).toEqual(settled);
-  });
-
-  it('retires the pending beats when it is skipped', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-    scene.showResult();
-
-    scene.resultDim.handler?.();
-
-    expect(scene.timers.every((timer) => timer.removed)).toBe(true);
-    expect(scene.resultDim.interactive).toBe(false);
-  });
-
-  it('does not run for a result merely rendered on arrival', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら');
-
-    scene.showResult(false);
-
-    expect(scene.timers).toEqual([]);
-    expect(scene.resultRows.slice(0, 2).map((row) => row.visible)).toEqual([true, true]);
-    expect(scene.resultRows.slice(0, 2).map((row) => row.alpha)).toEqual([1, 1]);
-  });
-
-  it('survives a font repaint, keeping the beats it has left', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら', 'かい');
-    scene.showResult();
-
-    scene.showResult();
-
-    expect(scene.timers.some((timer) => !timer.removed)).toBe(true);
-    expect(scene.resultRows.slice(0, 3).map((row) => row.alpha)).toEqual([0, 0, 0]);
-
-    scene.runClock();
-
-    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
-  });
-
-  it('reveals the repainted name when the subset lands mid-ceremony', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら');
-    scene.showResult();
-    scene.state.players[1].name = 'さくらこ';
-
-    scene.showResult();
-    scene.runClock();
-
-    expect(scene.resultRows[1].text).toContain('さくらこ');
-  });
-
-  it('ends when the panel closes, releasing the skip’s hit area', () => {
-    const { setResultActive: _stubbed, ...rest } = fakeCeremonyScene('ひろ', 'さくら');
-    const live = {
-      ...rest,
-      setResultActive: LifeScene.prototype['setResultActive'],
-      resultInner: (() => {
-        const inner = {
-          setAlpha: () => inner,
-          setScale: () => inner,
-        };
-        return inner;
-      })(),
-      resetButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
-      toMenuButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
-      resultUi: { visible: true, setVisible: vi.fn() },
-      closeCoveredStatus: vi.fn(),
-      closeCoveredHand: vi.fn(),
-      closeCoveredPause: vi.fn(),
-      refreshBoardButtons: vi.fn(),
-      silenceBgm: vi.fn(),
-      ceremonyRows: [
-        { row: 0, entry: { rank: 1, name: 'ひろ', badges: '', total: 5, mine: false } },
-      ],
-    };
-    live.resultDim.setInteractive();
-
-    live.setResultActive(false);
-
-    expect(live.resultDim.interactive).toBe(false);
-    expect(live.ceremonyRows).toEqual([]);
-  });
-
-  it('stops the winner’s confetti even though the ceremony ends first', () => {
-    const scene = fakeCeremonyScene('ひろ', 'さくら');
-
-    scene.showResult();
-    scene.runClock();
-
-    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
-    expect(scene.confetti.stop).toHaveBeenCalled();
-  });
-
-  it('stops the confetti when the panel closes mid-celebration', () => {
-    const { setResultActive: _stubbed, ...rest } = fakeCeremonyScene('ひろ', 'さくら');
-    const live = {
-      ...rest,
-      setResultActive: LifeScene.prototype['setResultActive'],
-      resultInner: (() => {
-        const inner = { setAlpha: () => inner, setScale: () => inner };
-        return inner;
-      })(),
-      resetButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
-      toMenuButton: { setInteractive: () => ({}), disableInteractive: () => ({}) },
-      resultUi: { visible: true, setVisible: vi.fn() },
-      closeCoveredStatus: vi.fn(),
-      closeCoveredHand: vi.fn(),
-      closeCoveredPause: vi.fn(),
-      refreshBoardButtons: vi.fn(),
-      silenceBgm: vi.fn(),
-    };
-    live.confetti.start();
-
-    live.setResultActive(false);
-
-    expect(live.confetti.stop).toHaveBeenCalled();
-  });
-
-  it('terminates on a solo table', () => {
-    const scene = fakeCeremonyScene('ひろ');
-
-    scene.showResult();
-    scene.runClock();
-
-    expect(scene.resultRows[0].visible).toBe(true);
-    expect(scene.confetti.start).toHaveBeenCalledTimes(1);
   });
 });
 
