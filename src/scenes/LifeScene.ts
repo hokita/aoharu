@@ -96,6 +96,7 @@ import {
 import { commitRoom, subscribeRoom } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { turnPlan } from '../ui/life/turnPlan';
 import { handPanel, targetOptions } from '../ui/lifeCards';
 import {
   addPressEffect,
@@ -126,7 +127,6 @@ import {
   STRESS_NOTE,
   signed,
   type TapPhase,
-  turnKind,
 } from '../ui/lifeEvent';
 import {
   FEET_UNITS,
@@ -929,20 +929,6 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  private isSameTurn(log: TurnLog, stage: number): boolean {
-    const drawn = this.state?.last;
-    if (drawn === null || drawn === undefined) return false;
-
-    return (
-      (drawn.advancedFrom ?? this.state?.stage) === (log.advancedFrom ?? stage) &&
-      turnKind(drawn) === turnKind(log) &&
-      drawn.player === log.player &&
-      drawn.from === log.from &&
-      drawn.to === log.to &&
-      drawn.roll === log.roll
-    );
-  }
-
   private playTurn(state: LifeState, done: () => void): void {
     const log = state.last;
     if (log === null) {
@@ -951,45 +937,46 @@ export class LifeScene extends Phaser.Scene {
       return;
     }
 
-    if (this.isSameTurn(log, state.stage)) {
-      this.state = state;
-      if (revealStep(log) >= 2) {
-        this.setEventActive(false);
-        this.finishTurn();
-      } else {
-        this.renderEventStats(state.players[log.player].stats, log.event ?? null);
-        this.renderEventPanel(log);
-        this.setEventActive(true);
-      }
-      done();
+    const plan = turnPlan(log, state.stage, this.state);
+    switch (plan) {
+      case 'final':
+      case 'reveal':
+        this.playStep(plan, log, state);
+        done();
+        return;
+      case 'card':
+        this.playCardUsed(log, state, done);
+        return;
+      case 'bought':
+        this.playCardBought(log, state, done);
+        return;
+      case 'rest':
+        this.playRested(log, state, done);
+        return;
+      case 'job':
+        this.playJobChosen(log, state, done);
+        return;
+      case 'exam':
+        this.playExamResult(log, state, done);
+        return;
+      case 'walk':
+        this.playWalk(log, state, done);
+    }
+  }
+
+  private playStep(plan: 'final' | 'reveal', log: TurnLog, state: LifeState): void {
+    this.state = state;
+    if (plan === 'final') {
+      this.setEventActive(false);
+      this.finishTurn();
       return;
     }
+    this.renderEventStats(state.players[log.player].stats, log.event ?? null);
+    this.renderEventPanel(log);
+    this.setEventActive(true);
+  }
 
-    if (log.card != null) {
-      this.playCardUsed(log, state, done);
-      return;
-    }
-
-    if (log.bought != null && log.roll === 0) {
-      this.playCardBought(log, state, done);
-      return;
-    }
-
-    if (log.rest != null) {
-      this.playRested(log, state, done);
-      return;
-    }
-
-    if (log.job != null) {
-      this.playJobChosen(log, state, done);
-      return;
-    }
-
-    if (log.exam != null) {
-      this.playExamResult(log, state, done);
-      return;
-    }
-
+  private playWalk(log: TurnLog, state: LifeState, done: () => void): void {
     const walkStage = log.advancedFrom ?? state.stage;
     const stageStale = this.drawnStage !== walkStage;
     if (stageStale) {
