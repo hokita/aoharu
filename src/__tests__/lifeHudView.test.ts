@@ -16,7 +16,34 @@ const table = () => stateOf(player('ひろ'), player('さくら'));
 const banner = (over: Partial<Parameters<typeof turnBanner>[0]> = {}) =>
   turnBanner({ state: table(), me: 0, stalled: false, waitingOn: 0, ...over });
 
+const revealing = (step: 0 | 1 | 2) => ({
+  ...table(),
+  turn: 1,
+  last: { player: 0, roll: 3, from: 0, to: 3, event: null, advancedFrom: null, step },
+});
+
 describe('turnBanner', () => {
+  it('keeps naming the roller while their move is still being revealed', () => {
+    expect(banner({ state: revealing(1), me: 0 })).toEqual({
+      text: 'あなたのばん',
+      size: 20,
+      portrait: 0,
+    });
+    expect(banner({ state: revealing(0), me: 1 })).toEqual({
+      text: 'ひろ のばん',
+      size: 20,
+      portrait: 0,
+    });
+  });
+
+  it('hands the banner to the next player once the reveal settles', () => {
+    expect(banner({ state: revealing(2), me: 1 })).toEqual({
+      text: 'あなたのばん',
+      size: 20,
+      portrait: 1,
+    });
+  });
+
   it('tells you it is your turn, in the large size', () => {
     expect(banner()).toEqual({ text: 'あなたのばん', size: 20, portrait: 0 });
   });

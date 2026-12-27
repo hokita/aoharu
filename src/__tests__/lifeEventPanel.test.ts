@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OverlayPanel } from '../ui/life/overlay';
 import { GAIN, LOSS } from '../ui/life/panelStyle';
 import { EventPanel, statCellCenter } from '../ui/life/panels/event';
-import { DAY_INK_CSS, DIM_INK_CSS } from '../ui/lifeChrome';
+import { DAY_INK_CSS } from '../ui/lifeChrome';
 import { TIER_GLOW, TIER_THEME } from '../ui/lifeTheme';
 import { fakeFxScene } from './support/fakeFxScene';
 import { fakeEventParts, fakeOverlayParts } from './support/lifeBuilders';
@@ -22,7 +22,33 @@ function setup() {
 }
 
 describe('EventPanel.showStats', () => {
-  it('draws all six stats, not only the ones the event touched', () => {
+  it('draws only the stats the event moved, each with its value after the event', () => {
+    const { parts, event } = setup();
+
+    event.showStats(applyEffects(START_STATS, { smart: 25, stress: 10 }), {
+      label: 'x',
+      effects: { smart: 25, stress: 10 },
+    });
+
+    expect(parts.statCells.map((cell) => [cell.value.text, cell.delta.text])).toEqual([
+      ['賢さ 25', '+25'],
+      ['ストレス 10', '+10'],
+      ['', ''],
+      ['', ''],
+      ['', ''],
+      ['', ''],
+    ]);
+  });
+
+  it('keeps a stat the event named even when it did not move', () => {
+    const { parts, event } = setup();
+
+    event.showStats(START_STATS, { label: 'x', effects: { smart: 0 } });
+
+    expect([parts.statCells[0].value.text, parts.statCells[0].delta.text]).toEqual(['賢さ 0', '0']);
+  });
+
+  it('draws every moved stat in ink', () => {
     const { parts, event } = setup();
 
     event.showStats(applyEffects(START_STATS, { money: 300 }), {
@@ -30,27 +56,7 @@ describe('EventPanel.showStats', () => {
       effects: { money: 300 },
     });
 
-    expect(parts.statCells.map((cell) => cell.value.text)).toEqual([
-      'お金 400',
-      '賢さ 0',
-      '美容 0',
-      '芸術 0',
-      '運動 0',
-      'ストレス 0',
-    ]);
-  });
-
-  it('hangs a signed delta off the stats the event moved, and nothing off the rest', () => {
-    const { parts, event } = setup();
-
-    event.showStats(applyEffects(START_STATS, { money: 300, stress: -10 }), {
-      label: 'x',
-      effects: { money: 300, stress: -10 },
-    });
-
-    expect(parts.statCells[0].delta).toMatchObject({ text: '+300', visible: true });
-    expect(parts.statCells[5].delta.text).toBe('-10');
-    expect(parts.statCells[1].delta).toMatchObject({ text: '', visible: false });
+    expect(parts.statCells[0].value.color).toBe(DAY_INK_CSS);
   });
 
   it('colours a delta by whether it is good news, not by its sign', () => {
@@ -62,19 +68,7 @@ describe('EventPanel.showStats', () => {
     });
 
     expect(parts.statCells[0].delta.color).toBe(LOSS);
-    expect(parts.statCells[5].delta.color).toBe(GAIN);
-  });
-
-  it('dims the stats the event left alone', () => {
-    const { parts, event } = setup();
-
-    event.showStats(applyEffects(START_STATS, { money: 300 }), {
-      label: 'x',
-      effects: { money: 300 },
-    });
-
-    expect(parts.statCells[0].value.color).toBe(DAY_INK_CSS);
-    expect(parts.statCells[1].value.color).toBe(DIM_INK_CSS);
+    expect(parts.statCells[1].delta.color).toBe(GAIN);
   });
 
   it('rewrites every cell on a second event', () => {
@@ -89,8 +83,11 @@ describe('EventPanel.showStats', () => {
       effects: { smart: 25 },
     });
 
-    expect(parts.statCells[0].delta).toMatchObject({ text: '', visible: false });
-    expect(parts.statCells[1].delta.text).toBe('+25');
+    expect([parts.statCells[0].value.text, parts.statCells[0].delta.text]).toEqual([
+      '賢さ 25',
+      '+25',
+    ]);
+    expect(parts.statCells[1].value.text).toBe('');
   });
 
   it('writes the crowd line for an interaction event, and blanks it otherwise', () => {
@@ -269,8 +266,8 @@ describe('EventPanel.burst', () => {
 });
 
 describe('statCellCenter', () => {
-  it('puts each stat in its own cell of the two-column grid on the card', () => {
-    const centers = STAT_KEYS.map((key) => statCellCenter(key));
+  it('gives each slot its own cell of the two-column grid, filling across then down', () => {
+    const centers = STAT_KEYS.map((_, slot) => statCellCenter(slot));
     expect(new Set(centers.map(({ x, y }) => `${x},${y}`)).size).toBe(STAT_KEYS.length);
     expect(centers[0].y).toBe(centers[1].y);
     expect(centers[0].x).toBeLessThan(centers[1].x);

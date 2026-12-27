@@ -91,8 +91,8 @@ describe('LifeFx', () => {
   it('flies each stat chip from its cell on the event card to its spot on the stat card, one after another', () => {
     const { fx, drawn, play } = setup();
     play([
-      { kind: 'deltaChip', stat: 'sport', amount: -25 },
-      { kind: 'deltaChip', stat: 'art', amount: 5 },
+      { kind: 'deltaChip', stat: 'sport', amount: -25, slot: 0 },
+      { kind: 'deltaChip', stat: 'art', amount: 5, slot: 2 },
     ]);
     const chips = of(drawn, 'chip');
     expect(chips.map(({ text, color }) => [text, color])).toEqual([
@@ -105,9 +105,9 @@ describe('LifeFx', () => {
     });
     expect(delays[1]).toBeGreaterThan(delays[0]);
 
-    expect([chips[0].sprite.x, chips[0].sprite.y]).toEqual([
-      statCellCenter('sport').x,
-      statCellCenter('sport').y,
+    expect([chips[1].sprite.x, chips[1].sprite.y]).toEqual([
+      statCellCenter(2).x,
+      statCellCenter(2).y,
     ]);
     const sport = fx.tweens.find((tween) => tween.config.targets === chips[0].sprite);
     expect([sport?.config.x, sport?.config.y]).toEqual([statSpot('sport').x, statSpot('sport').y]);
@@ -118,7 +118,7 @@ describe('LifeFx', () => {
 
   it('colours a stress rise as a loss', () => {
     const { drawn, play } = setup();
-    play([{ kind: 'deltaChip', stat: 'stress', amount: 10 }]);
+    play([{ kind: 'deltaChip', stat: 'stress', amount: 10, slot: 0 }]);
     expect(of(drawn, 'chip')[0].color).toBe(LOSS);
   });
 

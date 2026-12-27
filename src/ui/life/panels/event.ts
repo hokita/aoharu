@@ -1,12 +1,5 @@
 import type { LifeEvent, Tier } from '@aoharu/life-core';
-import {
-  isGain,
-  STAT_KEYS,
-  STAT_LABELS,
-  type StatKey,
-  type Stats,
-  statLines,
-} from '@aoharu/life-core';
+import { isGain, STAT_KEYS, STAT_LABELS, type Stats, statLines } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../../../gameConfig';
 import { type Repaintable, repaintText } from '../../fontReady';
@@ -34,12 +27,11 @@ const ICON_Y = -116;
 const FLIP_TILT = -10;
 const FLIP_DURATION = 420;
 
-export function statCellCenter(key: StatKey): { x: number; y: number } {
-  const index = STAT_KEYS.indexOf(key);
-  const column = index % GRID_COLUMNS;
+export function statCellCenter(slot: number): { x: number; y: number } {
+  const column = slot % GRID_COLUMNS;
   return {
     x: WIDTH / 2 + (GRID_LABEL_X[column] + GRID_DELTA_X[column]) / 2,
-    y: HEIGHT / 2 + GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)],
+    y: HEIGHT / 2 + GRID_ROW_Y[Math.floor(slot / GRID_COLUMNS)],
   };
 }
 
@@ -114,15 +106,15 @@ export class EventPanel {
   }
 
   showStats(stats: Stats, event: LifeEvent | null): void {
-    statLines(stats, event?.effects ?? {}).forEach((line, index) => {
-      const cell = this.parts.statCells[index];
-      cell.value
-        .setText(`${STAT_LABELS[line.key]} ${line.value}`)
-        .setColor(line.delta === null ? DIM : DAY_INK_CSS);
-      if (line.delta === null) {
+    const moved = statLines(stats, event?.effects ?? {}).filter((line) => line.delta !== null);
+    this.parts.statCells.forEach((cell, slot) => {
+      const line = moved[slot];
+      if (line?.delta == null) {
+        cell.value.setText('').setVisible(false);
         cell.delta.setText('').setVisible(false);
         return;
       }
+      cell.value.setText(`${STAT_LABELS[line.key]} ${line.value}`).setColor(DAY_INK_CSS);
       cell.delta
         .setText(signed(line.delta))
         .setColor(isGain(line.key, line.delta) ? GAIN : LOSS)
@@ -134,7 +126,7 @@ export class EventPanel {
   showPhase(view: EventPhaseView): void {
     const { statCells, others, next, nextLabel } = this.parts;
     for (const cell of statCells) {
-      cell.value.setVisible(view.showStats);
+      cell.value.setVisible(view.showStats && cell.value.text.length > 0);
       cell.delta.setVisible(view.showStats && cell.delta.text.length > 0);
     }
     others.setVisible(view.showStats && others.text.length > 0);

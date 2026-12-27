@@ -134,8 +134,8 @@ export class LifeFx<M extends FxMark> {
     });
   }
 
-  private chip({ stat, amount }: ChipCue, index: number): void {
-    const start = statCellCenter(stat);
+  private chip({ stat, amount, slot }: ChipCue, index: number): void {
+    const start = statCellCenter(slot);
     const color = isGain(stat, amount) ? GAIN : LOSS;
     const mark = this.painter.chip(
       start.x,

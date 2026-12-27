@@ -1,10 +1,22 @@
-import type { LifeEvent, RevealStep, Square, Tier, TurnLog } from '@aoharu/life-core';
+import type {
+  Effects,
+  LifeEvent,
+  RevealStep,
+  Square,
+  StatKey,
+  Tier,
+  TurnLog,
+} from '@aoharu/life-core';
 import { romanceMoment, STAT_KEYS, STAT_LABELS } from '@aoharu/life-core';
 import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
 import type { ToneSpec } from '../audio/sfx';
 
 export function signed(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);
+}
+
+export function namedStats(effects: Effects): StatKey[] {
+  return STAT_KEYS.filter((key) => effects[key] !== undefined);
 }
 
 export function othersLine(event: LifeEvent | null): string | null {
