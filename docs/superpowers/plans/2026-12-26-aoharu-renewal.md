@@ -12,6 +12,8 @@
 
 **Baseline:** origin/main `0a18e7d02f25f8d4ae772a27a38b155490d6a0bf` (2026-12-22 11:39 +0900, "deps: bump semver to 7.8.6 … (#99)"). Every file:line below refers to that SHA. Facts were checked on 2026-12-26.
 
+**Status (checked 2026-12-27 on origin/main `b169ac5`):** D1–D10 and D12–D19 approved 2026-12-27 with the recommended answers; D11 awaits user confirmation. Merged: C0 (#100 `f5d8f08`, which kept `plans/2026-11-22-audit-checks.md` because it still lists open ops checks), 1.1 (#101 `3c93ee7`), 1.2 (#102 `3ca8aaf`), 1.3 (#103 `b169ac5`). Line numbers in unmerged tasks still refer to `0a18e7d`; re-locate them before starting.
+
 ## Global Constraints
 
 - No code comments and no lint suppression. That rules out `biome-ignore`, `@ts-ignore`, `@ts-expect-error`, and rules turned off for one place (user CLAUDE.md).
@@ -281,12 +283,12 @@ graph LR
 
 | PR | Prerequisites | Can run in parallel with | Risk | Verification (red first) | Rollback |
 |---|---|---|---|---|---|
-| C0 hygiene | none | 0.1, 0.2 | low | CI `hygiene` job red on the tracked `.pyc` before `git rm --cached`; `tsc`, lint, 1,416 tests, build; knip clean | revert |
+| C0 hygiene (merged #100 `f5d8f08`) | none | 0.1, 0.2 | low | CI `hygiene` job red on the tracked `.pyc` before `git rm --cached`; `tsc`, lint, 1,416 tests, build; knip clean | revert |
 | 0.1 rules tests | none | C0, 0.2 | low | new emulator tests | revert |
 | 0.2 harness | none | C0, 0.1 | low | `harnessScenarios.test.ts` | revert |
-| 1.1 turnPlan | 0.2 | 1.2–1.5, 1.7 | med | `turnPlan.test.ts`, harness shots | revert |
-| 1.2 RoomSession | 0.2 | 1.1, 1.3–1.5, 1.7 | med | `roomSession.test.ts` (restore at 6,000 ms, stall at 10,000 ms, error state) | revert |
-| 1.3 LifeFx | 0.2 | 1.1, 1.2, 1.4, 1.5, 1.7 | med | `lifeFx.test.ts` (alpha and scale at rest) | revert |
+| 1.1 turnPlan (merged #101 `3c93ee7`) | 0.2 | 1.2–1.5, 1.7 | med | `turnPlan.test.ts`, harness shots | revert |
+| 1.2 RoomSession (merged #102 `3ca8aaf`) | 0.2 | 1.1, 1.3–1.5, 1.7 | med | `roomSession.test.ts` (restore at 6,000 ms, stall at 10,000 ms, error state) | revert |
+| 1.3 LifeFx (merged #103 `b169ac5`) | 0.2 | 1.1, 1.2, 1.4, 1.5, 1.7 | med | `lifeFx.test.ts` (alpha and scale at rest) | revert |
 | 1.4 panels | 0.2 | 1.1–1.3, 1.5, 1.7 | med | `lifePanels.test.ts` (interactivity toggles) | revert |
 | 1.5 parseRoom | none | all of Phase 1 | med | the 47 malformed cases run against `parseRoom(unknown)` | revert |
 | 1.7 split other files | none | all of Phase 1 | low | existing tests stay green; `wc -l` under 400 | revert |
@@ -302,15 +304,15 @@ graph LR
 
 **A separate small cleanup PR ahead of the plan: still recommended (D14), as C0 below.** It changes no behaviour. In files that Phase 1 rewrites, it only drops `export` keywords (`LifeScene.ts:173`, `lifeChrome.ts:9,12`), and it removes noise from every later diff. The test-hygiene items (bracket access, test casts, the override and the test file splits) are **not** in C0. They need the Phase 1 seams first, because 86 of the 104 bracket accesses reach into `LifeScene` through `lifeStatus.test.ts`.
 
-### Task C0: Repo hygiene (no behaviour change)
+### Task C0: Repo hygiene (no behaviour change) (merged #100 `f5d8f08`)
 
 **Files:** Delete `.github/scripts/__pycache__/test_check_action_pins.cpython-310.pyc`, `src/vite-env.d.ts`, and the 30 implemented docs (every file in `docs/superpowers/{plans,specs}/` except `plans/2026-12-26-aoharu-renewal.md`). Modify `.gitignore` (`__pycache__/`, `*.pyc`, `.DS_Store`, `coverage/`), `tsconfig.json` (`"types": ["vite/client", "node"]`), `src/firebase.ts:32-33` and `src/main.ts:56` (`Object.assign`), and `src/survey/main.ts:198` (delete the warn). Drop `export` from the 13 knip findings: `functions/src/core.ts:1-3`, `src/core/leaderboard.ts:2`, `src/core/life/romance.ts:4`, `src/core/tuning.ts:21`, `src/scenes/LifeScene.ts:173`, `src/ui/lifeChrome.ts:9,12`, `src/ui/menuLayout.ts:12`, `src/audio/music.ts:16`, `src/ui/lifeEvent.ts:27`, `src/ui/nameInput.ts:5`. Create `knip.json`. Modify `package.json` (devDependency `knip@6.58.0`, script `"knip": "knip --no-progress"`) and `.github/workflows/ci.yml` (new `hygiene` job).
 
-- [ ] **Step 1: Failing check.** Add the `hygiene` job with two steps: `test -z "$(git ls-files -ci --exclude-standard)"` (it fails while the `.pyc` is tracked under the new `.gitignore`) and `pnpm knip`, which fails on the 13 exports.
-- [ ] **Step 2:** Push to a draft branch, or run both commands locally. Expected: both fail and list the `.pyc` and the 13 exports.
-- [ ] **Step 3:** `git rm --cached` the `.pyc`, drop the 13 `export` keywords, apply the vite and `Object.assign` changes, delete the survey warn, and `git rm` the 30 docs.
-- [ ] **Step 4:** `pnpm lint && pnpm test && pnpm run build && pnpm --dir functions run build && pnpm knip` and the `git ls-files -ci` check all pass. `git grep -n "as unknown" -- src/firebase.ts src/main.ts` returns nothing.
-- [ ] **Step 5:** Commit as separate commits in one PR: `chore: untrack generated files and guard in CI`, `chore: drop vite-env reference for tsconfig types`, `refactor: remove the production as-unknown casts`, `chore: drop unused exports and add knip`, `docs: remove implemented plans and specs`.
+- [x] **Step 1: Failing check.** Add the `hygiene` job with two steps: `test -z "$(git ls-files -ci --exclude-standard)"` (it fails while the `.pyc` is tracked under the new `.gitignore`) and `pnpm knip`, which fails on the 13 exports.
+- [x] **Step 2:** Push to a draft branch, or run both commands locally. Expected: both fail and list the `.pyc` and the 13 exports.
+- [x] **Step 3:** `git rm --cached` the `.pyc`, drop the 13 `export` keywords, apply the vite and `Object.assign` changes, delete the survey warn, and `git rm` the 30 docs.
+- [x] **Step 4:** `pnpm lint && pnpm test && pnpm run build && pnpm --dir functions run build && pnpm knip` and the `git ls-files -ci` check all pass. `git grep -n "as unknown" -- src/firebase.ts src/main.ts` returns nothing.
+- [x] **Step 5:** Commit as separate commits in one PR: `chore: untrack generated files and guard in CI`, `chore: drop vite-env reference for tsconfig types`, `refactor: remove the production as-unknown casts`, `chore: drop unused exports and add knip`, `docs: remove implemented plans and specs`.
 
 Risk: low. Rollback: revert. Migration: none. Cost: $0. Deleting the docs loses no information that git history and PRs #3–#99 don't hold (D16).
 
@@ -355,36 +357,36 @@ A budget alert at $5/month (D11), a check of App Check metrics in the console, a
 
 Every task keeps behaviour unchanged, which the existing 1,416 tests and harness screenshots before and after confirm. Each task also moves the matching cases out of `lifeStatus.test.ts` (3,227 lines) into the new module's own test file, rewritten against the module's public API, and deletes the bracket accesses it replaces. The 86 bracket accesses in `lifeStatus.test.ts` are spread over Tasks 1.1–1.4. The other 18, in 7 files, go in Task 1.6.
 
-### Task 1.1: Pure turn-animation classifier
+### Task 1.1: Pure turn-animation classifier (merged #101 `3c93ee7`)
 
 **Files:** Create `src/core/life/turnPlan.ts` and `src/__tests__/turnPlan.test.ts`. Modify `src/scenes/LifeScene.ts:932-1018`.
 
 **Interfaces:** Produces `turnPlan(log: TurnLog, drawn: TurnLog | null, drawnStage: number, stage: number): 'final' | 'reveal' | 'card' | 'bought' | 'rest' | 'job' | 'exam' | 'walk'`.
 
-- [ ] **Step 1: Failing test.** For a `log` with `card` set, expect `'card'`. For `bought` with `roll === 0`, expect `'bought'`. For the same turn with `step 2`, expect `'final'`. For the same turn with `step 0`, expect `'reveal'`. For a plain spin, expect `'walk'`.
-- [ ] **Step 2:** `pnpm vitest run src/__tests__/turnPlan.test.ts` fails.
-- [ ] **Step 3:** Move the `isSameTurn` and branch order from `LifeScene.ts:932-1018` into `turnPlan`. `playTurn` then switches on the result.
-- [ ] **Step 4:** PASS, and the full `pnpm test` passes.
-- [ ] **Step 5:** Commit `refactor(life): extract turn animation classifier`.
+- [x] **Step 1: Failing test.** For a `log` with `card` set, expect `'card'`. For `bought` with `roll === 0`, expect `'bought'`. For the same turn with `step 2`, expect `'final'`. For the same turn with `step 0`, expect `'reveal'`. For a plain spin, expect `'walk'`.
+- [x] **Step 2:** `pnpm vitest run src/__tests__/turnPlan.test.ts` fails.
+- [x] **Step 3:** Move the `isSameTurn` and branch order from `LifeScene.ts:932-1018` into `turnPlan`. `playTurn` then switches on the result.
+- [x] **Step 4:** PASS, and the full `pnpm test` passes.
+- [x] **Step 5:** Commit `refactor(life): extract turn animation classifier`.
 
-### Task 1.2: Room session (net boundary)
+### Task 1.2: Room session (net boundary) (merged #102 `3ca8aaf`)
 
 **Files:** Create `src/net/roomSession.ts` and `src/__tests__/roomSession.test.ts`. Modify `src/scenes/LifeScene.ts:836-931,1149-1176,1226-1250` and `src/scenes/LifeLobbyScene.ts:127-131,275-280`.
 
 **Interfaces:** Produces `interface RoomBackend { subscribe(onRoom: (r: Room | null) => void, onError: (e: Error) => void): () => void; commit(next: Room, expectedVersion: number): Promise<boolean> }` and `createRoomSession(backend: RoomBackend, clock: () => number): RoomSession` with `commitOrRestore(next: Room, restore: () => void): void`, `stalled(waitingOnOther: boolean, animating: boolean, queued: number): boolean`, and `dispose(): void`. Phase 3 swaps the backend for `lifeAction`.
 
-- [ ] **Step 1: Failing tests.** `restore` is called once when `commit` resolves `false`. `restore` is called after 6,000 ms when the version hasn't moved (`COMMIT_STALLED_MS`, `LifeScene.ts:205`). `restore` is not called when a newer version arrives first. `stalled` becomes true at 10,000 ms (`STALL_MS`, `lifeStall.ts:1`).
-- [ ] **Steps 2–4:** fail, implement with a fake backend and clock, pass. `RoomSession` takes an `onFailure(kind: 'commit' | 'reset')` callback. The scenes render `せつぞくできません` from it, which replaces the three `console.warn` calls at `LifeScene.ts:1246,2570` and `LifeLobbyScene.ts:279`. Test: the reset failure calls `onFailure('reset')`.
-- [ ] **Step 5:** Commit `refactor(life): move room sync into RoomSession`.
+- [x] **Step 1: Failing tests.** `restore` is called once when `commit` resolves `false`. `restore` is called after 6,000 ms when the version hasn't moved (`COMMIT_STALLED_MS`, `LifeScene.ts:205`). `restore` is not called when a newer version arrives first. `stalled` becomes true at 10,000 ms (`STALL_MS`, `lifeStall.ts:1`).
+- [x] **Steps 2–4:** fail, implement with a fake backend and clock, pass. `RoomSession` takes an `onFailure(kind: 'commit' | 'reset')` callback. The scenes render `せつぞくできません` from it, which replaces the three `console.warn` calls at `LifeScene.ts:1246,2570` and `LifeLobbyScene.ts:279`. Test: the reset failure calls `onFailure('reset')`.
+- [x] **Step 5:** Commit `refactor(life): move room sync into RoomSession`.
 
-### Task 1.3: Effects module
+### Task 1.3: Effects module (merged #103 `b169ac5`)
 
 **Files:** Create `src/ui/life/fx.ts` and `src/__tests__/lifeFx.test.ts`. Modify `LifeScene.ts:1271-1440` (dice and walk), `1703-1750` (splash), `2010-2093` (ceremony), and the emitters at `1846,2209,2217,2538`.
 
 **Interfaces:** Produces `createLifeFx(scene: Phaser.Scene, layers: { board: Container; overlay: Container }): LifeFx` with `throwDie(roll: number, done: () => void)`, `walk(token: Image, squares: number[], player: number, done: () => void)`, `burst(kind: 'star' | 'puff' | 'exam', x: number, y: number)`, `confetti(on: boolean)` and `stopAll()`. Also produces the pure `walkPath(from: number, to: number, player: number): {x: number; y: number}[]`.
 
-- [ ] **Step 1: Failing test.** `walkPath(3, 6, 0)` has length 3 and ends at `tokenCenter(6, 0)`. `stopAll` kills every tween it started (stub scene; memory: killTweensOf strands properties, so assert that alpha and scale end at rest).
-- [ ] **Steps 2–5:** fail, move the code, pass, commit `refactor(life): extract effects into LifeFx`.
+- [x] **Step 1: Failing test.** `walkPath(3, 6, 0)` has length 3 and ends at `tokenCenter(6, 0)`. `stopAll` kills every tween it started (stub scene; memory: killTweensOf strands properties, so assert that alpha and scale end at rest).
+- [x] **Steps 2–5:** fail, move the code, pass, commit `refactor(life): extract effects into LifeFx`.
 
 ### Task 1.4: Overlay panels
 
@@ -606,26 +608,26 @@ Cost: 1 listener on your own friends subcollection (at most 50 documents).
 | R12 | knip misreads dynamic use (Phaser scene keys, texture keys) as dead | low | low | knip only drops `export`; nothing is deleted without a failing build or test to prove it's unused |
 | R13 | Deleted docs held rationale someone still needs | low | low | git history and PR bodies keep it; README keeps the operational how-to |
 
-## 5. Decisions for the user (recommended answer first)
+## 5. Decisions (recommended answer first)
 
-| # | Decision | Recommended | Why | Trade-off |
-|---|---|---|---|---|
-| D1 | Phaser 4? | **Yes, after Phase 1** | v3 is frozen at 3.90; v4 filters are the effects toolkit; little exposure (1 mask, 7 tints) | one PR of renderer risk |
-| D2 | Rive or Spine? | **Neither for now** | no rigged art or animator; built-ins cover the requested effects | no skeletal characters; Spine if that changes |
-| D3 | Online backend | **Firestore + callable functions** | fits ranking and friends queries, no new ops, $0 at launch scale | about 1 s fan-out latency, cold starts |
-| D4 | Presence | **RTDB `onDisconnect`** | official pattern, server-side disconnect detection | a second database in the project |
-| D5 | Identity | **Anonymous Auth + optional Google linking** | no sign-up friction, stable uid, linking keeps the uid | guests can lose data |
-| D6 | Sharing the reducer with functions | **pnpm workspace package `packages/life-core`** | one source of truth, already a pnpm workspace (`pnpm-workspace.yaml`) | deploy packaging must be checked |
-| D7 | Existing `rooms/life` at cutover | **Reset it and make it read-only** | ephemeral, 0 writes in 42 days | an in-progress game is lost (none expected) |
-| D8 | `minInstances` for `lifeAction` | **0 at launch, 1 if p95 latency exceeds 1.5 s** | no idle cost until it's needed | the first turn after idle is slow |
-| D9 | Legacy 青鳥 entries (5 rows, no uid) | **Keep until displaced** | no visible reset for players | they can never be claimed |
-| D10 | App Check enforcement | **After the debug token is registered and 7 days of metrics** | avoids a lockout | abuse stays possible meanwhile |
-| D11 | Budget alert | **$5/month alert on the project, if the spend cap from PR #18 doesn't already cover it** | 10x is about $6/month, so an alert means abuse or a bug | email noise if growth is real |
-| D12 | Name moderation | **Existing sanitizer plus a small blocklist; no free-text chat** | friends and ranking show names to strangers | blocklists miss things |
-| D13 | Release 人生ゲーム from `?debug=true` | **After Phase 3** | the current room is unsafe in public (§0.3) | online play waits for the cutover |
-| D14 | A separate cleanup PR ahead of the plan? | **Yes: C0** (untrack the `.pyc` + `.gitignore` + CI check, vite reference, the 2 production casts, 13 `export`s + knip in CI, the 30 stale docs, the survey warn) | no behaviour change, independent of every phase, removes noise from later diffs | the test-hygiene items wait for the Phase 1 seams (Task 1.6) |
-| D15 | How to parse room documents | **Hand-written guards in `life-core`, each under 40 lines** | reuses today's `isRenderable` checks, no new dependency in the client bundle or functions, one implementation for client and server | more lines than a schema library such as valibot or zod |
-| D16 | Stale docs | **Delete all 30 implemented plans and specs** | nothing links to them outside `docs/`; git and PRs #3–#99 keep them | rationale lives only in history (README keeps the how-to) |
-| D17 | Browser `console.warn` | **Remove all 5; keep the 7 CLI outputs in `scripts/audit`** | no log collection exists, so the warns reach nobody; failures become visible UI states | less devtools detail until a real logger such as Sentry is chosen |
-| D18 | Dead-code gate | **knip 6.58.0 in CI (default mode); production mode as a review list** | catches new unused exports mechanically | `knip.json` to maintain |
-| D19 | File-size limit | **CI gate at 400 lines after Task 1.6** | stops the next 3,000-line scene | some cohesive data tables need splitting too (`board.ts`) |
+| # | Decision | Recommended | Why | Trade-off | Status |
+|---|---|---|---|---|---|
+| D1 | Phaser 4? | **Yes, after Phase 1** | v3 is frozen at 3.90; v4 filters are the effects toolkit; little exposure (1 mask, 7 tints) | one PR of renderer risk | approved 2026-12-27 |
+| D2 | Rive or Spine? | **Neither for now** | no rigged art or animator; built-ins cover the requested effects | no skeletal characters; Spine if that changes | approved 2026-12-27 |
+| D3 | Online backend | **Firestore + callable functions** | fits ranking and friends queries, no new ops, $0 at launch scale | about 1 s fan-out latency, cold starts | approved 2026-12-27 |
+| D4 | Presence | **RTDB `onDisconnect`** | official pattern, server-side disconnect detection | a second database in the project | approved 2026-12-27 |
+| D5 | Identity | **Anonymous Auth + optional Google linking** | no sign-up friction, stable uid, linking keeps the uid | guests can lose data | approved 2026-12-27 |
+| D6 | Sharing the reducer with functions | **pnpm workspace package `packages/life-core`** | one source of truth, already a pnpm workspace (`pnpm-workspace.yaml`) | deploy packaging must be checked | approved 2026-12-27 |
+| D7 | Existing `rooms/life` at cutover | **Reset it and make it read-only** | ephemeral, 0 writes in 42 days | an in-progress game is lost (none expected) | approved 2026-12-27 |
+| D8 | `minInstances` for `lifeAction` | **0 at launch, 1 if p95 latency exceeds 1.5 s** | no idle cost until it's needed | the first turn after idle is slow | approved 2026-12-27 |
+| D9 | Legacy 青鳥 entries (5 rows, no uid) | **Keep until displaced** | no visible reset for players | they can never be claimed | approved 2026-12-27 |
+| D10 | App Check enforcement | **After the debug token is registered and 7 days of metrics** | avoids a lockout | abuse stays possible meanwhile | approved 2026-12-27 |
+| D11 | Budget alert | **$5/month alert on the project, if the spend cap from PR #18 doesn't already cover it** | 10x is about $6/month, so an alert means abuse or a bug | email noise if growth is real | awaiting user confirmation (conflicts with the standing no-budgets rule) |
+| D12 | Name moderation | **Existing sanitizer plus a small blocklist; no free-text chat** | friends and ranking show names to strangers | blocklists miss things | approved 2026-12-27 |
+| D13 | Release 人生ゲーム from `?debug=true` | **After Phase 3** | the current room is unsafe in public (§0.3) | online play waits for the cutover | approved 2026-12-27 |
+| D14 | A separate cleanup PR ahead of the plan? | **Yes: C0** (untrack the `.pyc` + `.gitignore` + CI check, vite reference, the 2 production casts, 13 `export`s + knip in CI, the 30 stale docs, the survey warn) | no behaviour change, independent of every phase, removes noise from later diffs | the test-hygiene items wait for the Phase 1 seams (Task 1.6) | approved 2026-12-27 |
+| D15 | How to parse room documents | **Hand-written guards in `life-core`, each under 40 lines** | reuses today's `isRenderable` checks, no new dependency in the client bundle or functions, one implementation for client and server | more lines than a schema library such as valibot or zod | approved 2026-12-27 |
+| D16 | Stale docs | **Delete all 30 implemented plans and specs** | nothing links to them outside `docs/`; git and PRs #3–#99 keep them | rationale lives only in history (README keeps the how-to) | approved 2026-12-27 |
+| D17 | Browser `console.warn` | **Remove all 5; keep the 7 CLI outputs in `scripts/audit`** | no log collection exists, so the warns reach nobody; failures become visible UI states | less devtools detail until a real logger such as Sentry is chosen | approved 2026-12-27 |
+| D18 | Dead-code gate | **knip 6.58.0 in CI (default mode); production mode as a review list** | catches new unused exports mechanically | `knip.json` to maintain | approved 2026-12-27 |
+| D19 | File-size limit | **CI gate at 400 lines after Task 1.6** | stops the next 3,000-line scene | some cohesive data tables need splitting too (`board.ts`) | approved 2026-12-27 |
