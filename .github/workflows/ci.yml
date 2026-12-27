@@ -43,6 +43,9 @@ jobs:
       - name: Unused code and dependencies
         run: pnpm knip
 
+      - name: Files stay under 400 lines
+        run: pnpm check:size
+
       - name: Test
         run: pnpm test
 
