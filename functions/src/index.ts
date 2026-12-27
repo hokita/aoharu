@@ -3,7 +3,8 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { applyScore, type Entry, isValidScore, sanitizeName } from './core';
+import { isValidScore, sanitizeName } from './core';
+import { recordRun } from './scores';
 
 const GAME_KEYS = new Set(['bird']);
 const REGION = 'asia-northeast1';
@@ -14,6 +15,10 @@ const db = getFirestore();
 logger.info('runtime', { node: process.version });
 
 export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (uid === undefined) {
+    throw new HttpsError('unauthenticated', 'sign in first');
+  }
   const data = (request.data ?? {}) as Record<string, unknown>;
 
   const gameKey = data.gameKey;
@@ -27,14 +32,5 @@ export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (re
   if (name === null) {
     throw new HttpsError('invalid-argument', 'invalid name');
   }
-  const score = data.score;
-
-  const ref = db.collection('leaderboards').doc(gameKey);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const entries = (snap.data()?.entries ?? []) as Entry[];
-    const result = applyScore(entries, { name, score, at: Date.now() });
-    if (result.qualified) tx.set(ref, { entries: result.entries });
-    return result;
-  });
+  return recordRun(db, { gameKey, uid, name, score: data.score, now: Date.now() });
 });

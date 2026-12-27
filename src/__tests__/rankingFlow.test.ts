@@ -5,9 +5,14 @@ import type { Entry } from '../core/leaderboard';
 const submitScoreOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
+const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
 
 vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
+vi.mock('../core/playerName', () => ({
+  loadPlayerName: () => playerName.stored,
+  savePlayerName: (name: string) => playerName.saved.push(name),
+}));
 vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 
@@ -31,6 +36,8 @@ function fakeScene(board: Entry[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  playerName.stored = '';
+  playerName.saved = [];
 });
 
 describe('runRankingFlow submit caching', () => {
@@ -101,5 +108,57 @@ describe('runRankingFlow stale fetch re-arm', () => {
 
     expect(scene.topPromise).toBe(fresh);
     expect(fetchTop).not.toHaveBeenCalled();
+  });
+});
+
+describe('runRankingFlow records every valid run', () => {
+  const full = [80, 70, 60, 50, 40].map((score, i) => entry(`p${i}`, score));
+
+  it('submits a run below the top five under the stored name without prompting', async () => {
+    const scene = fakeScene(full);
+    playerName.stored = 'とり';
+    submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
+
+    await scene.runRankingFlow(25);
+
+    expect(promptName).not.toHaveBeenCalled();
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり');
+  });
+
+  it('prompts on the first run when no name is stored, then saves it', async () => {
+    const scene = fakeScene(full);
+    promptName.mockResolvedValue('あお');
+    submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
+
+    await scene.runRankingFlow(25);
+
+    expect(promptName).toHaveBeenCalledWith({ label: 'なまえを入力', value: '' });
+    expect(playerName.saved).toEqual(['あお']);
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'あお');
+  });
+
+  it('offers the stored name in the prompt for a top-five run', async () => {
+    const scene = fakeScene(full);
+    playerName.stored = 'とり';
+    promptName.mockResolvedValue('とり');
+    submitScoreOnline.mockResolvedValue({ qualified: true, entries: full, best: 90 });
+
+    await scene.runRankingFlow(90);
+
+    expect(promptName).toHaveBeenCalledWith({ value: 'とり' });
+  });
+
+  it('keeps quiet when a background save fails, but reports a failed prompted one', async () => {
+    const quiet = fakeScene(full);
+    playerName.stored = 'とり';
+    submitScoreOnline.mockRejectedValue(new Error('offline'));
+
+    await quiet.runRankingFlow(25);
+    expect(quiet.rankingStatus.setText).not.toHaveBeenCalled();
+
+    const prompted = fakeScene(full);
+    promptName.mockResolvedValue('とり');
+    await prompted.runRankingFlow(90);
+    expect(prompted.rankingStatus.setText).toHaveBeenCalledWith('とうろくに失敗しました');
   });
 });

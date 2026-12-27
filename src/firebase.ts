@@ -61,18 +61,24 @@ export async function fetchTop(gameKey: string): Promise<Entry[]> {
 export interface SubmitResult {
   qualified: boolean;
   entries: Entry[];
+  best: number;
 }
 
-export async function submitScoreOnline(
+async function callAuthed<Request, Response>(name: string, data: Request): Promise<Response> {
+  await currentUid();
+  return (await httpsCallable<Request, Response>(fns, name)(data)).data;
+}
+
+export function submitScoreOnline(
   gameKey: string,
   score: number,
   name: string,
 ): Promise<SubmitResult> {
-  const call = httpsCallable<{ gameKey: string; score: number; name: string }, SubmitResult>(
-    fns,
-    'submitScore',
-  );
-  return (await call({ gameKey, score, name })).data;
+  return callAuthed<{ gameKey: string; score: number; name: string }, SubmitResult>('submitScore', {
+    gameKey,
+    score,
+    name,
+  });
 }
 
 const roomRef = doc(db, 'rooms', 'life');

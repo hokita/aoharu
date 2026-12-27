@@ -50,3 +50,11 @@ export function sanitizeField(raw: string, max: number): string | null {
 export function sanitizeName(raw: string): string | null {
   return sanitizeField(raw, MAX_NAME_LENGTH);
 }
+
+export type Submission = 'skip' | 'ranked' | 'name' | 'silent';
+
+export function submissionFor(entries: Entry[], score: number, storedName: string): Submission {
+  if (!Number.isInteger(score) || score < 1 || score > MAX_SCORE) return 'skip';
+  if (qualifies(entries, score)) return 'ranked';
+  return sanitizeName(storedName) === null ? 'name' : 'silent';
+}
