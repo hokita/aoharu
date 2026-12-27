@@ -1,11 +1,16 @@
+import type { LifeState, RevealStep, TurnLog } from '@aoharu/life-core';
+import {
+  examBarText,
+  GOAL_INDEX,
+  JOB_STAGE,
+  JOBS,
+  parseRoom,
+  STAGE_NAMES,
+  START_STATS,
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToneSpec } from '../audio/sfx';
-import { GOAL_INDEX, STAGE_NAMES } from '../core/life/board';
-import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
-import { JOB_STAGE, JOBS } from '../core/life/jobs';
-import { parseRoom } from '../core/life/parse';
-import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
-import { START_STATS } from '../core/life/stats';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { Tumble } from '../ui/life/controls/tumble';
 import type { CounterConfig, TweenConfig } from '../ui/life/fxScene';

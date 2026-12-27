@@ -1,7 +1,5 @@
+import type { LifeEvent, LifeState, Stats, Tier, TurnLog } from '@aoharu/life-core';
 import type { ToneSpec } from '../../../audio/sfx';
-import type { LifeEvent, Tier } from '../../../core/life/board';
-import type { LifeState, TurnLog } from '../../../core/life/state';
-import type { Stats } from '../../../core/life/stats';
 import type { SpinMode } from '../../lifeDice';
 import type { Walker } from '../walk';
 

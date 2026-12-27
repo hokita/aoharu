@@ -10,12 +10,13 @@ import {
   canRestNow,
   canUseCards,
   isMyTurn,
+  type LifeState,
   mustChooseJob,
   mustExamNow,
   type Room,
   resetRoom,
-} from '../../../core/life/room';
-import { type LifeState, rollRoulette } from '../../../core/life/state';
+  rollRoulette,
+} from '@aoharu/life-core';
 import type { RoomSession } from '../../../net/roomSession';
 import type { CardMove } from '../panels/hand';
 import type { EventReveal } from './eventReveal';

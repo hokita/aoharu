@@ -1,7 +1,6 @@
+import type { Player } from '@aoharu/life-core';
+import { CHOOSE_TITLE, canChoose, JOBS, requirementText } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { CHOOSE_TITLE, canChoose, JOBS, requirementText } from '../../../core/life/jobs';
-import type { Player } from '../../../core/life/state';
 import { WIDTH } from '../../../gameConfig';
 import { addPressEffect, makeButton } from '../../lifeChrome';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';

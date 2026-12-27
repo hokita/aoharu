@@ -1,4 +1,4 @@
-import { type LifeState, revealStep, type TurnLog } from '../../core/life/state';
+import { type LifeState, revealStep, type TurnLog } from '@aoharu/life-core';
 import { turnKind } from '../lifeEvent';
 
 export type TurnPlan = 'final' | 'reveal' | 'card' | 'bought' | 'rest' | 'job' | 'exam' | 'walk';

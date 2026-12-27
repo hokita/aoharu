@@ -1,21 +1,21 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   billAmount,
   buyPrice,
   CARDS,
   cardById,
+  createLife,
   deckFor,
   drawCard,
   forcedRollOf,
   HAND_CAP,
   handOf,
+  type LifeState,
   MAX_ROLL_DELTA,
   rollDeltaOf,
   shieldOf,
   stressAmount,
-} from '../core/life/cards';
-import { createLife, type LifeState } from '../core/life/state';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 import { handPanel, targetOptions } from '../ui/lifeCards';
 
 describe('CARDS', () => {

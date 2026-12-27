@@ -1,4 +1,4 @@
-import type { Room } from '../core/life/room';
+import type { Room } from '@aoharu/life-core';
 
 export const COMMIT_STALLED_MS = 6000;
 

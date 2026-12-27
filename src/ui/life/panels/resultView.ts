@@ -1,7 +1,5 @@
-import { awardBadge } from '../../../core/life/awards';
-import { childrenOf, familyBadge, partnerOf } from '../../../core/life/romance';
-import { rankPlayers } from '../../../core/life/room';
-import type { LifeState } from '../../../core/life/state';
+import type { LifeState } from '@aoharu/life-core';
+import { awardBadge, childrenOf, familyBadge, partnerOf, rankPlayers } from '@aoharu/life-core';
 import type { ResultRow } from '../../lifeResult';
 import { RANK_MEDAL_TINTS } from '../../lifeTheme';
 

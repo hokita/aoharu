@@ -1,8 +1,6 @@
+import type { LifeState } from '@aoharu/life-core';
+import { START_STATS, UNIVERSITY_STAGE } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { UNIVERSITY_STAGE } from '../core/life/exam';
-import type { LifeState } from '../core/life/state';
-import { START_STATS } from '../core/life/stats';
 import { EventReveal } from '../ui/life/table/eventReveal';
 import { createTable, type LifeTable } from '../ui/life/table/lifeTable';
 import { PanelDeck } from '../ui/life/table/panelDeck';

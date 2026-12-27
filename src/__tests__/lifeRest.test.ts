@@ -1,9 +1,16 @@
+import {
+  canRest,
+  createLife,
+  JOB_STAGE,
+  type LifeState,
+  REST_STRESS_MIN,
+  reduce,
+  restRelief,
+  STAGES,
+  STRESS_LIMIT,
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { REST_STRESS_MIN, restRelief, STAGES, STRESS_LIMIT } from '../core/life/board';
-import { UNIVERSITY_STAGE } from '../core/life/exam';
-import { JOB_STAGE } from '../core/life/jobs';
-import { canRest, createLife, type LifeState, reduce } from '../core/life/state';
 
 function match(): LifeState {
   return createLife(['あなた', 'ともだち']);

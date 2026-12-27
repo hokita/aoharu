@@ -1,6 +1,5 @@
+import { createRoom } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { createRoom } from '../core/life/room';
 
 vi.hoisted(() => vi.stubGlobal('self', {}));
 

@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
-
+import { STAGE_NAMES, TIERS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { STAGE_NAMES, TIERS } from '../core/life/board';
 
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
 

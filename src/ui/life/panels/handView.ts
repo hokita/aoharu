@@ -1,5 +1,5 @@
-import type { CardKind } from '../../../core/life/cards';
-import { type LifeState, ROULETTE_MAX } from '../../../core/life/state';
+import type { CardKind } from '@aoharu/life-core';
+import { type LifeState, ROULETTE_MAX } from '@aoharu/life-core';
 import { handPanel, targetOptions } from '../../lifeCards';
 
 export type HandMode = 'hand' | 'target' | 'face';

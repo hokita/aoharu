@@ -1,6 +1,6 @@
-import { trimToCodePoints } from '../leaderboard';
 import { AWARD_BONUS, type Award, awardsOf } from './awards';
 import { GOAL_INDEX } from './board';
+import { trimToCodePoints } from './leaderboard';
 import { MAX_TEXT_LENGTH, SEAT_COUNT } from './limits';
 import { parseLifeState } from './parse';
 import { CHILD_BONUS, childrenOf } from './romance';

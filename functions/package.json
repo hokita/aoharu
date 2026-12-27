@@ -5,13 +5,16 @@
   "main": "lib/index.js",
   "engines": { "node": "24" },
   "volta": { "extends": "../package.json" },
-  "scripts": { "build": "tsc" },
+  "scripts": {
+    "build": "tsc && esbuild src/index.ts --bundle --platform=node --target=node24 --format=cjs --sourcemap --external:firebase-admin --external:firebase-functions --outfile=lib/index.js"
+  },
   "dependencies": {
     "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "esbuild": "^0.25.12",
     "typescript": "^5.6.0"
   }
 }

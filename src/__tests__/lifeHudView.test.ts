@@ -1,8 +1,14 @@
+import {
+  CHOOSING_SUFFIX,
+  EXAM_SUFFIX,
+  JOB_STAGE,
+  jobById,
+  STAGE_NAMES,
+  STALLED_SUFFIX,
+  STRESS_LIMIT,
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { STAGE_NAMES, STALLED_SUFFIX, STRESS_LIMIT } from '../core/life/board';
-import { EXAM_SUFFIX, UNIVERSITY_STAGE } from '../core/life/exam';
-import { CHOOSING_SUFFIX, JOB_STAGE, jobById } from '../core/life/jobs';
 import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
 import { player, stateOf } from './support/lifeBuilders';
 

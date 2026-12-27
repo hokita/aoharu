@@ -9,7 +9,7 @@ vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName }));
 
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
-const { createRoom } = await import('../core/life/room');
+const { createRoom } = await import('@aoharu/life-core');
 
 function fakeScene() {
   return {

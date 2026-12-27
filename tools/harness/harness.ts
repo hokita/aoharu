@@ -1,8 +1,5 @@
+import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-import { LIFE_GLYPHS } from '../../src/core/life/board';
-import { EXAM_GLYPHS } from '../../src/core/life/exam';
-import { JOB_GLYPHS } from '../../src/core/life/jobs';
-import { ROMANCE_GLYPHS } from '../../src/core/life/romance';
 import { HEIGHT, WIDTH } from '../../src/gameConfig';
 import { BirdScene } from '../../src/scenes/BirdScene';
 import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';

@@ -1,8 +1,6 @@
+import type { LifeState, TurnLog } from '@aoharu/life-core';
+import { BECAME_SUFFIX, cardById, jobById, STAT_LABELS } from '@aoharu/life-core';
 import { CARD, EXAM_FAIL, EXAM_PASS, TIER_STINGER } from '../../../audio/lifeSfx';
-import { cardById } from '../../../core/life/cards';
-import { BECAME_SUFFIX, jobById } from '../../../core/life/jobs';
-import type { LifeState, TurnLog } from '../../../core/life/state';
-import { STAT_LABELS } from '../../../core/life/stats';
 import { signed } from '../../lifeEvent';
 import type { PlaybackHost } from './host';
 import type { TurnSplashes } from './turnSplash';

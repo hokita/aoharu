@@ -11,6 +11,9 @@
     },
     "functions": {
       "entry": ["src/**/__tests__/**/*.{test,emulator}.ts"]
+    },
+    "packages/life-core": {
+      "includeEntryExports": true
     }
   }
 }

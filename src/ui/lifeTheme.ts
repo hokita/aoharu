@@ -1,5 +1,4 @@
-import type { Tier } from '../core/life/board';
-import type { StatKey } from '../core/life/stats';
+import type { StatKey, Tier } from '@aoharu/life-core';
 
 export const TIER_THEME: Record<
   Tier,

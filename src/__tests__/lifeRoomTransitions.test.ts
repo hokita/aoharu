@@ -1,9 +1,7 @@
-import { describe, expect, it } from 'vitest';
-
-import { AWARD_BONUS, AWARDS, type Award } from '../core/life/awards';
-import { GOAL_INDEX, REST_STRESS_MIN, restRelief } from '../core/life/board';
-import { CHILD_BONUS } from '../core/life/romance';
 import {
+  AWARD_BONUS,
+  AWARDS,
+  type Award,
   applyAdvance,
   applyBuy,
   applyChoose,
@@ -11,12 +9,14 @@ import {
   applyPlay,
   applyRest,
   applySpin,
+  CHILD_BONUS,
   canAdvance,
   canRestNow,
   canStart,
   canUseCards,
   claimSeat,
   createRoom,
+  GOAL_INDEX,
   isMatchLive,
   isMyTurn,
   isRenderable,
@@ -24,17 +24,20 @@ import {
   mustExamNow,
   nameAt,
   playerIndexOf,
+  REST_STRESS_MIN,
   type Room,
   rankPlayers,
   releaseSeat,
   resetRoom,
+  restRelief,
   SEAT_COUNT,
   SEAT_LABELS,
+  START_STATS,
   seatOf,
   seatOfPlayer,
   startMatch,
-} from '../core/life/room';
-import { START_STATS } from '../core/life/stats';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 import {
   atJobStage,
   atUniversity,

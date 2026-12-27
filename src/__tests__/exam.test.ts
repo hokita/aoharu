@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   EXAM_FACES,
   EXAM_GLYPHS,
@@ -12,11 +10,12 @@ import {
   examRequiredRoll,
   examRollText,
   FAILED_TEXT,
+  JOB_STAGE,
   PASSED_TEXT,
+  ROULETTE_MAX,
   UNIVERSITY_STAGE,
-} from '../core/life/exam';
-import { JOB_STAGE } from '../core/life/jobs';
-import { ROULETTE_MAX } from '../core/life/state';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 describe('UNIVERSITY_STAGE', () => {
   it('sits directly before the job stage', () => {

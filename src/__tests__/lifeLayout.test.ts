@@ -1,6 +1,5 @@
+import { STAGE_LENGTH } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { STAGE_LENGTH } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
   BODY_CENTER_DY,

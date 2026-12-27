@@ -1,4 +1,4 @@
-import type { Square } from '../../../core/life/board';
+import type { Square } from '@aoharu/life-core';
 import { badgeTexture, tileTexture } from '../../lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME, TIER_THEME } from '../../lifeTheme';
 

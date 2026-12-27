@@ -1,10 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-
+import { STAT_KEYS, TIERS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { TIERS } from '../core/life/board';
-import { STAT_KEYS } from '../core/life/stats';
 import { tileTexture } from '../ui/lifeTextures';
 import {
   CARD_THEME,

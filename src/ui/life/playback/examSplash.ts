@@ -1,6 +1,5 @@
+import { examBarLine, examRollText, FAILED_TEXT, PASSED_TEXT } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { examBarLine, examRollText, FAILED_TEXT, PASSED_TEXT } from '../../../core/life/exam';
 import { ACCENT_CSS, DIM_FLOAT_CSS, FLOAT_STROKE_CSS, floatStrokeWidth } from '../../lifeChrome';
 import { TEXT_STYLE } from '../panelStyle';
 import { starBurst } from '../particles';

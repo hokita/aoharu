@@ -1,6 +1,5 @@
+import type { Entry } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { Entry } from '../core/leaderboard';
 
 const submitScoreOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());

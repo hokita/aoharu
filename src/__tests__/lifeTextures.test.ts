@@ -1,6 +1,5 @@
+import { GOAL_INDEX, STAGE_LENGTH } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { GOAL_INDEX, STAGE_LENGTH } from '../core/life/board';
 import { tileCenter } from '../ui/lifeLayout';
 import {
   badgeTexture,

@@ -1,5 +1,4 @@
-import { MAX_NAME_LENGTH, sanitizeField } from './leaderboard';
-import { STAGE_NAMES, TIERS, type Tier } from './life/board';
+import { MAX_NAME_LENGTH, STAGE_NAMES, sanitizeField, TIERS, type Tier } from '@aoharu/life-core';
 
 export const MAX_TEXT_LENGTH = 20;
 

@@ -1,6 +1,5 @@
+import { STAGE_NAMES } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { STAGE_NAMES } from '../../../core/life/board';
 import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
 import { FEET_UNITS, HEAD_CENTER_UNITS, PAWN_HEIGHT, PAWN_SCALE } from '../../lifeLayout';

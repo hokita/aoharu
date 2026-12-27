@@ -1,5 +1,4 @@
-import { examBarText } from '../../../core/life/exam';
-import { mustChooseJob, mustExamNow } from '../../../core/life/room';
+import { examBarText, mustChooseJob, mustExamNow } from '@aoharu/life-core';
 import { boardButtons } from '../../lifeEvent';
 import type { Hittable } from '../overlay';
 import { jobChoices } from '../panels/job';

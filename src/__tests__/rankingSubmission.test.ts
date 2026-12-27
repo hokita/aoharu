@@ -1,6 +1,5 @@
+import { type Entry, submissionFor } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { type Entry, submissionFor } from '../core/leaderboard';
 
 const board = (scores: number[]): Entry[] =>
   scores.map((score, i) => ({ name: `p${i}`, score, at: 0 }));

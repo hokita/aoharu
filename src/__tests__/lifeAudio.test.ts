@@ -1,5 +1,5 @@
+import { STAGES, TIERS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
 import {
   BABY,
   CARD,
@@ -25,7 +25,6 @@ import {
   STAGE_THEMES,
 } from '../audio/music';
 import type { ToneSpec } from '../audio/sfx';
-import { STAGES, TIERS } from '../core/life/board';
 
 const cues: Record<string, { tones: ToneSpec[]; within: number }> = {
   TICK: { tones: TICK, within: 0.12 },

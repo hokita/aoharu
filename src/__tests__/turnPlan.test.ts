@@ -1,7 +1,6 @@
+import type { RevealStep, TurnLog } from '@aoharu/life-core';
+import { GOAL_INDEX } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { GOAL_INDEX } from '../core/life/board';
-import type { RevealStep, TurnLog } from '../core/life/state';
 import { turnPlan } from '../ui/life/turnPlan';
 
 function spin(step: RevealStep, overrides: Partial<TurnLog> = {}): TurnLog {

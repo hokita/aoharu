@@ -1,6 +1,5 @@
+import { JOBS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { JOBS } from '../core/life/jobs';
 import { OverlayPanel } from '../ui/life/overlay';
 import { JobPanel, jobChoices } from '../ui/life/panels/job';
 import { fakeFxScene } from './support/fakeFxScene';

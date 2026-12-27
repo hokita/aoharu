@@ -1,26 +1,26 @@
-import { describe, expect, it } from 'vitest';
-
-import { GOAL_INDEX, restRelief, STAGES, TIERS } from '../core/life/board';
-import { MAX_ROLL_DELTA } from '../core/life/cards';
-import {
-  parseEvent,
-  parseLifeState,
-  parsePlayer,
-  parseRoom,
-  parseTurnLog,
-} from '../core/life/parse';
 import {
   applyAdvance,
   applyChoose,
   applyExam,
   applySpin,
   createRoom,
+  GOAL_INDEX,
   isRenderable,
+  MAX_ROLL_DELTA,
+  MAX_STAT_MAGNITUDE,
+  parseEvent,
+  parseLifeState,
+  parsePlayer,
+  parseRoom,
+  parseTurnLog,
   type Room,
+  restRelief,
   SEAT_COUNT,
-} from '../core/life/room';
-import { SEQ_CEILING } from '../core/life/state';
-import { MAX_STAT_MAGNITUDE } from '../core/life/stats';
+  SEQ_CEILING,
+  STAGES,
+  TIERS,
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 import {
   atJobStage,
   atUniversity,

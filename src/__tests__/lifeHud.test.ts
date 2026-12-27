@@ -1,6 +1,5 @@
+import { START_STATS, type Stats } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { START_STATS, type Stats } from '../core/life/stats';
 import { Header } from '../ui/life/hud/header';
 import { StatCard } from '../ui/life/hud/statCard';
 import { PAWN_TEXTURES } from '../ui/lifeTextures';

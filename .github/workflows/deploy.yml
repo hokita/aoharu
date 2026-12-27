@@ -58,6 +58,11 @@ jobs:
           node --version
           pnpm exec vitest run functions/src
 
+      - name: Load the functions bundle from a clean npm install, as Cloud Build does
+        run: |
+          pnpm --dir functions run build
+          pnpm check:functions-bundle
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: package.json

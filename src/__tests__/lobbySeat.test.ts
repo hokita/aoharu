@@ -1,5 +1,5 @@
+import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { LIFE_GLYPHS } from '../core/life/board';
 import { lobbyStatus, SIGNING_IN_TEXT, seatTappable } from '../ui/life/lobbySeat';
 
 const ready = { identified: true, offline: false, stale: false, holder: null, mine: false };

@@ -1,8 +1,8 @@
-import { trimToCodePoints } from '../leaderboard';
 import { GOAL_INDEX, type LifeEvent, STAGES, TIERS } from './board';
 import { cardById, HAND_CAP, MAX_ROLL_DELTA } from './cards';
 import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
+import { trimToCodePoints } from './leaderboard';
 import { MAX_CHILDREN, MAX_TEXT_LENGTH, SEAT_COUNT, tooLong } from './limits';
 import type { Room } from './room';
 import {

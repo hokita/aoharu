@@ -1,7 +1,5 @@
-import { describe, expect, it } from 'vitest';
-
-import { STAGES, TIERS } from '../core/life/board';
 import {
+  applyEffects,
   canChoose,
   drawJobEvent,
   JOB_GLYPHS,
@@ -10,8 +8,12 @@ import {
   type Job,
   jobById,
   requirementText,
-} from '../core/life/jobs';
-import { applyEffects, START_STATS, score } from '../core/life/stats';
+  STAGES,
+  START_STATS,
+  score,
+  TIERS,
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 const jobCases = JOBS.map((job) => [job.label, job] as const);
 
