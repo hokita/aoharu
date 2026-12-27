@@ -7,7 +7,11 @@ const promptName = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
 const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
 
-vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
+vi.mock('../firebase', () => ({
+  currentUid: () => Promise.resolve('me'),
+  fetchTop,
+  submitScoreOnline,
+}));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
@@ -160,5 +164,17 @@ describe('runRankingFlow records every valid run', () => {
     promptName.mockResolvedValue('とり');
     await prompted.runRankingFlow(90);
     expect(prompted.rankingStatus.setText).toHaveBeenCalledWith('とうろくに失敗しました');
+  });
+
+  it('saves quietly a run below my own best on a board with fewer than five players', async () => {
+    const small = [{ ...entry('とり', 30), uid: 'me' }, entry('p1', 20)];
+    const scene = fakeScene(small);
+    playerName.stored = 'とり';
+    submitScoreOnline.mockResolvedValue({ qualified: false, entries: small, best: 30 });
+
+    await scene.runRankingFlow(12);
+
+    expect(promptName).not.toHaveBeenCalled();
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 12, 'とり');
   });
 });

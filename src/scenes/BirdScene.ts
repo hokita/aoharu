@@ -30,7 +30,7 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
-import { fetchTop, submitScoreOnline } from '../firebase';
+import { currentUid, fetchTop, submitScoreOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
@@ -205,8 +205,9 @@ export class BirdScene extends Phaser.Scene {
     const myRun = this.runId;
     const pending = this.topPromise;
     let entries: Entry[];
+    let uid: string;
     try {
-      entries = await pending;
+      [entries, uid] = await Promise.all([pending, currentUid()]);
     } catch {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
@@ -221,7 +222,7 @@ export class BirdScene extends Phaser.Scene {
 
     this.renderRanking(entries);
     const stored = loadPlayerName();
-    const submission = submissionFor(entries, score, stored);
+    const submission = submissionFor(entries, uid, score, stored);
     if (submission === 'skip') return;
 
     const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
