@@ -5,26 +5,36 @@ import { GameOverPanel } from '../ui/birdOverlays';
 vi.mock('phaser', () => ({ default: {} }));
 
 function fakeRow() {
-  return {
+  const row = {
     text: '',
     color: '',
+    visible: false,
     setText(text: string) {
-      this.text = text;
+      row.text = text;
+      return row;
     },
     setColor(color: string) {
-      this.color = color;
+      row.color = color;
+      return row;
+    },
+    setVisible(visible: boolean) {
+      row.visible = visible;
+      return row;
     },
   };
+  return row;
 }
 
 function fakeParts() {
-  const rows = Array.from({ length: 5 }, fakeRow);
+  const names = Array.from({ length: 5 }, fakeRow);
+  const scores = Array.from({ length: 5 }, fakeRow);
   return {
     ui: { setVisible: vi.fn() },
     retry: { setInteractive: vi.fn(), disableInteractive: vi.fn() },
     menu: { setInteractive: vi.fn(), disableInteractive: vi.fn() },
     score: { setText: vi.fn() },
-    rows,
+    names,
+    scores,
     status: { setText: vi.fn() },
   };
 }
@@ -32,7 +42,7 @@ function fakeParts() {
 const entry = (name: string, score: number): Entry => ({ name, score, at: 0 });
 
 describe('GameOverPanel', () => {
-  it('lists the board, marks my row, and dims the empty places', () => {
+  it('lists the board with scores in their own column, marks my row, and dims the empty places', () => {
     const parts = fakeParts();
 
     new GameOverPanel(parts).render([entry('はる', 9), entry('とり', 5)], {
@@ -40,13 +50,14 @@ describe('GameOverPanel', () => {
       score: 5,
     });
 
-    expect(parts.rows.map((row) => [row.text, row.color])).toEqual([
-      ['1  はる  9', '#e8f4ff'],
-      ['2  とり  5', '#ffd76a'],
+    expect(parts.names.map((row) => [row.text, row.color])).toEqual([
+      ['1  はる', '#e8f4ff'],
+      ['2  とり', '#ffd76a'],
       ['3  ---', '#9fb4d8'],
       ['4  ---', '#9fb4d8'],
       ['5  ---', '#9fb4d8'],
     ]);
+    expect(parts.scores.map((row) => row.text)).toEqual(['9', '5', '', '', '']);
     expect(parts.status.setText).toHaveBeenLastCalledWith('');
   });
 
@@ -58,9 +69,10 @@ describe('GameOverPanel', () => {
 
     panel.clear();
 
-    expect(parts.rows.every((row) => row.text.endsWith('---') && row.color === '#9fb4d8')).toBe(
+    expect(parts.names.every((row) => row.text.endsWith('---') && row.color === '#9fb4d8')).toBe(
       true,
     );
+    expect(parts.scores.every((row) => row.text === '')).toBe(true);
     expect(parts.status.setText).toHaveBeenLastCalledWith('');
   });
 

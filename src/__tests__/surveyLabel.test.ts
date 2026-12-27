@@ -24,3 +24,17 @@ describe('SURVEY_LABEL', () => {
     expect(page).toContain(`<h1>${SURVEY_LABEL}</h1>`);
   });
 });
+
+const gamePage = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const pageBackground = (html: string) => /body \{[^}]*background:\s*([^;]+);/.exec(html)?.[1];
+
+describe('the survey page', () => {
+  it('draws its text without shadows', () => {
+    expect(page).not.toMatch(/text-shadow/);
+  });
+
+  it('sits on the same flat blue as the game page, not a gradient', () => {
+    expect(pageBackground(page)).toBe(pageBackground(gamePage));
+    expect(page).not.toMatch(/gradient\(/);
+  });
+});
