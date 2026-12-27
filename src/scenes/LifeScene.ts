@@ -31,6 +31,7 @@ import { TurnPlayback } from '../ui/life/playback/turnPlayback';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
 import { resetShown } from '../ui/life/resetGate';
 import { roomRouteOf } from '../ui/life/roomRoute';
+import { leaveBoard } from '../ui/life/table/boardExit';
 import { EventReveal } from '../ui/life/table/eventReveal';
 import { createTable, type LifeTable, seatOf } from '../ui/life/table/lifeTable';
 import { PanelDeck } from '../ui/life/table/panelDeck';
@@ -118,6 +119,7 @@ export class LifeScene extends Phaser.Scene {
   private generation = 0;
   private roomId = '';
   private deck!: PanelDeck;
+  private session!: RoomSession;
   private actions!: TurnActions;
   private feed!: RoomFeed;
   private readonly reducedMotion = reducedMotionReader(window);
@@ -160,6 +162,7 @@ export class LifeScene extends Phaser.Scene {
 
     controls.header.notice(SIGNING_IN_TEXT);
     const session = this.openSession(table);
+    this.session = session;
     const screen = this.wire(table, audio, controls, panels, buttons, session);
     this.listen(table, audio, screen, session);
   }
@@ -233,7 +236,6 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private leaveTo(scene: string): void {
-    this.table.leaving = true;
-    this.scene.start(scene);
+    leaveBoard(this.table, this.hosted, this.session, () => this.scene.start(scene));
   }
 }

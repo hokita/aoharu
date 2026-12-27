@@ -1,8 +1,8 @@
 import type { HostedRoom } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { joinAction, seatAllowed, seatTapAction } from '../ui/life/lobbyActions';
+import { boardExitAction, joinAction, seatAllowed, seatTapAction } from '../ui/life/lobbyActions';
 import { hostedRoom } from './support/fakeRoomBackend';
-import { lobbyWith } from './support/roomFixtures';
+import { liveState, lobbyWith, playing } from './support/roomFixtures';
 
 const lobby = (): HostedRoom => hostedRoom(lobbyWith([0, 'a', 'あか']), { updatedAt: 1000 });
 
@@ -41,5 +41,28 @@ describe('seatAllowed', () => {
 
   it('offers nothing before the table exists', () => {
     expect(seatAllowed(null, 'a', 0, 1000)).toBe(false);
+  });
+});
+
+describe('boardExitAction on メニューへ', () => {
+  const duo = () => playing([0, 'a', 'あか'], [1, 'b', 'あお']);
+
+  it('leaves a finished game, so the room can empty', () => {
+    const room = duo();
+    const finished = hostedRoom({ ...room, state: { ...liveState(room), finished: true } });
+    expect(boardExitAction(finished, 'a')).toEqual({ type: 'leave' });
+  });
+
+  it('leaves a solo game in progress, which deletes the room', () => {
+    expect(boardExitAction(hostedRoom(playing([0, 'a', 'あか'])), 'a')).toEqual({ type: 'leave' });
+  });
+
+  it('stays in a game others are still playing, so the player can come back', () => {
+    expect(boardExitAction(hostedRoom(duo()), 'a')).toBeNull();
+  });
+
+  it('sends nothing for a room it is not in, or one that is gone', () => {
+    expect(boardExitAction(hostedRoom(playing([0, 'b', 'あお'])), 'a')).toBeNull();
+    expect(boardExitAction(null, 'a')).toBeNull();
   });
 });

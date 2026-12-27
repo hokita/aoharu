@@ -58,6 +58,7 @@ export class RoomController {
   }
 
   leave(): void {
+    if (this.hosted?.members.includes(this.clientId)) this.commit({ type: 'leave' });
     this.leavingNow = true;
   }
 
