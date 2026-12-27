@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { SEAT_COUNT } from '../core/life/room';
-import { CARD_STRESS_WARN, CARD_STRESS_WARN_HEX } from '../scenes/LifeScene';
+import { CARD_STRESS_WARN, CARD_STRESS_WARN_HEX } from '../ui/life/layout';
 import { ACCENT_TEXT_CSS, DIM_COLOR, GAIN, LOSS, PANEL_ALPHA } from '../ui/life/panelStyle';
 import {
   BUTTON_LABEL_CSS,
@@ -14,18 +14,6 @@ import {
 } from '../ui/lifeChrome';
 import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
-
-vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
-vi.mock('../core/highScore', () => ({ saveBest: (_key: string, total: number) => total }));
-vi.mock('../audio/player', () => ({
-  audioReady: vi.fn(),
-  playSfx: vi.fn(),
-  startBgm: vi.fn(),
-  stopBgm: vi.fn(),
-  stopSfx: vi.fn(),
-  unlockAudio: vi.fn(),
-}));
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
