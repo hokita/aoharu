@@ -5,7 +5,8 @@
       "entry": [
         "src/**/__tests__/**/*.test.ts",
         "scripts/**/__tests__/**/*.test.ts",
-        "rules/**/__tests__/**/*.emulator.ts"
+        "rules/**/__tests__/**/*.emulator.ts",
+        "tools/harness/{harness,shots,fakeFirebase}.ts"
       ]
     },
     "functions": {

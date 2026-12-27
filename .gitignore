@@ -9,3 +9,4 @@ ui-debug.log
 .venv-pins/
 __pycache__/
 *.pyc
+shots/

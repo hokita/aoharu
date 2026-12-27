@@ -1,0 +1,104 @@
+import { canChoose, JOBS } from '../../src/core/life/jobs';
+import {
+  applyAdvance,
+  applyChoose,
+  applyExam,
+  applySpin,
+  claimSeat,
+  createRoom,
+  type Room,
+  startMatch,
+} from '../../src/core/life/room';
+import { type LifeState, mustChoose, mustExam, revealStep } from '../../src/core/life/state';
+
+import type { ScenarioName } from './scenarioNames';
+
+export const HARNESS_CLIENT_ID = 'me';
+export const HARNESS_NAME = 'あおい';
+
+const PLAYERS = [
+  { id: HARNESS_CLIENT_ID, name: HARNESS_NAME },
+  { id: 'c2', name: 'はると' },
+  { id: 'c3', name: 'さくら' },
+  { id: 'c4', name: 'ゆう' },
+];
+const GAME_SPINS = [
+  { roll: 3, draw: 0.2 },
+  { roll: 5, draw: 0.6 },
+  { roll: 2, draw: 0.4 },
+  { roll: 4, draw: 0.8 },
+];
+const RESULT_ROLL = 6;
+const RESULT_DRAW = 0.5;
+const MAX_TURNS = 2000;
+
+function seated(count: number): Room {
+  return PLAYERS.slice(0, count).reduce(
+    (room, player, seat) => claimSeat(room, seat, player.id, player.name),
+    createRoom(),
+  );
+}
+
+function settle(room: Room): Room {
+  let settled = room;
+  while (settled.state?.last && revealStep(settled.state.last) < 2) {
+    settled = applyAdvance(settled);
+  }
+  return settled;
+}
+
+function spin(room: Room, roll: number, draw: number): Room {
+  return applySpin(room, { type: 'spin', roll, draw });
+}
+
+function firstChoosableJob(state: LifeState): string {
+  const player = state.players[state.turn];
+  const job = JOBS.find((candidate) => canChoose(candidate, player.stats, player.graduated));
+  if (job === undefined) throw new Error(`no job fits ${player.name}`);
+  return job.id;
+}
+
+function playTurn(room: Room, state: LifeState): Room {
+  if (mustExam(state)) return applyExam(room, RESULT_ROLL);
+  if (mustChoose(state)) return applyChoose(room, firstChoosableJob(state));
+  return settle(spin(room, RESULT_ROLL, RESULT_DRAW));
+}
+
+function playToEnd(start: Room): Room {
+  let room = start;
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const state = room.state;
+    if (state === null || state.finished) return room;
+    room = playTurn(room, state);
+  }
+  throw new Error(`match did not finish within ${MAX_TURNS} turns`);
+}
+
+function midGame(): Room {
+  return GAME_SPINS.reduce(
+    (room, { roll, draw }) => settle(spin(room, roll, draw)),
+    startMatch(seated(PLAYERS.length)),
+  );
+}
+
+function revealingEvent(): Room {
+  for (const draw of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    for (let roll = 1; roll <= 6; roll++) {
+      const room = spin(midGame(), roll, draw);
+      if (room.state?.last?.event) return applyAdvance(room);
+    }
+  }
+  throw new Error('no spin from the mid-game room lands on an event');
+}
+
+const BUILDERS: Record<ScenarioName, () => Room> = {
+  lobby: () => seated(3),
+  game: midGame,
+  event: revealingEvent,
+  result: () => playToEnd(startMatch(seated(PLAYERS.length))),
+};
+
+export function scenarioRoom(name: ScenarioName): Room {
+  const room = BUILDERS[name]();
+  return { ...room, version: room.version + 1 };
+}
