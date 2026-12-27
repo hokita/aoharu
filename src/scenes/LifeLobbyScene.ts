@@ -20,6 +20,7 @@ import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { lobbyStatus, seatTappable } from '../ui/life/lobbySeat';
+import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
   BUTTON_LABEL_CSS,
@@ -27,7 +28,6 @@ import {
   DAY_INK_CSS,
   DIM_FLOAT_CSS,
   DIM_INK_CSS,
-  drawBackdrop,
   FLOAT_STROKE_CSS,
   floatStrokeWidth,
   makeButton,
