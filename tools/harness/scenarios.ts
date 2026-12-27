@@ -102,6 +102,19 @@ function revealingEvent(): Room {
   throw new Error('no spin from the mid-game room lands on an event');
 }
 
+const HELD_CARDS = ['boots', 'mischief'];
+
+function holdingCards(): Room {
+  const room = midGame();
+  const state = room.state;
+  if (state === null || state.turn !== 0)
+    throw new Error('the mid-game room is not on the harness turn');
+  const players = state.players.map((player, index) =>
+    index === 0 ? { ...player, cards: HELD_CARDS } : player,
+  );
+  return { ...room, state: { ...state, players } };
+}
+
 const BUILDERS: Record<ScenarioName, () => Room> = {
   lobby: () => seated(3),
   game: midGame,
@@ -109,6 +122,8 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   result: () => playToEnd(startMatch(seated(PLAYERS.length))),
   job: () => untilMyTurnTo(mustChoose),
   exam: () => untilMyTurnTo(mustExam),
+  hand: holdingCards,
+  'hand-target': holdingCards,
 };
 
 export function scenarioRoom(name: ScenarioName): Room {
