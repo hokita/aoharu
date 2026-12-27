@@ -12,6 +12,7 @@ import { FACE } from '../../src/ui/fontReady';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME } from './scenarios';
+import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
   lobby: 'LifeLobby',
@@ -20,17 +21,37 @@ const SCENE_OF: Record<ScenarioName, string> = {
   result: 'Life',
   job: 'Life',
   exam: 'Life',
+  hand: 'Life',
+  'hand-target': 'Life',
 };
 
-function startScene(game: Phaser.Game, key: string): void {
+const TAP_SETTLE_MS = 300;
+
+function tap(scene: Phaser.Scene, { x, y }: Tap): void {
+  const pointer = scene.input.activePointer;
+  pointer.x = x;
+  pointer.y = y;
+  const [top] = scene.input.sortGameObjects(scene.input.hitTestPointer(pointer), pointer);
+  top?.emit('pointerdown', pointer);
+}
+
+function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
   game.scene.stop('Menu');
   game.scene.start(key);
-  const markReady = () => {
-    if (!game.scene.isActive(key)) return;
+  const pending = [...taps];
+  let nextTapAt = 0;
+  const tapThenMarkReady = () => {
+    if (!game.scene.isActive(key) || performance.now() < nextTapAt) return;
+    const next = pending.shift();
+    if (next !== undefined) {
+      tap(game.scene.getScene(key), next);
+      nextTapAt = performance.now() + TAP_SETTLE_MS;
+      return;
+    }
     document.documentElement.setAttribute(HARNESS_READY_ATTRIBUTE, key);
-    game.events.off(Phaser.Core.Events.POST_RENDER, markReady);
+    game.events.off(Phaser.Core.Events.POST_RENDER, tapThenMarkReady);
   };
-  game.events.on(Phaser.Core.Events.POST_RENDER, markReady);
+  game.events.on(Phaser.Core.Events.POST_RENDER, tapThenMarkReady);
 }
 
 function boot(): void {
@@ -45,7 +66,8 @@ function boot(): void {
   });
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {
-    startScene(game, scenario === null ? 'Menu' : SCENE_OF[scenario]);
+    if (scenario === null) startScene(game, 'Menu', []);
+    else startScene(game, SCENE_OF[scenario], SCENARIO_TAPS[scenario] ?? []);
   });
 }
 

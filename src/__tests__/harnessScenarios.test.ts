@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
-import { scenarioRoom } from '../../tools/harness/scenarios';
-import { isRenderable } from '../core/life/room';
+import { HARNESS_CLIENT_ID, scenarioRoom } from '../../tools/harness/scenarios';
+import { canUseCards, isRenderable } from '../core/life/room';
 import { mustChoose, mustExam, revealStep } from '../core/life/state';
 
 describe('scenarioRoom', () => {
@@ -42,6 +42,16 @@ describe('scenarioRoom', () => {
     expect(state?.turn).toBe(0);
     expect(state && mustExam(state)).toBe(true);
   });
+
+  it.each(['hand', 'hand-target'] as const)(
+    'lets the harness player use a self card and an attack card in %s',
+    (name) => {
+      const room = scenarioRoom(name);
+      expect(room.state?.turn).toBe(0);
+      expect(room.state?.players[0].cards).toEqual(['boots', 'mischief']);
+      expect(canUseCards(room, HARNESS_CLIENT_ID)).toBe(true);
+    },
+  );
 
   it('gives every scenario a positive version so the scene treats it as live', () => {
     for (const name of SCENARIO_NAMES) {
