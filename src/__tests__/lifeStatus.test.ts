@@ -1409,7 +1409,7 @@ function fakeAdvanceScene(clientId: string) {
       this.tumbling = false;
     },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    isSameTurn: LifeScene.prototype['isSameTurn'],
+    playStep: LifeScene.prototype['playStep'],
     renderEventStats: LifeScene.prototype['renderEventStats'],
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
     setSpinnerActive: LifeScene.prototype['setSpinnerActive'],
@@ -1424,44 +1424,6 @@ function fakeAdvanceScene(clientId: string) {
     playTurn: LifeScene.prototype['playTurn'],
   };
 }
-
-describe('isSameTurn', () => {
-  it('treats a same-tuple log at a different stage as a new turn, not a further step', () => {
-    const scene = fakeAdvanceScene('cid-a');
-
-    expect(scene.isSameTurn(turnAt(0), 0)).toBe(true);
-    expect(scene.isSameTurn(turnAt(0), 1)).toBe(false);
-  });
-
-  it('treats a same-tuple log as a new turn when one side is a stage-closing spin', () => {
-    const scene = fakeAdvanceScene('cid-a');
-    const closingFrom = GOAL_INDEX - 5;
-    scene.state = {
-      ...stateAt(2),
-      stage: 1,
-      last: {
-        player: 0,
-        roll: 6,
-        from: closingFrom,
-        to: GOAL_INDEX,
-        event: null,
-        advancedFrom: 0,
-        step: 2,
-      },
-    };
-    const closingSpinTuple: TurnLog = {
-      player: 0,
-      roll: 6,
-      from: closingFrom,
-      to: GOAL_INDEX,
-      event: null,
-      advancedFrom: null,
-      step: 0,
-    };
-
-    expect(scene.isSameTurn(closingSpinTuple, 1)).toBe(false);
-  });
-});
 
 describe('playTurn, on a further step of the turn already drawn', () => {
   it('re-opens a popup that was closed underneath it', () => {
