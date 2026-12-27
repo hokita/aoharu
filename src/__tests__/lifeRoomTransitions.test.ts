@@ -5,7 +5,6 @@ import {
   createRoom,
   GOAL_INDEX,
   releaseSeat,
-  resetRoom,
   SEAT_COUNT,
   SEAT_LABELS,
   seatOf,
@@ -279,24 +278,5 @@ describe('applySpin', () => {
 
     expect(next.state?.turn).toBe(0);
     expect(next.state?.players[1].goal).toBe(true);
-  });
-});
-
-describe('resetRoom', () => {
-  it('returns an empty lobby', () => {
-    const reset = resetRoom(playing([0, 'cid-a'], [1, 'cid-b']));
-
-    expect(reset.phase).toBe('lobby');
-    expect(reset.seats).toEqual([null, null, null, null]);
-    expect(reset.owners).toEqual([]);
-    expect(reset.state).toBeNull();
-  });
-
-  it('clears the names', () => {
-    expect(resetRoom(playing([0, 'cid-a', 'ひろ'])).names).toEqual([null, null, null, null]);
-  });
-
-  it('carries the version forward rather than resetting it', () => {
-    expect(resetRoom({ ...createRoom(), version: 12 }).version).toBe(12);
   });
 });

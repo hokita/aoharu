@@ -47,14 +47,14 @@ interface Ring extends Placeable {
   setScale(scale: number): this;
 }
 
-export interface BoardParts<Piece, Token, YouRing> {
+interface BoardParts<Piece, Token, YouRing> {
   backdrop: Layer<Piece>;
   tiles: Layer<Piece>;
   tokens: Token[];
   ring: YouRing;
 }
 
-export interface BoardPainter<Piece> {
+interface BoardPainter<Piece> {
   add: TileFactory<Piece>;
   backdrop(stage: number): Piece;
 }
