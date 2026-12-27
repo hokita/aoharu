@@ -3,6 +3,7 @@ export * from './board';
 export * from './cards';
 export * from './exam';
 export * from './glyphs';
+export * from './hosted';
 export * from './jobs';
 export * from './leaderboard';
 export * from './limits';
