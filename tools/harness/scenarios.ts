@@ -124,6 +124,7 @@ function holdingCards(): Room {
 
 const BUILDERS: Record<ScenarioName, () => Room> = {
   lobby: () => seated(3),
+  'lobby-next': () => seated(3),
   room: () => seated(3),
   game: midGame,
   event: revealingEvent,
@@ -155,5 +156,14 @@ export function lobbyRooms(now: number): RoomSummary[] {
     { id: 'PALS23', phase: 'lobby', members: ['pal-uid'], freeSeats: 3, updatedAt: now - 60_000 },
     { id: 'OPEN45', phase: 'lobby', members: ['a', 'b'], freeSeats: 2, updatedAt: now - 90_000 },
     { id: 'OPEN67', phase: 'lobby', members: ['c'], freeSeats: 3, updatedAt: now - 400_000 },
+    {
+      id: 'OPEN89',
+      phase: 'lobby',
+      members: ['d', 'e', 'f'],
+      freeSeats: 1,
+      updatedAt: now - 500_000,
+    },
+    { id: 'QUIET2', phase: 'lobby', members: ['g'], freeSeats: 3, updatedAt: now - 900_000 },
+    { id: 'QUIET3', phase: 'lobby', members: ['h', 'i'], freeSeats: 2, updatedAt: now - 1_200_000 },
   ];
 }

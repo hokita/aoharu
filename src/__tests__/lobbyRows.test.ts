@@ -21,7 +21,7 @@ const view = (over: Partial<LobbyView> = {}): LobbyView => ({
 
 describe('lobbyRows', () => {
   it('heads each section that has rooms, in the order mine, friends, open', () => {
-    const rows = lobbyRows(view({ myRooms: [room('MINE22')], openRooms: [room('OPEN33')] }), 6);
+    const rows = lobbyRows(view({ myRooms: [room('MINE22')], openRooms: [room('OPEN33')] }));
 
     expect(rows.map((row) => (row.kind === 'header' ? row.text : row.roomId))).toEqual([
       'あなたのへや',
@@ -37,21 +37,12 @@ describe('lobbyRows', () => {
         myRooms: [room('MINE22', { phase: 'playing', freeSeats: 1 })],
         friendRooms: [room('PALS44')],
       }),
-      6,
     );
 
     expect(rows.filter((row) => row.kind === 'room').map((row) => row.detail)).toEqual([
       '3/4にん あそびちゅう',
       '1/4にん',
     ]);
-  });
-
-  it('shows no more rooms than fit', () => {
-    const openRooms = ['A', 'B', 'C', 'D'].map((id) => room(`${id}AAAA2`));
-
-    const rows = lobbyRows(view({ openRooms }), 2);
-
-    expect(rows.filter((row) => row.kind === 'room')).toHaveLength(2);
   });
 });
 

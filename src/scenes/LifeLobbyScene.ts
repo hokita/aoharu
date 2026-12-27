@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { lobbyView, type RoomSummary } from '../core/lobbyView';
 import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
-import { HEIGHT, WIDTH } from '../gameConfig';
-import { type LobbyRow, lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
+import { WIDTH } from '../gameConfig';
+import { LOBBY_LAYOUT, lobbyPages, type PlacedRow, pageWithin } from '../ui/life/lobbyLayout';
+import { LobbyPager } from '../ui/life/lobbyPager';
+import { lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
 import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
@@ -19,14 +21,13 @@ import { promptName } from '../ui/nameInput';
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const CREATE_Y = 252;
 const CODE_Y = 320;
-const LIST_TOP = 384;
-const HEADER_HEIGHT = 34;
-const ROW_HEIGHT = 58;
-const ROW_GAP = 8;
 const ROW_WIDTH = 320;
-const MAX_ROOMS = 6;
-const STATUS_Y = HEIGHT - 150;
-const MENU_Y = HEIGHT - 92;
+const {
+  statusY: STATUS_Y,
+  menuY: MENU_Y,
+  menuHeight: MENU_HEIGHT,
+  rowHeight: ROW_HEIGHT,
+} = LOBBY_LAYOUT;
 const IDLE_RECHECK_MS = 60_000;
 
 export class LifeLobbyScene extends Phaser.Scene {
@@ -39,6 +40,8 @@ export class LifeLobbyScene extends Phaser.Scene {
   private promptAbort: AbortController | null = null;
   private rowObjects: Phaser.GameObjects.GameObject[] = [];
   private statusText!: Phaser.GameObjects.Text;
+  private pager!: LobbyPager;
+  private page = 0;
 
   constructor() {
     super('LifeLobby');
@@ -52,6 +55,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.notice = null;
     this.leaving = false;
     this.rowObjects = [];
+    this.page = 0;
 
     ensureLifeTextures(this);
     drawBackdrop(this, 0);
@@ -68,7 +72,11 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.add.text(WIDTH / 2, 184, 'へやをえらぶ', this.floatStyle(19)).setOrigin(0.5);
     this.button(CREATE_Y, 'へやをつくる', 'primary', 60, () => void this.createRoom());
     this.button(CODE_Y, 'コードではいる', 'ghost', 52, () => void this.enterCode());
-    this.button(MENU_Y, 'メニューへ', 'ghost', 52, () => this.leave('Menu'));
+    this.button(MENU_Y, 'メニューへ', 'ghost', MENU_HEIGHT, () => this.leave('Menu'));
+    this.pager = new LobbyPager(this, this.floatStyle(17), (delta) => {
+      this.page += delta;
+      this.render();
+    });
     this.statusText = this.add.text(WIDTH / 2, STATUS_Y, '', this.floatStyle(16)).setOrigin(0.5);
   }
 
@@ -140,8 +148,10 @@ export class LifeLobbyScene extends Phaser.Scene {
     for (const object of this.rowObjects) object.destroy();
     this.rowObjects = [];
     const view = lobbyView(this.rooms ?? [], this.friends, this.uid, Date.now());
-    let y = LIST_TOP;
-    for (const row of lobbyRows(view, MAX_ROOMS)) y = this.renderRow(row, y);
+    const pages = lobbyPages(lobbyRows(view));
+    this.page = pageWithin(this.page, pages.length);
+    for (const placed of pages[this.page] ?? []) this.renderRow(placed);
+    this.pager.show(this.page, pages.length);
     const empty = view.myRooms.length + view.friendRooms.length + view.openRooms.length === 0;
     this.statusText.setText(
       lobbyListStatus({
@@ -153,15 +163,15 @@ export class LifeLobbyScene extends Phaser.Scene {
     );
   }
 
-  private renderRow(row: LobbyRow, y: number): number {
+  private renderRow({ row, top, height }: PlacedRow): void {
+    const centre = top + height / 2;
     if (row.kind === 'header') {
       const header = this.add
-        .text(WIDTH / 2 - ROW_WIDTH / 2, y + HEADER_HEIGHT / 2, row.text, this.floatStyle(17))
+        .text(WIDTH / 2 - ROW_WIDTH / 2, centre, row.text, this.floatStyle(17))
         .setOrigin(0, 0.5);
       this.rowObjects.push(header);
-      return y + HEADER_HEIGHT;
+      return;
     }
-    const centre = y + ROW_HEIGHT / 2;
     const texture = ensureRoundedRect(this, 'life-room-row', ROW_WIDTH, ROW_HEIGHT, 14, {
       fill: 0xffffff,
       stroke: 0xe4e9f0,
@@ -181,7 +191,6 @@ export class LifeLobbyScene extends Phaser.Scene {
       })
       .setOrigin(1, 0.5);
     this.rowObjects.push(plate, code, detail);
-    return y + ROW_HEIGHT + ROW_GAP;
   }
 
   private async createRoom(): Promise<void> {

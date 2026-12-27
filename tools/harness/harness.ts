@@ -14,6 +14,7 @@ import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
   lobby: 'LifeLobby',
+  'lobby-next': 'LifeLobby',
   room: 'LifeRoom',
   game: 'Life',
   event: 'Life',

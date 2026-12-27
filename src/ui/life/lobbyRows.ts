@@ -19,17 +19,15 @@ function detailOf(room: RoomSummary): string {
   return room.phase === 'playing' ? `${count} あそびちゅう` : count;
 }
 
-export function lobbyRows(view: LobbyView, maxRooms: number): LobbyRow[] {
-  const rows: LobbyRow[] = [];
-  let left = maxRooms;
-  for (const { key, text } of SECTIONS) {
-    const shown = view[key].slice(0, left);
-    if (shown.length === 0) continue;
-    left -= shown.length;
-    rows.push({ kind: 'header', text });
-    for (const room of shown) rows.push({ kind: 'room', roomId: room.id, detail: detailOf(room) });
-  }
-  return rows;
+export function lobbyRows(view: LobbyView): LobbyRow[] {
+  return SECTIONS.flatMap(({ key, text }) => {
+    const rooms = view[key];
+    if (rooms.length === 0) return [];
+    return [
+      { kind: 'header', text },
+      ...rooms.map((room): LobbyRow => ({ kind: 'room', roomId: room.id, detail: detailOf(room) })),
+    ];
+  });
 }
 
 export function parseRoomCode(input: string): string | null {
