@@ -3,7 +3,6 @@ import {
   drawEvent,
   drawJobEvent,
   JOB_STAGE,
-  type Job,
   jobById,
   type LifeState,
   mustChoose,
@@ -12,6 +11,7 @@ import {
   UNIVERSITY_STAGE,
 } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
+import { knownJob } from './support/lifeBuilders';
 import { calm, choose, enrolled, spin, throughStages } from './support/lifeStateFixtures';
 import { parsedPlayer } from './support/roomFixtures';
 
@@ -141,7 +141,7 @@ describe('a job carried into 大学 by an out-of-date client', () => {
     if (tier === null) throw new Error('fixture square deals no event');
 
     expect(next.last?.event).toBe(drawEvent(UNIVERSITY_STAGE, tier, 0.5));
-    expect(next.last?.event).not.toBe(drawJobEvent(jobById('doctor') as Job, tier, 0.5));
+    expect(next.last?.event).not.toBe(drawJobEvent(knownJob('doctor'), tier, 0.5));
   });
 
   it('is cleared on the way into 社会人, so 就職 still asks', () => {

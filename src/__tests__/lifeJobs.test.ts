@@ -14,6 +14,7 @@ import {
   TIERS,
 } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
+import { knownJob } from './support/lifeBuilders';
 
 const jobCases = JOBS.map((job) => [job.label, job] as const);
 
@@ -89,11 +90,11 @@ describe('JOBS', () => {
 
 describe('canChoose', () => {
   it('always allows フリーター', () => {
-    expect(canChoose(jobById('freeter') as Job, START_STATS, true)).toBe(true);
+    expect(canChoose(knownJob('freeter'), START_STATS, true)).toBe(true);
   });
 
   it('gates a job on its threshold, inclusive', () => {
-    const doctor = jobById('doctor') as Job;
+    const doctor = knownJob('doctor');
     const min = doctor.requirement?.min ?? 0;
 
     expect(canChoose(doctor, { ...START_STATS, smart: min }, true)).toBe(true);
@@ -102,7 +103,7 @@ describe('canChoose', () => {
 });
 
 describe('canChoose with a degree', () => {
-  const doctor = jobById('doctor') as Job;
+  const doctor = knownJob('doctor');
   const cleared = { ...START_STATS, smart: 350 };
 
   it('refuses a degree job to a player without one', () => {
@@ -122,9 +123,9 @@ describe('canChoose with a degree', () => {
   });
 
   it('leaves the talent careers open to everyone', () => {
-    const athlete = jobById('athlete') as Job;
+    const athlete = knownJob('athlete');
     expect(canChoose(athlete, { ...START_STATS, sport: 140 }, false)).toBe(true);
-    expect(canChoose(jobById('freeter') as Job, START_STATS, null)).toBe(true);
+    expect(canChoose(knownJob('freeter'), START_STATS, null)).toBe(true);
   });
 });
 
@@ -144,26 +145,26 @@ describe('jobById', () => {
 
 describe('requirementText', () => {
   it('names the stat and threshold', () => {
-    expect(requirementText(jobById('president') as Job)).toBe('お金500以上');
+    expect(requirementText(knownJob('president'))).toBe('お金500以上');
   });
 
   it('marks フリーター as unconditional', () => {
-    expect(requirementText(jobById('freeter') as Job)).toBe('じょうけんなし');
+    expect(requirementText(knownJob('freeter'))).toBe('じょうけんなし');
   });
 });
 
 describe('requirementText with a degree', () => {
   it('names both halves', () => {
-    expect(requirementText(jobById('doctor') as Job)).toBe('賢さ350以上・学士');
+    expect(requirementText(knownJob('doctor'))).toBe('賢さ350以上・学士');
   });
 
   it('leaves a talent career alone', () => {
-    expect(requirementText(jobById('athlete') as Job)).toBe('運動140以上');
+    expect(requirementText(knownJob('athlete'))).toBe('運動140以上');
   });
 });
 
 describe('drawJobEvent', () => {
-  const doctor = (): Job => jobById('doctor') as Job;
+  const doctor = (): Job => knownJob('doctor');
 
   it('picks the first event at the bottom of the range', () => {
     expect(drawJobEvent(doctor(), 'good', 0)).toBe(doctor().events.good[0]);
