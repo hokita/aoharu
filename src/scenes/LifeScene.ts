@@ -16,8 +16,8 @@ import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { saveBest } from '../core/highScore';
-import { GOAL_INDEX, REST_STRESS_MIN, STAGE_NAMES, STAGES } from '../core/life/board';
-import { cardById, handOf } from '../core/life/cards';
+import { GOAL_INDEX, STAGE_NAMES, STAGES } from '../core/life/board';
+import { cardById } from '../core/life/cards';
 import {
   examBarLine,
   examBarText,
@@ -47,28 +47,37 @@ import {
   resetRoom,
   seatOfPlayer,
 } from '../core/life/room';
-import { type LifeState, revealStep, rollRoulette, type TurnLog } from '../core/life/state';
+import {
+  type LifeState,
+  type Player,
+  revealStep,
+  rollRoulette,
+  type TurnLog,
+} from '../core/life/state';
 import { STAT_LABELS } from '../core/life/stats';
 import { currentUid, roomBackend } from '../firebase';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
-import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { ensureGlyphs } from '../ui/fontReady';
 import { buildBoard, type PhaserBoard } from '../ui/life/board/board';
+import {
+  cardsButtonView,
+  restButtonView,
+  spinState,
+  type TableGate,
+} from '../ui/life/controls/controlsView';
+import { Tumble } from '../ui/life/controls/tumble';
+import {
+  buildTurnControls,
+  type SideButton,
+  type SpinButton,
+} from '../ui/life/controls/turnControls';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
 import { buildHeader, type Header } from '../ui/life/hud/header';
 import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
 import { buildStatCard, type StatCard } from '../ui/life/hud/statCard';
-import {
-  CARDS_BUTTON_X,
-  REST_BUTTON_X,
-  SMALL_BUTTON_WIDTH,
-  SPIN_BUTTON_WIDTH,
-  SPIN_BUTTON_X,
-  SPIN_BUTTON_Y,
-  TURN_BUTTON_HEIGHT,
-} from '../ui/life/layout';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
-import { DIM, TEXT_STYLE } from '../ui/life/panelStyle';
+import { TEXT_STYLE } from '../ui/life/panelStyle';
 import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
 import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
 import { buildHandPanel, type HandPanel } from '../ui/life/panels/hand';
@@ -89,17 +98,8 @@ import {
 } from '../ui/life/splash';
 import { turnPlan } from '../ui/life/turnPlan';
 import { walkPath, walkToken } from '../ui/life/walk';
-import {
-  ACCENT_CSS,
-  addPressEffect,
-  BUTTON_LABEL_CSS,
-  buttonTexture,
-  DIM_FLOAT_CSS,
-  FLOAT_STROKE_CSS,
-  floatStrokeWidth,
-  makeButton,
-} from '../ui/lifeChrome';
-import { canThrow, type SpinMode, spinControl } from '../ui/lifeDice';
+import { ACCENT_CSS, DIM_FLOAT_CSS, FLOAT_STROKE_CSS, floatStrokeWidth } from '../ui/lifeChrome';
+import type { SpinMode } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
@@ -144,14 +144,12 @@ export class LifeScene extends Phaser.Scene {
   private board!: PhaserBoard;
   private header!: Header;
   private statCard!: StatCard;
-  private die!: LifeDie;
+  private tumble!: Tumble;
+  private spin!: SpinButton;
+  private cards!: SideButton;
+  private rest!: SideButton;
   private stalled = false;
   private stallTicker: Phaser.Time.TimerEvent | null = null;
-
-  private tumbling = false;
-  private tumbleArmedAt = 0;
-  private spinButton!: Phaser.GameObjects.Image;
-  private spinLabel!: Phaser.GameObjects.Text;
 
   private pause!: PausePanel;
 
@@ -159,13 +157,6 @@ export class LifeScene extends Phaser.Scene {
 
   private status!: StatusPanel;
   private statusButton!: Phaser.GameObjects.Image;
-
-  private cardsButton!: Phaser.GameObjects.Image;
-  private cardsLabel!: Phaser.GameObjects.Text;
-  private cardsCount!: Phaser.GameObjects.Text;
-
-  private restButton!: Phaser.GameObjects.Image;
-  private restLabel!: Phaser.GameObjects.Text;
 
   private hand!: HandPanel;
 
@@ -195,7 +186,6 @@ export class LifeScene extends Phaser.Scene {
     this.rendered = false;
     this.halted = false;
     this.leaving = false;
-    this.tumbling = false;
     this.stalled = false;
     this.stallTicker = null;
     this.bgmWanted = true;
@@ -210,58 +200,16 @@ export class LifeScene extends Phaser.Scene {
     this.statCard = hud.statCard;
     this.statusButton = hud.statusButton;
 
-    this.die = new LifeDie(this, (tones) => this.cue(tones));
+    this.tumble = new Tumble(new LifeDie(this, (tones) => this.cue(tones)), this.time);
 
-    const spin = makeButton(
-      this,
-      SPIN_BUTTON_X,
-      SPIN_BUTTON_Y,
-      SPIN_BUTTON_WIDTH,
-      TURN_BUTTON_HEIGHT,
-      'サイコロを振る',
-      'primary',
-      18,
-    );
-    this.spinButton = spin.image.on('pointerdown', () => this.onSpinPressed());
-    this.spinLabel = spin.label;
-
-    const cards = makeButton(
-      this,
-      CARDS_BUTTON_X,
-      SPIN_BUTTON_Y,
-      SMALL_BUTTON_WIDTH,
-      TURN_BUTTON_HEIGHT,
-      'カード',
-      'ghost',
-      16,
-    );
-    this.cardsButton = cards.image.setVisible(false).on('pointerdown', () => this.onCardsPressed());
-    this.cardsLabel = cards.label.setY(SPIN_BUTTON_Y - 12).setVisible(false);
-    this.cardsCount = this.add
-      .text(CARDS_BUTTON_X, SPIN_BUTTON_Y + 14, '', {
-        ...TEXT_STYLE,
-        fontSize: '12px',
-        color: DIM,
-      })
-      .setOrigin(0.5)
-      .setVisible(false);
-    addPressEffect(this, cards);
-
-    const breather = makeButton(
-      this,
-      REST_BUTTON_X,
-      SPIN_BUTTON_Y,
-      SMALL_BUTTON_WIDTH,
-      TURN_BUTTON_HEIGHT,
-      'やすむ',
-      'rest',
-      16,
-    );
-    this.restButton = breather.image
-      .setVisible(false)
-      .on('pointerdown', () => this.onRestPressed());
-    this.restLabel = breather.label.setVisible(false);
-    addPressEffect(this, breather);
+    const controls = buildTurnControls(this, {
+      spin: () => this.onSpinPressed(),
+      cards: () => this.onCardsPressed(),
+      rest: () => this.onRestPressed(),
+    });
+    this.spin = controls.spin;
+    this.cards = controls.cards;
+    this.rest = controls.rest;
 
     this.event = buildEventPanel(this, () => this.advanceEvent());
     this.result = buildResultPanel(this, {
@@ -620,8 +568,8 @@ export class LifeScene extends Phaser.Scene {
   private takeTurn(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
     this.setSpinMode('disabled');
-    this.cardsButton.disableInteractive();
-    this.restButton.disableInteractive();
+    this.cards.disarm();
+    this.rest.disarm();
 
     const roll = rollRoulette(Math.random);
     const draw = Math.random();
@@ -633,35 +581,28 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private onSpinPressed(): void {
-    if (!this.tumbling) {
+    if (!this.tumble.active) {
       this.startTumble();
       return;
     }
-    if (!canThrow(this.tumbleArmedAt, this.time.now)) return;
+    if (!this.tumble.ready()) return;
     this.takeTurn();
   }
 
   private startTumble(): void {
     if (!isMyTurn(this.room, this.clientId)) return;
-    this.tumbling = true;
-    this.tumbleArmedAt = this.time.now;
-    this.die.show();
-    this.die.startTumble();
+    this.tumble.start();
     this.setSpinMode('throw');
     this.refreshRestButton();
   }
 
   private cancelTumble(): void {
-    if (!this.tumbling) return;
-    this.tumbling = false;
-    this.die.stopTumble();
-    this.die.hide();
+    if (!this.tumble.cancel()) return;
     this.refreshRestButton();
   }
 
   private throwDie(roll: number, done: () => void): void {
-    this.tumbling = false;
-    this.die.throw(roll, done);
+    this.tumble.throw(roll, done);
   }
 
   private walk(player: number, from: number, to: number, done: () => void): void {
@@ -1020,56 +961,33 @@ export class LifeScene extends Phaser.Scene {
     if (celebrate && opening) this.result.celebrate(lines);
   }
 
+  private tableGate(): TableGate {
+    return {
+      halted: this.halted,
+      animating: this.animating,
+      queued: this.pending.length,
+      covered:
+        this.event.panel.visible ||
+        this.result.panel.visible ||
+        this.status.panel.visible ||
+        this.job.panel.visible ||
+        this.exam.panel.visible ||
+        this.hand.panel.visible ||
+        this.pause.panel.visible,
+    };
+  }
+
   private refreshSpin(): void {
-    if (
-      this.halted ||
-      this.event.panel.visible ||
-      this.result.panel.visible ||
-      this.status.panel.visible ||
-      this.job.panel.visible ||
-      this.exam.panel.visible ||
-      this.hand.panel.visible ||
-      this.pause.panel.visible
-    ) {
-      this.cancelTumble();
-      this.setSpinMode('disabled');
-      return;
-    }
-    if (!isMyTurn(this.room, this.clientId) || this.pending.length > 0) {
-      this.cancelTumble();
-      this.setSpinMode('disabled');
-      return;
-    }
-    if (this.animating) {
-      this.setSpinMode('disabled');
-      return;
-    }
-    this.setSpinMode(this.tumbling ? 'throw' : 'roll');
+    const { mode, dropTumble } = spinState(this.tableGate(), {
+      myTurn: isMyTurn(this.room, this.clientId),
+      tumbling: this.tumble.active,
+    });
+    if (dropTumble) this.cancelTumble();
+    this.setSpinMode(mode);
   }
 
   private setSpinMode(mode: SpinMode): void {
-    const control = spinControl(mode);
-    this.spinButton.setTexture(
-      buttonTexture(this, control.style, SPIN_BUTTON_WIDTH, TURN_BUTTON_HEIGHT),
-    );
-    this.spinLabel.setColor(BUTTON_LABEL_CSS[control.style]);
-    repaintText(this.spinLabel, control.label);
-    this.tweens.killTweensOf([this.spinButton, this.spinLabel]);
-    this.spinButton.setScale(1);
-    this.spinLabel.setScale(1);
-    if (control.enabled) {
-      this.spinButton.setInteractive({ useHandCursor: true });
-      this.tweens.add({
-        targets: [this.spinButton, this.spinLabel],
-        scale: 1.04,
-        duration: 460,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    } else {
-      this.spinButton.disableInteractive();
-    }
+    this.spin.setMode(mode);
   }
 
   private renderJobChoice(): void {
@@ -1185,77 +1103,37 @@ export class LifeScene extends Phaser.Scene {
 
   private refreshCardsButton(): void {
     const mine = this.myPlayerIndex();
-    const seated = mine !== null;
-    this.cardsButton.setVisible(seated);
-    this.cardsLabel.setVisible(seated);
-    this.cardsCount.setVisible(seated);
+    this.cards.show(
+      cardsButtonView(this.tableGate(), {
+        seated: mine !== null,
+        player: this.seatedPlayer(mine),
+        canUse: () => canUseCards(this.room, this.clientId),
+      }),
+    );
+  }
 
+  private seatedPlayer(mine: number | null): Player | null {
     const state = this.state;
-    const player =
-      state !== null && mine !== null && mine < state.players.length ? state.players[mine] : null;
-    this.cardsCount.setText(player === null ? '' : `${handOf(player).length}まい`);
-
-    const covered =
-      this.event.panel.visible ||
-      this.result.panel.visible ||
-      this.status.panel.visible ||
-      this.job.panel.visible ||
-      this.exam.panel.visible ||
-      this.hand.panel.visible ||
-      this.pause.panel.visible;
-    const live =
-      seated &&
-      !this.halted &&
-      !this.animating &&
-      this.pending.length === 0 &&
-      !covered &&
-      canUseCards(this.room, this.clientId);
-
-    this.cardsButton.setAlpha(live ? 1 : 0.4);
-    this.cardsLabel.setAlpha(live ? 1 : 0.5);
-    this.cardsCount.setAlpha(live ? 1 : 0.5);
-    if (live) this.cardsButton.setInteractive({ useHandCursor: true });
-    else this.cardsButton.disableInteractive();
+    if (state === null || mine === null || mine >= state.players.length) return null;
+    return state.players[mine];
   }
 
   private refreshRestButton(): void {
-    const mine = this.myPlayerIndex();
-    const state = this.state;
-    const player =
-      state !== null && mine !== null && mine < state.players.length ? state.players[mine] : null;
-    const offered = player !== null && player.stats.stress >= REST_STRESS_MIN;
-    this.restButton.setVisible(offered);
-    this.restLabel.setVisible(offered);
-
-    const covered =
-      this.event.panel.visible ||
-      this.result.panel.visible ||
-      this.status.panel.visible ||
-      this.job.panel.visible ||
-      this.exam.panel.visible ||
-      this.hand.panel.visible ||
-      this.pause.panel.visible;
-    const live =
-      offered &&
-      !this.halted &&
-      !this.animating &&
-      !this.tumbling &&
-      this.pending.length === 0 &&
-      !covered &&
-      canRestNow(this.room, this.clientId);
-
-    this.restButton.setAlpha(live ? 1 : 0.4);
-    this.restLabel.setAlpha(live ? 1 : 0.5);
-    if (live) this.restButton.setInteractive({ useHandCursor: true });
-    else this.restButton.disableInteractive();
+    this.rest.show(
+      restButtonView(this.tableGate(), {
+        player: this.seatedPlayer(this.myPlayerIndex()),
+        tumbling: this.tumble.active,
+        canRest: () => canRestNow(this.room, this.clientId),
+      }),
+    );
   }
 
   private onRestPressed(): void {
     if (this.halted) return;
     if (!canRestNow(this.room, this.clientId)) return;
 
-    this.restButton.disableInteractive();
-    this.cardsButton.disableInteractive();
+    this.rest.disarm();
+    this.cards.disarm();
     this.setSpinMode('disabled');
     this.commitOrRestore(applyRest(this.room), () => {
       this.refreshSpin();
@@ -1275,7 +1153,7 @@ export class LifeScene extends Phaser.Scene {
     if (!canUseCards(this.room, this.clientId)) return;
 
     this.setHandActive(false);
-    this.cardsButton.disableInteractive();
+    this.cards.disarm();
     this.commitOrRestore(next, () => this.refreshCardsButton());
   }
 

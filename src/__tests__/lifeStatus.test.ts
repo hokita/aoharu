@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { GOAL_INDEX, REST_STRESS_MIN, STAGE_NAMES } from '../core/life/board';
+import { GOAL_INDEX, STAGE_NAMES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
-import type { Room } from '../core/life/room';
 import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
+import { Tumble } from '../ui/life/controls/tumble';
 import { OverlayPanel } from '../ui/life/overlay';
 import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
@@ -23,6 +23,7 @@ import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 import {
   fakeEventParts,
   fakeOverlayParts,
+  fakeSideButton,
   fakeSkipDim,
   fakeText,
   player,
@@ -274,179 +275,162 @@ describe('playStageAdvance', () => {
   });
 });
 
-function fakeSpinScene(overlays: {
-  event?: boolean;
-  result?: boolean;
-  status?: boolean;
-  job?: boolean;
-  exam?: boolean;
-  hand?: boolean;
-  pause?: boolean;
-}) {
-  const playing = room([
-    [0, 'cid-a'],
-    [2, 'cid-c'],
-  ]);
-
+function fakeControlsScene(options: { clientId?: string; stress?: number; turn?: number } = {}) {
+  const closed = { panel: { visible: false } };
+  const rester = { ...player('ひろ'), stats: { ...START_STATS, stress: options.stress ?? 90 } };
+  const state: LifeState = {
+    ...stateOf({ ...rester, cards: ['boots'] }, player('さくら')),
+    turn: options.turn ?? 0,
+  };
+  const cards = fakeSideButton();
+  const rest = fakeSideButton();
+  const die = {
+    show: vi.fn(),
+    hide: vi.fn(),
+    startTumble: vi.fn(),
+    stopTumble: vi.fn(),
+    throw: vi.fn(),
+  };
   return {
-    room: { ...playing, state: stateOf(player('ひろ'), player('さくら')) },
-    clientId: 'cid-a',
+    room: {
+      ...room([
+        [0, 'cid-a'],
+        [1, 'cid-b'],
+      ]),
+      state,
+    },
+    clientId: options.clientId ?? 'cid-a',
+    state,
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    event: { panel: { visible: overlays.event ?? false } },
-    result: { panel: { visible: overlays.result ?? false } },
-    status: { panel: { visible: overlays.status ?? false } },
-    job: { panel: { visible: overlays.job ?? false } },
-    exam: { panel: { visible: overlays.exam ?? false } },
-    hand: { panel: { visible: overlays.hand ?? false } },
-    pause: { panel: { visible: overlays.pause ?? false } },
-    tumbling: false,
-    cancelled: false,
-    mode: null as SpinMode | null,
+    event: closed,
+    result: closed,
+    status: closed,
+    job: closed,
+    exam: closed,
+    hand: closed,
+    pause: closed,
+    die,
+    tumble: new Tumble(die, { now: 0 }),
+    cards: cards.side,
+    cardsButton: cards.button,
+    rest: rest.side,
+    restButton: rest.button,
+    spinMode: null as SpinMode | null,
     setSpinMode(mode: SpinMode) {
-      this.mode = mode;
+      this.spinMode = mode;
     },
-    cancelTumble() {
-      this.cancelled = true;
-      this.tumbling = false;
-    },
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    seatedPlayer: LifeScene.prototype['seatedPlayer'],
+    tableGate: LifeScene.prototype['tableGate'],
+    cancelTumble: LifeScene.prototype['cancelTumble'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
+    refreshRestButton: LifeScene.prototype['refreshRestButton'],
+    refreshCardsButton: LifeScene.prototype['refreshCardsButton'],
   };
 }
 
-describe('refreshSpin', () => {
-  it('arms ルーレット on your own turn with nothing in the way', () => {
-    const scene = fakeSpinScene({});
+describe('the turn controls, wired to the table', () => {
+  it('arms ルーレット on your own turn and offers なげる！ once the die is in hand', () => {
+    const scene = fakeControlsScene();
 
     scene.refreshSpin();
+    const before = scene.spinMode;
+    scene.tumble.start();
+    scene.refreshSpin();
 
-    expect(scene.mode).toBe('roll');
+    expect([before, scene.spinMode]).toEqual(['roll', 'throw']);
   });
 
-  it('offers なげる！ while the die is tumbling on your turn', () => {
-    const scene = fakeSpinScene({});
-    scene.tumbling = true;
+  it('takes a tumbling die down when the turn is not yours', () => {
+    const scene = fakeControlsScene({ turn: 1 });
+    scene.tumble.start();
 
     scene.refreshSpin();
 
-    expect(scene.mode).toBe('throw');
-    expect(scene.cancelled).toBe(false);
-  });
-
-  it('leaves it disabled while the status panel is open', () => {
-    const scene = fakeSpinScene({ status: true });
-
-    scene.refreshSpin();
-
-    expect(scene.mode).toBe('disabled');
+    expect(scene.spinMode).toBe('disabled');
+    expect(scene.tumble.active).toBe(false);
+    expect(scene.die.hide).toHaveBeenCalled();
   });
 
   it('takes a tumbling die down when a panel opens over it', () => {
-    const scene = fakeSpinScene({ status: true });
-    scene.tumbling = true;
+    const scene = { ...fakeControlsScene(), status: { panel: { visible: true } } };
+    scene.tumble.start();
 
     scene.refreshSpin();
 
-    expect(scene.cancelled).toBe(true);
-    expect(scene.mode).toBe('disabled');
+    expect(scene.tumble.active).toBe(false);
   });
 
-  it('leaves it disabled and cancels a tumbling die under the exam modal', () => {
-    const scene = fakeSpinScene({ exam: true });
-    scene.tumbling = true;
+  it('offers やすむ on your own turn, but not with a die in hand or on someone else’s turn', () => {
+    const scene = fakeControlsScene();
+    scene.refreshRestButton();
+    const offered = scene.restButton.interactive;
 
-    scene.refreshSpin();
+    scene.tumble.start();
+    scene.refreshRestButton();
+    const inHand = scene.restButton.interactive;
+    const othersTurn = fakeControlsScene({ turn: 1 });
+    othersTurn.refreshRestButton();
 
-    expect(scene.cancelled).toBe(true);
-    expect(scene.mode).toBe('disabled');
+    expect([offered, inHand, othersTurn.restButton.interactive]).toEqual([true, false, false]);
+    expect(othersTurn.restButton.visible).toBe(true);
   });
 
-  it('leaves it disabled under the event popup and the result panel', () => {
-    const underEvent = fakeSpinScene({ event: true });
-    const underResult = fakeSpinScene({ result: true });
+  it('keeps やすむ and カード off a spectator’s screen', () => {
+    const scene = fakeControlsScene({ clientId: 'cid-watcher' });
 
-    underEvent.refreshSpin();
-    underResult.refreshSpin();
+    scene.refreshRestButton();
+    scene.refreshCardsButton();
 
-    expect(underEvent.mode).toBe('disabled');
-    expect(underResult.mode).toBe('disabled');
+    expect([scene.restButton.visible, scene.cardsButton.visible]).toEqual([false, false]);
   });
 
-  it('leaves it disabled while きゅうけい is open', () => {
-    const scene = fakeSpinScene({ pause: true });
+  it('arms カード only when the rules let you play a card', () => {
+    const mine = fakeControlsScene();
+    const others = fakeControlsScene({ turn: 1 });
 
-    scene.refreshSpin();
+    mine.refreshCardsButton();
+    others.refreshCardsButton();
 
-    expect(scene.mode).toBe('disabled');
-  });
-
-  it('leaves it disabled on a room this device can no longer trust', () => {
-    const scene = fakeSpinScene({});
-    scene.halted = true;
-
-    scene.refreshSpin();
-
-    expect(scene.mode).toBe('disabled');
-  });
-
-  it('leaves it disabled when it is not your turn', () => {
-    const scene = fakeSpinScene({});
-    scene.clientId = 'cid-c';
-
-    scene.refreshSpin();
-
-    expect(scene.mode).toBe('disabled');
-  });
-
-  it('leaves it disabled while a turn is animating, without touching the die', () => {
-    const scene = fakeSpinScene({});
-    scene.animating = true;
-
-    scene.refreshSpin();
-
-    expect(scene.mode).toBe('disabled');
-    expect(scene.cancelled).toBe(false);
-  });
-
-  it('takes a tumbling die down when the turn is no longer yours', () => {
-    const scene = fakeSpinScene({});
-    scene.clientId = 'cid-c';
-    scene.tumbling = true;
-
-    scene.refreshSpin();
-
-    expect(scene.cancelled).toBe(true);
-    expect(scene.mode).toBe('disabled');
+    expect([mine.cardsButton.interactive, others.cardsButton.interactive]).toEqual([true, false]);
   });
 });
 
-function fakeTumbleScene(tumbling: boolean) {
-  return {
-    tumbling,
-    die: { stopTumble: vi.fn(), hide: vi.fn() },
-    refreshRestButton() {},
-    cancelTumble: LifeScene.prototype['cancelTumble'],
-  };
-}
+describe('the turn controls, under a snapshot the board rejects', () => {
+  it('completes the error screen without judging the rejected state', () => {
+    const base = fakeControlsScene();
+    const scene = {
+      ...base,
+      leaving: false,
+      stalled: false,
+      header: { notice: vi.fn() },
+      hushAudio: vi.fn(),
+      setEventActive(this: typeof base) {
+        this.refreshRestButton();
+        this.refreshCardsButton();
+      },
+      setResultActive: vi.fn(),
+      setJobActive: vi.fn(),
+      setExamActive: vi.fn(),
+      setHandActive: vi.fn(),
+      showRoomError: LifeScene.prototype['showRoomError'],
+      onRoom: LifeScene.prototype['onRoom'],
+    };
+    const broken = { ...player('ひろ'), stats: null };
+    const rejected = {
+      ...base.room,
+      version: base.room.version + 1,
+      state: { ...stateOf(player('さくら')), players: [broken, player('さくら')], turn: 0 },
+    };
 
-describe('cancelTumble', () => {
-  it('takes down a die tumbling in hand', () => {
-    const scene = fakeTumbleScene(true);
+    expect(() => scene.onRoom(rejected as never, true)).not.toThrow();
 
-    scene.cancelTumble();
-
-    expect(scene.tumbling).toBe(false);
-    expect(scene.die.hide).toHaveBeenCalled();
-    expect(scene.die.stopTumble).toHaveBeenCalled();
-  });
-
-  it('leaves a die that is no longer in hand alone', () => {
-    const scene = fakeTumbleScene(false);
-
-    scene.cancelTumble();
-
-    expect(scene.die.hide).not.toHaveBeenCalled();
+    expect(scene.halted).toBe(true);
+    expect(scene.header.notice).toHaveBeenCalledWith('エラー');
+    expect(scene.hushAudio).toHaveBeenCalled();
+    expect([scene.restButton.interactive, scene.cardsButton.interactive]).toEqual([false, false]);
   });
 });
 
@@ -568,14 +552,15 @@ function fakePanelScene() {
     halted: false,
     animating: false,
     spinMode: null as SpinMode | null,
-    tumbling: false,
+    tumble: { active: false },
+    tableGate: LifeScene.prototype['tableGate'],
     tweens,
     confetti,
     bgmWanted: true,
     bgmTheme: 0,
     silenceBgm: LifeScene.prototype['silenceBgm'],
     statusButton: button(),
-    cardsButton: button(),
+    cards: fakeSideButton().side,
     renderExam: vi.fn(),
     setExamActive: LifeScene.prototype['setExamActive'],
     setHandActive: LifeScene.prototype['setHandActive'],
@@ -584,7 +569,7 @@ function fakePanelScene() {
       this.spinMode = mode;
     },
     cancelTumble() {
-      this.tumbling = false;
+      this.tumble.active = false;
     },
     refreshSpin: LifeScene.prototype['refreshSpin'],
     refreshJobChoice: LifeScene.prototype['refreshJobChoice'],
@@ -945,7 +930,8 @@ function fakeAdvanceScene(clientId: string) {
     pending: [] as LifeState[],
     halted: false,
     animating: false,
-    tumbling: false,
+    tumble: { active: false },
+    tableGate: LifeScene.prototype['tableGate'],
     spinMode: null as SpinMode | null,
     resultUi,
     result: { panel: resultUi },
@@ -960,7 +946,10 @@ function fakeAdvanceScene(clientId: string) {
     pauseUi,
     pause: { panel: pauseUi, resetButton: eventButton() },
     statusButton: eventButton(),
-    cardsButton: eventButton(),
+    ...(() => {
+      const { button, side } = fakeSideButton();
+      return { cardsButton: button, cards: side };
+    })(),
     setHandActive(active: boolean) {
       this.handUi.setVisible(active);
     },
@@ -969,7 +958,7 @@ function fakeAdvanceScene(clientId: string) {
       this.spinMode = mode;
     },
     cancelTumble() {
-      this.tumbling = false;
+      this.tumble.active = false;
     },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     playStep: LifeScene.prototype['playStep'],
@@ -1253,13 +1242,10 @@ function fakeErrorScene(clientId: string) {
     clock,
     session: createRoomSession(backend, clock, { onRoom() {}, onError() {} }),
     leaving: false,
-    restButton: {
-      interactive: false,
-      disableInteractive() {
-        this.interactive = false;
-        return this;
-      },
-    },
+    ...(() => {
+      const { button, side } = fakeSideButton();
+      return { restButton: button, rest: side };
+    })(),
     header: { notice: vi.fn() },
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
@@ -2191,164 +2177,5 @@ describe('playCardBought', () => {
     vi.mocked(playSfx).mockClear();
     fakeCardBoughtScene('cid-z', null).playCardBought(buyLog(0), state, vi.fn());
     expect(playSfx).not.toHaveBeenCalled();
-  });
-});
-
-function fakeRestScene(options: {
-  stress: number;
-  clientId?: string;
-  turn?: number;
-  tumbling?: boolean;
-  animating?: boolean;
-  halted?: boolean;
-}) {
-  const control = () => ({
-    visible: false,
-    alpha: 1,
-    interactive: false,
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-    setAlpha(alpha: number) {
-      this.alpha = alpha;
-      return this;
-    },
-    setInteractive() {
-      this.interactive = true;
-      return this;
-    },
-    disableInteractive() {
-      this.interactive = false;
-      return this;
-    },
-  });
-  const panel = () => ({
-    visible: false,
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-  });
-
-  const resting = player('ひろ');
-  const state: LifeState = {
-    ...stateOf({ ...resting, stats: { ...START_STATS, stress: options.stress } }, player('さくら')),
-    turn: options.turn ?? 0,
-  };
-  const seated: Room = {
-    phase: 'playing',
-    seats: ['cid-a', 'cid-b', null, null],
-    names: [null, null, null, null],
-    owners: ['cid-a', 'cid-b'],
-    state,
-    version: 1,
-  };
-
-  const statusUi = panel();
-  const pauseUi = panel();
-  const jobUi = panel();
-  const examUi = panel();
-  const eventUi = panel();
-  const handUi = panel();
-  const resultUi = panel();
-  return {
-    room: seated,
-    clientId: options.clientId ?? 'cid-a',
-    state,
-    pending: [] as LifeState[],
-    halted: options.halted ?? false,
-    animating: options.animating ?? false,
-    tumbling: options.tumbling ?? false,
-    restButton: control(),
-    restLabel: control(),
-    eventUi,
-    event: { panel: eventUi },
-    resultUi,
-    result: { panel: resultUi },
-    statusUi,
-    status: { panel: statusUi },
-    jobUi,
-    job: { panel: jobUi },
-    examUi,
-    exam: { panel: examUi },
-    handUi,
-    hand: { panel: handUi },
-    pauseUi,
-    pause: { panel: pauseUi },
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    refreshRestButton: LifeScene.prototype['refreshRestButton'],
-  };
-}
-
-function live(scene: ReturnType<typeof fakeRestScene>): void {
-  scene.restButton.setVisible(true).setInteractive();
-  scene.restLabel.setVisible(true);
-}
-
-describe('refreshRestButton', () => {
-  it('stays off screen while there is too little stress to be worth shedding', () => {
-    const scene = fakeRestScene({ stress: REST_STRESS_MIN - 1 });
-    live(scene);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.visible).toBe(false);
-  });
-
-  it('offers the break on your own turn once stress reaches the threshold', () => {
-    const scene = fakeRestScene({ stress: REST_STRESS_MIN });
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.visible).toBe(true);
-    expect(scene.restButton.interactive).toBe(true);
-  });
-
-  it('shows it dead on someone else’s turn', () => {
-    const scene = fakeRestScene({ stress: 90, turn: 1 });
-    live(scene);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.visible).toBe(true);
-    expect(scene.restButton.interactive).toBe(false);
-  });
-
-  it('goes dead under a panel', () => {
-    const scene = fakeRestScene({ stress: 90 });
-    live(scene);
-    scene.statusUi.setVisible(true);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.interactive).toBe(false);
-  });
-
-  it('goes dead while a die is already in hand', () => {
-    const scene = fakeRestScene({ stress: 90, tumbling: true });
-    live(scene);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.interactive).toBe(false);
-  });
-
-  it('goes dead while a turn is still playing out', () => {
-    const scene = fakeRestScene({ stress: 90, animating: true });
-    live(scene);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.interactive).toBe(false);
-  });
-
-  it('keeps it off a spectator’s screen', () => {
-    const scene = fakeRestScene({ stress: 90, clientId: 'cid-watcher' });
-    live(scene);
-
-    scene.refreshRestButton();
-
-    expect(scene.restButton.visible).toBe(false);
   });
 });

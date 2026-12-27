@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { Room } from '../../core/life/room';
 import type { LifeState, Player } from '../../core/life/state';
 import { START_STATS } from '../../core/life/stats';
+import { SideButton } from '../../ui/life/controls/turnControls';
 import { FakeSprite } from './fakeFxScene';
 
 export function player(name: string): Player {
@@ -226,4 +227,9 @@ export function fakeSkipDim() {
       return this;
     },
   });
+}
+
+export function fakeSideButton() {
+  const button = Object.assign(new FakeSprite(), fakeButton());
+  return { button, side: new SideButton({ button, label: new FakeSprite() }) };
 }
