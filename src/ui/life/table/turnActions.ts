@@ -1,22 +1,4 @@
-import {
-  applyAdvance,
-  applyBuy,
-  applyChoose,
-  applyExam,
-  applyPlay,
-  applyRest,
-  applySpin,
-  canAdvance,
-  canRestNow,
-  canUseCards,
-  isMyTurn,
-  type LifeState,
-  mustChooseJob,
-  mustExamNow,
-  type Room,
-  resetRoom,
-  rollRoulette,
-} from '@aoharu/life-core';
+import { type LifeState, type RoomAction, turnAllowed } from '@aoharu/life-core';
 import type { RoomSession } from '../../../net/roomSession';
 import type { CardMove } from '../panels/hand';
 import type { EventReveal } from './eventReveal';
@@ -67,12 +49,12 @@ export class TurnActions {
 
   restPressed(): void {
     const { room, clientId } = this.table;
-    if (this.table.halted || !canRestNow(room, clientId)) return;
+    if (this.table.halted || !turnAllowed(room, clientId, 'rest')) return;
     const { rest, cards, buttons } = this.parts;
     rest.disarm();
     cards.disarm();
     buttons.setSpinMode('disabled');
-    this.commitOrRestore(applyRest(room), () => {
+    this.commitOrRestore({ type: 'rest' }, () => {
       buttons.refreshSpin();
       buttons.refreshRest();
       buttons.refreshCards();
@@ -80,49 +62,48 @@ export class TurnActions {
   }
 
   cardsPressed(): void {
-    if (this.table.halted || !canUseCards(this.table.room, this.table.clientId)) return;
+    if (this.table.halted || !turnAllowed(this.table.room, this.table.clientId, 'buy')) return;
     this.parts.deck.setHandActive(true);
   }
 
   playCard(move: CardMove): void {
-    this.commitCard(applyPlay(this.table.room, move));
+    this.commitCard({ type: 'play', ...move });
   }
 
   buyCard(): void {
-    this.commitCard(applyBuy(this.table.room, Math.random()));
+    this.commitCard({ type: 'buy' });
   }
 
   jobPressed(job: string): void {
     const { room, clientId } = this.table;
-    if (this.table.halted || !mustChooseJob(room, clientId)) return;
+    if (this.table.halted || !turnAllowed(room, clientId, 'choose')) return;
     this.parts.job.disarm();
-    this.commitOrRestore(applyChoose(room, job), () => this.parts.deck.refreshJobChoice());
+    this.commitOrRestore({ type: 'choose', job }, () => this.parts.deck.refreshJobChoice());
   }
 
   examPressed(): void {
     const { room, clientId } = this.table;
-    if (this.table.halted || !mustExamNow(room, clientId)) return;
+    if (this.table.halted || !turnAllowed(room, clientId, 'exam')) return;
     this.parts.exam.disarm();
-    const roll = rollRoulette(Math.random);
-    this.commitOrRestore(applyExam(room, roll), () => this.parts.deck.refreshExam());
+    this.commitOrRestore({ type: 'exam' }, () => this.parts.deck.refreshExam());
   }
 
   advanceEvent(): void {
     const { room, clientId } = this.table;
-    if (this.table.halted || !canAdvance(room, clientId)) return;
+    if (this.table.halted || !turnAllowed(room, clientId, 'advance')) return;
     const log = this.table.state?.last;
     if (log != null) this.parts.reveal.phase(log, 'waiting');
     else this.parts.event.disarmNext();
 
-    this.commitOrRestore(applyAdvance(room), () => this.rearmNext());
+    this.commitOrRestore({ type: 'advance' }, () => this.rearmNext());
   }
 
   reset(): void {
-    this.parts.session.commit(resetRoom(this.table.room), this.table.room.version);
+    this.parts.session.commit({ type: 'reset' }, this.table.room.version);
   }
 
   private startTumble(): void {
-    if (!isMyTurn(this.table.room, this.table.clientId)) return;
+    if (!turnAllowed(this.table.room, this.table.clientId, 'spin')) return;
     this.parts.tumble.start();
     this.parts.buttons.setSpinMode('throw');
     this.parts.buttons.refreshRest();
@@ -130,26 +111,24 @@ export class TurnActions {
 
   private takeTurn(): void {
     const { room, clientId } = this.table;
-    if (!isMyTurn(room, clientId)) return;
+    if (!turnAllowed(room, clientId, 'spin')) return;
     const { buttons, cards, rest } = this.parts;
     buttons.setSpinMode('disabled');
     cards.disarm();
     rest.disarm();
 
-    const roll = rollRoulette(Math.random);
-    const draw = Math.random();
-    this.commitOrRestore(applySpin(room, { type: 'spin', roll, draw }), () => {
+    this.commitOrRestore({ type: 'spin' }, () => {
       buttons.refreshSpin();
       buttons.refreshCards();
       buttons.refreshRest();
     });
   }
 
-  private commitCard(next: Room): void {
-    if (this.table.halted || !canUseCards(this.table.room, this.table.clientId)) return;
+  private commitCard(action: RoomAction): void {
+    if (this.table.halted || !turnAllowed(this.table.room, this.table.clientId, 'buy')) return;
     this.parts.deck.setHandActive(false);
     this.parts.cards.disarm();
-    this.commitOrRestore(next, () => this.parts.buttons.refreshCards());
+    this.commitOrRestore(action, () => this.parts.buttons.refreshCards());
   }
 
   private rearmNext(): void {
@@ -158,8 +137,8 @@ export class TurnActions {
     if (log != null) this.parts.reveal.phase(log, 'retry');
   }
 
-  private commitOrRestore(next: Room, restore: () => void): void {
-    this.parts.session.commitOrRestore(next, this.table.room.version, () => {
+  private commitOrRestore(action: RoomAction, restore: () => void): void {
+    this.parts.session.commitOrRestore(action, this.table.room.version, () => {
       if (!this.table.halted && !this.table.leaving) restore();
     });
   }

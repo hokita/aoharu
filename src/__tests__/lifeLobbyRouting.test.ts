@@ -1,6 +1,7 @@
-import type { LifeState, Room } from '@aoharu/life-core';
+import type { HostedRoom, LifeState } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
+import { hostedRoom } from './support/fakeRoomBackend';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -30,17 +31,19 @@ function fakeScene() {
     generation: 1,
     leaving: false,
     offline: true,
+    hosted: null as HostedRoom | null,
+    opener: { seen: vi.fn() },
     render: vi.fn(),
     scene: { start: vi.fn() },
     onRoom: LifeLobbyScene.prototype['onRoom'],
   };
 }
 
-function playing(): Room {
-  return startMatch(claimSeat(createRoom(), 0, 'cid-b', 'ボブ'));
+function playing(): HostedRoom {
+  return hostedRoom(startMatch(claimSeat(createRoom(), 0, 'cid-b', 'ボブ')));
 }
 
-function finished(): Room {
+function finished(): HostedRoom {
   const room = playing();
   return { ...room, state: { ...(room.state as LifeState), finished: true } };
 }
@@ -68,10 +71,18 @@ describe('the lobby following the room', () => {
   it('stays put in the lobby', () => {
     const scene = fakeScene();
 
-    scene.onRoom(createRoom());
+    scene.onRoom(hostedRoom(createRoom()));
 
     expect(scene.scene.start).not.toHaveBeenCalled();
     expect(scene.render).toHaveBeenCalled();
+  });
+
+  it('tells the table opener what it saw', () => {
+    const scene = fakeScene();
+
+    scene.onRoom(null);
+
+    expect(scene.opener.seen).toHaveBeenCalledWith(null, 'cid-a');
   });
 
   it('ignores a snapshot once the scene is leaving', () => {
@@ -97,6 +108,11 @@ function fakeText() {
       this.color = value;
       return this;
     },
+    visible: true,
+    setVisible(value: boolean) {
+      this.visible = value;
+      return this;
+    },
   };
 }
 
@@ -114,13 +130,20 @@ function fakeImage() {
       this.interactive = false;
       return this;
     },
+    visible: true,
+    setVisible(value: boolean) {
+      this.visible = value;
+      return this;
+    },
   };
 }
 
-function fakeRenderScene(room: Room) {
+function fakeRenderScene(room: HostedRoom, clientId = 'cid-a') {
   return {
     room,
-    clientId: 'cid-a',
+    hosted: room,
+    clientId,
+    resetButton: { image: fakeImage(), label: fakeText() },
     offline: false,
     seatButtons: [fakeImage(), fakeImage(), fakeImage(), fakeImage()],
     seatNames: [fakeText(), fakeText(), fakeText(), fakeText()],
@@ -156,7 +179,7 @@ describe('the lobby with a finished match still in the document', () => {
   });
 
   it('leaves the free rows tappable in a plain lobby', () => {
-    const scene = fakeRenderScene(claimSeat(createRoom(), 3, 'cid-b', 'ボブ'));
+    const scene = fakeRenderScene(hostedRoom(claimSeat(createRoom(), 3, 'cid-b', 'ボブ')));
 
     scene.render();
 
@@ -170,7 +193,7 @@ describe('the lobby with a finished match still in the document', () => {
   });
 
   it('still says when it is offline', () => {
-    const scene = fakeRenderScene(createRoom());
+    const scene = fakeRenderScene(hostedRoom(createRoom()));
     scene.offline = true;
 
     scene.render();
@@ -180,11 +203,58 @@ describe('the lobby with a finished match still in the document', () => {
   });
 
   it('colours the seat you hold with its own player ink, not a shared accent', () => {
-    const scene = fakeRenderScene(claimSeat(createRoom(), 2, 'cid-a', 'ひろ'));
+    const scene = fakeRenderScene(hostedRoom(claimSeat(createRoom(), 2, 'cid-a', 'ひろ')));
 
     scene.render();
 
     expect(scene.seatNames[2].color).toBe(PLAYER_TEXT_CSS[2]);
     expect(scene.seatStates[2].color).toBe(PLAYER_TEXT_CSS[2]);
+  });
+});
+
+describe('リセット in the lobby', () => {
+  it('is offered to the host and hidden from the other players', () => {
+    const lobby = hostedRoom(claimSeat(createRoom(), 0, 'cid-a', 'あか'), {
+      updatedAt: Date.now(),
+    });
+    const host = fakeRenderScene(lobby, 'cid-a');
+    const guest = fakeRenderScene(lobby, 'cid-b');
+
+    host.render();
+    guest.render();
+
+    expect([host.resetButton.image.visible, host.resetButton.image.interactive]).toEqual([
+      true,
+      true,
+    ]);
+    expect([guest.resetButton.image.visible, guest.resetButton.image.interactive]).toEqual([
+      false,
+      false,
+    ]);
+    expect(guest.resetButton.label.visible).toBe(false);
+  });
+});
+
+describe('lobby controls follow the server rules', () => {
+  const seated = () =>
+    hostedRoom(claimSeat(createRoom(), 0, 'cid-a', 'あか'), { updatedAt: Date.now() });
+
+  it('enables スタート for a member and not for someone outside the table', () => {
+    const member = fakeRenderScene(seated(), 'cid-a');
+    const outsider = fakeRenderScene(seated(), 'cid-z');
+
+    member.render();
+    outsider.render();
+
+    expect(member.startButton.interactive).toBe(true);
+    expect(outsider.startButton.interactive).toBe(false);
+  });
+
+  it('leaves every seat inert until the table exists', () => {
+    const scene = { ...fakeRenderScene(hostedRoom(createRoom())), hosted: null };
+
+    scene.render();
+
+    expect(scene.seatButtons.map((seat) => seat.interactive)).toEqual([false, false, false, false]);
   });
 });

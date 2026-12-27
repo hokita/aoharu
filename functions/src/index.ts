@@ -12,7 +12,7 @@ import {
   respondFriend as respondFriendFor,
 } from './friends';
 import { recordAction } from './lifeAction';
-import { parseRoomAction } from './roomAction';
+import { parseRoomAction } from './parseRoomAction';
 import { recordRun } from './scores';
 
 const GAME_KEYS = new Set(['bird']);

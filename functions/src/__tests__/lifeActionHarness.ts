@@ -25,7 +25,6 @@ vi.mock('../random', async (importOriginal) => ({
 
 store.current = memoryFirestore();
 export const { lifeAction } = await import('../index');
-export const { authorize } = await import('../lifeAction');
 
 export const NOW = 1_700_000_000_000;
 const PATH = 'rooms/table';

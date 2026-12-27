@@ -1,10 +1,11 @@
-import { createRoom, type Room } from '@aoharu/life-core';
+import { createRoom, type Room, type RoomAction } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { tableStalled } from '../ui/lifeStall';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 
 const at = (version: number): Room => ({ ...createRoom(), version });
+const SPIN: RoomAction = { type: 'spin' };
 
 function setup() {
   const backend = fakeBackend();
@@ -91,7 +92,7 @@ describe('createRoomSession, quietFor', () => {
 describe('createRoomSession, commitOrRestore', () => {
   it('writes against the expected version', () => {
     const { backend, session } = setup();
-    const next = at(5);
+    const next = SPIN;
 
     session.commitOrRestore(next, 4, vi.fn());
 
@@ -103,7 +104,7 @@ describe('createRoomSession, commitOrRestore', () => {
     backend.commit.mockResolvedValue(false);
     const restore = vi.fn();
 
-    session.commitOrRestore(at(5), 4, restore);
+    session.commitOrRestore(SPIN, 4, restore);
     await settle();
 
     expect(restore).toHaveBeenCalledTimes(1);
@@ -114,7 +115,7 @@ describe('createRoomSession, commitOrRestore', () => {
     backend.commit.mockRejectedValue(new Error('offline'));
     const restore = vi.fn();
 
-    session.commitOrRestore(at(5), 4, restore);
+    session.commitOrRestore(SPIN, 4, restore);
     await settle();
 
     expect(restore).toHaveBeenCalledTimes(1);
@@ -125,7 +126,7 @@ describe('createRoomSession, commitOrRestore', () => {
     backend.commit.mockResolvedValue(true);
     const restore = vi.fn();
 
-    session.commitOrRestore(at(5), 4, restore);
+    session.commitOrRestore(SPIN, 4, restore);
     await settle();
 
     expect(clock.pending()).toBe(0);
@@ -138,7 +139,7 @@ describe('createRoomSession, commitOrRestore', () => {
     backend.push(at(4));
     const restore = vi.fn();
 
-    session.commitOrRestore(at(5), 4, restore);
+    session.commitOrRestore(SPIN, 4, restore);
     clock.advance(COMMIT_STALLED_MS - 1);
     expect(restore).not.toHaveBeenCalled();
     clock.advance(1);
@@ -150,7 +151,7 @@ describe('createRoomSession, commitOrRestore', () => {
     const { clock, session } = setup();
     const restore = vi.fn();
 
-    session.commitOrRestore(at(1), 0, restore);
+    session.commitOrRestore(SPIN, 0, restore);
     clock.advance(COMMIT_STALLED_MS);
 
     expect(restore).toHaveBeenCalledTimes(1);
@@ -161,7 +162,7 @@ describe('createRoomSession, commitOrRestore', () => {
     backend.push(at(4));
     const restore = vi.fn();
 
-    session.commitOrRestore(at(5), 4, restore);
+    session.commitOrRestore(SPIN, 4, restore);
     backend.push(at(5));
     clock.advance(COMMIT_STALLED_MS);
 
@@ -178,8 +179,8 @@ describe('createRoomSession, commitOrRestore', () => {
     );
     const first = vi.fn();
 
-    session.commitOrRestore(at(5), 4, first);
-    session.commitOrRestore(at(5), 4, vi.fn());
+    session.commitOrRestore(SPIN, 4, first);
+    session.commitOrRestore(SPIN, 4, vi.fn());
     refuseFirst(false);
     await settle();
 
@@ -192,13 +193,13 @@ describe('createRoomSession, commitOrRestore', () => {
     const refused = vi.fn();
     const stalled = vi.fn();
 
-    session.commitOrRestore(at(5), 4, refused);
+    session.commitOrRestore(SPIN, 4, refused);
     session.dispose();
     await settle();
     expect(refused).not.toHaveBeenCalled();
 
     const late = createRoomSession(backend, clock, { onRoom: vi.fn(), onError: vi.fn() });
-    late.commitOrRestore(at(5), 4, stalled);
+    late.commitOrRestore(SPIN, 4, stalled);
     late.dispose();
     clock.advance(COMMIT_STALLED_MS);
     expect(stalled).not.toHaveBeenCalled();
@@ -208,7 +209,7 @@ describe('createRoomSession, commitOrRestore', () => {
 describe('createRoomSession, commit', () => {
   it('writes against the expected version', () => {
     const { backend, session } = setup();
-    const next = at(2);
+    const next = SPIN;
 
     session.commit(next, 1);
 
@@ -219,7 +220,7 @@ describe('createRoomSession, commit', () => {
     const { backend, session } = setup();
     backend.commit.mockRejectedValue(new Error('offline'));
 
-    session.commit(at(2), 1);
+    session.commit(SPIN, 1);
 
     await expect(settle()).resolves.toBeUndefined();
   });

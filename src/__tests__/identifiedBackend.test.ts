@@ -1,8 +1,8 @@
-import { claimSeat, createRoom } from '@aoharu/life-core';
+import { createRoom } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession } from '../net/roomSession';
-import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
+import { fakeBackend, fakeClock, hostedRoom, settle } from './support/fakeRoomBackend';
 
 function deferredUid() {
   let resolve: (uid: string) => void = () => {};
@@ -28,8 +28,9 @@ describe('identifiedBackend', () => {
     uid.resolve('uid-a');
     await settle();
     expect(onUid).toHaveBeenCalledWith('uid-a');
-    inner.push(createRoom());
-    expect(onRoom).toHaveBeenCalledWith(createRoom());
+    const room = hostedRoom(createRoom());
+    inner.push(room);
+    expect(onRoom).toHaveBeenCalledWith(room);
   });
 
   it('reports a failed sign-in as a backend error', async () => {
@@ -87,7 +88,7 @@ describe('identifiedBackend', () => {
   it('refuses to commit before sign-in finishes', async () => {
     const inner = fakeBackend();
     const landed = await identifiedBackend(inner, deferredUid().identify, vi.fn()).commit(
-      createRoom(),
+      { type: 'create' },
       0,
     );
 
@@ -102,22 +103,18 @@ describe('identifiedBackend', () => {
     backend.subscribe(vi.fn(), vi.fn());
     uid.resolve('uid-a');
     await settle();
-    const room = createRoom();
+    void backend.commit({ type: 'spin' }, 3);
 
-    void backend.commit(room, 3);
-
-    expect(inner.commit).toHaveBeenCalledWith(room, 3);
+    expect(inner.commit).toHaveBeenCalledWith({ type: 'spin' }, 3);
   });
 
   it('claims a seat only once sign-in gave the player a uid', async () => {
     const inner = fakeBackend();
     const uid = deferredUid();
-    let clientId = '';
-    const rooms = identifiedBackend(inner, uid.identify, (signedIn) => {
-      clientId = signedIn;
-    });
+    const rooms = identifiedBackend(inner, uid.identify, vi.fn());
     const session = createRoomSession(rooms, fakeClock(), { onRoom: vi.fn(), onError: vi.fn() });
-    const tapSeat = () => session.commit(claimSeat(createRoom(), 0, clientId, 'あお'), 0);
+    const join = { type: 'join', code: 'ABC234', seat: 0, name: 'あお' } as const;
+    const tapSeat = () => session.commit(join, 0);
 
     tapSeat();
     expect(inner.commit).not.toHaveBeenCalled();
@@ -126,6 +123,6 @@ describe('identifiedBackend', () => {
     await settle();
     tapSeat();
     expect(inner.commit).toHaveBeenCalledTimes(1);
-    expect(inner.commit.mock.calls[0][0].seats[0]).toBe('uid-a');
+    expect(inner.commit).toHaveBeenCalledWith(join, 0);
   });
 });

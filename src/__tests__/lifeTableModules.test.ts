@@ -1,16 +1,18 @@
 import type { LifeState } from '@aoharu/life-core';
-import { START_STATS, UNIVERSITY_STAGE } from '@aoharu/life-core';
+import { applyAdvance, applySpin, STAGES, START_STATS, UNIVERSITY_STAGE } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import { EventReveal } from '../ui/life/table/eventReveal';
 import { createTable, type LifeTable } from '../ui/life/table/lifeTable';
 import { PanelDeck } from '../ui/life/table/panelDeck';
 import { RoomFeed } from '../ui/life/table/roomFeed';
+import { TableButtons } from '../ui/life/table/tableButtons';
 import { TableScreen } from '../ui/life/table/tableScreen';
 import { TurnActions } from '../ui/life/table/turnActions';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { settle } from './support/fakeRoomBackend';
 import { fakeTumble, idleDeckParts, idleFeed, idleScreen } from './support/fakeTable';
 import { player, room, stateOf } from './support/lifeBuilders';
+import { playing } from './support/roomFixtures';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
@@ -102,6 +104,39 @@ describe('TurnActions', () => {
 
     expect(live.parts.deck.setHandActive).toHaveBeenCalledWith(true);
     expect(halted.parts.deck.setHandActive).not.toHaveBeenCalled();
+  });
+
+  it('sends each move as an action and leaves the dice to the server', () => {
+    const rest = actionsAt(tableAt(tired()));
+    const exam = actionsAt(tableAt(examDue()));
+    const spin = actionsAt(tableAt(twoPlayers()));
+    const buy = actionsAt(tableAt(tired()));
+    const play = actionsAt(tableAt(tired()));
+    const random = vi.spyOn(Math, 'random');
+
+    rest.actions.restPressed();
+    exam.actions.examPressed();
+    spin.actions.spinPressed();
+    spin.actions.spinPressed();
+    buy.actions.buyCard();
+    play.actions.playCard({ card: 'boots' });
+
+    const sent = (parts: { session: { commitOrRestore: ReturnType<typeof vi.fn> } }) =>
+      parts.session.commitOrRestore.mock.calls.map(([action]) => action);
+    expect(sent(rest.parts)).toEqual([{ type: 'rest' }]);
+    expect(sent(exam.parts)).toEqual([{ type: 'exam' }]);
+    expect(sent(spin.parts)).toEqual([{ type: 'spin' }]);
+    expect(sent(buy.parts)).toEqual([{ type: 'buy' }]);
+    expect(sent(play.parts)).toEqual([{ type: 'play', card: 'boots' }]);
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it('sends reset as an action', () => {
+    const { parts, actions } = actionsAt(tableAt(twoPlayers()));
+
+    actions.reset();
+
+    expect(parts.session.commit).toHaveBeenCalledWith({ type: 'reset' }, 1);
   });
 
   it('disarms the exam button while the throw is written', () => {
@@ -197,5 +232,72 @@ describe('EventReveal', () => {
     new EventReveal(tableAt(twoPlayers()), event).owner(twoPlayers(), 1);
 
     expect(event.showOwner).toHaveBeenCalledWith('さくら のイベント', PLAYER_TEXT_CSS[2]);
+  });
+});
+
+describe('board controls follow the server rules', () => {
+  const EVENT_ROLL = STAGES[0].board.findIndex((square, at) => at > 0 && square.tier !== null);
+
+  function revealingFor(clientId: string): LifeTable {
+    const started = playing([0, 'cid-a'], [2, 'cid-c']);
+    const revealed = applySpin(started, { type: 'spin', roll: EVENT_ROLL, draw: 0.5 });
+    return { ...createTable(), room: revealed, state: revealed.state, clientId, rendered: true };
+  }
+
+  function buttonsFor(table: LifeTable) {
+    const uncovered = { panel: { visible: false } };
+    const parts = {
+      event: uncovered,
+      result: uncovered,
+      status: uncovered,
+      job: uncovered,
+      exam: uncovered,
+      hand: uncovered,
+      pause: uncovered,
+      spin: { setMode: vi.fn() },
+      cards: { show: vi.fn() },
+      rest: { show: vi.fn() },
+      tumble: { active: false, cancel: () => false },
+    };
+    return { parts, buttons: new TableButtons(table, parts) };
+  }
+
+  it("keeps the next player's ルーレット off while the roller's event is still revealing", () => {
+    const { parts, buttons } = buttonsFor(revealingFor('cid-c'));
+
+    buttons.refreshSpin();
+
+    expect(parts.spin.setMode).toHaveBeenLastCalledWith('disabled');
+  });
+
+  it('sends no move for the next player during that reveal', () => {
+    const { parts, actions } = actionsAt(revealingFor('cid-c'));
+
+    actions.spinPressed();
+    actions.spinPressed();
+    actions.restPressed();
+    actions.buyCard();
+
+    expect(parts.session.commitOrRestore).not.toHaveBeenCalled();
+  });
+  it('offers the roller つぎへ only while the room still waits on that reveal', () => {
+    const live = revealingFor('cid-a');
+    const log = live.state?.last;
+    if (log == null) throw new Error('no turn');
+    const done = applyAdvance(applyAdvance(live.room));
+    const panel = () => ({
+      showOwner: vi.fn(),
+      showLanding: vi.fn(),
+      showStats: vi.fn(),
+      showPhase: vi.fn(),
+    });
+    const waiting = panel();
+    const passed = panel();
+
+    new EventReveal(live, waiting).phase(log);
+    new EventReveal({ ...live, room: done }, passed).phase(log);
+
+    expect(waiting.showPhase.mock.calls[0][0].button).not.toBeNull();
+    expect(passed.showPhase.mock.calls[0][0].button).toBeNull();
   });
 });

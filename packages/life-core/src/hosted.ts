@@ -12,6 +12,15 @@ export interface HostedRoom extends Room {
   turnDeadline: number | null;
 }
 
+export function isHostOf(room: HostedRoom, uid: string): boolean {
+  return room.hostUid === uid && room.members.includes(uid);
+}
+
+export function canReset(room: HostedRoom, uid: string, now: number): boolean {
+  const stale = now - room.updatedAt > STALE_ROOM_MS;
+  return isHostOf(room, uid) || stale || room.state?.finished === true;
+}
+
 export function noPendingReveal(room: Room): boolean {
   const last = room.state?.last;
   return last == null || revealStep(last) >= 2;

@@ -10,10 +10,12 @@ vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName 
 
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
 const { createRoom } = await import('@aoharu/life-core');
+const { hostedRoom } = await import('./support/fakeRoomBackend');
 
 function fakeScene() {
   return {
     room: createRoom(),
+    hosted: hostedRoom(createRoom()),
     clientId: 'cid-a',
     generation: 1,
     leaving: false,
@@ -45,8 +47,12 @@ describe('the lobby name prompt', () => {
 
     await scene.toggleSeat(1);
 
-    expect(scene.commit).toHaveBeenCalledTimes(1);
-    expect(scene.commit.mock.calls[0][0].names).toEqual([null, 'ひろ', null, null]);
+    expect(scene.commit).toHaveBeenCalledWith({
+      type: 'join',
+      code: 'ABC234',
+      seat: 1,
+      name: 'ひろ',
+    });
   });
 
   it('drops a claim whose prompt resolves into a later visit', async () => {
@@ -64,32 +70,5 @@ describe('the lobby name prompt', () => {
     await pending;
 
     expect(scene.commit).not.toHaveBeenCalled();
-  });
-});
-
-describe('commit', () => {
-  function fakeCommitScene() {
-    return {
-      room: createRoom(),
-      session: { commit: vi.fn() },
-      commit: LifeLobbyScene.prototype['commit'],
-    };
-  }
-
-  it('writes a room that actually changed', () => {
-    const scene = fakeCommitScene();
-    const next = { ...scene.room, phase: 'playing' as const };
-
-    scene.commit(next);
-
-    expect(scene.session.commit).toHaveBeenCalledWith(next, scene.room.version);
-  });
-
-  it('writes nothing when the transition changed nothing', () => {
-    const scene = fakeCommitScene();
-
-    scene.commit(scene.room);
-
-    expect(scene.session.commit).not.toHaveBeenCalled();
   });
 });

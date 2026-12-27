@@ -1138,6 +1138,7 @@ describe('reveal, on a turn minted by a client that predates step', () => {
     const scene = fakeRevealScene('cid-c');
     const { legacyLog, legacyState } = legacyTurn();
 
+    scene.room = { ...scene.room, state: legacyState };
     played(scene).reveal(legacyLog, legacyState, vi.fn());
     scene.buttons.refreshSpin();
 
@@ -1175,9 +1176,10 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
   });
 
   it('arms ルーレット for the next player once the eventless turn retires the stale popup', () => {
-    const scene = fakeRevealScene('cid-c');
+    const scene = fakeRevealScene('cid-a');
     scene.eventUi.visible = true;
 
+    scene.room = { ...scene.room, state: stateB(null, 2) };
     played(scene).reveal(turnB(null, 2), stateB(null, 2), vi.fn());
     scene.buttons.refreshSpin();
 
@@ -1198,9 +1200,10 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
   });
 
   it('arms ルーレット for the next player once the already-closed turn retires the stale popup', () => {
-    const scene = fakeRevealScene('cid-c');
+    const scene = fakeRevealScene('cid-a');
     scene.eventUi.visible = true;
 
+    scene.room = { ...scene.room, state: stateB(ADVANCE_EVENT, 2) };
     played(scene).reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
     scene.buttons.refreshSpin();
 

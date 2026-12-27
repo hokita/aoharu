@@ -1,6 +1,7 @@
 import {
   applyAdvance,
   applySpin,
+  canReset,
   noPendingReveal,
   parseHostedRoom,
   STAGES,
@@ -60,5 +61,35 @@ describe('parseHostedRoom', () => {
 
   it('treats a room as stale after ten minutes without a change', () => {
     expect(STALE_ROOM_MS).toBe(10 * 60 * 1000);
+  });
+});
+
+describe('canReset', () => {
+  const room = {
+    ...playing([0, 'a'], [1, 'b']),
+    code: 'ABC234',
+    hostUid: 'a',
+    members: ['a', 'b'],
+    updatedAt: 1000,
+    turnDeadline: null,
+  };
+
+  it('lets the host reset at any time', () => {
+    expect(canReset(room, 'a', 1000)).toBe(true);
+  });
+
+  it('refuses another player until the room has been quiet for over ten minutes', () => {
+    expect(canReset(room, 'b', 1000 + STALE_ROOM_MS)).toBe(false);
+    expect(canReset(room, 'c', 1000 + STALE_ROOM_MS + 1)).toBe(true);
+  });
+
+  it('lets anyone reset a finished match', () => {
+    if (room.state === null) throw new Error('no match');
+    const finished = { ...room, state: { ...room.state, finished: true } };
+    expect(canReset(finished, 'c', 1000)).toBe(true);
+  });
+
+  it('refuses a host who has left the room', () => {
+    expect(canReset({ ...room, members: ['b'] }, 'a', 1000)).toBe(false);
   });
 });

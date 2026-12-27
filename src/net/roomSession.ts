@@ -1,10 +1,10 @@
-import type { Room } from '@aoharu/life-core';
+import type { HostedRoom, RoomAction } from '@aoharu/life-core';
 
 export const COMMIT_STALLED_MS = 6000;
 
 export interface RoomBackend {
-  subscribe(onRoom: (room: Room | null) => void, onError: (error: Error) => void): () => void;
-  commit(next: Room, expectedVersion: number): Promise<boolean>;
+  subscribe(onRoom: (room: HostedRoom | null) => void, onError: (error: Error) => void): () => void;
+  commit(action: RoomAction, expectedVersion: number): Promise<boolean>;
 }
 
 export interface SessionClock {
@@ -13,13 +13,13 @@ export interface SessionClock {
 }
 
 export interface RoomListener {
-  onRoom(room: Room | null, moved: boolean): void;
+  onRoom(room: HostedRoom | null, moved: boolean): void;
   onError(): void;
 }
 
 export interface RoomSession {
-  commit(next: Room, expectedVersion: number): void;
-  commitOrRestore(next: Room, expectedVersion: number, restore: () => void): void;
+  commit(action: RoomAction, expectedVersion: number): void;
+  commitOrRestore(action: RoomAction, expectedVersion: number, restore: () => void): void;
   quietFor(): number;
   dispose(): void;
 }
@@ -46,7 +46,7 @@ export function createRoomSession(
     () => listener.onError(),
   );
 
-  function commitOrRestore(next: Room, expectedVersion: number, restore: () => void): void {
+  function commitOrRestore(action: RoomAction, expectedVersion: number, restore: () => void): void {
     const mine = ++attempt;
     const guarded = (): void => {
       if (mine === attempt && !disposed) restore();
@@ -56,7 +56,7 @@ export function createRoomSession(
     });
 
     void backend
-      .commit(next, expectedVersion)
+      .commit(action, expectedVersion)
       .then((landed) => {
         if (!landed) guarded();
       })
@@ -65,8 +65,8 @@ export function createRoomSession(
   }
 
   return {
-    commit: (next, expectedVersion) => {
-      void backend.commit(next, expectedVersion).catch(() => {});
+    commit: (action, expectedVersion) => {
+      void backend.commit(action, expectedVersion).catch(() => {});
     },
     commitOrRestore,
     quietFor: () => clock.now() - changedAt,

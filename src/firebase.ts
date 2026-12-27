@@ -1,5 +1,5 @@
-import type { Room } from '@aoharu/life-core';
-import { type Entry, parseEntries, parseRoom } from '@aoharu/life-core';
+import type { HostedRoom, RoomAction } from '@aoharu/life-core';
+import { type Entry, parseEntries, parseHostedRoom } from '@aoharu/life-core';
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
@@ -10,7 +10,6 @@ import {
   getDoc,
   getFirestore,
   onSnapshot,
-  runTransaction,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
@@ -129,31 +128,44 @@ export function removeFriendOnline(uid: string): Promise<FriendStatus> {
   return friendCall('removeFriend', { uid });
 }
 
-const roomRef = doc(db, 'rooms', 'life');
+const TABLE_ID = 'table';
+const roomRef = doc(db, 'rooms', TABLE_ID);
 
 function subscribeRoom(
-  onChange: (room: Room | null) => void,
+  onChange: (room: HostedRoom | null) => void,
   onError: (error: Error) => void,
 ): () => void {
   return onSnapshot(
     roomRef,
-    (snap) => onChange(snap.exists() ? parseRoom(snap.data()) : null),
+    (snap) => onChange(snap.exists() ? parseHostedRoom(snap.data()) : null),
     onError,
   );
 }
 
-async function commitRoom(next: Room, expectedVersion: number): Promise<boolean> {
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(roomRef);
-    const current = snap.exists() ? (parseRoom(snap.data())?.version ?? 0) : 0;
-    if (current !== expectedVersion) return false;
+const isStaleSequence = (error: unknown) =>
+  error instanceof Error && 'code' in error && error.code === 'functions/aborted';
 
-    tx.set(roomRef, { ...next, version: expectedVersion + 1 });
-    return true;
-  });
+interface ActionRequest {
+  roomId: string;
+  expectedSeq: number;
+  action: RoomAction;
 }
 
-export const roomBackend: RoomBackend = { subscribe: subscribeRoom, commit: commitRoom };
+async function commitAction(action: RoomAction, expectedSeq: number): Promise<boolean> {
+  try {
+    await callAuthed<ActionRequest, { seq: number }>('lifeAction', {
+      roomId: TABLE_ID,
+      expectedSeq,
+      action,
+    });
+    return true;
+  } catch (error) {
+    if (isStaleSequence(error)) return false;
+    throw error;
+  }
+}
+
+export const roomBackend: RoomBackend = { subscribe: subscribeRoom, commit: commitAction };
 
 export function newSuggestionId(): string {
   return doc(collection(db, 'suggestions')).id;

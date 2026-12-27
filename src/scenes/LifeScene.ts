@@ -1,3 +1,4 @@
+import type { HostedRoom } from '@aoharu/life-core';
 import Phaser from 'phaser';
 
 import { LAND, RESULT_FANFARE } from '../audio/lifeSfx';
@@ -25,6 +26,7 @@ import { StatusPanel } from '../ui/life/panels/status';
 import { examSplash } from '../ui/life/playback/examSplash';
 import { TurnPlayback } from '../ui/life/playback/turnPlayback';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
+import { resetShown } from '../ui/life/resetGate';
 import { EventReveal } from '../ui/life/table/eventReveal';
 import { createTable, type LifeTable, seatOf } from '../ui/life/table/lifeTable';
 import { PanelDeck } from '../ui/life/table/panelDeck';
@@ -43,6 +45,7 @@ interface Late {
   actions(): TurnActions;
   deck(): PanelDeck;
   leave(scene: string): void;
+  mayReset(): boolean;
 }
 
 function buildControls(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, late: Late) {
@@ -82,6 +85,7 @@ function buildPanels(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, la
     open: () => late.deck().setPauseActive(true),
     menu: () => late.leave('Menu'),
     reset: () => late.actions().reset(),
+    mayReset: () => late.mayReset(),
     close: () => late.deck().setPauseActive(false),
   });
   return { event, result, status, job, exam, hand, pause };
@@ -92,6 +96,7 @@ type Panels = ReturnType<typeof buildPanels>;
 
 export class LifeScene extends Phaser.Scene {
   private table: LifeTable = createTable();
+  private hosted: HostedRoom | null = null;
   private generation = 0;
   private deck!: PanelDeck;
   private actions!: TurnActions;
@@ -112,12 +117,14 @@ export class LifeScene extends Phaser.Scene {
   create(): void {
     const table = createTable();
     this.table = table;
+    this.hosted = null;
     this.generation += 1;
     const audio = new LifeAudio(table);
     const late: Late = {
       actions: () => this.actions,
       deck: () => this.deck,
       leave: (scene) => this.leaveTo(scene),
+      mayReset: () => resetShown(this.hosted, table.clientId, Date.now()),
     };
 
     ensureLifeTextures(this);
@@ -138,7 +145,10 @@ export class LifeScene extends Phaser.Scene {
       table.clientId = uid;
     });
     return createRoomSession(rooms, sceneClock(this.time), {
-      onRoom: (room, moved) => this.feed.onRoom(room, moved),
+      onRoom: (room, moved) => {
+        this.hosted = room;
+        this.feed.onRoom(room, moved);
+      },
       onError: () => this.feed.onError(),
     });
   }

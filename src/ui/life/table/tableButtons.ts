@@ -1,4 +1,4 @@
-import { canRestNow, canUseCards, isMyTurn } from '@aoharu/life-core';
+import { turnAllowed } from '@aoharu/life-core';
 import type { SpinMode } from '../../lifeDice';
 import {
   cardsButtonView,
@@ -45,7 +45,7 @@ export class TableButtons {
 
   refreshSpin(): void {
     const { mode, dropTumble } = spinState(this.gate(), {
-      myTurn: isMyTurn(this.table.room, this.table.clientId),
+      myTurn: turnAllowed(this.table.room, this.table.clientId, 'spin'),
       tumbling: this.parts.tumble.active,
     });
     if (dropTumble) this.cancelTumble();
@@ -67,7 +67,7 @@ export class TableButtons {
       cardsButtonView(this.gate(), {
         seated: myIndex(table) !== null,
         player: seatedPlayer(table),
-        canUse: () => canUseCards(table.room, table.clientId),
+        canUse: () => turnAllowed(table.room, table.clientId, 'buy'),
       }),
     );
   }
@@ -78,7 +78,7 @@ export class TableButtons {
       restButtonView(this.gate(), {
         player: seatedPlayer(table),
         tumbling: this.parts.tumble.active,
-        canRest: () => canRestNow(table.room, table.clientId),
+        canRest: () => turnAllowed(table.room, table.clientId, 'rest'),
       }),
     );
   }
