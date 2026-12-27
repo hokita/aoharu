@@ -85,7 +85,7 @@ type ChipContext = Pick<
   | 'shadowOffsetY'
 >;
 
-interface ChipTextures {
+export interface ChipTextures {
   textures: {
     exists(key: string): boolean;
     createCanvas(

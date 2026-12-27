@@ -1,17 +1,16 @@
 import type Phaser from 'phaser';
 import { WIDTH } from '../../gameConfig';
-import {
-  addPressEffect,
-  BUTTON_LABEL_CSS,
-  type Button,
-  buttonTexture,
-  makeButton,
-} from '../lifeChrome';
+import { addPressEffect, type Button, makeButton, setButtonLive } from '../lifeChrome';
 import { TYPE } from '../typeScale';
 import { LOBBY_LAYOUT, PAGER_Y } from './lobbyLayout';
 
 const BUTTON_WIDTH = 112;
 const BUTTON_OFFSET = 104;
+const PAGER_BUTTON = {
+  variant: 'ghost',
+  width: BUTTON_WIDTH,
+  height: LOBBY_LAYOUT.pagerHeight,
+} as const;
 
 export class LobbyPager {
   private readonly back: Button;
@@ -52,12 +51,8 @@ export class LobbyPager {
   }
 
   private toggle(button: Button, visible: boolean, live: boolean): void {
-    const variant = live ? 'ghost' : 'disabled';
-    button.image
-      .setVisible(visible)
-      .setTexture(buttonTexture(this.scene, variant, BUTTON_WIDTH, LOBBY_LAYOUT.pagerHeight));
-    button.label.setVisible(visible).setColor(BUTTON_LABEL_CSS[variant]);
-    if (visible && live) button.image.setInteractive({ useHandCursor: true });
-    else button.image.disableInteractive();
+    button.image.setVisible(visible);
+    button.label.setVisible(visible);
+    setButtonLive(this.scene, button, PAGER_BUTTON, visible && live);
   }
 }

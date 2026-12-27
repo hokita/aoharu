@@ -11,13 +11,14 @@ import {
   STRESS_LIMIT,
   UNIVERSITY_STAGE,
 } from '@aoharu/life-core';
+import { TYPE, type TypeStep } from '../../typeScale';
 
-const LARGE = 20;
-const SMALL = 14;
+const LARGE = TYPE.label;
+const SMALL = TYPE.caption;
 
 export interface TurnBanner {
   text: string;
-  size: number;
+  size: TypeStep;
   portrait: number;
 }
 

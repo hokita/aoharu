@@ -10,6 +10,7 @@ import {
 } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
+import { TYPE } from '../ui/typeScale';
 import { player, stateOf } from './support/lifeBuilders';
 
 const table = () => stateOf(player('ひろ'), player('さくら'));
@@ -26,12 +27,12 @@ describe('turnBanner', () => {
   it('keeps naming the roller while their move is still being revealed', () => {
     expect(banner({ state: revealing(1), me: 0 })).toEqual({
       text: 'あなたのばん',
-      size: 20,
+      size: TYPE.label,
       portrait: 0,
     });
     expect(banner({ state: revealing(0), me: 1 })).toEqual({
       text: 'ひろ のばん',
-      size: 20,
+      size: TYPE.label,
       portrait: 0,
     });
   });
@@ -39,25 +40,25 @@ describe('turnBanner', () => {
   it('hands the banner to the next player once the reveal settles', () => {
     expect(banner({ state: revealing(2), me: 1 })).toEqual({
       text: 'あなたのばん',
-      size: 20,
+      size: TYPE.label,
       portrait: 1,
     });
   });
 
   it('tells you it is your turn, in the large size', () => {
-    expect(banner()).toEqual({ text: 'あなたのばん', size: 20, portrait: 0 });
+    expect(banner()).toEqual({ text: 'あなたのばん', size: TYPE.label, portrait: 0 });
   });
 
   it('names whoever else is up', () => {
-    expect(banner({ me: 1 })).toEqual({ text: 'ひろ のばん', size: 20, portrait: 0 });
+    expect(banner({ me: 1 })).toEqual({ text: 'ひろ のばん', size: TYPE.label, portrait: 0 });
   });
 
   it('labels a spectator’s view かんせん中', () => {
-    expect(banner({ me: null })).toEqual({ text: 'かんせん中', size: 20, portrait: 0 });
+    expect(banner({ me: null })).toEqual({ text: 'かんせん中', size: TYPE.label, portrait: 0 });
   });
 
   it('names the player the table is stalled on, with their portrait, for players and spectators', () => {
-    const stalled = { text: `さくら${STALLED_SUFFIX}`, size: 14, portrait: 1 };
+    const stalled = { text: `さくら${STALLED_SUFFIX}`, size: TYPE.caption, portrait: 1 };
 
     expect(banner({ stalled: true, waitingOn: 1 })).toEqual(stalled);
     expect(banner({ me: null, stalled: true, waitingOn: 1 })).toEqual(stalled);
@@ -66,7 +67,11 @@ describe('turnBanner', () => {
   it('says someone else is sitting the exam at university', () => {
     const state = { ...table(), stage: UNIVERSITY_STAGE };
 
-    expect(banner({ state, me: 1 })).toEqual({ text: `ひろ${EXAM_SUFFIX}`, size: 14, portrait: 0 });
+    expect(banner({ state, me: 1 })).toEqual({
+      text: `ひろ${EXAM_SUFFIX}`,
+      size: TYPE.caption,
+      portrait: 0,
+    });
     expect(banner({ state, me: 0 }).text).toBe('あなたのばん');
   });
 
@@ -75,7 +80,7 @@ describe('turnBanner', () => {
 
     expect(banner({ state, me: 1 })).toEqual({
       text: `ひろ${CHOOSING_SUFFIX}`,
-      size: 14,
+      size: TYPE.caption,
       portrait: 0,
     });
   });

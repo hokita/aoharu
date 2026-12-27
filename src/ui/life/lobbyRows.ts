@@ -46,9 +46,24 @@ export interface LobbyListState {
 export const CREATING_TEXT = 'へやをつくっています…';
 
 export function lobbyListStatus(state: LobbyListState): string {
-  if (state.offline) return 'せつぞくできません';
+  if (state.offline) return '';
   if (!state.loaded) return SIGNING_IN_TEXT;
   if (state.creating) return CREATING_TEXT;
   if (state.notice !== null) return state.notice;
   return state.empty ? 'あいているへやはまだありません' : '';
+}
+
+export const OFFLINE_TEXT = 'せつぞくできません';
+export const RETRY_TEXT = 'つなぎなおす';
+
+export interface LobbyControls {
+  joinLive: boolean;
+  offlineNotice: { text: string; retry: string } | null;
+}
+
+export function lobbyControls({ offline }: { offline: boolean }): LobbyControls {
+  return {
+    joinLive: !offline,
+    offlineNotice: offline ? { text: OFFLINE_TEXT, retry: RETRY_TEXT } : null,
+  };
 }

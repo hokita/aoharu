@@ -1,5 +1,6 @@
 import { HEIGHT, WIDTH } from '../../gameConfig';
 import { ACCENT_CSS, FLOAT_STROKE_CSS, floatStrokeWidth } from '../lifeChrome';
+import { px, type TypeStep } from '../typeScale';
 import type { FxTime, FxTweens } from './fxScene';
 
 export const SPLASH_HOLD = 900;
@@ -34,12 +35,12 @@ export interface TextScene {
 export function splashText(
   scene: TextScene,
   text: string,
-  { size, depth }: { size: number; depth: number },
+  { size, depth }: { size: TypeStep; depth: number },
 ): SplashText {
   return scene.add
     .text(SPLASH_X, SPLASH_Y, text, {
       fontFamily: '"Zen Maru Gothic", sans-serif',
-      fontSize: `${size}px`,
+      fontSize: px(size),
       color: ACCENT_CSS,
       stroke: FLOAT_STROKE_CSS,
       strokeThickness: floatStrokeWidth(size),

@@ -1,7 +1,7 @@
 import type { CardKind } from '@aoharu/life-core';
 import { type LifeState, ROULETTE_MAX } from '@aoharu/life-core';
 import { handPanel, targetOptions } from '../../lifeCards';
-import { TYPE } from '../../typeScale';
+import { TYPE, type TypeStep } from '../../typeScale';
 
 export type HandMode = 'hand' | 'target' | 'face';
 
@@ -18,7 +18,7 @@ export interface HandButton {
   width: number;
   height: number;
   text: string;
-  fontSize: number;
+  fontSize: TypeStep;
   live: boolean;
   seat?: number;
   action: HandAction;

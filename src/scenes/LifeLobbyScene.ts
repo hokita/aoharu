@@ -2,34 +2,47 @@ import Phaser from 'phaser';
 import { lobbyView, type RoomSummary } from '../core/lobbyView';
 import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
 import { WIDTH } from '../gameConfig';
+import { addLifeHeading } from '../ui/life/lifeHeading';
+import { LobbyConnection } from '../ui/life/lobbyConnection';
 import { LobbyFlow } from '../ui/life/lobbyFlow';
 import { LOBBY_LAYOUT, lobbyPages, type PlacedRow, pageWithin } from '../ui/life/lobbyLayout';
+import { LobbyOfflineNotice } from '../ui/life/lobbyOfflineNotice';
 import { LobbyPager } from '../ui/life/lobbyPager';
-import { lobbyListStatus, lobbyRows } from '../ui/life/lobbyRows';
+import { lobbyControls, lobbyListStatus, lobbyRows } from '../ui/life/lobbyRows';
 import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
+  type Button,
+  type ButtonShape,
   DAY_INK_CSS,
-  DIM_FLOAT_CSS,
   DIM_INK_CSS,
-  FLOAT_STROKE_CSS,
-  floatStrokeWidth,
+  floatTextStyle,
   makeButton,
+  setButtonLive,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
 import { SceneVisit } from '../ui/sceneVisit';
+import { px, TYPE } from '../ui/typeScale';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
+const BUTTON_WIDTH = 260;
 const CREATE_Y = 252;
 const CODE_Y = 320;
 const ROW_WIDTH = 320;
 const {
+  listTop: LIST_TOP,
   statusY: STATUS_Y,
   menuY: MENU_Y,
   menuHeight: MENU_HEIGHT,
   rowHeight: ROW_HEIGHT,
 } = LOBBY_LAYOUT;
+const OFFLINE_Y = LIST_TOP + 24;
+const RETRY_Y = OFFLINE_Y + 60;
+const CREATE_SHAPE: ButtonShape = { variant: 'primary', width: BUTTON_WIDTH, height: 60 };
+const CODE_SHAPE: ButtonShape = { variant: 'ghost', width: BUTTON_WIDTH, height: 52 };
+const MENU_SHAPE: ButtonShape = { variant: 'ghost', width: BUTTON_WIDTH, height: MENU_HEIGHT };
+const RETRY_SHAPE: ButtonShape = { variant: 'primary', width: BUTTON_WIDTH, height: 52 };
 const IDLE_RECHECK_MS = 60_000;
 
 export class LifeLobbyScene extends Phaser.Scene {
@@ -54,9 +67,29 @@ export class LifeLobbyScene extends Phaser.Scene {
       this.render();
     },
   });
+  private readonly connection = new LobbyConnection(
+    { watchLobby, currentUid, now: Date.now },
+    {
+      rooms: (rooms) => {
+        this.rooms = rooms;
+        this.render();
+      },
+      uid: (uid) => {
+        this.uid = uid;
+        this.render();
+      },
+      offline: (offline) => {
+        this.offline = offline;
+        this.render();
+      },
+    },
+  );
   private rowObjects: Phaser.GameObjects.GameObject[] = [];
   private statusText!: Phaser.GameObjects.Text;
   private pager!: LobbyPager;
+  private createButton!: Button;
+  private codeButton!: Button;
+  private offlineNotice!: LobbyOfflineNotice;
   private page = 0;
 
   constructor() {
@@ -83,73 +116,52 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   private buildChrome(): void {
-    this.add
-      .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
-      .setShadow(0, 3, '#000000', 6)
-      .setOrigin(0.5);
-    this.add.text(WIDTH / 2, 184, 'へやをえらぶ', this.floatStyle(19)).setOrigin(0.5);
-    this.button(CREATE_Y, 'へやをつくる', 'primary', 60, () => {
+    addLifeHeading(this, 'へやをえらぶ');
+    this.createButton = this.button(CREATE_Y, 'へやをつくる', CREATE_SHAPE, () => {
       this.notice = null;
       void this.flow.createRoom();
     });
-    this.button(CODE_Y, 'コードではいる', 'ghost', 52, () => void this.flow.enterCode());
-    this.button(MENU_Y, 'メニューへ', 'ghost', MENU_HEIGHT, () => this.go('Menu', {}));
-    this.pager = new LobbyPager(this, this.floatStyle(17), (delta) => {
+    this.codeButton = this.button(CODE_Y, 'コードではいる', CODE_SHAPE, () => {
+      void this.flow.enterCode();
+    });
+    this.button(MENU_Y, 'メニューへ', MENU_SHAPE, () => this.go('Menu', {}));
+    this.offlineNotice = this.buildOfflineNotice();
+    this.pager = new LobbyPager(this, floatTextStyle(TYPE.body), (delta) => {
       this.page += delta;
       this.render();
     });
-    this.statusText = this.add.text(WIDTH / 2, STATUS_Y, '', this.floatStyle(16)).setOrigin(0.5);
+    this.statusText = this.add
+      .text(WIDTH / 2, STATUS_Y, '', floatTextStyle(TYPE.body))
+      .setOrigin(0.5);
   }
 
-  private button(
-    y: number,
-    text: string,
-    variant: 'primary' | 'ghost',
-    height: number,
-    onPress: () => void,
-  ): void {
-    const button = makeButton(this, WIDTH / 2, y, 260, height, text, variant, 22);
+  private buildOfflineNotice(): LobbyOfflineNotice {
+    const message = this.add
+      .text(WIDTH / 2, OFFLINE_Y, '', floatTextStyle(TYPE.label))
+      .setOrigin(0.5);
+    const retry = this.button(RETRY_Y, '', RETRY_SHAPE, () => this.connection.connect());
+    return new LobbyOfflineNotice({
+      message,
+      retry,
+      setRetryLive: (live) => setButtonLive(this, retry, RETRY_SHAPE, live),
+    });
+  }
+
+  private button(y: number, text: string, shape: ButtonShape, onPress: () => void): Button {
+    const { variant, width, height } = shape;
+    const button = makeButton(this, WIDTH / 2, y, width, height, text, variant, TYPE.label);
     button.image.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
     addPressEffect(this, button);
-  }
-
-  private floatStyle(size: number) {
-    return {
-      ...TEXT_STYLE,
-      fontSize: `${size}px`,
-      color: DIM_FLOAT_CSS,
-      stroke: FLOAT_STROKE_CSS,
-      strokeThickness: floatStrokeWidth(size),
-    };
+    return button;
   }
 
   private listen(): void {
-    const here = this.visit.token();
-    const stop = watchLobby(
-      (rooms) => {
-        if (!here.live()) return;
-        this.rooms = rooms;
-        this.offline = false;
-        this.render();
-      },
-      () => {
-        if (here.live()) this.onError();
-      },
-      Date.now(),
-    );
+    this.connection.connect();
     const idleCheck = this.time.addEvent({
       delay: IDLE_RECHECK_MS,
       loop: true,
       callback: () => this.render(),
     });
-    this.flow.whileHere(
-      currentUid(),
-      (uid) => {
-        this.uid = uid;
-        this.render();
-      },
-      () => this.onError(),
-    );
     this.flow.whileHere(
       fetchFriendUids(),
       (friends) => {
@@ -160,21 +172,21 @@ export class LifeLobbyScene extends Phaser.Scene {
     );
     this.events.once('shutdown', () => {
       this.visit.end();
-      stop();
+      this.connection.stop();
       idleCheck.remove();
     });
-  }
-
-  private onError(): void {
-    this.offline = true;
-    this.render();
   }
 
   private render(): void {
     if (this.leaving) return;
     for (const object of this.rowObjects) object.destroy();
     this.rowObjects = [];
-    const view = lobbyView(this.rooms ?? [], this.friends, this.uid, Date.now());
+    const controls = lobbyControls({ offline: this.offline });
+    setButtonLive(this, this.createButton, CREATE_SHAPE, controls.joinLive);
+    setButtonLive(this, this.codeButton, CODE_SHAPE, controls.joinLive);
+    this.offlineNotice.show(controls.offlineNotice);
+    const rooms = controls.joinLive ? (this.rooms ?? []) : [];
+    const view = lobbyView(rooms, this.friends, this.uid, Date.now());
     const pages = lobbyPages(lobbyRows(view));
     this.page = pageWithin(this.page, pages.length);
     for (const placed of pages[this.page] ?? []) this.renderRow(placed);
@@ -195,7 +207,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     const centre = top + height / 2;
     if (row.kind === 'header') {
       const header = this.add
-        .text(WIDTH / 2 - ROW_WIDTH / 2, centre, row.text, this.floatStyle(17))
+        .text(WIDTH / 2 - ROW_WIDTH / 2, centre, row.text, floatTextStyle(TYPE.body))
         .setOrigin(0, 0.5);
       this.rowObjects.push(header);
       return;
@@ -209,12 +221,15 @@ export class LifeLobbyScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.go('LifeRoom', { roomId: row.roomId }));
     const code = this.add
-      .text(WIDTH / 2 - ROW_WIDTH / 2 + 22, centre, row.roomId, { ...TEXT_STYLE, fontSize: '22px' })
+      .text(WIDTH / 2 - ROW_WIDTH / 2 + 22, centre, row.roomId, {
+        ...TEXT_STYLE,
+        fontSize: px(TYPE.label),
+      })
       .setOrigin(0, 0.5);
     const detail = this.add
       .text(WIDTH / 2 + ROW_WIDTH / 2 - 22, centre, row.detail, {
         ...TEXT_STYLE,
-        fontSize: '17px',
+        fontSize: px(TYPE.body),
         color: DIM_INK_CSS,
       })
       .setOrigin(1, 0.5);

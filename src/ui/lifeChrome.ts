@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 
 import type { FxTweens } from './life/fxScene';
-import { cssColor, ensureRoundedRect } from './lifeTextures';
+import { type ChipTextures, cssColor, ensureRoundedRect } from './lifeTextures';
+import { px, type TypeStep } from './typeScale';
 
 export type OverlayTweens = Pick<FxTweens, 'add' | 'killTweensOf'>;
 
@@ -19,6 +20,16 @@ export function floatStrokeWidth(fontSize: number): number {
 }
 
 export const DIM_FLOAT_CSS = '#7f93b3';
+
+export function floatTextStyle(size: TypeStep) {
+  return {
+    fontFamily: '"Zen Maru Gothic", sans-serif',
+    fontSize: px(size),
+    color: DIM_FLOAT_CSS,
+    stroke: FLOAT_STROKE_CSS,
+    strokeThickness: floatStrokeWidth(size),
+  };
+}
 
 export const ACCENT = 0xffb347;
 export const ACCENT_CSS = cssColor(ACCENT);
@@ -38,11 +49,11 @@ export const BUTTON_LABEL_CSS: Record<ButtonVariant, string> = {
   primary: '#5a4310',
   ghost: '#4573a6',
   rest: '#50753e',
-  disabled: '#a7b6cd',
+  disabled: '#596678',
 };
 
 export function buttonTexture(
-  scene: Phaser.Scene,
+  scene: ChipTextures,
   variant: ButtonVariant,
   width: number,
   height: number,
@@ -62,6 +73,34 @@ export interface Button {
   label: Phaser.GameObjects.Text;
 }
 
+export interface SwitchableButton {
+  image: {
+    setTexture(key: string): unknown;
+    setInteractive(config: { useHandCursor: boolean }): unknown;
+    disableInteractive(): unknown;
+  };
+  label: { setColor(color: string): unknown };
+}
+
+export interface ButtonShape {
+  variant: ButtonVariant;
+  width: number;
+  height: number;
+}
+
+export function setButtonLive(
+  scene: ChipTextures,
+  { image, label }: SwitchableButton,
+  { variant, width, height }: ButtonShape,
+  live: boolean,
+): void {
+  const look = live ? variant : 'disabled';
+  image.setTexture(buttonTexture(scene, look, width, height));
+  label.setColor(BUTTON_LABEL_CSS[look]);
+  if (live) image.setInteractive({ useHandCursor: true });
+  else image.disableInteractive();
+}
+
 export function makeButton(
   scene: Phaser.Scene,
   x: number,
@@ -70,13 +109,13 @@ export function makeButton(
   height: number,
   text: string,
   variant: ButtonVariant,
-  fontSize: number,
+  fontSize: TypeStep,
 ): Button {
   const image = scene.add.image(x, y, buttonTexture(scene, variant, width, height));
   const label = scene.add
     .text(x, y, text, {
       ...TEXT_STYLE,
-      fontSize: `${fontSize}px`,
+      fontSize: px(fontSize),
       color: BUTTON_LABEL_CSS[variant],
     })
     .setOrigin(0.5);
