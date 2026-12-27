@@ -11,6 +11,7 @@ import {
   TOGGLE_HEIGHT,
 } from './menuLayout';
 import { MENU_BRIGHT, MENU_DIM, MENU_FONT, MENU_LINE, MENU_LINE_ALPHA } from './menuStyle';
+import { TYPE } from './typeScale';
 
 export class BoardCache {
   private readonly boards = new Map<string, Promise<Entry[]>>();
@@ -109,8 +110,10 @@ function rows(scene: Phaser.Scene) {
   const scores: Phaser.GameObjects.Text[] = [];
   for (let i = 0; i < RANKING_ROWS; i++) {
     const y = rankingRowY(i);
-    names.push(rowText(scene, -CARD_WIDTH / 2 + 28, y, `${i + 1}  ...`, 17).setOrigin(0, 0.5));
-    scores.push(rowText(scene, CARD_WIDTH / 2 - 28, y, '', 17).setOrigin(1, 0.5));
+    names.push(
+      rowText(scene, -CARD_WIDTH / 2 + 28, y, `${i + 1}  ...`, TYPE.body).setOrigin(0, 0.5),
+    );
+    scores.push(rowText(scene, CARD_WIDTH / 2 - 28, y, '', TYPE.body).setOrigin(1, 0.5));
   }
   return { names, scores };
 }
@@ -129,11 +132,14 @@ export function buildRanking(
     MENU_LINE_ALPHA,
   );
   const toggleY = HEADER_HEIGHT + TOGGLE_HEIGHT / 2;
-  const toggleLabel = rowText(scene, -CARD_WIDTH / 2 + 24, toggleY, 'ランキング', 16).setOrigin(
-    0,
-    0.5,
-  );
-  const arrow = rowText(scene, CARD_WIDTH / 2 - 24, toggleY, '▾', 16).setOrigin(1, 0.5);
+  const toggleLabel = rowText(
+    scene,
+    -CARD_WIDTH / 2 + 24,
+    toggleY,
+    'ランキング',
+    TYPE.body,
+  ).setOrigin(0, 0.5);
+  const arrow = rowText(scene, CARD_WIDTH / 2 - 24, toggleY, '▾', TYPE.body).setOrigin(1, 0.5);
   const { names, scores } = rows(scene);
   const status = rowText(
     scene,

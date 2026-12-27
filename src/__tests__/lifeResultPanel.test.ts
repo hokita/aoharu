@@ -5,6 +5,7 @@ import { ResultPanel } from '../ui/life/panels/result';
 import { resultLines } from '../ui/life/panels/resultView';
 import { createCelebration } from '../ui/life/particles';
 import { TIER_GLOW } from '../ui/lifeTheme';
+import { TYPE } from '../ui/typeScale';
 import { fakeFxScene } from './support/fakeFxScene';
 import {
   fakeButton,
@@ -100,6 +101,26 @@ describe('ResultPanel.render', () => {
     result.render(lines(), '');
 
     expect(rows[0].fontSize).toBeLessThan(20);
+  });
+
+  it('gives every row the same size, so a long 1st-place line never sits smaller than the rest', () => {
+    const { rows, result, state, lines } = setup('ひろ', 'さくら', 'かい');
+    state.players[0].name = 'ながいながいながいながいなまえ';
+
+    result.render(lines(), '');
+
+    const sizes = rows.slice(0, 3).map((row) => row.fontSize);
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toBeLessThan(TYPE.label);
+  });
+
+  it('never shrinks a row below the caption size', () => {
+    const { rows, result, state, lines } = setup('ひろ');
+    state.players[0].name = 'ながいながいながいながいながいながいながいながいなまえ';
+
+    result.render(lines(), '');
+
+    expect(rows[0].fontSize).toBe(TYPE.caption);
   });
 
   it('shows the rows outright for a result merely rendered on arrival', () => {

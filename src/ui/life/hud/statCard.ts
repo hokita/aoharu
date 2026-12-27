@@ -3,6 +3,7 @@ import type Phaser from 'phaser';
 import { DAY_INK, DAY_INK_CSS } from '../../lifeChrome';
 import { ensureRoundedRect } from '../../lifeTextures';
 import { STAT_ICONS } from '../../lifeTheme';
+import { px, TYPE } from '../../typeScale';
 import {
   CARD_HEIGHT,
   CARD_STRESS_WARN,
@@ -98,10 +99,14 @@ function buildStat(scene: Phaser.Scene, key: StatKey, discKey: string): Phaser.G
     .setDisplaySize(ICON_SIZE, ICON_SIZE)
     .setTint(tint);
   scene.add
-    .text(x - 16, y - 12, STAT_LABELS[key], { ...TEXT_STYLE, fontSize: '11px', color: DIM })
+    .text(x - 16, y - 12, STAT_LABELS[key], {
+      ...TEXT_STYLE,
+      fontSize: px(TYPE.caption),
+      color: DIM,
+    })
     .setOrigin(0, 0.5);
   return scene.add
-    .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: DAY_INK_CSS })
+    .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: px(TYPE.body), color: DAY_INK_CSS })
     .setOrigin(0, 0.5);
 }
 
@@ -133,7 +138,7 @@ export function buildStatCard(scene: Phaser.Scene, onTap: () => void) {
   scene.add
     .text(CARD_X, CARD_HINT_Y, 'タップでみんなのステータス', {
       ...TEXT_STYLE,
-      fontSize: '11px',
+      fontSize: px(TYPE.caption),
       color: DIM,
     })
     .setOrigin(0.5);

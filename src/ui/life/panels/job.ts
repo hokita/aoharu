@@ -3,6 +3,7 @@ import { CHOOSE_TITLE, canChoose, JOBS, requirementText } from '@aoharu/life-cor
 import type Phaser from 'phaser';
 import { WIDTH } from '../../../gameConfig';
 import { addPressEffect, makeButton } from '../../lifeChrome';
+import { px, TYPE } from '../../typeScale';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { DIM, TEXT_STYLE } from '../panelStyle';
 
@@ -53,16 +54,16 @@ export class JobPanel {
 
 export function buildJobPanel(scene: Phaser.Scene, onPick: (job: string) => void): JobPanel {
   const title = scene.add
-    .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
+    .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: px(TYPE.title) })
     .setOrigin(0.5);
   const rows = JOBS.map((job, index) => {
     const y = ROW_TOP + index * ROW_STEP;
-    const row = makeButton(scene, 0, y, 340, 52, job.label, 'ghost', 20);
+    const row = makeButton(scene, 0, y, 340, 52, job.label, 'ghost', TYPE.label);
     row.label.setX(-150).setOrigin(0, 0.5);
     row.image.on('pointerdown', () => onPick(job.id));
     addPressEffect(scene, row);
     const requirement = scene.add
-      .text(150, y, requirementText(job), { ...TEXT_STYLE, fontSize: '13px', color: DIM })
+      .text(150, y, requirementText(job), { ...TEXT_STYLE, fontSize: px(TYPE.caption), color: DIM })
       .setOrigin(1, 0.5);
     return { button: row.image, label: row.label, requirement };
   });

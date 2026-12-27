@@ -5,10 +5,11 @@ import { repaintText } from '../../fontReady';
 import { FEET_UNITS, HEAD_CENTER_UNITS, PAWN_HEIGHT, PAWN_SCALE } from '../../lifeLayout';
 import { ensureRoundedRect, PAWN_TEXTURES } from '../../lifeTextures';
 import { PLAYER_COLORS } from '../../playerColors';
+import { px, TYPE } from '../../typeScale';
 import { PANEL_FILL, TEXT_STYLE } from '../panelStyle';
 import type { TurnBanner } from './hudView';
 
-const NOTICE_SIZE = 20;
+const NOTICE_SIZE = TYPE.label;
 const WORDMARK_X = 20;
 const WORDMARK_Y = 30;
 const STAGE_BANNER_Y = 66;
@@ -92,7 +93,7 @@ function buildStageBanner(scene: Phaser.Scene) {
     10,
   );
   return scene.add
-    .text(WIDTH / 2, STAGE_BANNER_Y, STAGE_NAMES[0], { ...TEXT_STYLE, fontSize: '15px' })
+    .text(WIDTH / 2, STAGE_BANNER_Y, STAGE_NAMES[0], { ...TEXT_STYLE, fontSize: px(TYPE.body) })
     .setOrigin(0.5);
 }
 
@@ -113,7 +114,11 @@ function buildPortrait(scene: Phaser.Scene) {
 
 export function buildHeader(scene: Phaser.Scene): Header {
   scene.add
-    .text(WORDMARK_X, WORDMARK_Y, '青春', { ...TEXT_STYLE, fontSize: '26px', fontStyle: 'bold' })
+    .text(WORDMARK_X, WORDMARK_Y, '青春', {
+      ...TEXT_STYLE,
+      fontSize: px(TYPE.title),
+      fontStyle: 'bold',
+    })
     .setOrigin(0, 0.5);
   const stage = buildStageBanner(scene);
   banner(
@@ -126,7 +131,11 @@ export function buildHeader(scene: Phaser.Scene): Header {
   );
   const { portrait, ring } = buildPortrait(scene);
   const turn = scene.add
-    .text(TURN_TEXT_X, TURN_BANNER_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
+    .text(TURN_TEXT_X, TURN_BANNER_Y, '', {
+      ...TEXT_STYLE,
+      fontSize: px(TYPE.label),
+      align: 'center',
+    })
     .setOrigin(0.5);
   return new Header({ stage, turn, portrait, ring });
 }

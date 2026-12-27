@@ -1,3 +1,5 @@
+import { px, TYPE } from './typeScale';
+
 const FONT = '"Zen Maru Gothic", sans-serif';
 
 let mounted = false;
@@ -19,17 +21,17 @@ export function showCrashNotice(): void {
 
   const label = document.createElement('div');
   label.textContent = 'ゲームがとまりました';
-  label.style.cssText = 'font-size:20px';
+  label.style.cssText = `font-size:${px(TYPE.label)}`;
 
   const hint = document.createElement('div');
   hint.textContent = 'よみこみなおしてください';
-  hint.style.cssText = 'font-size:16px;color:#5076b8';
+  hint.style.cssText = `font-size:${px(TYPE.body)};color:#5076b8`;
 
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.textContent = 'リロード';
   reload.style.cssText =
-    'font-size:18px;padding:10px 0;border-radius:4px;cursor:pointer;' +
+    `font-size:${px(TYPE.label)};padding:10px 0;border-radius:4px;cursor:pointer;` +
     `font-family:${FONT};background:#f7c948;color:#5a4310;border:none`;
   reload.addEventListener('click', () => window.location.reload());
 

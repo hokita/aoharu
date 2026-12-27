@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../../gameConfig';
 import { stageSky } from '../lifeBackdrop';
 import { ensureRoundedRect } from '../lifeTextures';
+import { px, TYPE } from '../typeScale';
 import { DIE_DEPTH } from './die';
 import type { FxMark, FxPainter } from './fx';
 import { OVERLAY_DEPTH, TEXT_STYLE } from './panelStyle';
@@ -46,7 +47,7 @@ export function phaserFxPainter(scene: Phaser.Scene): FxPainter<FxMark> {
     },
     chip: (x, y, text, color) => {
       const label = scene.add
-        .text(0, 0, text, { ...TEXT_STYLE, fontSize: '17px', color })
+        .text(0, 0, text, { ...TEXT_STYLE, fontSize: px(TYPE.body), color })
         .setOrigin(0.5);
       const width = Math.ceil((label.width + CHIP_PADDING) / CHIP_WIDTH_STEP) * CHIP_WIDTH_STEP;
       const pill = ensureRoundedRect(

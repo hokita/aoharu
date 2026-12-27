@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
-
 import { repaintText } from '../../fontReady';
 import { addPressEffect, BUTTON_LABEL_CSS, buttonTexture, makeButton } from '../../lifeChrome';
 import { type SpinControl, type SpinMode, spinControl } from '../../lifeDice';
+import { px, TYPE } from '../../typeScale';
 import type { FxTweens } from '../fxScene';
 import {
   CARDS_BUTTON_X,
@@ -113,7 +113,7 @@ function buildSpin(scene: Phaser.Scene, onPress: () => void): SpinButton {
     TURN_BUTTON_HEIGHT,
     'サイコロを振る',
     'primary',
-    18,
+    TYPE.label,
   );
   spin.image.on('pointerdown', onPress);
   const texture = (style: SpinControl['style']) =>
@@ -130,12 +130,16 @@ function buildCards(scene: Phaser.Scene, onPress: () => void): SideButton {
     TURN_BUTTON_HEIGHT,
     'カード',
     'ghost',
-    16,
+    TYPE.body,
   );
   const button = cards.image.setVisible(false).on('pointerdown', onPress);
   const label = cards.label.setY(SPIN_BUTTON_Y - 12).setVisible(false);
   const count = scene.add
-    .text(CARDS_BUTTON_X, SPIN_BUTTON_Y + 14, '', { ...TEXT_STYLE, fontSize: '12px', color: DIM })
+    .text(CARDS_BUTTON_X, SPIN_BUTTON_Y + 14, '', {
+      ...TEXT_STYLE,
+      fontSize: px(TYPE.caption),
+      color: DIM,
+    })
     .setOrigin(0.5)
     .setVisible(false);
   addPressEffect(scene, cards);
@@ -151,7 +155,7 @@ function buildRest(scene: Phaser.Scene, onPress: () => void): SideButton {
     TURN_BUTTON_HEIGHT,
     'やすむ',
     'rest',
-    16,
+    TYPE.body,
   );
   const button = rest.image.setVisible(false).on('pointerdown', onPress);
   const label = rest.label.setVisible(false);

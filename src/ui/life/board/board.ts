@@ -5,6 +5,7 @@ import { drawBackdrop } from '../../lifeBackdrop';
 import { ACCENT } from '../../lifeChrome';
 import { PAWN_ORIGIN_X, PAWN_ORIGIN_Y, tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
 import { PAWN_TEXTURES, YOU_RING_ENDPOINT_SCALE, YOU_RING_TEXTURES } from '../../lifeTextures';
+import { px, TYPE } from '../../typeScale';
 import { Ambience } from '../ambience';
 import { TEXT_STYLE } from '../panelStyle';
 import { ambientEmitter } from '../particles';
@@ -131,7 +132,7 @@ export class Board<Piece, Token extends Placeable, YouRing extends Ring> {
     if (look.dress === null) {
       const style = {
         ...TEXT_STYLE,
-        fontSize: '13px',
+        fontSize: px(TYPE.caption),
         align: 'center',
         wordWrap: { width: LABEL_WRAP },
       };

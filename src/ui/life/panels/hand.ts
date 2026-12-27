@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
-
 import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
 import { addPressEffect, DAY_INK, makeButton } from '../../lifeChrome';
 import { STAT_ICONS } from '../../lifeTheme';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
+import { px, TYPE } from '../../typeScale';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { TEXT_STYLE } from '../panelStyle';
 import type { HandAction, HandButton, HandMode, HandView } from './handView';
@@ -119,7 +119,7 @@ class PhaserHandPainter implements HandPainter {
   private text(x: number, y: number, text: string, alpha: number): void {
     this.rows.add(
       this.scene.add
-        .text(x, y, text, { ...TEXT_STYLE, fontSize: '19px' })
+        .text(x, y, text, { ...TEXT_STYLE, fontSize: px(TYPE.label) })
         .setOrigin(0, 0.5)
         .setAlpha(alpha),
     );
@@ -158,10 +158,10 @@ export function buildHandPanel(
   actions: HandActions,
 ): HandPanel {
   const title = scene.add
-    .text(0, -170, 'カード', { ...TEXT_STYLE, fontSize: '28px' })
+    .text(0, -170, 'カード', { ...TEXT_STYLE, fontSize: px(TYPE.title) })
     .setOrigin(0.5);
   const rows = scene.add.container(0, 0);
-  const close = makeButton(scene, 0, 165, 220, 52, 'とじる', 'primary', 24);
+  const close = makeButton(scene, 0, 165, 220, 52, 'とじる', 'primary', TYPE.label);
   const overlay = buildOverlay(scene, { key: 'life-panel-hand', width: WIDTH - 60, height: 420 }, [
     title,
     rows,

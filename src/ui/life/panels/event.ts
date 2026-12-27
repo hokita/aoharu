@@ -14,6 +14,7 @@ import { addPressEffect, DAY_INK_CSS, makeButton, type OverlayTweens } from '../
 import { type EventPhaseView, othersLine, STRESS_NOTE, signed } from '../../lifeEvent';
 import { ensureRoundedRect, SPINNER_TEXTURE } from '../../lifeTextures';
 import { TIER_GLOW, TIER_THEME } from '../../lifeTheme';
+import { px, TYPE } from '../../typeScale';
 import type { Removable } from '../fxScene';
 import { glowHalo, type Halo } from '../halo';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
@@ -223,7 +224,8 @@ function buildStatCells(scene: Phaser.Scene) {
   return STAT_KEYS.map((_, index) => {
     const column = index % GRID_COLUMNS;
     const y = GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)];
-    const text = (x: number) => scene.add.text(x, y, '', { ...TEXT_STYLE, fontSize: '16px' });
+    const text = (x: number) =>
+      scene.add.text(x, y, '', { ...TEXT_STYLE, fontSize: px(TYPE.body) });
     return {
       value: text(GRID_LABEL_X[column]).setOrigin(0, 0.5),
       delta: text(GRID_DELTA_X[column]).setOrigin(1, 0.5),
@@ -234,13 +236,13 @@ function buildStatCells(scene: Phaser.Scene) {
 function buildHeading(scene: Phaser.Scene, bandTexture: (tier: Tier) => string) {
   return {
     band: scene.add.image(0, -124, bandTexture('good')),
-    owner: scene.add.text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' }).setOrigin(0.5),
+    owner: scene.add.text(0, -152, '', { ...TEXT_STYLE, fontSize: px(TYPE.label) }).setOrigin(0.5),
     icon: scene.add.image(0, ICON_Y, TIER_THEME.good.icon).setDisplaySize(44, 44),
     label: scene.add
-      .text(0, -62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
+      .text(0, -62, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), align: 'center' })
       .setOrigin(0.5),
     stressNote: scene.add
-      .text(0, -38, STRESS_NOTE, { ...TEXT_STYLE, fontSize: '13px' })
+      .text(0, -38, STRESS_NOTE, { ...TEXT_STYLE, fontSize: px(TYPE.caption) })
       .setOrigin(0.5)
       .setColor(LOSS)
       .setVisible(false),
@@ -252,10 +254,10 @@ export function buildEventPanel(scene: Phaser.Scene, onNext: () => void): EventP
   const heading = buildHeading(scene, bandTexture);
   const statCells = buildStatCells(scene);
   const others = scene.add
-    .text(0, 78, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
+    .text(0, 78, '', { ...TEXT_STYLE, fontSize: px(TYPE.body), color: DIM })
     .setOrigin(0.5)
     .setVisible(false);
-  const next = makeButton(scene, 0, 118, 220, 52, 'つぎへ', 'primary', 24);
+  const next = makeButton(scene, 0, 118, 220, 52, 'つぎへ', 'primary', TYPE.label);
   next.image.on('pointerdown', onNext);
   addPressEffect(scene, next);
   const spinner = scene.add.image(0, 118, SPINNER_TEXTURE).setVisible(false);
