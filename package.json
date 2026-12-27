@@ -12,7 +12,9 @@
     "lint:fix": "biome check --write .",
     "knip": "knip --no-progress",
     "test": "vitest run",
-    "test:emulator": "vitest run --config vitest.emulator.config.ts"
+    "test:emulator": "vitest run --config vitest.emulator.config.ts",
+    "harness": "vite --config tools/harness/vite.config.ts",
+    "shots": "node tools/harness/shots.ts"
   },
   "dependencies": {
     "firebase": "^12.18.0",

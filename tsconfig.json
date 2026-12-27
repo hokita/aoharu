@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "scripts", "rules"]
+  "include": ["src", "scripts", "rules", "tools"]
 }
