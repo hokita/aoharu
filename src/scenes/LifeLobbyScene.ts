@@ -133,15 +133,22 @@ export class LifeLobbyScene extends Phaser.Scene {
     const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
       this.clientId = uid;
     });
-    this.opener = new TableOpener((restore) =>
-      this.session.commitOrRestore({ type: 'create' }, 0, restore),
-    );
-    this.session = createRoomSession(rooms, sceneClock(this.time), {
+    const clock = sceneClock(this.time);
+    this.opener = new TableOpener({
+      create: (restore) => this.session.commitOrRestore({ type: 'create' }, 0, restore),
+      clock,
+      onRetrying: (retrying) => {
+        this.offline = retrying;
+        this.render();
+      },
+    });
+    this.session = createRoomSession(rooms, clock, {
       onRoom: (room) => this.onRoom(room),
       onError: () => this.onError(),
     });
     this.events.once('shutdown', () => {
       this.session.dispose();
+      this.opener.dispose();
       this.dismissPrompt();
     });
   }
