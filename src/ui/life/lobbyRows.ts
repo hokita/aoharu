@@ -40,11 +40,15 @@ export interface LobbyListState {
   offline: boolean;
   empty: boolean;
   notice: string | null;
+  creating: boolean;
 }
+
+export const CREATING_TEXT = 'へやをつくっています…';
 
 export function lobbyListStatus(state: LobbyListState): string {
   if (state.offline) return 'せつぞくできません';
   if (!state.loaded) return SIGNING_IN_TEXT;
+  if (state.creating) return CREATING_TEXT;
   if (state.notice !== null) return state.notice;
   return state.empty ? 'あいているへやはまだありません' : '';
 }

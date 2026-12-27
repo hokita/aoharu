@@ -18,6 +18,7 @@ function setup(over: Partial<LobbyFlowParts> = {}) {
     promptCode: vi.fn(() => Promise.resolve<string | null>('abc234')),
     open: vi.fn(),
     notice: vi.fn(),
+    pending: vi.fn(),
     ...over,
   };
   const visit = new SceneVisit();
@@ -132,5 +133,87 @@ describe('LobbyFlow', () => {
     await Promise.all([flow.createRoom(), flow.enterCode()]);
 
     expect(parts.open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LobbyFlow.createRoom while a create is pending', () => {
+  it('makes one room however often へやをつくる is tapped before the first answers', async () => {
+    const pending = deferred<string>();
+    const createRoom = vi.fn(() => pending.promise);
+    const { parts, flow } = setup({ createRoom });
+
+    const first = flow.createRoom();
+    for (let tap = 0; tap < 4; tap++) void flow.createRoom();
+    pending.resolve('ONE234');
+    await first;
+
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    expect(parts.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the player try again after a create failed', async () => {
+    const createRoom = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce('TWO234');
+    const { parts, flow } = setup({ createRoom });
+
+    await flow.createRoom();
+    await flow.createRoom();
+
+    expect(createRoom).toHaveBeenCalledTimes(2);
+    expect(parts.open).toHaveBeenCalledWith('TWO234');
+  });
+
+  it('shows progress until the create answers', async () => {
+    const pending = deferred<string>();
+    const { parts, flow } = setup({ createRoom: () => pending.promise });
+
+    const creating = flow.createRoom();
+    expect(parts.pending).toHaveBeenLastCalledWith(true);
+    pending.resolve('ONE234');
+    await creating;
+
+    expect(parts.pending).toHaveBeenLastCalledWith(false);
+  });
+
+  it('leaves a lobby the player already left alone when the create answers', async () => {
+    const pending = deferred<string>();
+    const { parts, visit, flow } = setup({ createRoom: () => pending.promise });
+
+    const creating = flow.createRoom();
+    visit.end();
+    pending.resolve('OLD234');
+    await creating;
+
+    expect(parts.pending).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a new create once the player came back after leaving mid-create', async () => {
+    const pending = deferred<string>();
+    const createRoom = vi.fn(() => pending.promise);
+    const { visit, flow } = setup({ createRoom });
+
+    const first = flow.createRoom();
+    visit.end();
+    pending.resolve('OLD234');
+    await first;
+    visit.begin();
+    await flow.createRoom();
+
+    expect(createRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a create on a new visit even while the old visit's create is still pending", async () => {
+    const pending = deferred<string>();
+    const createRoom = vi.fn(() => pending.promise);
+    const { visit, flow } = setup({ createRoom });
+
+    void flow.createRoom();
+    visit.end();
+    visit.begin();
+    void flow.createRoom();
+
+    expect(createRoom).toHaveBeenCalledTimes(2);
   });
 });

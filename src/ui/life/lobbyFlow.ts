@@ -6,10 +6,12 @@ export interface LobbyFlowParts {
   promptCode(signal: AbortSignal): Promise<string | null>;
   open(roomId: string): void;
   notice(text: string): void;
+  pending(active: boolean): void;
 }
 
 export class LobbyFlow {
   private opened: VisitToken | null = null;
+  private creating: VisitToken | null = null;
 
   constructor(
     private readonly visit: SceneVisit,
@@ -17,12 +19,18 @@ export class LobbyFlow {
   ) {}
 
   async createRoom(): Promise<void> {
+    if (this.creating?.live()) return;
     const token = this.visit.token();
+    this.creating = token;
+    this.parts.pending(true);
     try {
       const roomId = await this.parts.createRoom();
       this.open(token, roomId);
     } catch {
       if (token.live()) this.parts.notice('へやをつくれませんでした');
+    } finally {
+      if (this.creating === token) this.creating = null;
+      if (token.live()) this.parts.pending(false);
     }
   }
 

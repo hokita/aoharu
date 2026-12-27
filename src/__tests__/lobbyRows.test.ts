@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LobbyView, RoomSummary } from '../core/lobbyView';
-import { lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
+import { CREATING_TEXT, lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
 
 const room = (id: string, over: Partial<RoomSummary> = {}): RoomSummary => ({
@@ -59,7 +59,7 @@ describe('parseRoomCode', () => {
 });
 
 describe('lobbyListStatus', () => {
-  const quiet = { loaded: true, offline: false, empty: false, notice: null };
+  const quiet = { loaded: true, offline: false, empty: false, notice: null, creating: false };
 
   it('says it is connecting until the first list arrives', () => {
     expect(lobbyListStatus({ ...quiet, loaded: false })).toBe(SIGNING_IN_TEXT);
@@ -69,6 +69,10 @@ describe('lobbyListStatus', () => {
     expect(lobbyListStatus({ ...quiet, offline: true, notice: 'コードがちがいます' })).toBe(
       'せつぞくできません',
     );
+  });
+
+  it('says a room is being made while the create is pending', () => {
+    expect(lobbyListStatus({ ...quiet, creating: true, empty: true })).toBe(CREATING_TEXT);
   });
 
   it('shows the latest notice, then an empty list, then nothing', () => {
