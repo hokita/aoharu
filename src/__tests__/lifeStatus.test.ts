@@ -4,11 +4,12 @@ import { GOAL_INDEX, REST_STRESS_MIN, STAGES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
-import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state';
+import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
+import { OverlayPanel } from '../ui/life/overlay';
 import { createCelebration } from '../ui/life/particles';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
@@ -24,6 +25,7 @@ import {
 } from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
+import { fakeText, player, room, stateOf } from './support/lifeBuilders';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -43,42 +45,6 @@ const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_H
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
-
-function player(name: string): Player {
-  return {
-    id: name,
-    name,
-    position: 0,
-    stats: START_STATS,
-    goal: false,
-    job: null,
-    graduated: null,
-    partner: 'none',
-    children: 0,
-    cards: [],
-    rollDelta: 0,
-    forcedRoll: null,
-    shield: false,
-  };
-}
-
-function room(seated: [number, string][]): Room {
-  const seats: (string | null)[] = [null, null, null, null];
-  for (const [seat, clientId] of seated) seats[seat] = clientId;
-
-  return {
-    phase: 'playing',
-    seats,
-    names: [null, null, null, null],
-    owners: seated.map(([, clientId]) => clientId),
-    state: null,
-    version: 1,
-  };
-}
-
-function stateOf(...players: Player[]): LifeState {
-  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0 };
-}
 
 function fakeScene(clientId: string) {
   return {
@@ -118,44 +84,6 @@ describe('eventOwnerText', () => {
   });
 });
 
-function fakeText() {
-  return {
-    text: '',
-    color: '',
-    visible: false,
-    setText(value: string) {
-      this.text = value;
-      return this;
-    },
-    setColor(color: string) {
-      this.color = color;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-    setFontSize(_size: number) {
-      return this;
-    },
-  };
-}
-
-function fakePawn() {
-  return {
-    texture: '',
-    visible: false,
-    setTexture(key: string) {
-      this.texture = key;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-  };
-}
-
 function fakeSpinner() {
   return {
     visible: false,
@@ -170,85 +98,6 @@ function fakeSpinner() {
     },
   };
 }
-
-function fakeStatusScene(state: LifeState, clientId: string) {
-  return {
-    room: room([
-      [0, 'cid-a'],
-      [2, 'cid-c'],
-    ]),
-    state,
-    clientId,
-    statusRows: Array.from({ length: 4 }, () => ({
-      pawn: fakePawn(),
-      name: fakeText(),
-      job: fakeText(),
-      lines: [fakeText(), fakeText()],
-    })),
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    renderStatus: LifeScene.prototype['renderStatus'],
-  };
-}
-
-describe('renderStatus', () => {
-  it('fills one row per player and hides the rest', () => {
-    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows.map((row) => row.name.visible)).toEqual([true, true, false, false]);
-    expect(scene.statusRows[3].name.text).toBe('');
-    expect(scene.statusRows[3].lines[0].visible).toBe(false);
-  });
-
-  it('draws all six stats, three to a line, in STAT_KEYS order', () => {
-    const scene = fakeStatusScene(stateOf(player('ひろ')), 'cid-a');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows[0].lines[0].text).toBe('お金 100  賢さ 0  美容 0');
-    expect(scene.statusRows[0].lines[1].text).toBe('芸術 0  運動 0  ストレス 0');
-  });
-
-  it('marks whose turn it is and which row is yours', () => {
-    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-c');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows[0].name.text).toBe('▶ ひろ');
-    expect(scene.statusRows[1].name.text).toBe('さくら（あなた）');
-  });
-
-  it('colours each row by the seat its player claimed', () => {
-    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-a');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows[0].name.color).toBe('#a56100');
-    expect(scene.statusRows[1].name.color).toBe('#006edd');
-    expect(scene.statusRows[0].pawn.texture).toBe('life-pawn-0');
-    expect(scene.statusRows[1].pawn.texture).toBe('life-pawn-2');
-  });
-
-  it('hangs the family badge off the name', () => {
-    const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
-    const dating = { ...player('ひろ'), partner: 'dating' as const };
-    const scene = fakeStatusScene(stateOf(dating, married), 'cid-c');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows[0].name.text).toBe('▶ ひろ💕');
-    expect(scene.statusRows[1].name.text).toBe('さくら💍👶👶（あなた）');
-  });
-
-  it('marks nobody as あなた for a spectator', () => {
-    const scene = fakeStatusScene(stateOf(player('ひろ'), player('さくら')), 'cid-watcher');
-
-    scene.renderStatus();
-
-    expect(scene.statusRows.map((row) => row.name.text)).toEqual(['▶ ひろ', 'さくら', '', '']);
-  });
-});
 
 function fakeRing() {
   return {
@@ -655,11 +504,11 @@ function fakeSpinScene(overlays: {
     animating: false,
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
-    statusUi: { visible: overlays.status ?? false },
+    status: { panel: { visible: overlays.status ?? false } },
     jobUi: { visible: overlays.job ?? false },
     examUi: { visible: overlays.exam ?? false },
     handUi: { visible: overlays.hand ?? false },
-    pauseUi: { visible: overlays.pause ?? false },
+    pause: { panel: { visible: overlays.pause ?? false } },
     tumbling: false,
     cancelled: false,
     mode: null as SpinMode | null,
@@ -844,7 +693,39 @@ function fakePanelScene() {
     ...button(),
   });
 
+  const tweens = { killTweensOf: vi.fn(), add: vi.fn() };
+  const statusUi = panel();
+  const closeStatusButton = button();
+  const pauseUi = panel();
+  const pauseDim = dimPiece();
+  const pauseMenuButton = button();
+  const closePauseButton = button();
+  const boardResetButton = button();
+
   return {
+    statusUi,
+    closeStatusButton,
+    status: {
+      panel: new OverlayPanel(
+        { tweens },
+        { ui: statusUi, dim: dimPiece(), inner: overlayPiece() },
+        [closeStatusButton],
+      ),
+    },
+    pauseUi,
+    pauseDim,
+    pauseMenuButton,
+    closePauseButton,
+    boardResetButton,
+    pause: {
+      panel: new OverlayPanel(
+        { tweens },
+        { ui: pauseUi, dim: pauseDim, inner: overlayPiece() },
+        [pauseMenuButton, closePauseButton],
+        { dimCatchesTaps: true },
+      ),
+      resetButton: boardResetButton,
+    },
     cue: LifeScene.prototype['cue'],
     room: room([
       [0, 'cid-a'],
@@ -857,7 +738,7 @@ function fakePanelScene() {
     animating: false,
     spinMode: null as SpinMode | null,
     tumbling: false,
-    tweens: { killTweensOf: vi.fn(), add: vi.fn() },
+    tweens,
     time: { delayedCall: vi.fn() },
     confetti,
     celebration: createCelebration({ delayedCall: vi.fn() }, confetti),
@@ -866,19 +747,13 @@ function fakePanelScene() {
     silenceBgm: LifeScene.prototype['silenceBgm'],
     eventUi: panel(),
     resultUi: panel(),
-    statusUi: panel(),
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
-    pauseUi: panel(),
-    pauseDim: dimPiece(),
-    pauseInner: overlayPiece(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
     resultInner: overlayPiece(),
-    statusDim: overlayPiece(),
-    statusInner: overlayPiece(),
     jobDim: overlayPiece(),
     jobInner: overlayPiece(),
     jobRows: [] as { button: ReturnType<typeof button> }[],
@@ -895,10 +770,6 @@ function fakePanelScene() {
     eventSpinner: fakeSpinner(),
     resetButton: button(),
     toMenuButton: button(),
-    closeStatusButton: button(),
-    boardResetButton: button(),
-    pauseMenuButton: button(),
-    closePauseButton: button(),
     statusButton: button(),
     cardsButton: button(),
     renderExam: vi.fn(),
@@ -1360,6 +1231,8 @@ function fakeAdvanceScene(clientId: string) {
     },
   });
 
+  const statusUi = panel();
+  const pauseUi = panel();
   return {
     room: {
       ...room([
@@ -1383,14 +1256,15 @@ function fakeAdvanceScene(clientId: string) {
     eventSpinner: fakeSpinner(),
     eventUi: panel(),
     resultUi: panel(),
-    statusUi: panel(),
+    statusUi,
+    status: { panel: statusUi },
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
-    pauseUi: panel(),
+    pauseUi,
+    pause: { panel: pauseUi, resetButton: eventButton() },
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
-    boardResetButton: eventButton(),
     statusButton: eventButton(),
     cardsButton: eventButton(),
     setHandActive(active: boolean) {
@@ -2300,11 +2174,13 @@ function fakeJobChosenScene(clientId: string) {
       return this;
     },
   });
+  const statusUi = panel();
   return {
     ...fakeSplashRig(),
     clientId,
     eventUi: panel(),
-    statusUi: panel(),
+    statusUi,
+    status: { panel: statusUi },
     handUi: panel(),
     jobUi: panel(),
     setEventActive(active: boolean) {
@@ -2377,12 +2253,14 @@ function fakeExamResultScene(clientId: string) {
       return this;
     },
   });
+  const statusUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
-    statusUi: panel(),
+    statusUi,
+    status: { panel: statusUi },
     handUi: panel(),
     examUi: panel(),
     setEventActive(active: boolean) {
@@ -2455,12 +2333,14 @@ function fakeCardUsedScene(clientId: string) {
       return this;
     },
   });
+  const statusUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
     clientId,
     eventUi: panel(),
-    statusUi: panel(),
+    statusUi,
+    status: { panel: statusUi },
     handUi: panel(),
     setEventActive(active: boolean) {
       this.eventUi.setVisible(active);
@@ -2620,6 +2500,8 @@ function fakeRestScene(options: {
     version: 1,
   };
 
+  const statusUi = panel();
+  const pauseUi = panel();
   return {
     room: seated,
     clientId: options.clientId ?? 'cid-a',
@@ -2632,11 +2514,13 @@ function fakeRestScene(options: {
     restLabel: control(),
     eventUi: panel(),
     resultUi: panel(),
-    statusUi: panel(),
+    statusUi,
+    status: { panel: statusUi },
     jobUi: panel(),
     examUi: panel(),
     handUi: panel(),
-    pauseUi: panel(),
+    pauseUi,
+    pause: { panel: pauseUi },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     refreshRestButton: LifeScene.prototype['refreshRestButton'],
   };

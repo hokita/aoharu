@@ -1,6 +1,10 @@
 import type Phaser from 'phaser';
 
 import { HEIGHT, WIDTH } from '../gameConfig';
+import type { FxTweens } from './life/fxScene';
+
+export type OverlayTweens = Pick<FxTweens, 'add' | 'killTweensOf'>;
+
 import { cssColor, ensureRoundedRect } from './lifeTextures';
 
 export const DAY_INK = 0x22406b;
@@ -463,11 +467,12 @@ export function addPressEffect(scene: Phaser.Scene, { image, label }: Button): v
 
 export const DIM_ALPHA = 0.55;
 
-export function popIn(
-  scene: Phaser.Scene,
-  dim: Phaser.GameObjects.GameObject,
-  inner: Phaser.GameObjects.Container,
-): void {
+export interface Scalable {
+  setAlpha(alpha: number): Scalable;
+  setScale(scale: number): Scalable;
+}
+
+export function popIn(scene: { tweens: OverlayTweens }, dim: object, inner: Scalable): void {
   scene.tweens.killTweensOf([dim, inner]);
   inner.setAlpha(0).setScale(0.92);
   scene.tweens.add({ targets: dim, alpha: { from: 0, to: 1 }, duration: 140 });
@@ -481,9 +486,9 @@ export function popIn(
 }
 
 export function restOverlay(
-  scene: Phaser.Scene,
-  dim: Phaser.GameObjects.Shape,
-  inner: Phaser.GameObjects.Container,
+  scene: { tweens: OverlayTweens },
+  dim: { setAlpha(alpha: number): unknown },
+  inner: Scalable,
 ): void {
   scene.tweens.killTweensOf([dim, inner]);
   dim.setAlpha(1);

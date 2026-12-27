@@ -1,0 +1,93 @@
+import type { Room } from '../../core/life/room';
+import type { LifeState, Player } from '../../core/life/state';
+import { START_STATS } from '../../core/life/stats';
+
+export function player(name: string): Player {
+  return {
+    id: name,
+    name,
+    position: 0,
+    stats: START_STATS,
+    goal: false,
+    job: null,
+    graduated: null,
+    partner: 'none',
+    children: 0,
+    cards: [],
+    rollDelta: 0,
+    forcedRoll: null,
+    shield: false,
+  };
+}
+
+export function room(seated: [number, string][]): Room {
+  const seats: (string | null)[] = [null, null, null, null];
+  for (const [seat, clientId] of seated) seats[seat] = clientId;
+
+  return {
+    phase: 'playing',
+    seats,
+    names: [null, null, null, null],
+    owners: seated.map(([, clientId]) => clientId),
+    state: null,
+    version: 1,
+  };
+}
+
+export function stateOf(...players: Player[]): LifeState {
+  return { players, turn: 0, last: null, finished: false, stage: 0, seq: 0 };
+}
+
+export function fakeButton() {
+  return {
+    interactive: false,
+    cursor: false,
+    setInteractive(config?: { useHandCursor: boolean }) {
+      this.interactive = true;
+      this.cursor = config?.useHandCursor ?? false;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  };
+}
+
+export function fakeText() {
+  return {
+    text: '',
+    color: '',
+    visible: false,
+    setText(value: string) {
+      this.text = value;
+      return this;
+    },
+    setColor(color: string) {
+      this.color = color;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setFontSize(_size: number) {
+      return this;
+    },
+  };
+}
+
+export function fakePawn() {
+  return {
+    texture: '',
+    visible: false,
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}

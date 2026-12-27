@@ -96,6 +96,16 @@ import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
 import {
+  DIM,
+  DIM_COLOR,
+  PANEL_ALPHA,
+  PANEL_FILL,
+  STAT_COLUMNS,
+  TEXT_STYLE,
+} from '../ui/life/panelStyle';
+import { PausePanel } from '../ui/life/panels/pause';
+import { StatusPanel, statusRows } from '../ui/life/panels/status';
+import {
   type Celebration,
   confettiEmitter,
   createCelebration,
@@ -124,7 +134,6 @@ import {
   DAY_INK_CSS,
   DIM_ALPHA,
   DIM_FLOAT_CSS,
-  DIM_INK_CSS,
   drawBackdrop,
   FLOAT_STROKE_CSS,
   fitFontSize,
@@ -182,14 +191,9 @@ import {
 import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
-const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 export const ACCENT_TEXT_CSS = '#a36000';
 export const GAIN = '#317a53';
 export const LOSS = '#b24a3f';
-const DIM = DIM_INK_CSS;
-const PANEL_FILL = 0xffffff;
-export const PANEL_ALPHA = 0.96;
-export const DIM_COLOR = 0x06121f;
 export const CARD_STRESS_WARN_HEX = 0xcc4242;
 export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
@@ -247,7 +251,6 @@ const CARD_X = 210;
 export const CARD_Y = 715;
 const CARD_WIDTH = 380;
 export const CARD_HEIGHT = 120;
-const STAT_COLUMNS = 3;
 const STAT_COLUMN_GAP = 126;
 const STAT_ROW_Y = [684, 739];
 const CARD_HINT_Y = 764;
@@ -270,16 +273,6 @@ const CARDS_BUTTON_X = 270;
 const REST_BUTTON_X = 360;
 const SMALL_BUTTON_WIDTH = 80;
 export const TURN_BUTTON_HEIGHT = 62;
-
-const PAUSE_BUTTON_X = 386;
-const PAUSE_BUTTON_Y = 58;
-const PAUSE_BUTTON_SIZE = 44;
-const PAUSE_BAR_WIDTH = 5;
-const PAUSE_BAR_HEIGHT = 16;
-const PAUSE_BAR_GAP = 7;
-const PAUSE_BAR_FILL = DAY_INK;
-
-const STATUS_ROW_HEIGHT = 76;
 
 const HAND_ROW_HEIGHT = 60;
 const HAND_ROW_TOP = -100;
@@ -324,13 +317,8 @@ export class LifeScene extends Phaser.Scene {
   private tumbleArmedAt = 0;
   private spinButton!: Phaser.GameObjects.Image;
   private spinLabel!: Phaser.GameObjects.Text;
-  private boardResetButton!: Phaser.GameObjects.Image;
 
-  private pauseUi!: Phaser.GameObjects.Container;
-  private pauseInner!: Phaser.GameObjects.Container;
-  private pauseDim!: Phaser.GameObjects.Rectangle;
-  private pauseMenuButton!: Phaser.GameObjects.Image;
-  private closePauseButton!: Phaser.GameObjects.Image;
+  private pause!: PausePanel;
 
   private eventUi!: Phaser.GameObjects.Container;
   private eventInner!: Phaser.GameObjects.Container;
@@ -348,17 +336,8 @@ export class LifeScene extends Phaser.Scene {
   private starBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private puffBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
 
-  private statusUi!: Phaser.GameObjects.Container;
-  private statusInner!: Phaser.GameObjects.Container;
-  private statusDim!: Phaser.GameObjects.Rectangle;
-  private statusRows!: {
-    pawn: Phaser.GameObjects.Image;
-    name: Phaser.GameObjects.Text;
-    job: Phaser.GameObjects.Text;
-    lines: Phaser.GameObjects.Text[];
-  }[];
+  private status!: StatusPanel;
   private statusButton!: Phaser.GameObjects.Image;
-  private closeStatusButton!: Phaser.GameObjects.Image;
 
   private cardsButton!: Phaser.GameObjects.Image;
   private cardsLabel!: Phaser.GameObjects.Text;
@@ -524,11 +503,19 @@ export class LifeScene extends Phaser.Scene {
 
     this.buildEventUi();
     this.buildResultUi();
-    this.buildStatusUi();
+    this.status = new StatusPanel(this, () => this.setStatusActive(false));
     this.buildJobUi();
     this.buildExamUi();
     this.buildHandUi();
-    this.buildPauseUi();
+    this.pause = new PausePanel(this, {
+      open: () => this.setPauseActive(true),
+      menu: () => {
+        this.leaving = true;
+        this.scene.start('Menu');
+      },
+      reset: () => this.commitReset(),
+      close: () => this.setPauseActive(false),
+    });
     this.setSpinMode('disabled');
 
     this.session = createRoomSession(roomBackend, sceneClock(this.time), {
@@ -841,7 +828,7 @@ export class LifeScene extends Phaser.Scene {
     void ensureGlyphs(state.players.map((p) => p.name).join('')).then(() => {
       if (generation !== this.generation || this.leaving || this.halted) return;
       this.renderTurn();
-      if (this.statusUi.visible) this.renderStatus();
+      if (this.status.panel.visible) this.renderStatus();
       if (this.resultUi.visible) this.showResult();
       const log = this.state?.last;
       if (this.eventUi.visible && this.state !== null && log != null) {
@@ -1059,41 +1046,13 @@ export class LifeScene extends Phaser.Scene {
       .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
       .setFillStyle(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN_HEX : DAY_INK);
 
-    if (this.statusUi.visible) this.renderStatus();
+    if (this.status.panel.visible) this.renderStatus();
   }
 
   private renderStatus(): void {
     const state = this.state;
     if (state === null) return;
-
-    const mine = this.myPlayerIndex();
-
-    this.statusRows.forEach((row, index) => {
-      const player = state.players[index];
-      if (player === undefined) {
-        row.pawn.setVisible(false);
-        row.name.setText('').setVisible(false);
-        row.job.setText('').setVisible(false);
-        for (const line of row.lines) line.setText('').setVisible(false);
-        return;
-      }
-
-      const seat = seatOfPlayer(this.room, index) ?? index;
-      const turn = index === state.turn ? '▶ ' : '';
-      const you = index === mine ? '（あなた）' : '';
-      const family = familyBadge(partnerOf(player), childrenOf(player));
-      repaintText(row.name, `${turn}${player.name}${family}${you}`);
-      row.name.setColor(PLAYER_TEXT_CSS[seat]).setVisible(true);
-      row.pawn.setTexture(PAWN_TEXTURES[seat]).setVisible(true);
-      row.job.setText(jobById(player.job)?.label ?? '').setVisible(true);
-
-      row.lines.forEach((line, half) => {
-        const keys = STAT_KEYS.slice(half * STAT_COLUMNS, half * STAT_COLUMNS + STAT_COLUMNS);
-        line
-          .setText(keys.map((key) => `${STAT_LABELS[key]} ${player.stats[key]}`).join('  '))
-          .setVisible(true);
-      });
-    });
+    this.status.render(statusRows(state, this.room, this.myPlayerIndex()));
   }
 
   private renderStage(state: LifeState): void {
@@ -1260,7 +1219,7 @@ export class LifeScene extends Phaser.Scene {
     if (log.paid !== undefined && log.paid > 0) {
       this.setEventActive(false);
       if (this.handUi.visible) this.setHandActive(false);
-      if (this.statusUi.visible) this.setStatusActive(false);
+      if (this.status.panel.visible) this.setStatusActive(false);
       this.cue(PAYDAY);
       const name = state.players[log.player]?.name ?? '';
       this.holdSplash(
@@ -1283,7 +1242,7 @@ export class LifeScene extends Phaser.Scene {
     if (log.shielded === true) {
       this.setEventActive(false);
       if (this.handUi.visible) this.setHandActive(false);
-      if (this.statusUi.visible) this.setStatusActive(false);
+      if (this.status.panel.visible) this.setStatusActive(false);
       this.cue(SHIELD);
       this.playSplash(SHIELD_SPLASH, done);
       return;
@@ -1294,7 +1253,7 @@ export class LifeScene extends Phaser.Scene {
       if (label !== undefined) {
         this.setEventActive(false);
         if (this.handUi.visible) this.setHandActive(false);
-        if (this.statusUi.visible) this.setStatusActive(false);
+        if (this.status.panel.visible) this.setStatusActive(false);
         this.cue(CARD);
         this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
         return;
@@ -1304,7 +1263,7 @@ export class LifeScene extends Phaser.Scene {
     if (log.handFull === true) {
       this.setEventActive(false);
       if (this.handUi.visible) this.setHandActive(false);
-      if (this.statusUi.visible) this.setStatusActive(false);
+      if (this.status.panel.visible) this.setStatusActive(false);
       this.cue(CARD);
       this.playSplash(HAND_FULL_SPLASH, done);
       return;
@@ -1441,7 +1400,7 @@ export class LifeScene extends Phaser.Scene {
     this.setJobActive(false);
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
-    if (this.statusUi.visible) this.setStatusActive(false);
+    if (this.status.panel.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1480,7 +1439,7 @@ export class LifeScene extends Phaser.Scene {
   private playCardUsed(log: TurnLog, state: LifeState, done: () => void): void {
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
-    if (this.statusUi.visible) this.setStatusActive(false);
+    if (this.status.panel.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1498,7 +1457,7 @@ export class LifeScene extends Phaser.Scene {
   private playRested(log: TurnLog, state: LifeState, done: () => void): void {
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
-    if (this.statusUi.visible) this.setStatusActive(false);
+    if (this.status.panel.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1526,7 +1485,7 @@ export class LifeScene extends Phaser.Scene {
     this.setExamActive(false);
     this.setEventActive(false);
     if (this.handUi.visible) this.setHandActive(false);
-    if (this.statusUi.visible) this.setStatusActive(false);
+    if (this.status.panel.visible) this.setStatusActive(false);
     this.state = state;
     this.renderStage(state);
     this.syncTokens(state);
@@ -1788,11 +1747,11 @@ export class LifeScene extends Phaser.Scene {
       this.halted ||
       this.eventUi.visible ||
       this.resultUi.visible ||
-      this.statusUi.visible ||
+      this.status.panel.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
       this.handUi.visible ||
-      this.pauseUi.visible
+      this.pause.panel.visible
     ) {
       this.cancelTumble();
       this.setSpinMode('disabled');
@@ -1918,63 +1877,6 @@ export class LifeScene extends Phaser.Scene {
     ]);
     this.eventUi = this.add
       .container(0, 0, [this.eventDim, this.eventInner])
-      .setDepth(20)
-      .setVisible(false);
-  }
-
-  private buildStatusUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    this.statusDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-status', WIDTH - 60, 470, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    const title = this.add
-      .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
-      .setOrigin(0.5);
-
-    this.statusRows = Array.from({ length: SEAT_COUNT }, (_, row) => {
-      const top = -155 + row * STATUS_ROW_HEIGHT;
-      return {
-        pawn: this.add
-          .image(-150, top + 22, PAWN_TEXTURES[0])
-          .setScale(0.8)
-          .setVisible(false),
-        name: this.add.text(0, top, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
-        job: this.add
-          .text(-150, top + 48, '', { ...TEXT_STYLE, fontSize: '11px', color: DIM })
-          .setOrigin(0.5)
-          .setVisible(false),
-        lines: [0, 1].map((line) =>
-          this.add
-            .text(0, top + 26 + line * 22, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
-            .setOrigin(0.5),
-        ),
-      };
-    });
-
-    const close = makeButton(this, 0, 190, 220, 52, 'とじる', 'primary', 24);
-    this.closeStatusButton = close.image.on('pointerdown', () => this.setStatusActive(false));
-    addPressEffect(this, close);
-
-    this.statusInner = this.add.container(cx, cy, [
-      panel,
-      title,
-      ...this.statusRows.flatMap((row) => [row.pawn, row.name, row.job, ...row.lines]),
-      close.image,
-      close.label,
-    ]);
-    this.statusUi = this.add
-      .container(0, 0, [this.statusDim, this.statusInner])
       .setDepth(20)
       .setVisible(false);
   }
@@ -2239,11 +2141,7 @@ export class LifeScene extends Phaser.Scene {
 
   private setStatusActive(active: boolean): void {
     if (active) this.renderStatus();
-    if (active && !this.statusUi.visible) popIn(this, this.statusDim, this.statusInner);
-    if (!active) restOverlay(this, this.statusDim, this.statusInner);
-    this.statusUi.setVisible(active);
-    if (active) this.closeStatusButton.setInteractive({ useHandCursor: true });
-    else this.closeStatusButton.disableInteractive();
+    this.status.panel.setActive(active);
     this.closeCoveredPause(active);
     this.refreshSpin();
     this.refreshBoardButtons();
@@ -2445,99 +2343,8 @@ export class LifeScene extends Phaser.Scene {
     }
   }
 
-  private buildPauseUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    const pauseKey = ensureRoundedRect(
-      this,
-      'life-btn-pause',
-      PAUSE_BUTTON_SIZE,
-      PAUSE_BUTTON_SIZE,
-      PAUSE_BUTTON_SIZE / 2,
-      { fill: 0xffffff, stroke: ACCENT, shadow: true },
-    );
-    this.add
-      .image(PAUSE_BUTTON_X, PAUSE_BUTTON_Y, pauseKey)
-      .setDepth(15)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.setPauseActive(true));
-    this.add
-      .rectangle(
-        PAUSE_BUTTON_X - PAUSE_BAR_GAP / 2,
-        PAUSE_BUTTON_Y,
-        PAUSE_BAR_WIDTH,
-        PAUSE_BAR_HEIGHT,
-        PAUSE_BAR_FILL,
-      )
-      .setDepth(16);
-    this.add
-      .rectangle(
-        PAUSE_BUTTON_X + PAUSE_BAR_GAP / 2,
-        PAUSE_BUTTON_Y,
-        PAUSE_BAR_WIDTH,
-        PAUSE_BAR_HEIGHT,
-        PAUSE_BAR_FILL,
-      )
-      .setDepth(16);
-
-    this.pauseDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-pause', WIDTH - 100, 320, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    const title = this.add
-      .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
-      .setOrigin(0.5);
-
-    const menu = makeButton(this, 0, -30, 220, 56, 'メニューへ', 'ghost', 22);
-    this.pauseMenuButton = menu.image.on('pointerdown', () => {
-      this.leaving = true;
-      this.scene.start('Menu');
-    });
-    addPressEffect(this, menu);
-
-    const reset = makeButton(this, 0, 40, 220, 56, 'リセット', 'ghost', 22);
-    this.boardResetButton = reset.image.on('pointerdown', () => this.commitReset());
-    addPressEffect(this, reset);
-
-    const close = makeButton(this, 0, 110, 220, 52, 'とじる', 'primary', 24);
-    this.closePauseButton = close.image.on('pointerdown', () => this.setPauseActive(false));
-    addPressEffect(this, close);
-
-    this.pauseInner = this.add.container(cx, cy, [
-      panel,
-      title,
-      menu.image,
-      menu.label,
-      reset.image,
-      reset.label,
-      close.image,
-      close.label,
-    ]);
-    this.pauseUi = this.add
-      .container(0, 0, [this.pauseDim, this.pauseInner])
-      .setDepth(20)
-      .setVisible(false);
-  }
-
   private setPauseActive(active: boolean): void {
-    if (active && !this.pauseUi.visible) popIn(this, this.pauseDim, this.pauseInner);
-    if (!active) restOverlay(this, this.pauseDim, this.pauseInner);
-    this.pauseUi.setVisible(active);
-    if (active) this.pauseDim.setInteractive();
-    else this.pauseDim.disableInteractive();
-    if (active) this.pauseMenuButton.setInteractive({ useHandCursor: true });
-    else this.pauseMenuButton.disableInteractive();
-    if (active) this.closePauseButton.setInteractive({ useHandCursor: true });
-    else this.closePauseButton.disableInteractive();
+    this.pause.panel.setActive(active);
     this.refreshSpin();
     this.refreshBoardButtons();
   }
@@ -2557,11 +2364,11 @@ export class LifeScene extends Phaser.Scene {
     const covered =
       this.eventUi.visible ||
       this.resultUi.visible ||
-      this.statusUi.visible ||
+      this.status.panel.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
       this.handUi.visible ||
-      this.pauseUi.visible;
+      this.pause.panel.visible;
     const live =
       seated &&
       !this.halted &&
@@ -2589,11 +2396,11 @@ export class LifeScene extends Phaser.Scene {
     const covered =
       this.eventUi.visible ||
       this.resultUi.visible ||
-      this.statusUi.visible ||
+      this.status.panel.visible ||
       this.jobUi.visible ||
       this.examUi.visible ||
       this.handUi.visible ||
-      this.pauseUi.visible;
+      this.pause.panel.visible;
     const live =
       offered &&
       !this.halted &&
@@ -2678,22 +2485,22 @@ export class LifeScene extends Phaser.Scene {
     const live = boardButtons({
       event: this.eventUi.visible,
       result: this.resultUi.visible,
-      status: this.statusUi.visible,
+      status: this.status.panel.visible,
       job: this.jobUi.visible,
       exam: this.examUi.visible,
       hand: this.handUi.visible,
     });
 
-    if (live.reset && this.pauseUi.visible) {
-      this.boardResetButton.setInteractive({ useHandCursor: true });
+    if (live.reset && this.pause.panel.visible) {
+      this.pause.resetButton.setInteractive({ useHandCursor: true });
     } else {
-      this.boardResetButton.disableInteractive();
+      this.pause.resetButton.disableInteractive();
     }
 
     this.refreshCardsButton();
     this.refreshRestButton();
 
-    if (live.status && !this.animating && !this.pauseUi.visible) {
+    if (live.status && !this.animating && !this.pause.panel.visible) {
       this.statusButton.setInteractive({ useHandCursor: true });
     } else {
       this.statusButton.disableInteractive();
@@ -2739,7 +2546,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private closeCoveredStatus(active: boolean): void {
-    if (active && this.statusUi.visible) this.setStatusActive(false);
+    if (active && this.status.panel.visible) this.setStatusActive(false);
   }
 
   private closeCoveredHand(active: boolean): void {
@@ -2747,6 +2554,6 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private closeCoveredPause(active: boolean): void {
-    if (active && this.pauseUi.visible) this.setPauseActive(false);
+    if (active && this.pause.panel.visible) this.setPauseActive(false);
   }
 }

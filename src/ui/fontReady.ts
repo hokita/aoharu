@@ -1,5 +1,3 @@
-import type Phaser from 'phaser';
-
 export const FACE = '16px "Zen Maru Gothic"';
 export const BOLD_FACE = `bold ${FACE}`;
 const TIMEOUT_MS = 1500;
@@ -14,7 +12,12 @@ export function ensureGlyphs(text: string): Promise<void> {
   ]).catch(() => undefined);
 }
 
-export function repaintText(target: Phaser.GameObjects.Text, value: string): void {
+interface Repaintable {
+  readonly text: string;
+  setText(value: string): unknown;
+}
+
+export function repaintText(target: Repaintable, value: string): void {
   if (target.text === value) target.setText('');
   target.setText(value);
 }

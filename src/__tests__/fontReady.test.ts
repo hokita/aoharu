@@ -18,7 +18,7 @@ describe('repaintText', () => {
   it('draws a new string', () => {
     const target = fakeText('');
 
-    repaintText(target as never, 'ひろ');
+    repaintText(target, 'ひろ');
 
     expect(target.text).toBe('ひろ');
   });
@@ -26,7 +26,7 @@ describe('repaintText', () => {
   it('repaints an unchanged string by clearing it first', () => {
     const target = fakeText('ひろ');
 
-    repaintText(target as never, 'ひろ');
+    repaintText(target, 'ひろ');
 
     expect(target.painted).toEqual(['', 'ひろ']);
   });
