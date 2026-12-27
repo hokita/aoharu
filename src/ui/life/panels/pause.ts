@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
-
 import { WIDTH } from '../../../gameConfig';
 import { ACCENT, addPressEffect, DAY_INK, makeButton } from '../../lifeChrome';
 import { ensureRoundedRect } from '../../lifeTextures';
+import { px, TYPE } from '../../typeScale';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { TEXT_STYLE } from '../panelStyle';
 import { gatedHittable } from '../resetGate';
@@ -56,15 +56,15 @@ export class PausePanel {
 
   constructor(scene: Phaser.Scene, actions: PauseActions) {
     const title = scene.add
-      .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
+      .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: px(TYPE.title) })
       .setOrigin(0.5);
-    const menu = makeButton(scene, 0, -30, 220, 56, 'メニューへ', 'ghost', 22);
+    const menu = makeButton(scene, 0, -30, 220, 56, 'メニューへ', 'ghost', TYPE.label);
     menu.image.on('pointerdown', actions.menu);
     addPressEffect(scene, menu);
-    const reset = makeButton(scene, 0, 40, 220, 56, 'リセット', 'ghost', 22);
+    const reset = makeButton(scene, 0, 40, 220, 56, 'リセット', 'ghost', TYPE.label);
     reset.image.on('pointerdown', actions.reset);
     addPressEffect(scene, reset);
-    const close = makeButton(scene, 0, 110, 220, 52, 'とじる', 'primary', 24);
+    const close = makeButton(scene, 0, 110, 220, 52, 'とじる', 'primary', TYPE.label);
     close.image.on('pointerdown', actions.close);
     addPressEffect(scene, close);
 

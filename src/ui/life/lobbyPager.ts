@@ -7,6 +7,7 @@ import {
   buttonTexture,
   makeButton,
 } from '../lifeChrome';
+import { TYPE } from '../typeScale';
 import { LOBBY_LAYOUT, PAGER_Y } from './lobbyLayout';
 
 const BUTTON_WIDTH = 112;
@@ -43,7 +44,7 @@ export class LobbyPager {
       LOBBY_LAYOUT.pagerHeight,
       text,
       'ghost',
-      19,
+      TYPE.label,
     );
     button.image.on('pointerdown', onPress);
     addPressEffect(this.scene, button);

@@ -40,6 +40,7 @@ import {
 } from '../ui/birdOverlays';
 import { RankingFlow } from '../ui/birdRanking';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { TYPE } from '../ui/typeScale';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
 
@@ -76,12 +77,12 @@ export class BirdScene extends Phaser.Scene {
     this.drawGround();
 
     this.scoreText = this.add
-      .text(WIDTH / 2, 70, '0', birdHudStyle(48))
+      .text(WIDTH / 2, 70, '0', birdHudStyle(TYPE.hero))
       .setOrigin(0.5)
       .setDepth(10);
 
     this.hint = this.add
-      .text(WIDTH / 2, HEIGHT / 2 + 90, 'タップでスタート', birdHudStyle(28))
+      .text(WIDTH / 2, HEIGHT / 2 + 90, 'タップでスタート', birdHudStyle(TYPE.title))
       .setOrigin(0.5)
       .setDepth(10);
 

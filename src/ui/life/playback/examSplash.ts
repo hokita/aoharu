@@ -1,13 +1,14 @@
 import { examBarLine, examRollText, FAILED_TEXT, PASSED_TEXT } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { ACCENT_CSS, DIM_FLOAT_CSS, FLOAT_STROKE_CSS, floatStrokeWidth } from '../../lifeChrome';
+import { TYPE } from '../../typeScale';
 import { TEXT_STYLE } from '../panelStyle';
 import { starBurst } from '../particles';
 import { SPLASH_DEPTH, SPLASH_X, SPLASH_Y } from '../splash';
 import type { ExamOutcome } from './turnSplash';
 
-const VERDICT_SIZE = 38;
-const DETAIL_SIZE = 18;
+const VERDICT_SIZE = TYPE.display;
+const DETAIL_SIZE = TYPE.label;
 const PASS_STARS = 26;
 
 function floatText(scene: Phaser.Scene, y: number, text: string, size: number, color: string) {

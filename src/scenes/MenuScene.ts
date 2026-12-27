@@ -23,6 +23,7 @@ import {
   MENU_LINE_ALPHA,
   MENU_PANEL,
 } from '../ui/menuStyle';
+import { px, TYPE } from '../ui/typeScale';
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
@@ -100,7 +101,7 @@ export class MenuScene extends Phaser.Scene {
     const label = this.add
       .text(WIDTH / 2, y, LABEL, {
         fontFamily: MENU_FONT,
-        fontSize: '15px',
+        fontSize: px(TYPE.body),
         color: MENU_BRIGHT,
       })
       .setOrigin(0.5);
@@ -159,10 +160,18 @@ export class MenuScene extends Phaser.Scene {
   private buildHeading(entry: GameEntry): Phaser.GameObjects.Text[] {
     const left = -CARD_WIDTH / 2 + 96;
     const title = this.add
-      .text(left, 34, entry.title, { fontFamily: MENU_FONT, fontSize: '30px', color: MENU_BRIGHT })
+      .text(left, 34, entry.title, {
+        fontFamily: MENU_FONT,
+        fontSize: px(TYPE.title),
+        color: MENU_BRIGHT,
+      })
       .setOrigin(0, 0.5);
     const tagline = this.add
-      .text(left, 68, entry.tagline, { fontFamily: MENU_FONT, fontSize: '16px', color: MENU_DIM })
+      .text(left, 68, entry.tagline, {
+        fontFamily: MENU_FONT,
+        fontSize: px(TYPE.body),
+        color: MENU_DIM,
+      })
       .setOrigin(0, 0.5);
     return [title, tagline];
   }
@@ -205,7 +214,11 @@ export class MenuScene extends Phaser.Scene {
     children.push(
       this.add.rectangle(x, 26, 60, 22).setStrokeStyle(1, MENU_LINE, MENU_LINE_ALPHA),
       this.add
-        .text(x, 26, '開発中', { fontFamily: MENU_FONT, fontSize: '12px', color: MENU_DIM })
+        .text(x, 26, '開発中', {
+          fontFamily: MENU_FONT,
+          fontSize: px(TYPE.caption),
+          color: MENU_DIM,
+        })
         .setOrigin(0.5),
     );
   }

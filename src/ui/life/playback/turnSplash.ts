@@ -1,3 +1,4 @@
+import { TYPE } from '../../typeScale';
 import type { FxTime, FxTweens } from '../fxScene';
 import {
   holdSplash,
@@ -10,9 +11,9 @@ import {
 
 export type ExamOutcome = { roll: number; required: number; passed: boolean };
 
-const SPLASH_SIZE = 28;
-const ANNOUNCE_SIZE = 30;
-const STAGE_SIZE = 40;
+const SPLASH_SIZE = TYPE.title;
+const ANNOUNCE_SIZE = TYPE.title;
+const STAGE_SIZE = TYPE.display;
 
 export interface TurnSplashes {
   hold(text: string, resume: (halted: boolean) => void): void;

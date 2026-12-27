@@ -6,6 +6,7 @@ import { addPressEffect, fitFontSize, makeButton } from '../../lifeChrome';
 import { resultRowText } from '../../lifeResult';
 import { MEDAL_ICON, TIER_GLOW } from '../../lifeTheme';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
+import { px, TYPE } from '../../typeScale';
 import { type CeremonyCue, ceremonyPlan } from '../fxPlan';
 import type { FxTime, FxTweens } from '../fxScene';
 import { glowHalo, type Halo } from '../halo';
@@ -17,8 +18,8 @@ import type { ResultLine } from './resultView';
 
 const ROW_TOP = -100;
 const ROW_STEP = 34;
-const ROW_SIZE = 20;
-const ROW_MIN_SIZE = 10;
+const ROW_SIZE = TYPE.label;
+const ROW_MIN_SIZE = TYPE.caption;
 const MEDAL_X = -150;
 const MEDAL_SIZE = 24;
 const MEDAL_GAP = 8;
@@ -56,6 +57,7 @@ export interface ResultCues {
 }
 
 export class ResultPanel {
+  private rowSize: number = ROW_SIZE;
   private readonly ceremony: ResultCeremony;
 
   constructor(
@@ -73,6 +75,7 @@ export class ResultPanel {
 
   render(lines: ResultLine[], best: string): void {
     const midCeremony = this.ceremony.running;
+    this.sizeRows(lines);
     this.parts.rows.forEach((text, row) => {
       const line = lines[row];
       const medal = this.parts.medals[row];
@@ -125,10 +128,20 @@ export class ResultPanel {
   private paintRow(text: RowText, medal: Medal, line: ResultLine): void {
     if (line.tint === null) medal.setVisible(false);
     else medal.setTint(line.tint).setVisible(true);
+    text.setFontSize(this.rowSize);
     repaintText(text, resultRowText(line.entry));
-    const measure = (size: number) => text.setFontSize(size).width;
-    text.setFontSize(fitFontSize(measure, ROW_WIDTH, ROW_SIZE, ROW_MIN_SIZE));
     text.setColor(PLAYER_TEXT_CSS[line.seat]).setVisible(true);
+  }
+
+  private sizeRows(lines: ResultLine[]): void {
+    const fits = lines.map((line, row) => {
+      const text = this.parts.rows[row];
+      if (text === undefined) return ROW_SIZE;
+      repaintText(text, resultRowText(line.entry));
+      const measure = (size: number) => text.setFontSize(size).width;
+      return fitFontSize(measure, ROW_WIDTH, ROW_SIZE, ROW_MIN_SIZE);
+    });
+    this.rowSize = Math.min(ROW_SIZE, ...fits);
   }
 }
 
@@ -159,7 +172,7 @@ function buildButton(
   variant: 'primary' | 'ghost',
   onPress: () => void,
 ) {
-  const button = makeButton(scene, 0, y, 220, 56, text, variant, 24);
+  const button = makeButton(scene, 0, y, 220, 56, text, variant, TYPE.label);
   button.image.on('pointerdown', onPress);
   addPressEffect(scene, button);
   return button;
@@ -167,11 +180,15 @@ function buildButton(
 
 export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): ResultPanel {
   const title = scene.add
-    .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_TEXT_CSS })
+    .text(0, -170, 'ゴール！', {
+      ...TEXT_STYLE,
+      fontSize: px(TYPE.display),
+      color: ACCENT_TEXT_CSS,
+    })
     .setOrigin(0.5);
   const { rows, medals } = buildRows(scene);
   const best = scene.add
-    .text(0, 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
+    .text(0, 56, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), color: DIM })
     .setOrigin(0.5);
   const reset = buildButton(scene, 116, 'リセット', 'primary', actions.reset);
   const toMenu = buildButton(scene, 182, 'メニューへ', 'ghost', actions.menu);

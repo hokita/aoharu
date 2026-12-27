@@ -2,6 +2,7 @@ import { type Entry, highlightIndexOf } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { px, TYPE } from './typeScale';
 
 export const BIRD_TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
 
@@ -118,7 +119,7 @@ function rewardMessage(scene: Phaser.Scene): Phaser.GameObjects.Text {
   return scene.add
     .text(WIDTH / 2, REWARD_MESSAGE_Y, REWARD_MESSAGE, {
       ...BIRD_TEXT_STYLE,
-      fontSize: '32px',
+      fontSize: px(TYPE.display),
       color: '#ffffff',
       align: 'center',
       wordWrap: { width: WIDTH - 60 },
@@ -136,7 +137,7 @@ function rewardViewer(scene: Phaser.Scene) {
   const dismissLabel = scene.add
     .text(WIDTH / 2, HEIGHT - 80, REWARD_DISMISS_LABEL, {
       ...BIRD_TEXT_STYLE,
-      fontSize: '24px',
+      fontSize: px(TYPE.label),
       color: '#06121f',
     })
     .setOrigin(0.5);
@@ -154,7 +155,7 @@ function rewardPrompt(scene: Phaser.Scene) {
   const label = scene.add
     .text(WIDTH / 2, cy, REWARD_PROMPT_LABEL, {
       ...BIRD_TEXT_STYLE,
-      fontSize: '20px',
+      fontSize: px(TYPE.label),
       color: '#06121f',
     })
     .setOrigin(0.5);
@@ -258,7 +259,7 @@ function rankingRows(scene: Phaser.Scene, cy: number): Phaser.GameObjects.Text[]
     scene.add
       .text(WIDTH / 2 - 140, cy - 80 + i * 36, `${i + 1}  ---`, {
         ...BIRD_TEXT_STYLE,
-        fontSize: '20px',
+        fontSize: px(TYPE.label),
         color: DIM_TEXT,
       })
       .setOrigin(0, 0.5),
@@ -271,13 +272,16 @@ function panelButtons(scene: Phaser.Scene, cy: number, actions: PanelActions) {
     .rectangle(cx, cy + 170, 220, 56, SKY)
     .setInteractive({ useHandCursor: true })
     .on('pointerdown', () => actions.retry());
-  const retryLabel = panelText(scene, cy + 170, 'もう一度', { fontSize: '24px', color: '#06121f' });
+  const retryLabel = panelText(scene, cy + 170, 'もう一度', {
+    fontSize: px(TYPE.label),
+    color: '#06121f',
+  });
   const menu = scene.add
     .rectangle(cx, cy + 240, 220, 56, PANEL)
     .setStrokeStyle(2, DIM)
     .setInteractive({ useHandCursor: true })
     .on('pointerdown', () => actions.menu());
-  const menuLabel = panelText(scene, cy + 240, 'メニューへ', { fontSize: '24px' });
+  const menuLabel = panelText(scene, cy + 240, 'メニューへ', { fontSize: px(TYPE.label) });
   return { retry, menu, layers: [retry, retryLabel, menu, menuLabel] };
 }
 
@@ -285,11 +289,14 @@ export function buildGameOverPanel(scene: Phaser.Scene, actions: PanelActions): 
   const cy = HEIGHT / 2 - 30;
   const panel = scene.add.rectangle(WIDTH / 2, cy, WIDTH - 80, 560, PANEL, 0.92);
   panel.setStrokeStyle(2, SKY);
-  const title = panelText(scene, cy - 230, 'ゲームオーバー', { fontSize: '34px' });
-  const score = panelText(scene, cy - 175, '', { fontSize: '24px', align: 'center' });
-  const label = panelText(scene, cy - 120, 'ランキング', { fontSize: '22px', color: DIM_TEXT });
+  const title = panelText(scene, cy - 230, 'ゲームオーバー', { fontSize: px(TYPE.display) });
+  const score = panelText(scene, cy - 175, '', { fontSize: px(TYPE.label), align: 'center' });
+  const label = panelText(scene, cy - 120, 'ランキング', {
+    fontSize: px(TYPE.label),
+    color: DIM_TEXT,
+  });
   const rows = rankingRows(scene, cy);
-  const status = panelText(scene, cy + 115, '', { fontSize: '16px', color: DIM_TEXT });
+  const status = panelText(scene, cy + 115, '', { fontSize: px(TYPE.body), color: DIM_TEXT });
   const buttons = panelButtons(scene, cy, actions);
   const ui = scene.add
     .container(0, 0, [panel, title, score, label, ...rows, status, ...buttons.layers])

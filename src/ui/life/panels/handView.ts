@@ -1,6 +1,7 @@
 import type { CardKind } from '@aoharu/life-core';
 import { type LifeState, ROULETTE_MAX } from '@aoharu/life-core';
 import { handPanel, targetOptions } from '../../lifeCards';
+import { TYPE } from '../../typeScale';
 
 export type HandMode = 'hand' | 'target' | 'face';
 
@@ -44,7 +45,17 @@ const FACE_COLUMNS = 3;
 const TITLES: Record<HandMode, string> = { hand: 'カード', target: 'だれに？', face: 'どの目？' };
 
 function smallButton(y: number, text: string, live: boolean, action: HandAction): HandButton {
-  return { type: 'button', x: USE_X, y, width: 110, height: 44, text, fontSize: 18, live, action };
+  return {
+    type: 'button',
+    x: USE_X,
+    y,
+    width: 110,
+    height: 44,
+    text,
+    fontSize: TYPE.label,
+    live,
+    action,
+  };
 }
 
 function handList(state: LifeState): HandItem[] {
@@ -71,7 +82,7 @@ function targetPicker(state: LifeState, seatOf: (player: number) => number): Han
     width: 300,
     height: 48,
     text: option.name,
-    fontSize: 20,
+    fontSize: TYPE.label,
     live: true,
     seat: seatOf(option.index),
     action: { type: 'target', index: option.index },
@@ -86,7 +97,7 @@ function facePicker(): HandItem[] {
     width: 84,
     height: 60,
     text: String(cell + 1),
-    fontSize: 26,
+    fontSize: TYPE.title,
     live: true,
     action: { type: 'face', face: cell + 1 },
   }));

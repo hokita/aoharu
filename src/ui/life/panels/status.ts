@@ -16,6 +16,7 @@ import { repaintText } from '../../fontReady';
 import { addPressEffect, makeButton } from '../../lifeChrome';
 import { PAWN_TEXTURES } from '../../lifeTextures';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
+import { px, TYPE } from '../../typeScale';
 import { buildOverlay, OverlayPanel } from '../overlay';
 import { DIM, STAT_COLUMNS, TEXT_STYLE } from '../panelStyle';
 
@@ -91,9 +92,9 @@ function buildRow(scene: Phaser.Scene, row: number) {
       .image(-150, top + 22, PAWN_TEXTURES[0])
       .setScale(0.8)
       .setVisible(false),
-    name: text(0, top, 19),
-    job: text(-150, top + 48, 11, DIM).setVisible(false),
-    lines: [0, 1].map((line) => text(0, top + 26 + line * 22, 15, DIM)),
+    name: text(0, top, TYPE.label),
+    job: text(-150, top + 48, TYPE.caption, DIM).setVisible(false),
+    lines: [0, 1].map((line) => text(0, top + 26 + line * 22, TYPE.body, DIM)),
   };
 }
 
@@ -103,10 +104,10 @@ export class StatusPanel {
 
   constructor(scene: Phaser.Scene, onClose: () => void) {
     const title = scene.add
-      .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: '28px' })
+      .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: px(TYPE.title) })
       .setOrigin(0.5);
     this.rows = Array.from({ length: SEAT_COUNT }, (_, row) => buildRow(scene, row));
-    const close = makeButton(scene, 0, 190, 220, 52, 'とじる', 'primary', 24);
+    const close = makeButton(scene, 0, 190, 220, 52, 'とじる', 'primary', TYPE.label);
     close.image.on('pointerdown', onClose);
     addPressEffect(scene, close);
 

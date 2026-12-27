@@ -1,4 +1,5 @@
 import { clampFieldValue, sanitizeName } from '@aoharu/life-core';
+import { px, TYPE } from './typeScale';
 
 const FONT = '"Zen Maru Gothic", sans-serif';
 
@@ -99,12 +100,12 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
 
     const label = document.createElement('div');
     label.textContent = options.label ?? 'ランキング入り！なまえを入力';
-    label.style.cssText = 'font-size:18px';
+    label.style.cssText = `font-size:${px(TYPE.label)}`;
 
     const input = document.createElement('input');
     input.type = 'text';
     input.style.cssText =
-      `font-size:20px;padding:8px;border-radius:4px;border:1px solid ${palette.inputBorder};` +
+      `font-size:${px(TYPE.label)};padding:8px;border-radius:4px;border:1px solid ${palette.inputBorder};` +
       `background:${palette.inputBg};color:${palette.ink};text-align:center;font-family:${FONT}`;
     input.value = clampFieldValue(options.value ?? '');
 
@@ -113,7 +114,7 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
       b.type = 'button';
       b.textContent = text;
       b.style.cssText =
-        'font-size:18px;padding:10px 0;border-radius:4px;cursor:pointer;' +
+        `font-size:${px(TYPE.label)};padding:10px 0;border-radius:4px;cursor:pointer;` +
         `font-family:${FONT};` +
         (primary
           ? `background:${palette.primaryBg};color:${palette.primaryInk};border:none`
