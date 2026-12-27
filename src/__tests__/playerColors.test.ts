@@ -13,15 +13,7 @@ import {
 } from '../ui/lifeChrome';
 import { cssColor } from '../ui/lifeTextures';
 import { PLAYER_COLORS, PLAYER_COLORS_CSS, PLAYER_TEXT_CSS } from '../ui/playerColors';
-
-function hexToRgb(hex: string): [number, number, number] {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
-}
-
-function packedToRgb(n: number): [number, number, number] {
-  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
-}
+import { contrast, hexToRgb, luminance, over, packedToRgb } from './support/contrast';
 
 function hue([r, g, b]: [number, number, number]): number {
   const max = Math.max(r, g, b);
@@ -34,29 +26,6 @@ function hue([r, g, b]: [number, number, number]): number {
   else h = (r - g) / d + 4;
   h *= 60;
   return h < 0 ? h + 360 : h;
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  const chan = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  const [R, G, B] = [chan(r), chan(g), chan(b)];
-  return 0.2126 * R + 0.7152 * G + 0.0722 * B;
-}
-
-function contrast(a: [number, number, number], b: [number, number, number]): number {
-  const [l1, l2] = [luminance(a), luminance(b)];
-  const [lighter, darker] = l1 > l2 ? [l1, l2] : [l2, l1];
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-function over(
-  fg: [number, number, number],
-  alpha: number,
-  bg: [number, number, number],
-): [number, number, number] {
-  return [0, 1, 2].map((i) => alpha * fg[i] + (1 - alpha) * bg[i]) as [number, number, number];
 }
 
 const DUSK_CITY_ROOF: [number, number, number] = packedToRgb(0x443f5e);

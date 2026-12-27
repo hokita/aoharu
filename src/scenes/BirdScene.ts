@@ -24,7 +24,13 @@ import {
 import { startRunOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
-  BIRD_TEXT_STYLE,
+  BIRD_PIPE,
+  BIRD_PIPE_LIP,
+  BIRD_SKY_BOTTOM,
+  BIRD_SKY_TOP,
+  birdHudStyle,
+} from '../ui/birdHud';
+import {
   buildGameOverPanel,
   buildRewardOverlay,
   type GameOverPanel,
@@ -70,15 +76,12 @@ export class BirdScene extends Phaser.Scene {
     this.drawGround();
 
     this.scoreText = this.add
-      .text(WIDTH / 2, 70, '0', { ...BIRD_TEXT_STYLE, fontSize: '48px' })
+      .text(WIDTH / 2, 70, '0', birdHudStyle(48))
       .setOrigin(0.5)
       .setDepth(10);
 
     this.hint = this.add
-      .text(WIDTH / 2, HEIGHT / 2 + 90, 'タップでスタート', {
-        ...BIRD_TEXT_STYLE,
-        fontSize: '28px',
-      })
+      .text(WIDTH / 2, HEIGHT / 2 + 90, 'タップでスタート', birdHudStyle(28))
       .setOrigin(0.5)
       .setDepth(10);
 
@@ -195,9 +198,9 @@ export class BirdScene extends Phaser.Scene {
     g.clear();
     for (const pipe of this.pipesState.pipes) {
       for (const r of rectsOf(pipe)) {
-        g.fillStyle(0x2e9e4f);
+        g.fillStyle(BIRD_PIPE);
         g.fillRect(r.x, r.y, r.width, r.height);
-        g.fillStyle(0x1f7a3a);
+        g.fillStyle(BIRD_PIPE_LIP);
         const lipY = r.y === 0 ? r.height - 14 : r.y;
         g.fillRect(r.x - 4, lipY, r.width + 8, 14);
       }
@@ -206,7 +209,7 @@ export class BirdScene extends Phaser.Scene {
 
   private drawBackground(): void {
     const g = this.add.graphics();
-    g.fillGradientStyle(0x8ed0ff, 0x8ed0ff, 0xd9f0ff, 0xd9f0ff, 1);
+    g.fillGradientStyle(BIRD_SKY_TOP, BIRD_SKY_TOP, BIRD_SKY_BOTTOM, BIRD_SKY_BOTTOM, 1);
     g.fillRect(0, 0, WIDTH, HEIGHT);
   }
 
