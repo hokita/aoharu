@@ -69,3 +69,18 @@ export function submissionFor(
   if (qualifies(entries, score, uid)) return 'ranked';
   return sanitizeName(storedName) === null ? 'name' : 'silent';
 }
+
+function isFields(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function parseEntry(value: unknown): Entry | null {
+  if (!isFields(value)) return null;
+  const { name, score, at, uid } = value;
+  if (typeof name !== 'string' || typeof score !== 'number' || typeof at !== 'number') return null;
+  return typeof uid === 'string' ? { name, score, at, uid } : { name, score, at };
+}
+
+export function parseEntries(data: unknown): Entry[] {
+  return Array.isArray(data) ? data.flatMap((value) => parseEntry(value) ?? []) : [];
+}

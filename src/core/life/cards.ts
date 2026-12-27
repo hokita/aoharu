@@ -21,7 +21,7 @@ export function cardById(id: unknown): Card | null {
 }
 
 export function deckFor(playerCount: number): Card[] {
-  if (typeof playerCount === 'number' && Number.isFinite(playerCount) && playerCount >= 2) {
+  if (Number.isFinite(playerCount) && playerCount >= 2) {
     return CARDS;
   }
   return CARDS.filter((card) => card.kind === 'self');

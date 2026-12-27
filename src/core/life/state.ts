@@ -119,15 +119,8 @@ export function createLife(names: string[]): LifeState {
 
 export const SEQ_CEILING = Number.MAX_SAFE_INTEGER;
 
-function currentSeq(state: LifeState): number {
-  const seq = (state as { seq?: unknown }).seq;
-  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 && seq < SEQ_CEILING
-    ? seq
-    : 0;
-}
-
 function nextSeq(state: LifeState): number {
-  const seq = currentSeq(state) + 1;
+  const seq = state.seq + 1;
   return seq >= SEQ_CEILING ? 0 : seq;
 }
 
@@ -513,13 +506,10 @@ export function reduce(state: LifeState, action: LifeAction): LifeState {
   };
 }
 
-const LEGACY_STEP: RevealStep = 2;
+export const LEGACY_STEP: RevealStep = 2;
 
 export function revealStep(log: TurnLog): RevealStep {
-  if (log === null || typeof log !== 'object') return LEGACY_STEP;
-
-  const { step } = log as { step?: unknown };
-  return step === 0 || step === 1 || step === 2 ? step : LEGACY_STEP;
+  return log.step;
 }
 
 function advance(state: LifeState): LifeState {

@@ -3,6 +3,7 @@ import type { ToneSpec } from '../audio/sfx';
 import { GOAL_INDEX, STAGE_NAMES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
+import { parseRoom } from '../core/life/parse';
 import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
@@ -51,6 +52,7 @@ import {
   room,
   stateOf,
 } from './support/lifeBuilders';
+import { parsedLog } from './support/roomFixtures';
 
 function eventFake(tweens: OverlayTweens) {
   const parts = fakeEventParts();
@@ -439,7 +441,7 @@ describe('the turn controls, under a snapshot the board rejects', () => {
       state: { ...stateOf(player('さくら')), players: [broken, player('さくら')], turn: 0 },
     };
 
-    expect(() => feed.onRoom(rejected as never, true)).not.toThrow();
+    expect(() => feed.onRoom(parseRoom(rejected), true)).not.toThrow();
 
     expect(scene.halted).toBe(true);
     expect(header.notice).toHaveBeenCalledWith('エラー');
@@ -1107,11 +1109,16 @@ function fakeRevealScene(clientId: string) {
   });
 }
 
+function legacyTurn() {
+  const { step: _step, ...stored } = turnAt(0);
+  const legacyLog = parsedLog(stored, 2);
+  return { legacyLog, legacyState: { ...stateAt(0), last: legacyLog } };
+}
+
 describe('reveal, on a turn minted by a client that predates step', () => {
   it('does not open the event popup for a legacy log', () => {
     const scene = fakeRevealScene('cid-c');
-    const legacyLog = turnAt(undefined as unknown as RevealStep);
-    const legacyState = stateAt(undefined as unknown as RevealStep);
+    const { legacyLog, legacyState } = legacyTurn();
     const done = vi.fn();
 
     played(scene).reveal(legacyLog, legacyState, done);
@@ -1124,8 +1131,7 @@ describe('reveal, on a turn minted by a client that predates step', () => {
 
   it('leaves ルーレット armed for the next player instead of disabled', () => {
     const scene = fakeRevealScene('cid-c');
-    const legacyLog = turnAt(undefined as unknown as RevealStep);
-    const legacyState = stateAt(undefined as unknown as RevealStep);
+    const { legacyLog, legacyState } = legacyTurn();
 
     played(scene).reveal(legacyLog, legacyState, vi.fn());
     scene.buttons.refreshSpin();

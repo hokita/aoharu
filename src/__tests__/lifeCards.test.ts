@@ -60,9 +60,9 @@ describe('deckFor', () => {
     expect(deckFor(4)).toEqual(CARDS);
   });
 
-  it('is total over garbage — an absent or malformed count reads as solo', () => {
-    for (const garbage of [undefined, Number.NaN, -1, 0, null, 'two'] as unknown[]) {
-      expect(deckFor(garbage as number).map((card) => card.id)).toEqual(['boots', 'charm', 'aim']);
+  it('reads a count below two, or not a count at all, as solo', () => {
+    for (const count of [Number.NaN, -1, 0]) {
+      expect(deckFor(count).map((card) => card.id)).toEqual(['boots', 'charm', 'aim']);
     }
   });
 });

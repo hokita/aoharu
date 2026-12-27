@@ -61,13 +61,13 @@ export class RoomFeed {
       if (table.state !== null) this.parts.screen.renderTurn();
     }
 
-    if (!isRenderable(room)) {
+    const state = room.state;
+    if (state === null || !isRenderable(room)) {
       this.halt('エラー');
       return;
     }
     const recovered = table.halted;
     table.halted = false;
-    const state = room.state as LifeState;
 
     if (recovered) this.parts.audio.sync(state.stage);
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import { downgradeTier, drawEvent, GOAL_INDEX, STAGES, STRESS_LIMIT } from '../core/life/board';
 import {
   billAmount,
@@ -23,15 +22,14 @@ import {
   mustChoose,
   mustExam,
   type Player,
-  type RevealStep,
   ROULETTE_MAX,
   reduce,
   revealStep,
   rollRoulette,
   SEQ_CEILING,
-  type TurnLog,
 } from '../core/life/state';
 import { applyEffects, MAX_STAT_MAGNITUDE, START_STATS } from '../core/life/stats';
+import { parsedLog, parsedPlayer, parsedState } from './support/roomFixtures';
 
 function roomFor(state: LifeState): Room {
   const owners = state.players.map((_, i) => `cid-${i}`);
@@ -446,10 +444,7 @@ describe('mustChoose', () => {
     const atJobStage = throughStages(JOB_STAGE);
     const legacy: LifeState = {
       ...atJobStage,
-      players: atJobStage.players.map((p) => {
-        const { job: _job, ...rest } = p;
-        return rest as unknown as typeof p;
-      }),
+      players: atJobStage.players.map(({ job: _job, ...rest }) => parsedPlayer(rest)),
     };
 
     expect(mustChoose(legacy)).toBe(true);
@@ -640,10 +635,10 @@ describe('mustExam', () => {
 
   it('asks a player whose flag was never written', () => {
     const state = atUniversity();
-    const legacy = {
+    const legacy: LifeState = {
       ...state,
-      players: state.players.map(({ graduated: _drop, ...rest }) => rest),
-    } as LifeState;
+      players: state.players.map(({ graduated: _drop, ...rest }) => parsedPlayer(rest)),
+    };
 
     expect(mustExam(legacy)).toBe(true);
   });
@@ -795,7 +790,7 @@ describe('reveal step', () => {
     if (zero.last === null) throw new Error('a spin always writes a log');
     const legacy: LifeState = {
       ...zero,
-      last: { ...zero.last, step: undefined as unknown as RevealStep },
+      last: parsedLog({ ...zero.last, step: undefined }),
     };
 
     const advanced = advance(legacy);
@@ -822,26 +817,12 @@ describe('reveal step', () => {
 });
 
 describe('revealStep', () => {
-  function logWith(step: unknown): TurnLog {
-    return { player: 0, roll: 1, from: 0, to: 1, event: null, step } as unknown as TurnLog;
-  }
-
-  it('reads an absent step as closed (2)', () => {
-    expect(revealStep(logWith(undefined))).toBe(2);
-  });
-
   it.each([0, 1, 2] as const)('reads a stored step %i as itself', (step) => {
-    expect(revealStep(logWith(step))).toBe(step);
-  });
-
-  it('is total: never throws, and defaults anything else to closed', () => {
-    for (const garbage of [null, undefined, 'nope', 3, {}, []]) {
-      expect(() => revealStep(garbage as unknown as TurnLog)).not.toThrow();
-    }
-    expect(revealStep(null as unknown as TurnLog)).toBe(2);
-    expect(revealStep(logWith(3))).toBe(2);
-    expect(revealStep(logWith(-1))).toBe(2);
-    expect(revealStep(logWith('1'))).toBe(2);
+    expect(
+      revealStep(
+        parsedLog({ player: 0, roll: 1, from: 0, to: 1, event: null, advancedFrom: null, step }),
+      ),
+    ).toBe(step);
   });
 });
 
@@ -908,7 +889,7 @@ describe('seq', () => {
   it('a legacy state with no seq still folds without producing NaN', () => {
     const base = createLife(['あなた']);
     const { seq: _seq, ...rest } = base;
-    const legacy = rest as unknown as LifeState;
+    const legacy = parsedState(rest);
 
     const state = spin(legacy, 3, 0.5);
 
@@ -1142,10 +1123,9 @@ describe('romance', () => {
     const base = createLife(['あなた']);
     const legacy: LifeState = {
       ...base,
-      players: base.players.map((p) => {
-        const { partner: _partner, children: _children, ...rest } = p;
-        return rest as unknown as typeof p;
-      }),
+      players: base.players.map(({ partner: _partner, children: _children, ...rest }) =>
+        parsedPlayer(rest),
+      ),
     };
 
     const state = spin(legacy, 2, 0.99);

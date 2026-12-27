@@ -10,16 +10,12 @@ export function signed(delta: number): string {
 }
 
 export function othersLine(event: LifeEvent | null): string | null {
-  if (event === null || typeof event !== 'object') return null;
+  const others = event?.others;
+  if (others === undefined) return null;
 
-  const { others } = event as { others?: unknown };
-  if (others === null || typeof others !== 'object' || Array.isArray(others)) return null;
-
-  const deltas = others as Record<string, unknown>;
   const parts = STAT_KEYS.flatMap((key) => {
-    const delta = deltas[key];
-    if (typeof delta !== 'number' || !Number.isFinite(delta)) return [];
-    return [`${STAT_LABELS[key]} ${signed(delta)}`];
+    const delta = others[key];
+    return delta === undefined ? [] : [`${STAT_LABELS[key]} ${signed(delta)}`];
   });
   return parts.length === 0 ? null : `みんな ${parts.join('  ')}`;
 }
@@ -69,30 +65,15 @@ export function boardButtons(open: OpenPanels): { reset: boolean; status: boolea
 
 export function turnKind(log: TurnLog): string {
   const base = turnKindBase(log);
-  if (log === null || typeof log !== 'object') return base;
-
-  const { seq } = log as { seq?: unknown };
-  return typeof seq === 'number' && Number.isInteger(seq) ? `${base}:${seq}` : base;
+  return log.seq === undefined ? base : `${base}:${log.seq}`;
 }
 
-function turnKindBase(log: TurnLog): string {
-  if (log === null || typeof log !== 'object') return 'spin';
-
-  const { job, exam } = log as { job?: unknown; exam?: unknown };
-  if (typeof job === 'string') return `choose:${job}`;
-  if (exam !== null && typeof exam === 'object') return 'exam';
-
-  const { rest } = log as { rest?: unknown };
-  if (rest !== null && typeof rest === 'object') return 'rest';
-
-  const { card, bought } = log as { card?: unknown; bought?: unknown };
-  if (card !== null && typeof card === 'object') {
-    const c = card as { id?: unknown; target?: unknown; left?: unknown };
-    return `play:${String(c.id)}:${c.target ?? ''}:${c.left ?? ''}`;
-  }
-  if (typeof bought === 'string' && (log as { roll?: unknown }).roll === 0) {
-    return `buy:${bought}`;
-  }
+function turnKindBase({ job, exam, rest, card, bought, roll }: TurnLog): string {
+  if (job != null) return `choose:${job}`;
+  if (exam != null) return 'exam';
+  if (rest != null) return 'rest';
+  if (card != null) return `play:${card.id}:${card.target ?? ''}:${card.left}`;
+  if (bought !== undefined && roll === 0) return `buy:${bought}`;
   return 'spin';
 }
 
@@ -104,9 +85,7 @@ export function eventCue(log: TurnLog, tier: Tier | null): ToneSpec[] {
   const moment = log.event ? romanceMoment(log.event.label) : null;
   if (moment === 'wedding') return WEDDING;
   if (moment === 'baby') return BABY;
-  if (tier === null) return [];
-  const stinger: ToneSpec[] | undefined = TIER_STINGER[tier];
-  return stinger ?? [];
+  return tier === null ? [] : TIER_STINGER[tier];
 }
 
 export function luckDowngraded(log: TurnLog, square: Square): boolean {
