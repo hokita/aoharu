@@ -23,6 +23,7 @@ export interface LifeTable extends TableView {
   rendered: boolean;
   leaving: boolean;
   stalled: boolean;
+  resyncing: boolean;
 }
 
 export function createTable(): LifeTable {
@@ -36,6 +37,7 @@ export function createTable(): LifeTable {
     rendered: false,
     leaving: false,
     stalled: false,
+    resyncing: false,
   };
 }
 

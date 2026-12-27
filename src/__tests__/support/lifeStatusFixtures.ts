@@ -103,6 +103,7 @@ function advanceParts(clientId: string) {
     rendered: true,
     leaving: false,
     stalled: false,
+    resyncing: false,
     tumble: fakeTumble(),
     spin: fakeSpin(),
     resultUi,
@@ -173,7 +174,7 @@ export function fakeErrorScene(clientId: string, over: { job?: JobPart } = {}) {
       job,
       backend,
       clock,
-      session: createRoomSession(backend, clock, { onRoom() {}, onError() {} }),
+      session: createRoomSession(backend, clock, { onRoom() {}, onError() {}, onResync() {} }),
       header: { notice: vi.fn() },
     }),
   );

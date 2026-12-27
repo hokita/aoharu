@@ -22,6 +22,7 @@ export interface RoomSnapshot {
   clientId: string;
   offline: boolean;
   missing: boolean;
+  resyncing: boolean;
 }
 
 export class RoomController {
@@ -30,6 +31,7 @@ export class RoomController {
   private clientId = '';
   private offline = false;
   private missing = false;
+  private resyncing = false;
   private leavingNow = false;
   private closed = false;
   private promptAbort: AbortController | null = null;
@@ -47,6 +49,7 @@ export class RoomController {
       clientId: this.clientId,
       offline: this.offline,
       missing: this.missing,
+      resyncing: this.resyncing,
     };
   }
 
@@ -67,6 +70,7 @@ export class RoomController {
     if (this.leavingNow) return;
 
     this.offline = false;
+    this.resyncing = false;
     this.missing = room === null;
     this.hosted = room;
     this.room = room ?? createRoom();
@@ -86,6 +90,11 @@ export class RoomController {
 
   onError(): void {
     this.setOffline(true);
+  }
+
+  onResync(): void {
+    this.resyncing = true;
+    this.hooks.render();
   }
 
   async toggleSeat(seat: number): Promise<void> {

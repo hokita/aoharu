@@ -61,6 +61,7 @@ function fakeControlsScene(
     rendered: true,
     leaving: false,
     stalled: false,
+    resyncing: false,
     event: closed(),
     result: closed(),
     status: { panel: { visible: options.covered ?? false } },

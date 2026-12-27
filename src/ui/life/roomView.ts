@@ -74,7 +74,7 @@ export class RoomView {
   }
 
   private renderControls(
-    { hosted, clientId, offline, missing }: RoomSnapshot,
+    { hosted, clientId, offline, missing, resyncing }: RoomSnapshot,
     stale: boolean,
     now: number,
   ): void {
@@ -85,7 +85,9 @@ export class RoomView {
     if (live) startButton.setInteractive({ useHandCursor: true });
     else startButton.disableInteractive();
 
-    statusText.setText(lobbyStatus({ identified: clientId !== '', offline, stale, missing }));
+    statusText.setText(
+      lobbyStatus({ identified: clientId !== '', offline, stale, missing, resyncing }),
+    );
 
     const shown = !offline && resetShown(hosted, clientId, now);
     resetButton.image.setVisible(shown);

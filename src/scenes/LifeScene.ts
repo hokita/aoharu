@@ -174,6 +174,7 @@ export class LifeScene extends Phaser.Scene {
         this.feed.onRoom(room, moved);
       },
       onError: () => this.feed.onError(),
+      onResync: () => this.feed.onResync(),
     });
   }
 

@@ -136,6 +136,7 @@ export class LifeRoomScene extends Phaser.Scene {
     this.session = createRoomSession(rooms, sceneClock(this.time), {
       onRoom: (room) => lobby.onRoom(room),
       onError: () => lobby.onError(),
+      onResync: () => lobby.onResync(),
     });
     this.events.once('shutdown', () => {
       this.session.dispose();

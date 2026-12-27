@@ -163,6 +163,7 @@ function fakeRenderScene(room: HostedRoom | null, clientId = 'cid-a') {
     clientId,
     offline: false,
     missing: false,
+    resyncing: false,
   };
   return { ...parts, state, render: () => view.render(state, Date.now()) };
 }
@@ -286,5 +287,19 @@ describe('lobby controls follow the server rules', () => {
     scene.render();
 
     expect(scene.seatButtons.map((seat) => seat.interactive)).toEqual([false, false, false, false]);
+  });
+});
+
+describe('RoomController while the room is read again', () => {
+  it('shows the resync until the next room arrives', () => {
+    const { lobby, render } = fakeLobby();
+    lobby.onRoom(hostedRoom(createRoom()));
+
+    lobby.onResync();
+    expect(lobby.snapshot().resyncing).toBe(true);
+    expect(render).toHaveBeenCalled();
+
+    lobby.onRoom(hostedRoom(createRoom()));
+    expect(lobby.snapshot().resyncing).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import type { LifeState } from '@aoharu/life-core';
 import { isRenderable, type Room } from '@aoharu/life-core';
 import { ensureGlyphs } from '../../fontReady';
 import type { Header } from '../hud/header';
+import { RESYNC_TEXT } from '../lobbySeat';
 import type { EventReveal } from './eventReveal';
 import type { LifeTable } from './lifeTable';
 import type { PanelDeck } from './panelDeck';
@@ -55,11 +56,13 @@ export class RoomFeed {
     }
 
     table.room = room;
+    const resynced = table.resyncing;
+    table.resyncing = false;
 
-    if (moved && table.stalled) {
-      table.stalled = false;
-      if (table.state !== null) this.parts.screen.renderTurn();
-    }
+    const unstalled = moved && table.stalled;
+    if (unstalled) table.stalled = false;
+    if ((unstalled || resynced) && table.state !== null) this.parts.screen.renderTurn();
+    if (resynced) this.parts.buttons.refreshSpin();
 
     const state = room.state;
     if (state === null || !isRenderable(room)) {
@@ -81,6 +84,13 @@ export class RoomFeed {
 
     table.pending.push(state);
     this.drain();
+  }
+
+  onResync(): void {
+    this.table.resyncing = true;
+    this.parts.header.notice(RESYNC_TEXT);
+    this.parts.buttons.cancelTumble();
+    this.parts.buttons.setSpinMode('disabled');
   }
 
   onError(): void {
