@@ -7,6 +7,7 @@ import {
   chipGradient,
   cssColor,
   ENDPOINT_CHIP_SIZE,
+  ensureRoundedRect,
   YOU_RING_ENDPOINT_SCALE,
   YOU_RING_SIZE,
 } from '../ui/lifeTextures';
@@ -76,5 +77,63 @@ describe('the ring round your own square', () => {
         expect(ringReach(index) + chipReach(next)).toBeLessThan(between);
       }
     }
+  });
+});
+
+class RecordingContext {
+  readonly calls: string[] = [];
+  readonly fills: unknown[] = [];
+  fillStyle: string | CanvasGradient | CanvasPattern = '';
+  strokeStyle: string | CanvasGradient | CanvasPattern = '';
+  lineWidth = 1;
+  shadowColor = '';
+  shadowBlur = 0;
+  shadowOffsetY = 0;
+  save() {}
+  restore() {}
+  beginPath() {}
+  moveTo() {}
+  arcTo() {}
+  closePath() {}
+  stroke() {}
+  clip() {
+    this.calls.push('clip');
+  }
+  fillRect() {
+    this.calls.push('fillRect');
+  }
+  fill() {
+    this.fills.push(this.fillStyle);
+  }
+  createLinearGradient(): CanvasGradient {
+    this.calls.push('gradient');
+    return { addColorStop() {} };
+  }
+}
+
+function drawn(style: Parameters<typeof ensureRoundedRect>[5]) {
+  const ctx = new RecordingContext();
+  const source = {
+    textures: {
+      exists: () => false,
+      createCanvas: () => ({ getContext: () => ctx, refresh: () => {} }),
+    },
+  };
+  ensureRoundedRect(source, 'chip', 40, 20, 8, style);
+  return ctx;
+}
+
+describe('ensureRoundedRect', () => {
+  it('paints buttons and panels flat: one solid fill, no gradient, no gloss', () => {
+    const ctx = drawn({ fill: 0xf7c948, stroke: 0xe0a92b });
+
+    expect(ctx.fills).toEqual([cssColor(0xf7c948)]);
+    expect(ctx.calls).toEqual([]);
+  });
+
+  it('keeps the relief for board tiles that ask for it', () => {
+    const ctx = drawn({ fill: 0x4cb87f, raised: true });
+
+    expect(ctx.calls).toContain('gradient');
   });
 });

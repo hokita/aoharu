@@ -15,15 +15,20 @@ import {
   surveyButtonY,
 } from '../ui/menuLayout';
 import { BoardCache, buildRanking, type RankingBoard } from '../ui/menuRanking';
-import { MENU_BRIGHT, MENU_DIM, MENU_FONT } from '../ui/menuStyle';
+import {
+  MENU_BRIGHT,
+  MENU_DIM,
+  MENU_FONT,
+  MENU_LINE,
+  MENU_LINE_ALPHA,
+  MENU_PANEL,
+} from '../ui/menuStyle';
 
 const BACKGROUND_KEY = 'menu-bg';
 const BACKGROUND_URL = 'menu-bg.webp';
 const DIE_KEY = 'life-icon-die-5';
 const DIE_URL = 'life-icons/die-5.svg';
 
-const STRIPE_WIDTH = 8;
-const PANEL_FILL = 0x101c38;
 const PANEL_ALPHA = 0.88;
 
 const OPEN_DURATION = 180;
@@ -32,7 +37,6 @@ interface Card {
   entry: GameEntry;
   container: Phaser.GameObjects.Container;
   panel: Phaser.GameObjects.Rectangle;
-  stripe: Phaser.GameObjects.Rectangle;
   ranking?: RankingBoard;
   size: { h: number };
 }
@@ -90,8 +94,8 @@ export class MenuScene extends Phaser.Scene {
     const y = surveyButtonY(HEIGHT);
 
     const panel = this.add
-      .rectangle(WIDTH / 2, y, SURVEY_BUTTON_WIDTH, SURVEY_BUTTON_HEIGHT, PANEL_FILL, PANEL_ALPHA)
-      .setStrokeStyle(2, 0xffb347)
+      .rectangle(WIDTH / 2, y, SURVEY_BUTTON_WIDTH, SURVEY_BUTTON_HEIGHT, MENU_PANEL, PANEL_ALPHA)
+      .setStrokeStyle(2, MENU_LINE, MENU_LINE_ALPHA)
       .setInteractive({ useHandCursor: true });
     const label = this.add
       .text(WIDTH / 2, y, LABEL, {
@@ -127,12 +131,9 @@ export class MenuScene extends Phaser.Scene {
     const height = cardHeight(false, rankable);
 
     const panel = this.add
-      .rectangle(0, 0, CARD_WIDTH, height, PANEL_FILL, PANEL_ALPHA)
+      .rectangle(0, 0, CARD_WIDTH, height, MENU_PANEL, PANEL_ALPHA)
       .setOrigin(0.5, 0)
-      .setStrokeStyle(2, entry.accent);
-    const stripe = this.add
-      .rectangle(-CARD_WIDTH / 2 + 4, 0, STRIPE_WIDTH, height, entry.accent)
-      .setOrigin(0.5, 0);
+      .setStrokeStyle(2, MENU_LINE, MENU_LINE_ALPHA);
 
     const icon = this.buildIcon(entry);
 
@@ -142,17 +143,17 @@ export class MenuScene extends Phaser.Scene {
       .rectangle(0, HEADER_HEIGHT / 2, CARD_WIDTH, HEADER_HEIGHT, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
 
-    const children: Phaser.GameObjects.GameObject[] = [panel, stripe, icon, title, tagline];
+    const children: Phaser.GameObjects.GameObject[] = [panel, icon, title, tagline];
     const ranking = rankable
-      ? buildRanking(this, entry.accent, () => this.toggleRanking(index), children)
+      ? buildRanking(this, () => this.toggleRanking(index), children)
       : undefined;
-    if (!rankable) this.buildBadge(entry, children);
+    if (!rankable) this.buildBadge(children);
     children.push(playHit);
 
     const container = this.add.container(WIDTH / 2, 0, children);
 
     this.armPlay(playHit, container, entry.sceneKey);
-    return { entry, container, panel, stripe, ranking, size: { h: height } };
+    return { entry, container, panel, ranking, size: { h: height } };
   }
 
   private buildHeading(entry: GameEntry): Phaser.GameObjects.Text[] {
@@ -198,14 +199,13 @@ export class MenuScene extends Phaser.Scene {
     return this.add.circle(x, HEADER_HEIGHT / 2, 15, entry.accent).setStrokeStyle(2, 0x06121f);
   }
 
-  private buildBadge(entry: GameEntry, children: Phaser.GameObjects.GameObject[]): void {
-    const accentCss = `#${entry.accent.toString(16).padStart(6, '0')}`;
+  private buildBadge(children: Phaser.GameObjects.GameObject[]): void {
     const x = CARD_WIDTH / 2 - 44;
 
     children.push(
-      this.add.rectangle(x, 26, 60, 22, entry.accent, 0.18).setStrokeStyle(1, entry.accent),
+      this.add.rectangle(x, 26, 60, 22).setStrokeStyle(1, MENU_LINE, MENU_LINE_ALPHA),
       this.add
-        .text(x, 26, '開発中', { fontFamily: MENU_FONT, fontSize: '12px', color: accentCss })
+        .text(x, 26, '開発中', { fontFamily: MENU_FONT, fontSize: '12px', color: MENU_DIM })
         .setOrigin(0.5),
     );
   }
@@ -263,7 +263,6 @@ export class MenuScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
       onUpdate: () => {
         card.panel.setSize(CARD_WIDTH, card.size.h);
-        card.stripe.setSize(STRIPE_WIDTH, card.size.h);
       },
     });
   }
