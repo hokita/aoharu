@@ -16,7 +16,6 @@ import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { saveBest } from '../core/highScore';
-import { awardBadge } from '../core/life/awards';
 import {
   GOAL_INDEX,
   REST_STRESS_MIN,
@@ -37,7 +36,6 @@ import {
   UNIVERSITY_STAGE,
 } from '../core/life/exam';
 import { BECAME_SUFFIX, CHOOSING_SUFFIX, jobById } from '../core/life/jobs';
-import { childrenOf, familyBadge, partnerOf } from '../core/life/romance';
 import {
   applyAdvance,
   applyBuy,
@@ -56,7 +54,6 @@ import {
   mustExamNow,
   playerIndexOf,
   type Room,
-  rankPlayers,
   resetRoom,
   SEAT_COUNT,
   seatOfPlayer,
@@ -70,34 +67,23 @@ import {
 } from '../core/life/state';
 import { STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { currentUid, roomBackend } from '../firebase';
-import { HEIGHT, WIDTH } from '../gameConfig';
+import { WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
-import {
-  ACCENT_TEXT_CSS,
-  DIM,
-  DIM_COLOR,
-  PANEL_ALPHA,
-  PANEL_FILL,
-  STAT_COLUMNS,
-  TEXT_STYLE,
-} from '../ui/life/panelStyle';
+import { DIM, PANEL_FILL, STAT_COLUMNS, TEXT_STYLE } from '../ui/life/panelStyle';
 import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
 import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
 import { buildHandPanel, type HandPanel } from '../ui/life/panels/hand';
 import { handView } from '../ui/life/panels/handView';
 import { buildJobPanel, type JobPanel, jobChoices } from '../ui/life/panels/job';
 import { PausePanel } from '../ui/life/panels/pause';
+import { buildResultPanel, type ResultPanel } from '../ui/life/panels/result';
+import { resultLines, totalOf } from '../ui/life/panels/resultView';
 import { StatusPanel, statusRows } from '../ui/life/panels/status';
-import {
-  type Celebration,
-  confettiEmitter,
-  createCelebration,
-  starBurst,
-} from '../ui/life/particles';
+import { starBurst } from '../ui/life/particles';
 import {
   holdSplash,
   SPLASH_DEPTH,
@@ -116,15 +102,11 @@ import {
   buttonTexture,
   DAY_INK,
   DAY_INK_CSS,
-  DIM_ALPHA,
   DIM_FLOAT_CSS,
   drawBackdrop,
   FLOAT_STROKE_CSS,
-  fitFontSize,
   floatStrokeWidth,
   makeButton,
-  popIn,
-  restOverlay,
 } from '../ui/lifeChrome';
 import { canThrow, type SpinMode, spinControl } from '../ui/lifeDice';
 import {
@@ -147,7 +129,6 @@ import {
   tileCenter,
   tokenCenter,
 } from '../ui/lifeLayout';
-import { countUpTotal, type ResultRow, resultRowText } from '../ui/lifeResult';
 import { tableStalled } from '../ui/lifeStall';
 import {
   badgeTexture,
@@ -163,9 +144,7 @@ import {
   CARD_THEME,
   HEART_THEME,
   LIFE_ICON_FILES,
-  MEDAL_ICON,
   PAYDAY_THEME,
-  RANK_MEDAL_TINTS,
   STAT_ICONS,
   TIER_THEME,
 } from '../ui/lifeTheme';
@@ -212,16 +191,6 @@ const CARD_USED_SUFFIX = 'をつかった';
 const CARD_TARGET_ARROW = '→ ';
 const PAID_SPLASH_SUFFIX = 'に\nきゅうりょう';
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
-const CEREMONY_GAP = 700;
-const CEREMONY_DRUMROLL = 1200;
-const CEREMONY_COUNT_UP = 520;
-const CEREMONY_FADE = 220;
-const RESULT_ROW_SIZE = 20;
-const RESULT_ROW_MIN_SIZE = 10;
-const RESULT_MEDAL_X = -150;
-const RESULT_MEDAL_SIZE = 24;
-const RESULT_MEDAL_GAP = 8;
-const RESULT_ROW_WIDTH = 2 * (-(RESULT_MEDAL_X + RESULT_MEDAL_SIZE / 2) - RESULT_MEDAL_GAP);
 
 const CARD_X = 210;
 export const CARD_Y = 715;
@@ -304,19 +273,7 @@ export class LifeScene extends Phaser.Scene {
   private job!: JobPanel;
   private exam!: ExamPanel;
 
-  private resultUi!: Phaser.GameObjects.Container;
-  private resultInner!: Phaser.GameObjects.Container;
-  private resultDim!: Phaser.GameObjects.Rectangle;
-  private resultRows!: Phaser.GameObjects.Text[];
-  private resultMedals!: Phaser.GameObjects.Image[];
-  private bestText!: Phaser.GameObjects.Text;
-  private resetButton!: Phaser.GameObjects.Image;
-  private toMenuButton!: Phaser.GameObjects.Image;
-  private confetti!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private celebration!: Celebration;
-  private ceremonyTimers: Phaser.Time.TimerEvent[] = [];
-  private ceremonyTweens: Phaser.Tweens.Tween[] = [];
-  private ceremonyRows: { row: number; entry: ResultRow }[] = [];
+  private result!: ResultPanel;
 
   constructor() {
     super('Life');
@@ -431,7 +388,14 @@ export class LifeScene extends Phaser.Scene {
     addPressEffect(this, breather);
 
     this.event = buildEventPanel(this, () => this.advanceEvent());
-    this.buildResultUi();
+    this.result = buildResultPanel(this, {
+      reset: () => this.commitReset(),
+      menu: () => {
+        this.leaving = true;
+        this.scene.start('Menu');
+      },
+      cue: (winner) => this.cue(winner ? RESULT_FANFARE : LAND),
+    });
     this.status = new StatusPanel(this, () => this.setStatusActive(false));
     this.job = buildJobPanel(this, (job) => this.onJobPressed(job));
     this.exam = buildExamPanel(this, () => this.onExamPressed());
@@ -770,7 +734,7 @@ export class LifeScene extends Phaser.Scene {
       if (generation !== this.generation || this.leaving || this.halted) return;
       this.renderTurn();
       if (this.status.panel.visible) this.renderStatus();
-      if (this.resultUi.visible) this.showResult();
+      if (this.result.panel.visible) this.showResult();
       const log = this.state?.last;
       if (this.event.panel.visible && this.state !== null && log != null) {
         this.showEventOwner(this.state, log.player);
@@ -1483,152 +1447,21 @@ export class LifeScene extends Phaser.Scene {
     if (state === null) return;
 
     const mine = this.myPlayerIndex();
-    const ranked = rankPlayers(state);
-    let myTotal = 0;
-    const opening = !this.resultUi.visible;
-    const midCeremony = this.ceremonyRows.length > 0;
-    const rows: { row: number; entry: ResultRow }[] = [];
-
-    this.resultRows.forEach((text, row) => {
-      const entry = ranked[row];
-      const medal = this.resultMedals[row];
-      if (entry === undefined) {
-        text.setText('').setVisible(false);
-        medal.setVisible(false);
-        return;
-      }
-      if (entry.index === mine) myTotal = entry.total;
-      const tint = RANK_MEDAL_TINTS[row];
-      if (tint === null || tint === undefined) medal.setVisible(false);
-      else medal.setTint(tint).setVisible(true);
-      const rankedPlayer = state.players[entry.index];
-      const family = familyBadge(partnerOf(rankedPlayer), childrenOf(rankedPlayer));
-      const badges = awardBadge(entry.awards);
-      const line: ResultRow = {
-        rank: row + 1,
-        name: entry.name,
-        badges: `${family}${badges}`,
-        total: entry.total,
-        mine: entry.index === mine,
-      };
-      rows.push({ row, entry: line });
-      repaintText(text, resultRowText(line));
-      text.setFontSize(
-        fitFontSize(
-          (size) => {
-            text.setFontSize(size);
-            return text.width;
-          },
-          RESULT_ROW_WIDTH,
-          RESULT_ROW_SIZE,
-          RESULT_ROW_MIN_SIZE,
-        ),
-      );
-      text
-        .setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, entry.index) ?? entry.index])
-        .setVisible(true);
-      if (!midCeremony) {
-        text.setAlpha(1);
-        medal.setAlpha(1);
-      }
-    });
-
-    if (midCeremony) {
-      for (const fresh of rows) {
-        const held = this.ceremonyRows.find((beat) => beat.row === fresh.row);
-        if (held !== undefined) held.entry = fresh.entry;
-      }
-    }
-
-    this.bestText.setText(mine === null ? '' : `ベスト ${saveBest(this.scene.key, myTotal)}`);
+    const lines = resultLines(state, mine, (player) => seatOfPlayer(this.room, player) ?? player);
+    const opening = !this.result.panel.visible;
+    this.result.render(
+      lines,
+      mine === null ? '' : `ベスト ${saveBest(this.scene.key, totalOf(lines))}`,
+    );
     this.setResultActive(true);
-    if (celebrate && opening) this.playCeremony(rows);
-  }
-
-  private playCeremony(rows: { row: number; entry: ResultRow }[]): void {
-    if (rows.length === 0) return;
-    this.ceremonyRows = rows;
-
-    for (const { row } of rows) {
-      this.resultRows[row].setAlpha(0);
-      this.resultMedals[row].setAlpha(0);
-    }
-
-    this.resultDim.setInteractive({ useHandCursor: true });
-    this.resultDim.once('pointerdown', () => this.finishCeremony());
-
-    let at = 0;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const winner = i === 0;
-      at += winner ? CEREMONY_DRUMROLL : CEREMONY_GAP;
-      const beat = rows[i];
-      this.ceremonyTimers.push(this.time.delayedCall(at, () => this.revealRank(beat, winner)));
-    }
-    this.ceremonyTimers.push(
-      this.time.delayedCall(at + CEREMONY_COUNT_UP, () => this.finishCeremony()),
-    );
-  }
-
-  private revealRank(beat: { row: number; entry: ResultRow }, winner: boolean): void {
-    const text = this.resultRows[beat.row];
-    const medal = this.resultMedals[beat.row];
-    text.setText(resultRowText(beat.entry, 0)).setVisible(true);
-
-    this.ceremonyTweens.push(
-      this.tweens.add({
-        targets: [text, medal],
-        alpha: 1,
-        duration: CEREMONY_FADE,
-        ease: 'Quad.easeOut',
-      }),
-    );
-    this.ceremonyTweens.push(
-      this.tweens.addCounter({
-        from: 0,
-        to: 1,
-        duration: CEREMONY_COUNT_UP,
-        ease: 'Cubic.easeOut',
-        onUpdate: (tween: Phaser.Tweens.Tween) => {
-          text.setText(
-            resultRowText(beat.entry, countUpTotal(beat.entry.total, tween.getValue() ?? 1)),
-          );
-        },
-        onComplete: () => text.setText(resultRowText(beat.entry)),
-      }),
-    );
-
-    if (winner) {
-      this.celebration.celebrate();
-      this.cue(RESULT_FANFARE);
-    } else {
-      this.celebration.pop(8);
-      this.cue(LAND);
-    }
-  }
-
-  private finishCeremony(): void {
-    if (this.ceremonyRows.length === 0) return;
-
-    for (const timer of this.ceremonyTimers) timer.remove();
-    this.ceremonyTimers = [];
-    for (const tween of this.ceremonyTweens) tween.remove();
-    this.ceremonyTweens = [];
-
-    for (const { row, entry } of this.ceremonyRows) {
-      this.resultRows[row].setText(resultRowText(entry)).setAlpha(1).setVisible(true);
-      this.resultMedals[row].setAlpha(1);
-    }
-    this.ceremonyRows = [];
-
-    this.resultDim.off('pointerdown');
-    this.resultDim.disableInteractive();
+    if (celebrate && opening) this.result.celebrate(lines);
   }
 
   private refreshSpin(): void {
     if (
       this.halted ||
       this.event.panel.visible ||
-      this.resultUi.visible ||
+      this.result.panel.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
       this.exam.panel.visible ||
@@ -1699,7 +1532,7 @@ export class LifeScene extends Phaser.Scene {
       !this.animating &&
       this.pending.length === 0 &&
       !this.event.panel.visible &&
-      !this.resultUi.visible &&
+      !this.result.panel.visible &&
       !this.exam.panel.visible &&
       !this.hand.panel.visible &&
       mustChooseJob(this.room, this.clientId);
@@ -1738,7 +1571,7 @@ export class LifeScene extends Phaser.Scene {
       !this.animating &&
       this.pending.length === 0 &&
       !this.event.panel.visible &&
-      !this.resultUi.visible &&
+      !this.result.panel.visible &&
       !this.job.panel.visible &&
       !this.hand.panel.visible &&
       mustExamNow(this.room, this.clientId);
@@ -1753,74 +1586,6 @@ export class LifeScene extends Phaser.Scene {
     this.exam.disarm();
     const roll = rollRoulette(Math.random);
     this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam());
-  }
-
-  private buildResultUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    this.resultDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-result', WIDTH - 80, 420, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    const title = this.add
-      .text(0, -170, 'ゴール！', { ...TEXT_STYLE, fontSize: '34px', color: ACCENT_TEXT_CSS })
-      .setOrigin(0.5);
-
-    this.resultRows = Array.from({ length: SEAT_COUNT }, (_, row) =>
-      this.add
-        .text(0, -100 + row * 34, '', { ...TEXT_STYLE, fontSize: `${RESULT_ROW_SIZE}px` })
-        .setOrigin(0.5),
-    );
-    this.resultMedals = Array.from({ length: SEAT_COUNT }, (_, row) =>
-      this.add
-        .image(RESULT_MEDAL_X, -100 + row * 34, MEDAL_ICON)
-        .setDisplaySize(RESULT_MEDAL_SIZE, RESULT_MEDAL_SIZE)
-        .setVisible(false),
-    );
-
-    this.bestText = this.add
-      .text(0, 56, '', { ...TEXT_STYLE, fontSize: '20px', color: DIM })
-      .setOrigin(0.5);
-
-    const reset = makeButton(this, 0, 116, 220, 56, 'リセット', 'primary', 24);
-    this.resetButton = reset.image.on('pointerdown', () => this.commitReset());
-    addPressEffect(this, reset);
-
-    const toMenu = makeButton(this, 0, 182, 220, 56, 'メニューへ', 'ghost', 24);
-    this.toMenuButton = toMenu.image.on('pointerdown', () => {
-      this.leaving = true;
-      this.scene.start('Menu');
-    });
-    addPressEffect(this, toMenu);
-
-    this.confetti = confettiEmitter(this, 0, -240);
-    this.celebration = createCelebration(this.time, this.confetti);
-
-    this.resultInner = this.add.container(cx, cy, [
-      panel,
-      title,
-      ...this.resultRows,
-      ...this.resultMedals,
-      this.bestText,
-      reset.image,
-      reset.label,
-      toMenu.image,
-      toMenu.label,
-      this.confetti,
-    ]);
-    this.resultUi = this.add
-      .container(0, 0, [this.resultDim, this.resultInner])
-      .setDepth(20)
-      .setVisible(false);
   }
 
   private commitReset(): void {
@@ -1869,7 +1634,7 @@ export class LifeScene extends Phaser.Scene {
 
     const covered =
       this.event.panel.visible ||
-      this.resultUi.visible ||
+      this.result.panel.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
       this.exam.panel.visible ||
@@ -1901,7 +1666,7 @@ export class LifeScene extends Phaser.Scene {
 
     const covered =
       this.event.panel.visible ||
-      this.resultUi.visible ||
+      this.result.panel.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
       this.exam.panel.visible ||
@@ -1954,7 +1719,7 @@ export class LifeScene extends Phaser.Scene {
   private refreshBoardButtons(): void {
     const live = boardButtons({
       event: this.event.panel.visible,
-      result: this.resultUi.visible,
+      result: this.result.panel.visible,
       status: this.status.panel.visible,
       job: this.job.panel.visible,
       exam: this.exam.panel.visible,
@@ -1986,23 +1751,8 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private setResultActive(active: boolean): void {
-    if (active && !this.resultUi.visible) {
-      popIn(this, this.resultDim, this.resultInner);
-      this.silenceBgm();
-    }
-    if (!active) {
-      this.finishCeremony();
-      this.celebration.stop();
-    }
-    if (!active) restOverlay(this, this.resultDim, this.resultInner);
-    this.resultUi.setVisible(active);
-    if (active) {
-      this.resetButton.setInteractive({ useHandCursor: true });
-      this.toMenuButton.setInteractive({ useHandCursor: true });
-    } else {
-      this.resetButton.disableInteractive();
-      this.toMenuButton.disableInteractive();
-    }
+    if (active && !this.result.panel.visible) this.silenceBgm();
+    this.result.setActive(active);
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
     this.closeCoveredPause(active);
