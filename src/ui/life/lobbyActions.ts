@@ -1,4 +1,4 @@
-import { type HostedRoom, type RoomAction, seatOf } from '@aoharu/life-core';
+import { type HostedRoom, mayAct, type RoomAction, seatOf } from '@aoharu/life-core';
 import type { SessionClock } from '../../net/roomSession';
 
 export function seatTapAction(
@@ -11,6 +11,18 @@ export function seatTapAction(
 
 export function joinAction(room: HostedRoom | null, seat: number, name: string): RoomAction | null {
   return room === null ? null : { type: 'join', code: room.code, seat, name };
+}
+
+export function seatAllowed(
+  room: HostedRoom | null,
+  uid: string,
+  seat: number,
+  now: number,
+): boolean {
+  if (room === null) return false;
+  const tap = seatTapAction(room, uid, seat);
+  const action = tap === 'prompt' ? joinAction(room, seat, '') : tap;
+  return action !== null && mayAct(room, uid, action, now);
 }
 
 export const CREATE_RETRY_MS = [2000, 4000, 8000, 15000] as const;

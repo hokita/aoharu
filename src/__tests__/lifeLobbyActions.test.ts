@@ -1,6 +1,12 @@
 import type { HostedRoom } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { CREATE_RETRY_MS, joinAction, seatTapAction, TableOpener } from '../ui/life/lobbyActions';
+import {
+  CREATE_RETRY_MS,
+  joinAction,
+  seatAllowed,
+  seatTapAction,
+  TableOpener,
+} from '../ui/life/lobbyActions';
 import { fakeClock, hostedRoom } from './support/fakeRoomBackend';
 import { lobbyWith } from './support/roomFixtures';
 
@@ -29,6 +35,18 @@ describe('joinAction', () => {
 
   it('has nothing to join before the table exists', () => {
     expect(joinAction(null, 2, 'みどり')).toBeNull();
+  });
+});
+
+describe('seatAllowed', () => {
+  it("offers a free seat and the player's own seat, not one someone else holds", () => {
+    expect(seatAllowed(lobby(), 'b', 1, 1000)).toBe(true);
+    expect(seatAllowed(lobby(), 'a', 0, 1000)).toBe(true);
+    expect(seatAllowed(lobby(), 'b', 0, 1000)).toBe(false);
+  });
+
+  it('offers nothing before the table exists', () => {
+    expect(seatAllowed(null, 'a', 0, 1000)).toBe(false);
   });
 });
 

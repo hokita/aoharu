@@ -7,6 +7,7 @@ import {
   isMyTurn,
   mustChooseJob,
   mustExamNow,
+  type Room,
 } from './room';
 import type { RoomAction } from './roomAction';
 
@@ -21,14 +22,20 @@ function joinRefusal(room: HostedRoom, uid: string, action: { code: string; seat
   return holder === null || holder === uid ? null : 'failed-precondition';
 }
 
-function turnRefusal(room: HostedRoom, uid: string, action: RoomAction): Refusal | null {
-  if (!noPendingReveal(room)) return 'permission-denied';
-  if (action.type === 'spin') return allowed(isMyTurn(room, uid));
-  if (action.type === 'choose') return allowed(mustChooseJob(room, uid));
-  if (action.type === 'exam') return allowed(mustExamNow(room, uid));
-  if (action.type === 'rest') return allowed(canRestNow(room, uid));
-  if (action.type === 'buy' || action.type === 'play') return allowed(canUseCards(room, uid));
-  return 'failed-precondition';
+export type TurnMove = 'spin' | 'advance' | 'choose' | 'exam' | 'rest' | 'buy' | 'play';
+
+const MOVE_ALLOWED: Record<Exclude<TurnMove, 'advance'>, (room: Room, uid: string) => boolean> = {
+  spin: isMyTurn,
+  choose: mustChooseJob,
+  exam: mustExamNow,
+  rest: canRestNow,
+  buy: canUseCards,
+  play: canUseCards,
+};
+
+export function turnAllowed(room: Room, uid: string, move: TurnMove): boolean {
+  if (move === 'advance') return canAdvance(room, uid);
+  return noPendingReveal(room) && MOVE_ALLOWED[move](room, uid);
 }
 
 export function authorize(
@@ -44,6 +51,15 @@ export function authorize(
   if (!room.members.includes(uid)) return 'permission-denied';
   if (action.type === 'leave') return null;
   if (action.type === 'start') return canStart(room) ? null : 'failed-precondition';
-  if (action.type === 'advance') return allowed(canAdvance(room, uid));
-  return turnRefusal(room, uid, action);
+  if (action.type === 'skip') return 'failed-precondition';
+  return allowed(turnAllowed(room, uid, action.type));
+}
+
+export function mayAct(
+  room: HostedRoom | null,
+  uid: string,
+  action: RoomAction,
+  now: number,
+): boolean {
+  return authorize(room, uid, action, now) === null;
 }

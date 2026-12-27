@@ -1,8 +1,8 @@
 import {
-  canStart,
   createRoom,
   type HostedRoom,
   isMatchLive,
+  mayAct,
   nameAt,
   type Room,
   type RoomAction,
@@ -16,7 +16,7 @@ import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
-import { joinAction, seatTapAction, TableOpener } from '../ui/life/lobbyActions';
+import { joinAction, seatAllowed, seatTapAction, TableOpener } from '../ui/life/lobbyActions';
 import { lobbyStatus, seatTappable } from '../ui/life/lobbySeat';
 import { resetShown } from '../ui/life/resetGate';
 import { drawBackdrop } from '../ui/lifeBackdrop';
@@ -231,6 +231,7 @@ export class LifeLobbyScene extends Phaser.Scene {
 
   private render(): void {
     const stale = this.room.phase !== 'lobby';
+    const now = Date.now();
 
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       const holder = this.room.seats[seat];
@@ -246,14 +247,15 @@ export class LifeLobbyScene extends Phaser.Scene {
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
       const identified = this.clientId !== '';
-      if (seatTappable({ identified, offline: this.offline, stale, holder, mine })) {
+      const permitted = seatAllowed(this.hosted, this.clientId, seat, now);
+      if (seatTappable({ identified, offline: this.offline, stale, permitted })) {
         this.seatButtons[seat].setInteractive({ useHandCursor: true });
       } else {
         this.seatButtons[seat].disableInteractive();
       }
     }
 
-    const live = !this.offline && canStart(this.room);
+    const live = !this.offline && mayAct(this.hosted, this.clientId, { type: 'start' }, now);
     this.startButton.setTexture(buttonTexture(this, live ? 'primary' : 'disabled', 260, 60));
     this.startLabel.setColor(live ? BUTTON_LABEL_CSS.primary : BUTTON_LABEL_CSS.disabled);
     if (live) this.startButton.setInteractive({ useHandCursor: true });
@@ -263,7 +265,7 @@ export class LifeLobbyScene extends Phaser.Scene {
       lobbyStatus({ identified: this.clientId !== '', offline: this.offline, stale }),
     );
 
-    const shown = !this.offline && resetShown(this.hosted, this.clientId, Date.now());
+    const shown = !this.offline && resetShown(this.hosted, this.clientId, now);
     this.resetButton.image.setVisible(shown);
     this.resetButton.label.setVisible(shown);
     if (shown) this.resetButton.image.setInteractive({ useHandCursor: true });

@@ -2,23 +2,19 @@ import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { lobbyStatus, SIGNING_IN_TEXT, seatTappable } from '../ui/life/lobbySeat';
 
-const ready = { identified: true, offline: false, stale: false, holder: null, mine: false };
+const ready = { identified: true, offline: false, stale: false, permitted: true };
 
 describe('seatTappable', () => {
   it('keeps an empty seat closed until sign-in gives the player a uid', () => {
     expect(seatTappable({ ...ready, identified: false })).toBe(false);
   });
 
-  it('opens an empty seat once signed in', () => {
+  it('opens a seat the server would let the player take or leave', () => {
     expect(seatTappable(ready)).toBe(true);
   });
 
-  it('lets the player release their own seat', () => {
-    expect(seatTappable({ ...ready, holder: 'uid-a', mine: true })).toBe(true);
-  });
-
-  it('closes a seat someone else holds', () => {
-    expect(seatTappable({ ...ready, holder: 'uid-b' })).toBe(false);
+  it('closes a seat the server would refuse', () => {
+    expect(seatTappable({ ...ready, permitted: false })).toBe(false);
   });
 
   it('closes every seat while offline or while a finished game is still in the room', () => {

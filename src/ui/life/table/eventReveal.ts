@@ -1,4 +1,4 @@
-import { type LifeState, revealStep, STAGES, type TurnLog } from '@aoharu/life-core';
+import { type LifeState, revealStep, STAGES, type TurnLog, turnAllowed } from '@aoharu/life-core';
 import { dealtTier, eventPanel, luckDowngraded, type TapPhase } from '../../lifeEvent';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import type { EventPanel } from '../panels/event';
@@ -36,7 +36,8 @@ export class EventReveal {
   }
 
   phase(log: TurnLog, phase: TapPhase = 'ready'): void {
-    const mine = log.player === myIndex(this.table);
-    this.event.showPhase(eventPanel(revealStep(log), mine, phase));
+    const { room, clientId } = this.table;
+    const armed = log.player === myIndex(this.table) && turnAllowed(room, clientId, 'advance');
+    this.event.showPhase(eventPanel(revealStep(log), armed, phase));
   }
 }

@@ -234,3 +234,27 @@ describe('リセット in the lobby', () => {
     expect(guest.resetButton.label.visible).toBe(false);
   });
 });
+
+describe('lobby controls follow the server rules', () => {
+  const seated = () =>
+    hostedRoom(claimSeat(createRoom(), 0, 'cid-a', 'あか'), { updatedAt: Date.now() });
+
+  it('enables スタート for a member and not for someone outside the table', () => {
+    const member = fakeRenderScene(seated(), 'cid-a');
+    const outsider = fakeRenderScene(seated(), 'cid-z');
+
+    member.render();
+    outsider.render();
+
+    expect(member.startButton.interactive).toBe(true);
+    expect(outsider.startButton.interactive).toBe(false);
+  });
+
+  it('leaves every seat inert until the table exists', () => {
+    const scene = { ...fakeRenderScene(hostedRoom(createRoom())), hosted: null };
+
+    scene.render();
+
+    expect(scene.seatButtons.map((seat) => seat.interactive)).toEqual([false, false, false, false]);
+  });
+});

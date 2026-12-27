@@ -1,4 +1,4 @@
-import { examBarText, mustChooseJob, mustExamNow } from '@aoharu/life-core';
+import { examBarText, turnAllowed } from '@aoharu/life-core';
 import { boardButtons } from '../../lifeEvent';
 import type { Hittable } from '../overlay';
 import { jobChoices } from '../panels/job';
@@ -110,7 +110,7 @@ export class PanelDeck {
       !result.panel.visible &&
       !exam.panel.visible &&
       !hand.panel.visible &&
-      mustChooseJob(this.table.room, this.table.clientId);
+      turnAllowed(this.table.room, this.table.clientId, 'choose');
     if (open !== job.panel.visible) this.setJobActive(open);
     else if (open) this.renderJobChoice();
   }
@@ -123,7 +123,7 @@ export class PanelDeck {
       !result.panel.visible &&
       !job.panel.visible &&
       !hand.panel.visible &&
-      mustExamNow(this.table.room, this.table.clientId);
+      turnAllowed(this.table.room, this.table.clientId, 'exam');
     if (open !== exam.panel.visible) this.setExamActive(open);
     else if (open) this.renderExam();
   }
