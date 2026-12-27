@@ -5,7 +5,7 @@ import type { LifeState } from '../core/life/state';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom: vi.fn(), subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
 vi.mock('../ui/fontReady', () => ({
   ensureGlyphs: () => Promise.resolve(),
   repaintText: (target: { setText: (value: string) => void }, value: string) =>

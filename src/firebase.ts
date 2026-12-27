@@ -16,6 +16,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import type { Entry } from './core/leaderboard';
 import type { Room } from './core/life/room';
 import type { Suggestion } from './core/suggestion';
+import type { RoomBackend } from './net/roomSession';
 
 const app = initializeApp({
   apiKey: 'AIzaSyAWfWjsHel2jdKvD7WJFCrHaZmROYdFMbE',
@@ -70,7 +71,7 @@ export async function submitScoreOnline(
 
 const roomRef = doc(db, 'rooms', 'life');
 
-export function subscribeRoom(
+function subscribeRoom(
   onChange: (room: Room | null) => void,
   onError: (error: Error) => void,
 ): () => void {
@@ -81,7 +82,7 @@ export function subscribeRoom(
   );
 }
 
-export async function commitRoom(next: Room, expectedVersion: number): Promise<boolean> {
+async function commitRoom(next: Room, expectedVersion: number): Promise<boolean> {
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(roomRef);
     const current = snap.exists() ? (snap.data() as Room).version : 0;
@@ -91,6 +92,8 @@ export async function commitRoom(next: Room, expectedVersion: number): Promise<b
     return true;
   });
 }
+
+export const roomBackend: RoomBackend = { subscribe: subscribeRoom, commit: commitRoom };
 
 export function newSuggestionId(): string {
   return doc(collection(db, 'suggestions')).id;

@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 const promptName = vi.hoisted(() => vi.fn());
 const savePlayerName = vi.hoisted(() => vi.fn());
-const commitRoom = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-vi.mock('../firebase', () => ({ commitRoom, subscribeRoom: vi.fn() }));
+vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({ loadPlayerName: () => '', savePlayerName }));
 
@@ -72,25 +71,25 @@ describe('commit', () => {
   function fakeCommitScene() {
     return {
       room: createRoom(),
+      session: { commit: vi.fn() },
       commit: LifeLobbyScene.prototype['commit'],
     };
   }
 
   it('writes a room that actually changed', () => {
-    commitRoom.mockClear();
     const scene = fakeCommitScene();
+    const next = { ...scene.room, phase: 'playing' as const };
 
-    scene.commit({ ...scene.room, phase: 'playing' });
+    scene.commit(next);
 
-    expect(commitRoom).toHaveBeenCalledTimes(1);
+    expect(scene.session.commit).toHaveBeenCalledWith(next, scene.room.version);
   });
 
   it('writes nothing when the transition changed nothing', () => {
-    commitRoom.mockClear();
     const scene = fakeCommitScene();
 
     scene.commit(scene.room);
 
-    expect(commitRoom).not.toHaveBeenCalled();
+    expect(scene.session.commit).not.toHaveBeenCalled();
   });
 });
