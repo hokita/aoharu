@@ -19,14 +19,12 @@ import { saveBest } from '../core/highScore';
 import { awardBadge } from '../core/life/awards';
 import {
   GOAL_INDEX,
-  type LifeEvent,
   REST_STRESS_MIN,
   STAGE_LENGTH,
   STAGE_NAMES,
   STAGES,
   STALLED_SUFFIX,
   STRESS_LIMIT,
-  type Tier,
 } from '../core/life/board';
 import { type CardKind, cardById, handOf } from '../core/life/cards';
 import {
@@ -71,14 +69,7 @@ import {
   rollRoulette,
   type TurnLog,
 } from '../core/life/state';
-import {
-  isGain,
-  STAT_KEYS,
-  STAT_LABELS,
-  type StatKey,
-  type Stats,
-  statLines,
-} from '../core/life/stats';
+import { STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
 import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
@@ -95,6 +86,7 @@ import {
   STAT_COLUMNS,
   TEXT_STYLE,
 } from '../ui/life/panelStyle';
+import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
 import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
 import { buildJobPanel, type JobPanel, jobChoices } from '../ui/life/panels/job';
 import { PausePanel } from '../ui/life/panels/pause';
@@ -103,7 +95,6 @@ import {
   type Celebration,
   confettiEmitter,
   createCelebration,
-  puffBurst,
   starBurst,
 } from '../ui/life/particles';
 import {
@@ -143,8 +134,6 @@ import {
   eventCue,
   eventPanel,
   luckDowngraded,
-  othersLine,
-  STRESS_NOTE,
   signed,
   type TapPhase,
 } from '../ui/lifeEvent';
@@ -167,7 +156,6 @@ import {
   ensureLifeTextures,
   ensureRoundedRect,
   PAWN_TEXTURES,
-  SPINNER_TEXTURE,
   tileTexture,
   YOU_RING_ENDPOINT_SCALE,
   YOU_RING_TEXTURES,
@@ -185,8 +173,6 @@ import {
 import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
-export const GAIN = '#317a53';
-export const LOSS = '#b24a3f';
 export const CARD_STRESS_WARN_HEX = 0xcc4242;
 export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
 
@@ -197,8 +183,6 @@ const YOU_RING_PULSE = 780;
 
 const RIBBON_WIDTH = 54;
 const RIBBON_ALPHA = 0.38;
-
-const SPINNER_TURN = 900;
 
 const WORDMARK_X = 20;
 const WORDMARK_Y = 30;
@@ -271,11 +255,6 @@ const HAND_ROW_HEIGHT = 60;
 const HAND_ROW_TOP = -100;
 const HAND_SHOP_Y = 100;
 
-const GRID_COLUMNS = 2;
-const GRID_LABEL_X = [-150, 10];
-const GRID_DELTA_X = [-10, 150];
-const GRID_ROW_Y = [-16, 14, 44];
-
 export class LifeScene extends Phaser.Scene {
   private room: Room = createRoom();
   private clientId = '';
@@ -313,21 +292,7 @@ export class LifeScene extends Phaser.Scene {
 
   private pause!: PausePanel;
 
-  private eventUi!: Phaser.GameObjects.Container;
-  private eventInner!: Phaser.GameObjects.Container;
-  private eventDim!: Phaser.GameObjects.Rectangle;
-  private eventBand!: Phaser.GameObjects.Image;
-  private eventOwner!: Phaser.GameObjects.Text;
-  private eventIcon!: Phaser.GameObjects.Image;
-  private eventLabel!: Phaser.GameObjects.Text;
-  private stressNote!: Phaser.GameObjects.Text;
-  private statCells!: { value: Phaser.GameObjects.Text; delta: Phaser.GameObjects.Text }[];
-  private eventOthers!: Phaser.GameObjects.Text;
-  private nextButton!: Phaser.GameObjects.Image;
-  private eventSpinner!: Phaser.GameObjects.Image;
-  private nextLabel!: Phaser.GameObjects.Text;
-  private starBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private puffBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private event!: EventPanel;
 
   private status!: StatusPanel;
   private statusButton!: Phaser.GameObjects.Image;
@@ -482,7 +447,7 @@ export class LifeScene extends Phaser.Scene {
     this.restLabel = breather.label.setVisible(false);
     addPressEffect(this, breather);
 
-    this.buildEventUi();
+    this.event = buildEventPanel(this, () => this.advanceEvent());
     this.buildResultUi();
     this.status = new StatusPanel(this, () => this.setStatusActive(false));
     this.job = buildJobPanel(this, (job) => this.onJobPressed(job));
@@ -816,8 +781,8 @@ export class LifeScene extends Phaser.Scene {
       if (this.status.panel.visible) this.renderStatus();
       if (this.resultUi.visible) this.showResult();
       const log = this.state?.last;
-      if (this.eventUi.visible && this.state !== null && log != null) {
-        repaintText(this.eventOwner, this.eventOwnerText(this.state, log.player));
+      if (this.event.panel.visible && this.state !== null && log != null) {
+        this.showEventOwner(this.state, log.player);
       }
     });
 
@@ -917,7 +882,7 @@ export class LifeScene extends Phaser.Scene {
       this.finishTurn();
       return;
     }
-    this.renderEventStats(state.players[log.player].stats, log.event ?? null);
+    this.event.showStats(state.players[log.player].stats, log.event ?? null);
     this.renderEventPanel(log);
     this.setEventActive(true);
   }
@@ -1052,7 +1017,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private waitingOn(state: LifeState): number {
-    if (this.eventUi.visible && state.last !== null) return state.last.player;
+    if (this.event.panel.visible && state.last !== null) return state.last.player;
     return state.turn;
   }
 
@@ -1272,70 +1237,30 @@ export class LifeScene extends Phaser.Scene {
 
     this.setEventActive(true);
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    if (tier === 'great') this.starBurst.explode(26);
-    else if (tier === 'terrible') this.puffBurst.explode(18);
+    this.event.burst(tier);
     this.cue(eventCue(log, tier));
     done();
   }
 
   private renderEventContent(log: TurnLog, state: LifeState): void {
     const square = STAGES[state.stage].board[log.to];
-    repaintText(this.eventOwner, this.eventOwnerText(state, log.player));
-    this.eventOwner.setColor(PLAYER_TEXT_CSS[seatOfPlayer(this.room, log.player) ?? log.player]);
-    const tier = dealtTier(log, square);
-    if (tier) {
-      this.eventIcon
-        .setTexture(TIER_THEME[tier].icon)
-        .setTint(TIER_THEME[tier].iconTint)
-        .setVisible(true);
-      this.eventBand.setTexture(this.bandTexture(tier)).setVisible(true);
-    } else {
-      this.eventIcon.setVisible(false);
-      this.eventBand.setVisible(false);
-    }
-    this.stressNote.setVisible(luckDowngraded(log, square));
-    this.eventLabel.setText(log.event?.label ?? '');
-    this.renderEventStats(state.players[log.player].stats, log.event ?? null);
+    this.showEventOwner(state, log.player);
+    this.event.showLanding({
+      tier: dealtTier(log, square),
+      stressNote: luckDowngraded(log, square),
+      label: log.event?.label ?? '',
+    });
+    this.event.showStats(state.players[log.player].stats, log.event ?? null);
     this.renderEventPanel(log);
   }
 
-  private renderEventPanel(log: TurnLog, phase: TapPhase = 'ready'): void {
-    const step = revealStep(log);
-    const panel = eventPanel(step, log.player === this.myPlayerIndex(), phase);
-
-    for (const cell of this.statCells) {
-      cell.value.setVisible(panel.showStats);
-      cell.delta.setVisible(panel.showStats && cell.delta.text.length > 0);
-    }
-    this.eventOthers.setVisible(panel.showStats && this.eventOthers.text.length > 0);
-
-    if (panel.button === null) {
-      this.nextButton.setVisible(false).disableInteractive();
-      this.nextLabel.setVisible(false);
-      this.setSpinnerActive(false);
-      return;
-    }
-    this.nextButton.setVisible(true);
-    this.setSpinnerActive(panel.button.spinner);
-    if (panel.button.spinner) this.nextButton.disableInteractive();
-    else this.nextButton.setInteractive({ useHandCursor: true });
-
-    this.nextLabel.setVisible(panel.button.label !== null);
-    if (panel.button.label !== null) repaintText(this.nextLabel, panel.button.label);
+  private showEventOwner(state: LifeState, player: number): void {
+    const seat = seatOfPlayer(this.room, player) ?? player;
+    this.event.showOwner(this.eventOwnerText(state, player), PLAYER_TEXT_CSS[seat]);
   }
 
-  private setSpinnerActive(active: boolean): void {
-    this.tweens.killTweensOf(this.eventSpinner);
-    this.eventSpinner.setAngle(0).setVisible(active);
-    if (!active) return;
-
-    this.tweens.add({
-      targets: this.eventSpinner,
-      angle: 360,
-      duration: SPINNER_TURN,
-      repeat: -1,
-      ease: 'Linear',
-    });
+  private renderEventPanel(log: TurnLog, phase: TapPhase = 'ready'): void {
+    this.event.showPhase(eventPanel(revealStep(log), log.player === this.myPlayerIndex(), phase));
   }
 
   private playStageAdvance(state: LifeState, done: () => void): void {
@@ -1529,37 +1454,18 @@ export class LifeScene extends Phaser.Scene {
     return `${state.players[player].name} のイベント`;
   }
 
-  private renderEventStats(stats: Stats, event: LifeEvent | null): void {
-    statLines(stats, event?.effects ?? {}).forEach((line, index) => {
-      const cell = this.statCells[index];
-      cell.value
-        .setText(`${STAT_LABELS[line.key]} ${line.value}`)
-        .setColor(line.delta === null ? DIM : DAY_INK_CSS);
-
-      if (line.delta === null) {
-        cell.delta.setText('').setVisible(false);
-        return;
-      }
-      cell.delta
-        .setText(signed(line.delta))
-        .setColor(isGain(line.key, line.delta) ? GAIN : LOSS)
-        .setVisible(true);
-    });
-    this.eventOthers.setText(othersLine(event) ?? '');
-  }
-
   private advanceEvent(): void {
     if (this.halted) return;
     if (!canAdvance(this.room, this.clientId)) return;
     const log = this.state?.last;
     if (log != null) this.renderEventPanel(log, 'waiting');
-    else this.nextButton.disableInteractive();
+    else this.event.disarmNext();
 
     this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton());
   }
 
   private rearmNextButton(): void {
-    if (!this.eventUi.visible) return;
+    if (!this.event.panel.visible) return;
 
     const log = this.state?.last;
     if (log != null) this.renderEventPanel(log, 'retry');
@@ -1730,7 +1636,7 @@ export class LifeScene extends Phaser.Scene {
   private refreshSpin(): void {
     if (
       this.halted ||
-      this.eventUi.visible ||
+      this.event.panel.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
@@ -1779,93 +1685,6 @@ export class LifeScene extends Phaser.Scene {
     }
   }
 
-  private bandTexture(tier: Tier): string {
-    const theme = TIER_THEME[tier];
-    return ensureRoundedRect(this, `life-band-${tier}`, 320, 84, 16, {
-      fill: theme.fill,
-      stroke: theme.stroke,
-      shadow: false,
-    });
-  }
-
-  private buildEventUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    this.eventDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-event', WIDTH - 80, 340, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    this.eventBand = this.add.image(0, -124, this.bandTexture('good'));
-    this.eventOwner = this.add
-      .text(0, -152, '', { ...TEXT_STYLE, fontSize: '18px' })
-      .setOrigin(0.5);
-    this.eventIcon = this.add.image(0, -116, TIER_THEME.good.icon).setDisplaySize(44, 44);
-    this.eventLabel = this.add
-      .text(0, -62, '', { ...TEXT_STYLE, fontSize: '22px', align: 'center' })
-      .setOrigin(0.5);
-    this.stressNote = this.add
-      .text(0, -38, STRESS_NOTE, { ...TEXT_STYLE, fontSize: '13px' })
-      .setOrigin(0.5)
-      .setColor(LOSS)
-      .setVisible(false);
-    this.statCells = STAT_KEYS.map((_, index) => {
-      const column = index % GRID_COLUMNS;
-      const y = GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)];
-
-      return {
-        value: this.add
-          .text(GRID_LABEL_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
-          .setOrigin(0, 0.5),
-        delta: this.add
-          .text(GRID_DELTA_X[column], y, '', { ...TEXT_STYLE, fontSize: '16px' })
-          .setOrigin(1, 0.5),
-      };
-    });
-
-    this.eventOthers = this.add
-      .text(0, 78, '', { ...TEXT_STYLE, fontSize: '15px', color: DIM })
-      .setOrigin(0.5)
-      .setVisible(false);
-
-    const next = makeButton(this, 0, 118, 220, 52, 'つぎへ', 'primary', 24);
-    this.nextButton = next.image.on('pointerdown', () => this.advanceEvent());
-    this.nextLabel = next.label;
-    addPressEffect(this, next);
-    this.eventSpinner = this.add.image(0, 118, SPINNER_TEXTURE).setVisible(false);
-
-    this.starBurst = starBurst(this, 0, -116);
-    this.puffBurst = puffBurst(this, 0, -116);
-
-    this.eventInner = this.add.container(cx, cy, [
-      panel,
-      this.eventBand,
-      this.eventOwner,
-      this.eventIcon,
-      this.eventLabel,
-      this.stressNote,
-      ...this.statCells.flatMap((cell) => [cell.value, cell.delta]),
-      this.eventOthers,
-      next.image,
-      next.label,
-      this.eventSpinner,
-      this.starBurst,
-      this.puffBurst,
-    ]);
-    this.eventUi = this.add
-      .container(0, 0, [this.eventDim, this.eventInner])
-      .setDepth(20)
-      .setVisible(false);
-  }
-
   private renderJobChoice(): void {
     const state = this.state;
     const mine = this.myPlayerIndex();
@@ -1888,7 +1707,7 @@ export class LifeScene extends Phaser.Scene {
       !this.halted &&
       !this.animating &&
       this.pending.length === 0 &&
-      !this.eventUi.visible &&
+      !this.event.panel.visible &&
       !this.resultUi.visible &&
       !this.exam.panel.visible &&
       !this.handUi.visible &&
@@ -1927,7 +1746,7 @@ export class LifeScene extends Phaser.Scene {
       !this.halted &&
       !this.animating &&
       this.pending.length === 0 &&
-      !this.eventUi.visible &&
+      !this.event.panel.visible &&
       !this.resultUi.visible &&
       !this.job.panel.visible &&
       !this.handUi.visible &&
@@ -2240,7 +2059,7 @@ export class LifeScene extends Phaser.Scene {
     this.cardsCount.setText(player === null ? '' : `${handOf(player).length}まい`);
 
     const covered =
-      this.eventUi.visible ||
+      this.event.panel.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
@@ -2272,7 +2091,7 @@ export class LifeScene extends Phaser.Scene {
     this.restLabel.setVisible(offered);
 
     const covered =
-      this.eventUi.visible ||
+      this.event.panel.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
       this.job.panel.visible ||
@@ -2361,7 +2180,7 @@ export class LifeScene extends Phaser.Scene {
 
   private refreshBoardButtons(): void {
     const live = boardButtons({
-      event: this.eventUi.visible,
+      event: this.event.panel.visible,
       result: this.resultUi.visible,
       status: this.status.panel.visible,
       job: this.job.panel.visible,
@@ -2386,13 +2205,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private setEventActive(active: boolean): void {
-    if (active && !this.eventUi.visible) popIn(this, this.eventDim, this.eventInner);
-    if (!active) restOverlay(this, this.eventDim, this.eventInner);
-    this.eventUi.setVisible(active);
-    if (!active) {
-      this.nextButton.disableInteractive();
-      this.setSpinnerActive(false);
-    }
+    this.event.setActive(active);
     this.closeCoveredStatus(active);
     this.closeCoveredHand(active);
     this.closeCoveredPause(active);

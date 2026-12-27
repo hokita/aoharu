@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import type { Room } from '../../core/life/room';
 import type { LifeState, Player } from '../../core/life/state';
 import { START_STATS } from '../../core/life/stats';
@@ -97,4 +98,65 @@ export function fakeOverlayParts() {
   const ui = new FakeSprite().setVisible(false);
   const dim = Object.assign(new FakeSprite(), fakeButton());
   return { ui, dim, inner: new FakeSprite() };
+}
+
+function fakeShowable() {
+  return {
+    visible: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
+function fakeSpinner() {
+  return {
+    ...fakeShowable(),
+    angle: 0,
+    setAngle(angle: number) {
+      this.angle = angle;
+      return this;
+    },
+  };
+}
+
+function fakeIcon() {
+  return {
+    ...fakeShowable(),
+    texture: '',
+    tint: 0,
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setTint(tint: number) {
+      this.tint = tint;
+      return this;
+    },
+  };
+}
+
+export function fakeEventParts() {
+  return {
+    owner: fakeText(),
+    icon: fakeIcon(),
+    band: fakeIcon(),
+    label: fakeText(),
+    stressNote: fakeShowable(),
+    statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
+    others: fakeText(),
+    next: {
+      ...fakeButton(),
+      visible: false,
+      setVisible(visible: boolean) {
+        this.visible = visible;
+        return this;
+      },
+    },
+    nextLabel: fakeText(),
+    spinner: fakeSpinner(),
+    star: { explode: vi.fn() },
+    puff: { explode: vi.fn() },
+  };
 }
