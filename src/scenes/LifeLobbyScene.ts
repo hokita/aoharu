@@ -20,6 +20,7 @@ import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { seatTappable } from '../ui/life/lobbySeat';
 import {
   addPressEffect,
   BUTTON_LABEL_CSS,
@@ -229,7 +230,8 @@ export class LifeLobbyScene extends Phaser.Scene {
       this.seatStates[seat].setText(state).setColor(mine ? PLAYER_TEXT_CSS[seat] : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
-      if (!this.offline && !stale && (holder === null || mine)) {
+      const identified = this.clientId !== '';
+      if (seatTappable({ identified, offline: this.offline, stale, holder, mine })) {
         this.seatButtons[seat].setInteractive({ useHandCursor: true });
       } else {
         this.seatButtons[seat].disableInteractive();

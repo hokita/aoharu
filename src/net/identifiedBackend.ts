@@ -9,6 +9,7 @@ export function identifiedBackend(
   identify: () => Promise<string>,
   onUid: (uid: string) => void,
 ): RoomBackend {
+  let signedIn = false;
   return {
     subscribe(onRoom, onError) {
       let stopped = false;
@@ -16,6 +17,7 @@ export function identifiedBackend(
       identify().then(
         (uid) => {
           if (stopped) return;
+          signedIn = true;
           onUid(uid);
           stopInner = backend.subscribe(onRoom, onError);
         },
@@ -28,6 +30,7 @@ export function identifiedBackend(
         stopInner?.();
       };
     },
-    commit: (next, expectedVersion) => backend.commit(next, expectedVersion),
+    commit: async (next, expectedVersion) =>
+      signedIn ? backend.commit(next, expectedVersion) : false,
   };
 }

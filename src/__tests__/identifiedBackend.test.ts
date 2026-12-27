@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRoom } from '../core/life/room';
+import { claimSeat, createRoom } from '../core/life/room';
 import { identifiedBackend } from '../net/identifiedBackend';
-import { fakeBackend, settle } from './support/fakeRoomBackend';
+import { createRoomSession } from '../net/roomSession';
+import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 
 function deferredUid() {
   let resolve: (uid: string) => void = () => {};
@@ -83,11 +84,48 @@ describe('identifiedBackend', () => {
     expect(inner.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  it('commits through the inner backend', async () => {
+  it('refuses to commit before sign-in finishes', async () => {
     const inner = fakeBackend();
+    const landed = await identifiedBackend(inner, deferredUid().identify, vi.fn()).commit(
+      createRoom(),
+      0,
+    );
+
+    expect(landed).toBe(false);
+    expect(inner.commit).not.toHaveBeenCalled();
+  });
+
+  it('commits through the inner backend once signed in', async () => {
+    const inner = fakeBackend();
+    const uid = deferredUid();
+    const backend = identifiedBackend(inner, uid.identify, vi.fn());
+    backend.subscribe(vi.fn(), vi.fn());
+    uid.resolve('uid-a');
+    await settle();
     const room = createRoom();
-    identifiedBackend(inner, deferredUid().identify, vi.fn()).commit(room, 3);
+
+    void backend.commit(room, 3);
 
     expect(inner.commit).toHaveBeenCalledWith(room, 3);
+  });
+
+  it('claims a seat only once sign-in gave the player a uid', async () => {
+    const inner = fakeBackend();
+    const uid = deferredUid();
+    let clientId = '';
+    const rooms = identifiedBackend(inner, uid.identify, (signedIn) => {
+      clientId = signedIn;
+    });
+    const session = createRoomSession(rooms, fakeClock(), { onRoom: vi.fn(), onError: vi.fn() });
+    const tapSeat = () => session.commit(claimSeat(createRoom(), 0, clientId, 'あお'), 0);
+
+    tapSeat();
+    expect(inner.commit).not.toHaveBeenCalled();
+
+    uid.resolve('uid-a');
+    await settle();
+    tapSeat();
+    expect(inner.commit).toHaveBeenCalledTimes(1);
+    expect(inner.commit.mock.calls[0][0].seats[0]).toBe('uid-a');
   });
 });
