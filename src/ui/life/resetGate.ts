@@ -5,10 +5,30 @@ export function resetShown(room: HostedRoom | null, uid: string, now: number): b
   return room !== null && mayAct(room, uid, { type: 'reset' }, now);
 }
 
-export function gatedHittable(target: Hittable, allowed: () => boolean): Hittable {
+interface Showable {
+  setVisible(visible: boolean): unknown;
+}
+
+export function gatedHittable(
+  target: Hittable & Showable,
+  label: Showable,
+  allowed: () => boolean,
+): Hittable {
+  const hide = () => {
+    target.setVisible(false);
+    label.setVisible(false);
+    target.disableInteractive();
+  };
   return {
-    setInteractive: (config) =>
-      allowed() ? target.setInteractive(config) : target.disableInteractive(),
-    disableInteractive: () => target.disableInteractive(),
+    setInteractive: (config) => {
+      if (!allowed()) {
+        hide();
+        return;
+      }
+      target.setVisible(true);
+      label.setVisible(true);
+      target.setInteractive(config);
+    },
+    disableInteractive: hide,
   };
 }

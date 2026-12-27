@@ -1,5 +1,5 @@
 import { type HostedRoom, STALE_ROOM_MS } from '@aoharu/life-core';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { gatedHittable, resetShown } from '../ui/life/resetGate';
 import { hostedRoom } from './support/fakeRoomBackend';
 import { liveState, lobbyWith, playing } from './support/roomFixtures';
@@ -28,25 +28,45 @@ describe('resetShown', () => {
 });
 
 describe('gatedHittable', () => {
-  const target = () => ({ setInteractive: vi.fn(), disableInteractive: vi.fn() });
-
-  it('arms the target only while it is allowed', () => {
-    const allowed = target();
-    const refused = target();
-
-    gatedHittable(allowed, () => true).setInteractive({ useHandCursor: true });
-    gatedHittable(refused, () => false).setInteractive({ useHandCursor: true });
-
-    expect(allowed.setInteractive).toHaveBeenCalledWith({ useHandCursor: true });
-    expect(refused.setInteractive).not.toHaveBeenCalled();
-    expect(refused.disableInteractive).toHaveBeenCalled();
+  const piece = () => ({
+    visible: true,
+    interactive: false,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
   });
 
-  it('always lets the target be disarmed', () => {
-    const button = target();
+  it('shows and arms the button only while it is allowed', () => {
+    const [button, label] = [piece(), piece()];
+    const [refused, refusedLabel] = [piece(), piece()];
 
-    gatedHittable(button, () => false).disableInteractive();
+    gatedHittable(button, label, () => true).setInteractive({ useHandCursor: true });
+    gatedHittable(refused, refusedLabel, () => false).setInteractive({ useHandCursor: true });
 
-    expect(button.disableInteractive).toHaveBeenCalled();
+    expect([button.visible, label.visible, button.interactive]).toEqual([true, true, true]);
+    expect([refused.visible, refusedLabel.visible, refused.interactive]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('hides the button whenever it is disarmed, so it never shows dead', () => {
+    const [button, label] = [piece(), piece()];
+    const gated = gatedHittable(button, label, () => true);
+    gated.setInteractive({ useHandCursor: true });
+
+    gated.disableInteractive();
+
+    expect([button.visible, label.visible, button.interactive]).toEqual([false, false, false]);
   });
 });
