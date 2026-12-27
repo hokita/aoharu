@@ -58,7 +58,7 @@ export class TurnSplash implements TurnSplashes {
   }
 
   stage(text: string, end: SplashEnd, fadeDelay: number): void {
-    const target = splashText(this.scene, text, { size: STAGE_SIZE, depth: 0 });
+    const target = splashText(this.scene, text, { size: STAGE_SIZE, depth: SPLASH_DEPTH });
     holdSplash(this.scene, target, () => this.host.halted, end, fadeDelay);
   }
 

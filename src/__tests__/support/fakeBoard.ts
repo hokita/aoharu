@@ -15,5 +15,6 @@ export function fakeBoard(seatOf: (player: number) => number) {
   };
   const tokens = Array.from({ length: 4 }, () => new FakeSprite());
   const ring = new FakeSprite().setVisible(false);
-  return new Board({ backdrop: layer(), tiles: layer(), tokens, ring }, painter, seatOf);
+  const ambience = { show: () => {} };
+  return new Board({ backdrop: layer(), tiles: layer(), tokens, ring, ambience }, painter, seatOf);
 }

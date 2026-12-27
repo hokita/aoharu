@@ -5,7 +5,9 @@ import { drawBackdrop } from '../../lifeBackdrop';
 import { ACCENT } from '../../lifeChrome';
 import { PAWN_ORIGIN_X, PAWN_ORIGIN_Y, tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
 import { PAWN_TEXTURES, YOU_RING_ENDPOINT_SCALE, YOU_RING_TEXTURES } from '../../lifeTextures';
+import { Ambience } from '../ambience';
 import { TEXT_STYLE } from '../panelStyle';
+import { ambientEmitter } from '../particles';
 import { tileLook } from './tiles';
 
 const ICON_SIZE = 28;
@@ -52,6 +54,7 @@ interface BoardParts<Piece, Token, YouRing> {
   tiles: Layer<Piece>;
   tokens: Token[];
   ring: YouRing;
+  ambience: { show(stage: number): void };
 }
 
 interface BoardPainter<Piece> {
@@ -87,6 +90,7 @@ export class Board<Piece, Token extends Placeable, YouRing extends Ring> {
     STAGES[stage].board.forEach((square, index) => {
       for (const piece of this.drawTile(square, index)) tiles.add(piece);
     });
+    this.parts.ambience.show(stage);
   }
 
   placeTokens(state: LifeState, me: number | null): void {
@@ -206,12 +210,17 @@ function buildTokens(scene: Phaser.Scene): Phaser.GameObjects.Image[] {
   );
 }
 
-export function buildBoard(scene: Phaser.Scene, seatOf: (player: number) => number): PhaserBoard {
+export function buildBoard(
+  scene: Phaser.Scene,
+  seatOf: (player: number) => number,
+  reducedMotion: () => boolean,
+): PhaserBoard {
   const backdrop = scene.add.container(0, 0);
+  const ambience = new Ambience(ambientEmitter(scene), reducedMotion);
   drawRibbon(scene);
   drawGoalGlow(scene);
   const tiles = scene.add.container(0, 0);
-  const parts = { backdrop, tiles, tokens: buildTokens(scene), ring: buildRing(scene) };
+  const parts = { backdrop, tiles, tokens: buildTokens(scene), ring: buildRing(scene), ambience };
   const painter = { add: scene.add, backdrop: (stage: number) => drawBackdrop(scene, stage) };
   return new Board<
     Phaser.GameObjects.GameObject,

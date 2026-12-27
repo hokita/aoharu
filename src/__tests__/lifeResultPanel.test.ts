@@ -4,6 +4,7 @@ import { OverlayPanel } from '../ui/life/overlay';
 import { ResultPanel } from '../ui/life/panels/result';
 import { resultLines } from '../ui/life/panels/resultView';
 import { createCelebration } from '../ui/life/particles';
+import { TIER_GLOW } from '../ui/lifeTheme';
 import { fakeFxScene } from './support/fakeFxScene';
 import {
   fakeButton,
@@ -16,8 +17,22 @@ import {
   stateOf,
 } from './support/lifeBuilders';
 
+function fakeCrown() {
+  return {
+    color: null as number | null,
+    show(color: number) {
+      this.color = color;
+    },
+    hide() {
+      this.color = null;
+    },
+  };
+}
+
 function setup(...names: string[]) {
   const fx = fakeFxScene();
+  const crowns = Array.from({ length: 4 }, fakeCrown);
+  const motion = { reduced: false };
   const dim = fakeSkipDim();
   const overlay = { ...fakeOverlayParts(), dim };
   const rows = Array.from({ length: 4 }, fakeRowText);
@@ -28,18 +43,36 @@ function setup(...names: string[]) {
   const cue = vi.fn();
   const result = new ResultPanel(
     new OverlayPanel(fx.scene, overlay, [fakeButton(), fakeButton()]),
-    { rows, medals, best, skip: dim },
+    { rows, medals, best, skip: dim, crowns },
     fx.scene,
     celebration,
-    cue,
+    { cue, reducedMotion: () => motion.reduced },
   );
   const state = stateOf(...names.map((name) => player(name)));
   const lines = () => resultLines(state, 0, (index) => index);
-  return { fx, dim, overlay, rows, medals, best, confetti, cue, result, state, lines };
+  return {
+    fx,
+    dim,
+    overlay,
+    rows,
+    medals,
+    best,
+    confetti,
+    cue,
+    result,
+    state,
+    lines,
+    crowns,
+    motion,
+  };
 }
 
 function opened(...names: string[]) {
   const rig = setup(...names);
+  return open(rig);
+}
+
+function open<R extends ReturnType<typeof setup>>(rig: R): R {
   rig.result.render(rig.lines(), 'ベスト 100');
   rig.result.setActive(true);
   rig.result.celebrate(rig.lines());
@@ -192,6 +225,48 @@ describe('the result ceremony', () => {
 
     expect(confetti.start).toHaveBeenCalledTimes(1);
     expect(confetti.stop).toHaveBeenCalled();
+  });
+
+  it('crowns the winner’s row with a gold glow when it is revealed', () => {
+    const { fx, crowns, lines } = opened('ひろ', 'さくら', 'かい');
+    const winnerRow = lines()[0].row;
+    expect(crowns.map((crown) => crown.color)).toEqual([null, null, null, null]);
+
+    runClock(fx);
+
+    expect(crowns[winnerRow].color).toBe(TIER_GLOW.great);
+    expect(crowns.filter((crown) => crown.color !== null)).toHaveLength(1);
+  });
+
+  it('keeps the crown but throws no confetti when reduced motion is preferred', () => {
+    const rig = setup('ひろ', 'さくら', 'かい');
+    rig.motion.reduced = true;
+    const { fx, crowns, confetti, cue, lines } = open(rig);
+
+    runClock(fx);
+
+    expect(crowns[lines()[0].row].color).toBe(TIER_GLOW.great);
+    expect(confetti.start).not.toHaveBeenCalled();
+    expect(confetti.explode).not.toHaveBeenCalled();
+    expect(cue.mock.calls).toEqual([[false], [false], [true]]);
+  });
+
+  it('still crowns the winner, without confetti, when the ceremony is skipped', () => {
+    const { dim, crowns, confetti, lines } = opened('ひろ', 'さくら', 'かい');
+
+    dim.handler?.();
+
+    expect(crowns[lines()[0].row].color).toBe(TIER_GLOW.great);
+    expect(confetti.start).not.toHaveBeenCalled();
+  });
+
+  it('takes the crown off when the panel closes', () => {
+    const { fx, crowns, result } = opened('ひろ', 'さくら');
+    runClock(fx);
+
+    result.setActive(false);
+
+    expect(crowns.every((crown) => crown.color === null)).toBe(true);
   });
 
   it('terminates on a solo table', () => {

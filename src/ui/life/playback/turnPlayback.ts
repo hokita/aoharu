@@ -115,7 +115,7 @@ export class TurnPlayback {
     this.host.state = state;
     if (log.advancedFrom !== null) {
       this.host.setEventActive(false);
-      this.playStageAdvance(state, done);
+      this.playStageAdvance(log, state, done);
       return;
     }
     this.host.syncTokens(state);
@@ -138,13 +138,20 @@ export class TurnPlayback {
     this.revealLanding(log, state, done);
   }
 
-  playStageAdvance(state: LifeState, done: () => void): void {
+  playStageAdvance(log: TurnLog, state: LifeState, done: () => void): void {
     this.host.cue(GOAL_FANFARE);
+    const cover = this.coverFor(log);
     this.splash.stage(
       `${STAGE_NAMES[state.stage]}！`,
       {
-        cut: done,
-        held: () => this.returnHome(state),
+        cut: () => {
+          cover?.lift();
+          done();
+        },
+        held: () => {
+          this.returnHome(state);
+          cover?.lift();
+        },
         faded: () => {
           this.host.syncTokens(state);
           this.host.finishTurn();
@@ -191,6 +198,13 @@ export class TurnPlayback {
     this.host.fx.play(this.cues(log, tier, 'landing'), log.to);
     this.host.cue(eventCue(log, tier));
     done();
+  }
+
+  private coverFor(log: TurnLog): { lift(): void } | null {
+    for (const cue of this.cues(log, null, 'advance')) {
+      if (cue.kind === 'stageWipe') return this.host.fx.cover(cue.stage);
+    }
+    return null;
   }
 
   private cues(log: TurnLog, tier: Tier | null, moment: FxMoment): FxCue[] {

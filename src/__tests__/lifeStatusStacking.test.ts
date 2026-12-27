@@ -93,10 +93,10 @@ function fakePanelScene() {
     toMenuButton,
     result: new ResultPanel(
       new OverlayPanel({ tweens }, resultParts, [resetButton, toMenuButton]),
-      { rows: [], medals: [], best: fakeText(), skip: resultParts.dim },
+      { rows: [], medals: [], best: fakeText(), skip: resultParts.dim, crowns: [] },
       { tweens, time },
       createCelebration(time, confetti),
-      vi.fn(),
+      { cue: vi.fn(), reducedMotion: () => false },
     ),
     handUi: handParts.ui,
     closeHandButton,

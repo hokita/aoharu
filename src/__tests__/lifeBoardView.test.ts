@@ -35,8 +35,13 @@ function boardRig() {
   const backdrop = vi.fn((stage: number) => ({ stage }));
   const layers = { backdrop: fakeLayer(), tiles: fakeLayer() };
   const tokens = Array.from({ length: 4 }, () => new FakeSprite());
-  const board = new Board({ ...layers, tokens, ring: new FakeSprite() }, { add, backdrop }, seatOf);
-  return { board, add, backdrop, layers, tokens, drawnKeys };
+  const ambience = { show: vi.fn() };
+  const board = new Board(
+    { ...layers, tokens, ring: new FakeSprite(), ambience },
+    { add, backdrop },
+    seatOf,
+  );
+  return { board, add, backdrop, layers, tokens, drawnKeys, ambience };
 }
 
 function ringRig(me: number | null) {
@@ -65,6 +70,16 @@ describe('Board.paint', () => {
     board.paint(2);
 
     expect(board.stage).toBe(2);
+  });
+
+  it('sets the ambient drift for each stage it draws', () => {
+    const { board, ambience } = boardRig();
+
+    board.paint(0);
+    board.paint(0);
+    board.paint(2);
+
+    expect(ambience.show.mock.calls).toEqual([[0], [2]]);
   });
 
   it('redraws when the stage changes', () => {

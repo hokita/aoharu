@@ -2,8 +2,9 @@ import { type LifeState, STAGES, type Tier, type TurnLog } from '@aoharu/life-co
 import { describe, expect, it, vi } from 'vitest';
 import type { ThrowHooks } from '../ui/life/die';
 import type { FxCue } from '../ui/life/fxPlan';
+import type { TurnSplashes } from '../ui/life/playback/turnSplash';
 import { fakeBoard } from './support/fakeBoard';
-import { played, resulted } from './support/fakePlayback';
+import { played, resulted, splashSpy } from './support/fakePlayback';
 import { player, stateOf } from './support/lifeBuilders';
 
 const FALL = { label: '自転車で転ぶ', effects: { sport: -25, stress: 10 } };
@@ -19,6 +20,7 @@ function landingOn(tier: Tier): TurnLog {
 
 function fxHost(options: { mine?: number | null; reduced?: boolean } = {}) {
   const plays: { cues: FxCue[]; square: number }[] = [];
+  const covers: { stage: number; lifted: number }[] = [];
   let hooks: ThrowHooks | null = null;
   const board = fakeBoard((index) => index);
   board.paint(0);
@@ -27,6 +29,15 @@ function fxHost(options: { mine?: number | null; reduced?: boolean } = {}) {
     fx: {
       play(cues: FxCue[], square: number) {
         plays.push({ cues, square });
+      },
+      cover(stage: number) {
+        covers.push({ stage, lifted: 0 });
+        const cover = covers[covers.length - 1];
+        return {
+          lift() {
+            cover.lifted += 1;
+          },
+        };
       },
     },
     reducedMotion: () => options.reduced ?? false,
@@ -39,7 +50,7 @@ function fxHost(options: { mine?: number | null; reduced?: boolean } = {}) {
     if (hooks === null) throw new Error('the die was never thrown');
     hooks.landed();
   };
-  return { host, plays, land };
+  return { host, plays, land, covers };
 }
 
 const twoPlayers = (): LifeState => stateOf(player('ひろ'), player('さくら'));
@@ -138,5 +149,56 @@ describe('effects during an exam', () => {
     land();
 
     expect(plays).toEqual([{ cues: [{ kind: 'dust' }], square: 4 }]);
+  });
+});
+
+describe('effects on a stage advance', () => {
+  const advance: TurnLog = {
+    player: 0,
+    roll: 3,
+    from: 20,
+    to: 23,
+    event: null,
+    advancedFrom: 0,
+    step: 0,
+  };
+  const entered = (): LifeState => ({ ...twoPlayers(), stage: 1, last: advance });
+
+  it('covers the board with the new stage while its title shows, and lifts it once the board is redrawn', () => {
+    const { host, covers } = fxHost();
+    const stage = vi.fn<TurnSplashes['stage']>();
+    const splash = splashSpy({ stage });
+    const order: string[] = [];
+    const rig = Object.assign(host, {
+      renderStage: () => order.push('redrawn'),
+    });
+
+    played(rig, { splash }).playStageAdvance(advance, entered(), vi.fn());
+    expect(covers).toEqual([{ stage: 1, lifted: 0 }]);
+
+    const [, end] = stage.mock.calls[0];
+    end.held?.();
+    expect(order).toEqual(['redrawn']);
+    expect(covers[0].lifted).toBe(1);
+  });
+
+  it('lifts the cover when the advance is cut short', () => {
+    const { host, covers } = fxHost();
+    const stage = vi.fn<TurnSplashes['stage']>();
+    const splash = splashSpy({ stage });
+
+    played(host, { splash }).playStageAdvance(advance, entered(), vi.fn());
+    const [, end] = stage.mock.calls[0];
+    end.cut();
+
+    expect(covers[0].lifted).toBe(1);
+  });
+
+  it('does not cover the board when reduced motion is preferred', () => {
+    const { host, covers } = fxHost({ reduced: true });
+
+    played(host, { splash: splashSpy() }).playStageAdvance(advance, entered(), vi.fn());
+
+    expect(covers).toEqual([]);
   });
 });

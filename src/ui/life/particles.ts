@@ -1,9 +1,13 @@
 import type Phaser from 'phaser';
 
-import { CONFETTI_TEXTURE, SPARK_TEXTURE, STAR_TEXTURE } from '../lifeTextures';
+import { WIDTH } from '../../gameConfig';
+import { CONFETTI_TEXTURE, PETAL_TEXTURE, SPARK_TEXTURE, STAR_TEXTURE } from '../lifeTextures';
 import type { FxTime, Removable } from './fxScene';
 
 export const CONFETTI_HOLD = 1600;
+const CONFETTI_MAX_ALIVE = 90;
+const AMBIENT_MAX_ALIVE = 14;
+const AMBIENT_TOP = -12;
 
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
 
@@ -44,6 +48,22 @@ export function confettiEmitter<E>(scene: ParticleScene<E>, x: number, y: number
     scale: { min: 0.7, max: 1.2 },
     lifespan: 2200,
     quantity: 2,
+    maxAliveParticles: CONFETTI_MAX_ALIVE,
+    emitting: false,
+  });
+}
+
+export function ambientEmitter<E>(scene: ParticleScene<E>): E {
+  return scene.add.particles(0, AMBIENT_TOP, PETAL_TEXTURE, {
+    x: { min: 0, max: WIDTH },
+    speedY: { min: 28, max: 52 },
+    speedX: { min: -18, max: 18 },
+    rotate: { start: 0, end: 360 },
+    scale: { min: 0.7, max: 1.1 },
+    alpha: 0.85,
+    lifespan: 14000,
+    frequency: 900,
+    maxAliveParticles: AMBIENT_MAX_ALIVE,
     emitting: false,
   });
 }

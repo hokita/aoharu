@@ -15,6 +15,7 @@ import { type EventPhaseView, othersLine, STRESS_NOTE, signed } from '../../life
 import { ensureRoundedRect, SPINNER_TEXTURE } from '../../lifeTextures';
 import { TIER_GLOW, TIER_THEME } from '../../lifeTheme';
 import type { Removable } from '../fxScene';
+import { glowHalo, type Halo } from '../halo';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { DIM, GAIN, LOSS, TEXT_STYLE } from '../panelStyle';
 import { puffBurst, starBurst } from '../particles';
@@ -31,7 +32,6 @@ const GRID_ROW_Y = [-16, 14, 44];
 const ICON_Y = -116;
 const FLIP_TILT = -10;
 const FLIP_DURATION = 420;
-const HALO_STRENGTH = 6;
 
 export function statCellCenter(key: StatKey): { x: number; y: number } {
   const index = STAT_KEYS.indexOf(key);
@@ -59,11 +59,6 @@ interface Icon extends Showable {
 
 interface Spinner extends Showable {
   setAngle(angle: number): Showable;
-}
-
-interface Halo {
-  show(color: number): void;
-  hide(): void;
 }
 
 export interface EventParts {
@@ -211,21 +206,6 @@ export class EventPanel {
       ease: 'Linear',
     });
   }
-}
-
-function glowHalo(card: Phaser.GameObjects.Image): Halo {
-  let glow: Phaser.Filters.Glow | undefined;
-  return {
-    show(color) {
-      glow ??= card.enableFilters().filters?.external.addGlow(color, HALO_STRENGTH, 0);
-      if (glow !== undefined) glow.color = color;
-    },
-    hide() {
-      if (glow === undefined) return;
-      card.filters?.external.remove(glow);
-      glow = undefined;
-    },
-  };
 }
 
 function bandTextureOf(scene: Phaser.Scene): (tier: Tier) => string {

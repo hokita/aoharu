@@ -353,6 +353,15 @@ function drawBlossom(g: BackdropPen, pal: ScenePalette, rand: () => number): voi
   }
 }
 
+export function stageBlossom(stage: number): number | null {
+  return SCENES[stage]?.blossom ?? null;
+}
+
+export function stageSky(stage: number): { top: number; bottom: number } {
+  const pal = SCENES[stage] ?? SCENES[0];
+  return { top: pal.skyTop, bottom: pal.skyBot };
+}
+
 export function drawBackdrop<G extends BackdropPen>(
   scene: { add: { graphics(): G } },
   stage: number,

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { MAX_LIVE_PARTICLES } from '../ui/life/fxPlan';
 import {
+  ambientEmitter,
   CONFETTI_HOLD,
   confettiEmitter,
   createCelebration,
@@ -8,7 +10,7 @@ import {
   puffBurst,
   starBurst,
 } from '../ui/life/particles';
-import { CONFETTI_TEXTURE, SPARK_TEXTURE, STAR_TEXTURE } from '../ui/lifeTextures';
+import { CONFETTI_TEXTURE, PETAL_TEXTURE, SPARK_TEXTURE, STAR_TEXTURE } from '../ui/lifeTextures';
 import { fakeFxScene } from './support/fakeFxScene';
 
 function particleScene() {
@@ -103,5 +105,38 @@ describe('liveParticleCount', () => {
 
   it('counts nothing on an empty scene', () => {
     expect(liveParticleCount([])).toBe(0);
+  });
+});
+
+describe('the result ceremony within the particle cap', () => {
+  const configOf = (build: (scene: ReturnType<typeof particleScene>) => unknown) => {
+    const scene = particleScene();
+    build(scene);
+    const [, , , config] = scene.add.particles.mock.calls[0];
+    return maxAlive(config);
+  };
+  const maxAlive = (config: unknown): number =>
+    typeof config === 'object' &&
+    config !== null &&
+    'maxAliveParticles' in config &&
+    typeof config.maxAliveParticles === 'number'
+      ? config.maxAliveParticles
+      : Number.POSITIVE_INFINITY;
+
+  it('caps the confetti and the ambient petals, which are all that can be alive then', () => {
+    const confetti = configOf((scene) => confettiEmitter(scene, 0, -240));
+    const ambient = configOf((scene) => ambientEmitter(scene));
+
+    expect(confetti).toBeGreaterThan(0);
+    expect(ambient).toBeGreaterThan(0);
+    expect(confetti + ambient).toBeLessThanOrEqual(MAX_LIVE_PARTICLES);
+  });
+
+  it('builds the ambient emitter idle, across the top of the screen, with the petal texture', () => {
+    const scene = particleScene();
+    ambientEmitter(scene);
+    const [x, y, texture, config] = scene.add.particles.mock.calls[0];
+    expect([x, y, texture]).toEqual([0, expect.any(Number), PETAL_TEXTURE]);
+    expect(config).toEqual(expect.objectContaining({ emitting: false }));
   });
 });

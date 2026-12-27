@@ -224,7 +224,16 @@ describe('playStageAdvance', () => {
 
     const splash = new TurnSplash(scene, asHost(scene), () => ({ destroy() {} }));
 
-    played(scene, { tweens: scene.tweens, splash }).playStageAdvance(state, vi.fn());
+    const log = {
+      player: 0,
+      roll: 2,
+      from: 22,
+      to: 24,
+      event: null,
+      advancedFrom: 0,
+      step: 0,
+    } as const;
+    played(scene, { tweens: scene.tweens, splash }).playStageAdvance(log, state, vi.fn());
 
     const home = tileCenter(0);
     const glide = scene.glides.find((config) => config.targets === scene.board.ring);
