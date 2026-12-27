@@ -1,11 +1,4 @@
-import {
-  downgradeTier,
-  GOAL_INDEX,
-  type LifeEvent,
-  STAGES,
-  STRESS_LIMIT,
-  type Tier,
-} from '../board';
+import { downgradeTier, GOAL_INDEX, type LifeEvent, STRESS_LIMIT, type Tier } from '../board';
 import {
   type Card,
   drawCard,
@@ -17,6 +10,7 @@ import {
 } from '../cards';
 import { JOB_STAGE, type Job, jobById } from '../jobs';
 import { childrenOf, heartPool, partnerOf, type RomanceEvent, romancePool } from '../romance';
+import { STAGES } from '../stages';
 import type { LifeState, Player, TurnLog } from '../state';
 import { applyEffects } from '../stats';
 import { mustChoose } from './choose';
