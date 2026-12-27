@@ -62,6 +62,48 @@ describe('scores', () => {
   });
 });
 
+describe('users', () => {
+  const profile = { name: 'あお', friendCode: 'ABCDEFGH', friendCount: 1, createdAt: 1 };
+  const as = (uid: string) => env.authenticatedContext(uid).firestore();
+
+  beforeEach(async () => {
+    await seed('users/A', profile);
+    await seed('users/B', { ...profile, name: 'みどり' });
+    await seed('users/B/friends/F', { since: 1 });
+    await seed('users/B/requests/R', { name: 'りん', at: 1 });
+  });
+
+  it('lets a player read their own profile, friends and requests', async () => {
+    await assertSucceeds(getDoc(doc(as('B'), 'users/B')));
+    await assertSucceeds(getDoc(doc(as('B'), 'users/B/friends/F')));
+    await assertSucceeds(getDoc(doc(as('B'), 'users/B/requests/R')));
+  });
+
+  it('keeps uid A out of users/B/friends and users/B/requests', async () => {
+    await assertFails(getDoc(doc(as('A'), 'users/B/friends/F')));
+    await assertFails(getDoc(doc(as('A'), 'users/B/requests/R')));
+    await assertFails(getDoc(doc(anon, 'users/B/friends/F')));
+  });
+
+  it("shows a profile to the player's friends but not to strangers", async () => {
+    await assertSucceeds(getDoc(doc(as('F'), 'users/B')));
+    await assertFails(getDoc(doc(as('A'), 'users/B')));
+    await assertFails(getDoc(doc(anon, 'users/B')));
+  });
+
+  it("denies every client write, even to the player's own documents", async () => {
+    await assertFails(setDoc(doc(as('B'), 'users/B'), profile));
+    await assertFails(setDoc(doc(as('B'), 'users/B/friends/A'), { since: 1 }));
+    await assertFails(setDoc(doc(as('A'), 'users/B/requests/A'), { name: 'あお', at: 1 }));
+  });
+
+  it('hides friend codes from every client', async () => {
+    await seed('friendCodes/ABCDEFGH', { uid: 'A' });
+    await assertFails(getDoc(doc(as('A'), 'friendCodes/ABCDEFGH')));
+    await assertFails(setDoc(doc(as('A'), 'friendCodes/ZZZZZZZZ'), { uid: 'A' }));
+  });
+});
+
 describe('runs', () => {
   const run = { uid: 'u1', startedAt: 1, used: false };
 

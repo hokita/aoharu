@@ -6,6 +6,10 @@ const order = vi.hoisted(() => [] as string[]);
 const responses: Record<string, unknown> = {
   submitScore: { qualified: false, entries: [], best: 12 },
   startRun: { runId: 'run-1' },
+  ensureProfile: { friendCode: 'ABCDEFGH' },
+  addFriend: { status: 'requested' },
+  respondFriend: { status: 'friends' },
+  removeFriend: { status: 'removed' },
 };
 const callable = vi.hoisted(() =>
   vi.fn(async (name: string, _data: unknown) => {
@@ -73,5 +77,34 @@ describe('callables for a visitor who only plays Bird', () => {
 
     expect(await startRunOnline()).toEqual({ uid: 'uid-bird', runId: 'run-1' });
     expect(order).toEqual(['signIn', 'startRun']);
+  });
+
+  it('signs in anonymously before addFriend runs', async () => {
+    const { addFriendOnline } = await freshModule();
+
+    expect(await addFriendOnline('ABCDEFGH')).toBe('requested');
+    expect(order).toEqual(['signIn', 'addFriend']);
+    expect(callable).toHaveBeenCalledWith('addFriend', { code: 'ABCDEFGH' });
+  });
+
+  it('sends the profile, answers and removals to their callables', async () => {
+    const { ensureProfileOnline, removeFriendOnline, respondFriendOnline } = await freshModule();
+
+    expect(await ensureProfileOnline('あお', 'legacy-1')).toBe('ABCDEFGH');
+    expect(await respondFriendOnline('u2', true)).toBe('friends');
+    expect(await removeFriendOnline('u2')).toBe('removed');
+    expect(callable.mock.calls).toEqual([
+      ['ensureProfile', { name: 'あお', legacyClientId: 'legacy-1' }],
+      ['respondFriend', { from: 'u2', accept: true }],
+      ['removeFriend', { uid: 'u2' }],
+    ]);
+  });
+
+  it('leaves the legacy client id out when there is none', async () => {
+    const { ensureProfileOnline } = await freshModule();
+
+    await ensureProfileOnline('あお', null);
+
+    expect(callable).toHaveBeenCalledWith('ensureProfile', { name: 'あお' });
   });
 });
