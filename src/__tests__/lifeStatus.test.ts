@@ -398,6 +398,42 @@ describe('the turn controls, wired to the table', () => {
   });
 });
 
+describe('the turn controls, under a snapshot the board rejects', () => {
+  it('completes the error screen without judging the rejected state', () => {
+    const base = fakeControlsScene();
+    const scene = {
+      ...base,
+      leaving: false,
+      stalled: false,
+      header: { notice: vi.fn() },
+      hushAudio: vi.fn(),
+      setEventActive(this: typeof base) {
+        this.refreshRestButton();
+        this.refreshCardsButton();
+      },
+      setResultActive: vi.fn(),
+      setJobActive: vi.fn(),
+      setExamActive: vi.fn(),
+      setHandActive: vi.fn(),
+      showRoomError: LifeScene.prototype['showRoomError'],
+      onRoom: LifeScene.prototype['onRoom'],
+    };
+    const broken = { ...player('ひろ'), stats: null };
+    const rejected = {
+      ...base.room,
+      version: base.room.version + 1,
+      state: { ...stateOf(player('さくら')), players: [broken, player('さくら')], turn: 0 },
+    };
+
+    expect(() => scene.onRoom(rejected as never, true)).not.toThrow();
+
+    expect(scene.halted).toBe(true);
+    expect(scene.header.notice).toHaveBeenCalledWith('エラー');
+    expect(scene.hushAudio).toHaveBeenCalled();
+    expect([scene.restButton.interactive, scene.cardsButton.interactive]).toEqual([false, false]);
+  });
+});
+
 function fakePanelScene() {
   const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
   const button = () => ({

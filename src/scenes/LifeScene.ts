@@ -1107,7 +1107,7 @@ export class LifeScene extends Phaser.Scene {
       cardsButtonView(this.tableGate(), {
         seated: mine !== null,
         player: this.seatedPlayer(mine),
-        canUse: canUseCards(this.room, this.clientId),
+        canUse: () => canUseCards(this.room, this.clientId),
       }),
     );
   }
@@ -1123,7 +1123,7 @@ export class LifeScene extends Phaser.Scene {
       restButtonView(this.tableGate(), {
         player: this.seatedPlayer(this.myPlayerIndex()),
         tumbling: this.tumble.active,
-        canRest: canRestNow(this.room, this.clientId),
+        canRest: () => canRestNow(this.room, this.clientId),
       }),
     );
   }

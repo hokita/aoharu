@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { REST_STRESS_MIN } from '../core/life/board';
 import { START_STATS } from '../core/life/stats';
@@ -65,7 +65,11 @@ describe('restButtonView', () => {
   ) =>
     restButtonView(
       { ...open, ...gate },
-      { player: stressed(stress), tumbling: false, canRest: true, ...more },
+      {
+        player: stressed(stress),
+        tumbling: more.tumbling ?? false,
+        canRest: () => more.canRest ?? true,
+      },
     );
 
   it('stays off screen while there is too little stress to be worth shedding', () => {
@@ -85,8 +89,16 @@ describe('restButtonView', () => {
     expect(rest({ queued: 1 }, 90).live).toBe(false);
   });
 
+  it('never asks the rules while the table is held, which may hold a rejected state', () => {
+    const canRest = vi.fn(() => true);
+
+    restButtonView({ ...open, halted: true }, { player: stressed(90), tumbling: false, canRest });
+
+    expect(canRest).not.toHaveBeenCalled();
+  });
+
   it('keeps it off a spectator’s screen', () => {
-    expect(restButtonView(open, { player: null, tumbling: false, canRest: true })).toEqual({
+    expect(restButtonView(open, { player: null, tumbling: false, canRest: () => true })).toEqual({
       visible: false,
       live: false,
     });
@@ -97,7 +109,7 @@ describe('cardsButtonView', () => {
   const holding = { ...player('ひろ'), cards: ['boots', 'mischief'] };
 
   it('counts your hand and arms the button when cards can be used', () => {
-    expect(cardsButtonView(open, { seated: true, player: holding, canUse: true })).toEqual({
+    expect(cardsButtonView(open, { seated: true, player: holding, canUse: () => true })).toEqual({
       visible: true,
       count: '2まい',
       live: true,
@@ -105,20 +117,31 @@ describe('cardsButtonView', () => {
   });
 
   it('shows it dead when cards cannot be used, or anything holds the table', () => {
-    expect(cardsButtonView(open, { seated: true, player: holding, canUse: false }).live).toBe(
+    expect(cardsButtonView(open, { seated: true, player: holding, canUse: () => false }).live).toBe(
       false,
     );
     expect(
-      cardsButtonView({ ...open, covered: true }, { seated: true, player: holding, canUse: true })
-        .live,
+      cardsButtonView(
+        { ...open, covered: true },
+        { seated: true, player: holding, canUse: () => true },
+      ).live,
     ).toBe(false);
     expect(
-      cardsButtonView({ ...open, queued: 2 }, { seated: true, player: holding, canUse: true }).live,
+      cardsButtonView({ ...open, queued: 2 }, { seated: true, player: holding, canUse: () => true })
+        .live,
     ).toBe(false);
   });
 
+  it('never asks the rules while the table is held', () => {
+    const canUse = vi.fn(() => true);
+
+    cardsButtonView({ ...open, halted: true }, { seated: true, player: holding, canUse });
+
+    expect(canUse).not.toHaveBeenCalled();
+  });
+
   it('keeps it off a spectator’s screen', () => {
-    expect(cardsButtonView(open, { seated: false, player: null, canUse: true })).toEqual({
+    expect(cardsButtonView(open, { seated: false, player: null, canUse: () => true })).toEqual({
       visible: false,
       count: '',
       live: false,

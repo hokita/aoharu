@@ -33,19 +33,19 @@ export interface SideButtonView {
 
 export function cardsButtonView(
   gate: TableGate,
-  seat: { seated: boolean; player: Player | null; canUse: boolean },
+  seat: { seated: boolean; player: Player | null; canUse: () => boolean },
 ): Required<SideButtonView> {
   return {
     visible: seat.seated,
     count: seat.player === null ? '' : `${handOf(seat.player).length}まい`,
-    live: seat.seated && !held(gate) && seat.canUse,
+    live: seat.seated && !held(gate) && seat.canUse(),
   };
 }
 
 export function restButtonView(
   gate: TableGate,
-  seat: { player: Player | null; tumbling: boolean; canRest: boolean },
+  seat: { player: Player | null; tumbling: boolean; canRest: () => boolean },
 ): SideButtonView {
   const visible = seat.player !== null && seat.player.stats.stress >= REST_STRESS_MIN;
-  return { visible, live: visible && !held(gate) && !seat.tumbling && seat.canRest };
+  return { visible, live: visible && !held(gate) && !seat.tumbling && seat.canRest() };
 }
