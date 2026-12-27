@@ -16,26 +16,16 @@ import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { saveBest } from '../core/highScore';
-import {
-  GOAL_INDEX,
-  REST_STRESS_MIN,
-  STAGE_LENGTH,
-  STAGE_NAMES,
-  STAGES,
-  STALLED_SUFFIX,
-  STRESS_LIMIT,
-} from '../core/life/board';
+import { GOAL_INDEX, REST_STRESS_MIN, STAGE_NAMES, STAGES } from '../core/life/board';
 import { cardById, handOf } from '../core/life/cards';
 import {
-  EXAM_SUFFIX,
   examBarLine,
   examBarText,
   examRollText,
   FAILED_TEXT,
   PASSED_TEXT,
-  UNIVERSITY_STAGE,
 } from '../core/life/exam';
-import { BECAME_SUFFIX, CHOOSING_SUFFIX, jobById } from '../core/life/jobs';
+import { BECAME_SUFFIX, jobById } from '../core/life/jobs';
 import {
   applyAdvance,
   applyBuy,
@@ -55,25 +45,30 @@ import {
   playerIndexOf,
   type Room,
   resetRoom,
-  SEAT_COUNT,
   seatOfPlayer,
 } from '../core/life/room';
-import {
-  type LifeState,
-  mustChoose,
-  revealStep,
-  rollRoulette,
-  type TurnLog,
-} from '../core/life/state';
-import { STAT_KEYS, STAT_LABELS, type StatKey } from '../core/life/stats';
+import { type LifeState, revealStep, rollRoulette, type TurnLog } from '../core/life/state';
+import { STAT_LABELS } from '../core/life/stats';
 import { currentUid, roomBackend } from '../firebase';
-import { WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { buildBoard, type PhaserBoard } from '../ui/life/board/board';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
+import { buildHeader, type Header } from '../ui/life/hud/header';
+import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
+import { buildStatCard, type StatCard } from '../ui/life/hud/statCard';
+import {
+  CARDS_BUTTON_X,
+  REST_BUTTON_X,
+  SMALL_BUTTON_WIDTH,
+  SPIN_BUTTON_WIDTH,
+  SPIN_BUTTON_X,
+  SPIN_BUTTON_Y,
+  TURN_BUTTON_HEIGHT,
+} from '../ui/life/layout';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
-import { DIM, PANEL_FILL, STAT_COLUMNS, TEXT_STYLE } from '../ui/life/panelStyle';
+import { DIM, TEXT_STYLE } from '../ui/life/panelStyle';
 import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
 import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
 import { buildHandPanel, type HandPanel } from '../ui/life/panels/hand';
@@ -95,15 +90,11 @@ import {
 import { turnPlan } from '../ui/life/turnPlan';
 import { walkPath, walkToken } from '../ui/life/walk';
 import {
-  ACCENT,
   ACCENT_CSS,
   addPressEffect,
   BUTTON_LABEL_CSS,
   buttonTexture,
-  DAY_INK,
-  DAY_INK_CSS,
   DIM_FLOAT_CSS,
-  drawBackdrop,
   FLOAT_STROKE_CSS,
   floatStrokeWidth,
   makeButton,
@@ -118,72 +109,15 @@ import {
   signed,
   type TapPhase,
 } from '../ui/lifeEvent';
-import {
-  FEET_UNITS,
-  HEAD_CENTER_UNITS,
-  PAWN_HEIGHT,
-  PAWN_ORIGIN_X,
-  PAWN_ORIGIN_Y,
-  PAWN_SCALE,
-  tileAngle,
-  tileCenter,
-  tokenCenter,
-} from '../ui/lifeLayout';
+import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { tableStalled } from '../ui/lifeStall';
-import {
-  badgeTexture,
-  cssColor,
-  ensureLifeTextures,
-  ensureRoundedRect,
-  PAWN_TEXTURES,
-  tileTexture,
-  YOU_RING_ENDPOINT_SCALE,
-  YOU_RING_TEXTURES,
-} from '../ui/lifeTextures';
-import {
-  CARD_THEME,
-  HEART_THEME,
-  LIFE_ICON_FILES,
-  PAYDAY_THEME,
-  STAT_ICONS,
-  TIER_THEME,
-} from '../ui/lifeTheme';
-import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
+import { ensureLifeTextures } from '../ui/lifeTextures';
+import { LIFE_ICON_FILES } from '../ui/lifeTheme';
+import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
-export const CARD_STRESS_WARN_HEX = 0xcc4242;
-export const CARD_STRESS_WARN = cssColor(CARD_STRESS_WARN_HEX);
-
 const STALL_TICK = 1000;
-
-const YOU_RING_DIM = 0.45;
-const YOU_RING_PULSE = 780;
-
-const RIBBON_WIDTH = 54;
-const RIBBON_ALPHA = 0.38;
-
-const WORDMARK_X = 20;
-const WORDMARK_Y = 30;
-
-const STAGE_BANNER_Y = 66;
-const STAGE_BANNER_WIDTH = 200;
-const STAGE_BANNER_HEIGHT = 32;
-const STAGE_UNDERLINE_HEIGHT = 4;
-const STAGE_UNDERLINE_FILL = 0xef6f8e;
-
-const TURN_BANNER_Y = 122;
-const TURN_BANNER_WIDTH = 260;
-const TURN_BANNER_HEIGHT = 56;
-const PORTRAIT_RADIUS = 19;
-const PORTRAIT_X = WIDTH / 2 - TURN_BANNER_WIDTH / 2 + 16 + PORTRAIT_RADIUS;
-const PORTRAIT_Y = TURN_BANNER_Y;
-const PORTRAIT_SCALE = 1.4;
-const PORTRAIT_RING_WIDTH = 3;
-const TURN_TEXT_X =
-  (PORTRAIT_X + PORTRAIT_RADIUS + 12 + (WIDTH / 2 + TURN_BANNER_WIDTH / 2 - 16)) / 2;
-
 const STAGE_RETURN_DURATION = 300;
-
 const SHIELD_SPLASH = 'おまもりはつどう';
 const CARD_DRAWN_PREFIX = 'カードをひいた\n';
 const HAND_FULL_SPLASH = 'てもちがいっぱい';
@@ -191,33 +125,6 @@ const CARD_USED_SUFFIX = 'をつかった';
 const CARD_TARGET_ARROW = '→ ';
 const PAID_SPLASH_SUFFIX = 'に\nきゅうりょう';
 const REST_SPLASH_SUFFIX = 'はひとやすみ';
-
-const CARD_X = 210;
-export const CARD_Y = 715;
-const CARD_WIDTH = 380;
-export const CARD_HEIGHT = 120;
-const STAT_COLUMN_GAP = 126;
-const STAT_ROW_Y = [684, 739];
-const CARD_HINT_Y = 764;
-const STRESS_BAR_WIDTH = 38;
-const STRESS_BAR_HEIGHT = 6;
-const STAT_DISC_TINTS: Record<StatKey, number> = {
-  money: 0xf0b429,
-  smart: 0x5b9bd8,
-  beauty: 0xf07aa0,
-  art: 0xc08457,
-  sport: 0x5aab7a,
-  stress: 0x8a93b8,
-};
-const DISC_TINT_ALPHA = 0.16;
-
-export const SPIN_BUTTON_Y = 824;
-const SPIN_BUTTON_X = 120;
-const SPIN_BUTTON_WIDTH = 200;
-const CARDS_BUTTON_X = 270;
-const REST_BUTTON_X = 360;
-const SMALL_BUTTON_WIDTH = 80;
-export const TURN_BUTTON_HEIGHT = 62;
 
 export class LifeScene extends Phaser.Scene {
   private room: Room = createRoom();
@@ -234,17 +141,9 @@ export class LifeScene extends Phaser.Scene {
   private bgmWanted = true;
   private bgmTheme = -1;
 
-  private tokens!: Phaser.GameObjects.Image[];
-  private youRing!: Phaser.GameObjects.Image;
-  private backdropLayer!: Phaser.GameObjects.Container;
-  private boardLayer!: Phaser.GameObjects.Container;
-  private drawnStage = -1;
-  private stageText!: Phaser.GameObjects.Text;
-  private statTexts!: Record<StatKey, Phaser.GameObjects.Text>;
-  private stressBarFill!: Phaser.GameObjects.Rectangle;
-  private turnText!: Phaser.GameObjects.Text;
-  private turnPortrait!: Phaser.GameObjects.Image;
-  private turnPortraitRing!: Phaser.GameObjects.Arc;
+  private board!: PhaserBoard;
+  private header!: Header;
+  private statCard!: StatCard;
   private die!: LifeDie;
   private stalled = false;
   private stallTicker: Phaser.Time.TimerEvent | null = null;
@@ -301,40 +200,17 @@ export class LifeScene extends Phaser.Scene {
     this.stallTicker = null;
     this.bgmWanted = true;
     this.bgmTheme = -1;
-    this.drawnStage = -1;
     this.generation += 1;
 
     ensureLifeTextures(this);
-    this.backdropLayer = this.add.container(0, 0);
-    this.drawBoardChrome();
-    this.boardLayer = this.add.container(0, 0);
-    this.paintStage(0);
-    this.buildHeader();
-    this.buildStatCard();
+    this.board = buildBoard(this, (player) => seatOfPlayer(this.room, player) ?? player);
+    this.board.paint(0);
+    this.header = buildHeader(this);
+    const hud = buildStatCard(this, () => this.setStatusActive(true));
+    this.statCard = hud.statCard;
+    this.statusButton = hud.statusButton;
 
     this.die = new LifeDie(this, (tones) => this.cue(tones));
-
-    this.youRing = this.add
-      .image(tileCenter(0).x, tileCenter(0).y, YOU_RING_TEXTURES[0])
-      .setDepth(9)
-      .setVisible(false);
-    this.tweens.add({
-      targets: this.youRing,
-      alpha: YOU_RING_DIM,
-      duration: YOU_RING_PULSE,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-
-    const start = tokenCenter(0, 0);
-    this.tokens = Array.from({ length: SEAT_COUNT }, () =>
-      this.add
-        .image(start.x, start.y, PAWN_TEXTURES[0])
-        .setOrigin(PAWN_ORIGIN_X, PAWN_ORIGIN_Y)
-        .setDepth(10)
-        .setVisible(false),
-    );
 
     const spin = makeButton(
       this,
@@ -419,7 +295,7 @@ export class LifeScene extends Phaser.Scene {
     });
     this.setSpinMode('disabled');
 
-    this.turnText.setFontSize(20).setText(SIGNING_IN_TEXT);
+    this.header.notice(SIGNING_IN_TEXT);
     const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
       this.clientId = uid;
     });
@@ -473,234 +349,6 @@ export class LifeScene extends Phaser.Scene {
     this.bgmWanted = false;
     this.bgmTheme = -1;
     stopBgm();
-  }
-
-  private drawBoardChrome(): void {
-    const ribbon = this.add.graphics();
-    ribbon.lineStyle(RIBBON_WIDTH, 0xffffff, RIBBON_ALPHA);
-    ribbon.beginPath();
-    const first = tileCenter(0);
-    ribbon.moveTo(first.x, first.y);
-    for (let index = 1; index < STAGE_LENGTH; index++) {
-      const { x, y } = tileCenter(index);
-      ribbon.lineTo(x, y);
-    }
-    ribbon.strokePath();
-    ribbon.fillStyle(0xffffff, RIBBON_ALPHA);
-    ribbon.fillCircle(first.x, first.y, RIBBON_WIDTH / 2);
-    const last = tileCenter(STAGE_LENGTH - 1);
-    ribbon.fillCircle(last.x, last.y, RIBBON_WIDTH / 2);
-
-    const goal = tileCenter(GOAL_INDEX);
-    const glow = this.add.circle(goal.x, goal.y, 52, ACCENT, 0.1);
-    this.tweens.add({
-      targets: glow,
-      alpha: { from: 0.05, to: 0.16 },
-      duration: 900,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-  }
-
-  private paintStage(stage: number): void {
-    if (this.drawnStage === stage) return;
-    this.drawnStage = stage;
-    this.backdropLayer.removeAll(true);
-    this.backdropLayer.add(drawBackdrop(this, stage));
-    this.boardLayer.removeAll(true);
-
-    STAGES[stage].board.forEach((square, index) => {
-      const { x, y } = tileCenter(index);
-
-      this.boardLayer.add(
-        this.add
-          .image(
-            x,
-            y,
-            tileTexture(
-              square.card
-                ? 'card'
-                : square.heart
-                  ? 'heart'
-                  : square.payday
-                    ? 'payday'
-                    : (square.tier ?? (index === 0 ? 'start' : 'goal')),
-            ),
-          )
-          .setRotation(tileAngle(index)),
-      );
-      const dress = square.tier
-        ? TIER_THEME[square.tier]
-        : square.heart
-          ? HEART_THEME
-          : square.card
-            ? CARD_THEME
-            : square.payday
-              ? PAYDAY_THEME
-              : null;
-      if (dress) {
-        const key = square.tier ?? (square.heart ? 'heart' : square.card ? 'card' : 'payday');
-        this.boardLayer.add(this.add.image(x, y, badgeTexture(key)));
-        this.boardLayer.add(
-          this.add.image(x, y, dress.icon).setDisplaySize(28, 28).setTint(dress.iconTint),
-        );
-      } else {
-        this.boardLayer.add(
-          this.add
-            .text(x, y, square.label, {
-              ...TEXT_STYLE,
-              fontSize: '13px',
-              align: 'center',
-              wordWrap: { width: 64 },
-            })
-            .setOrigin(0.5),
-        );
-      }
-    });
-  }
-
-  private buildHeader(): void {
-    this.add
-      .text(WORDMARK_X, WORDMARK_Y, '青春', { ...TEXT_STYLE, fontSize: '26px', fontStyle: 'bold' })
-      .setOrigin(0, 0.5);
-
-    this.add.rectangle(
-      WIDTH / 2,
-      STAGE_BANNER_Y + STAGE_BANNER_HEIGHT / 2,
-      STAGE_BANNER_WIDTH,
-      STAGE_UNDERLINE_HEIGHT,
-      STAGE_UNDERLINE_FILL,
-    );
-    this.add.image(
-      WIDTH / 2,
-      STAGE_BANNER_Y,
-      ensureRoundedRect(
-        this,
-        'life-header-stage-banner',
-        STAGE_BANNER_WIDTH,
-        STAGE_BANNER_HEIGHT,
-        10,
-        {
-          fill: PANEL_FILL,
-          raised: false,
-        },
-      ),
-    );
-    this.stageText = this.add
-      .text(WIDTH / 2, STAGE_BANNER_Y, STAGE_NAMES[0], { ...TEXT_STYLE, fontSize: '15px' })
-      .setOrigin(0.5);
-
-    this.add.image(
-      WIDTH / 2,
-      TURN_BANNER_Y,
-      ensureRoundedRect(
-        this,
-        'life-header-turn-banner',
-        TURN_BANNER_WIDTH,
-        TURN_BANNER_HEIGHT,
-        14,
-        {
-          fill: PANEL_FILL,
-          raised: false,
-        },
-      ),
-    );
-    this.turnPortrait = this.add
-      .image(PORTRAIT_X, PORTRAIT_Y, PAWN_TEXTURES[0])
-      .setOrigin(
-        0.5,
-        (PAWN_HEIGHT - FEET_UNITS * PAWN_SCALE - HEAD_CENTER_UNITS * PAWN_SCALE) / PAWN_HEIGHT,
-      )
-      .setScale(PORTRAIT_SCALE);
-    const portraitMask = this.add.graphics().setVisible(false);
-    portraitMask.fillStyle(0xffffff);
-    portraitMask.fillCircle(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_RADIUS);
-    this.turnPortrait.setMask(portraitMask.createGeometryMask());
-    this.turnPortraitRing = this.add.circle(
-      PORTRAIT_X,
-      PORTRAIT_Y,
-      PORTRAIT_RADIUS + PORTRAIT_RING_WIDTH / 2,
-    );
-    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[0]);
-
-    this.turnText = this.add
-      .text(TURN_TEXT_X, TURN_BANNER_Y, '', { ...TEXT_STYLE, fontSize: '20px', align: 'center' })
-      .setOrigin(0.5);
-  }
-
-  private updateTurnPortrait(player: number): void {
-    const seat = seatOfPlayer(this.room, player) ?? player;
-    this.turnPortrait.setTexture(PAWN_TEXTURES[seat]);
-    this.turnPortraitRing.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[seat]);
-  }
-
-  private buildStatCard(): void {
-    const shadowKey = ensureRoundedRect(this, 'life-card-shadow', CARD_WIDTH, CARD_HEIGHT, 20, {
-      fill: 0x0d1730,
-      shadow: false,
-    });
-    this.add.image(CARD_X, CARD_Y + 4, shadowKey).setAlpha(0.16);
-    const cardKey = ensureRoundedRect(this, 'life-card', CARD_WIDTH, CARD_HEIGHT, 20, {
-      fill: 0xffffff,
-      stroke: 0xe4e9f0,
-      shadow: false,
-    });
-    const card = this.add.image(CARD_X, CARD_Y, cardKey);
-
-    const discKey = ensureRoundedRect(this, 'life-stat-disc', 32, 32, 16, {
-      fill: 0xffffff,
-      shadow: false,
-    });
-
-    const texts = {} as Record<StatKey, Phaser.GameObjects.Text>;
-    STAT_KEYS.forEach((key, index) => {
-      const column = index % STAT_COLUMNS;
-      const x = CARD_X + (column - (STAT_COLUMNS - 1) / 2) * STAT_COLUMN_GAP;
-      const y = STAT_ROW_Y[Math.floor(index / STAT_COLUMNS)];
-
-      this.add
-        .image(x - 40, y, discKey)
-        .setTint(STAT_DISC_TINTS[key])
-        .setAlpha(DISC_TINT_ALPHA);
-      this.add
-        .image(x - 40, y, STAT_ICONS[key])
-        .setDisplaySize(17, 17)
-        .setTint(STAT_DISC_TINTS[key]);
-      this.add
-        .text(x - 16, y - 12, STAT_LABELS[key], {
-          ...TEXT_STYLE,
-          fontSize: '11px',
-          color: DIM,
-        })
-        .setOrigin(0, 0.5);
-      texts[key] = this.add
-        .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: '15px', color: DAY_INK_CSS })
-        .setOrigin(0, 0.5);
-
-      if (key === 'stress') {
-        this.add
-          .rectangle(x + 24, y + 9, STRESS_BAR_WIDTH, STRESS_BAR_HEIGHT, 0xe4e9f0)
-          .setOrigin(0, 0.5);
-        this.stressBarFill = this.add
-          .rectangle(x + 24, y + 9, 0, STRESS_BAR_HEIGHT, DAY_INK)
-          .setOrigin(0, 0.5);
-      }
-    });
-
-    this.statTexts = texts;
-
-    this.statusButton = card
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.setStatusActive(true));
-
-    this.add
-      .text(CARD_X, CARD_HINT_Y, 'タップでみんなのステータス', {
-        ...TEXT_STYLE,
-        fontSize: '11px',
-        color: DIM,
-      })
-      .setOrigin(0.5);
   }
 
   private onRoom(room: Room | null, moved: boolean): void {
@@ -759,7 +407,7 @@ export class LifeScene extends Phaser.Scene {
     this.setJobActive(false);
     this.setExamActive(false);
     this.setHandActive(false);
-    this.turnText.setFontSize(20).setText('エラー');
+    this.header.notice('エラー');
     this.cancelTumble();
     this.setSpinMode('disabled');
     this.hushAudio();
@@ -772,7 +420,7 @@ export class LifeScene extends Phaser.Scene {
     this.setJobActive(false);
     this.setExamActive(false);
     this.setHandActive(false);
-    this.turnText.setFontSize(20).setText('せつぞくできません');
+    this.header.notice('せつぞくできません');
     this.cancelTumble();
     this.setSpinMode('disabled');
     this.hushAudio();
@@ -844,23 +492,23 @@ export class LifeScene extends Phaser.Scene {
 
   private playWalk(log: TurnLog, state: LifeState, done: () => void): void {
     const walkStage = log.advancedFrom ?? state.stage;
-    const stageStale = this.drawnStage !== walkStage;
+    const stageStale = this.board.stage !== walkStage;
     if (stageStale) {
-      this.paintStage(walkStage);
-      this.stageText.setText(STAGE_NAMES[walkStage]);
+      this.board.paint(walkStage);
+      this.header.showStage(STAGE_NAMES[walkStage]);
     }
 
     if (log.advancedFrom !== null) {
       state.players.forEach((_, index) => {
         const at = index === log.player ? log.from : GOAL_INDEX;
         const spot = tokenCenter(at, index);
-        this.tokens[index].setPosition(spot.x, spot.y);
+        this.board.tokens[index].setPosition(spot.x, spot.y);
         if (index === this.myPlayerIndex()) this.showYouRing(at);
       });
     } else if (stageStale) {
       this.syncTokens(state);
       const start = tokenCenter(log.from, log.player);
-      this.tokens[log.player].setPosition(start.x, start.y);
+      this.board.tokens[log.player].setPosition(start.x, start.y);
       if (log.player === this.myPlayerIndex()) this.showYouRing(log.from);
     }
 
@@ -875,36 +523,11 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private syncTokens(state: LifeState): void {
-    state.players.forEach((player, index) => {
-      const { x, y } = tokenCenter(player.position, index);
-      this.tokens[index]
-        .setTexture(PAWN_TEXTURES[seatOfPlayer(this.room, index) ?? index])
-        .setPosition(x, y)
-        .setVisible(true);
-    });
-    for (let index = state.players.length; index < SEAT_COUNT; index++) {
-      this.tokens[index].setVisible(false);
-    }
-    const mine = this.myPlayerIndex();
-    this.showYouRing(
-      mine !== null && mine < state.players.length ? state.players[mine].position : null,
-    );
+    this.board.placeTokens(state, this.myPlayerIndex());
   }
 
   private showYouRing(square: number | null): void {
-    const mine = this.myPlayerIndex();
-    if (square === null || mine === null) {
-      this.youRing.setVisible(false);
-      return;
-    }
-
-    const { x, y } = tileCenter(square);
-    this.youRing
-      .setPosition(x, y)
-      .setRotation(tileAngle(square))
-      .setScale(square === 0 || square === GOAL_INDEX ? YOU_RING_ENDPOINT_SCALE : 1)
-      .setTexture(YOU_RING_TEXTURES[seatOfPlayer(this.room, mine) ?? mine])
-      .setVisible(true);
+    this.board.showYouRing(square, this.myPlayerIndex());
   }
 
   private renderAll(state: LifeState): void {
@@ -937,20 +560,7 @@ export class LifeScene extends Phaser.Scene {
   private renderStats(): void {
     const state = this.state;
     if (state === null) return;
-
-    const mine = this.myPlayerIndex();
-    const index =
-      mine !== null && mine < state.players.length ? mine : (state.last?.player ?? state.turn);
-    const { stats } = state.players[index];
-    for (const key of STAT_KEYS) {
-      this.statTexts[key].setText(`${stats[key]}`);
-    }
-    this.statTexts.stress.setColor(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN : DAY_INK_CSS);
-    const stressRatio = Math.max(0, Math.min(1, stats.stress / STRESS_LIMIT));
-    this.stressBarFill
-      .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
-      .setFillStyle(stats.stress >= STRESS_LIMIT ? CARD_STRESS_WARN_HEX : DAY_INK);
-
+    this.statCard.render(statCardView(state, this.myPlayerIndex()));
     if (this.status.panel.visible) this.renderStatus();
   }
 
@@ -961,14 +571,9 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private renderStage(state: LifeState): void {
-    this.paintStage(state.stage);
+    this.board.paint(state.stage);
     this.syncBgm(state.stage);
-    const mine = this.myPlayerIndex();
-    const job =
-      mine !== null && mine < state.players.length ? jobById(state.players[mine].job) : null;
-    this.stageText.setText(
-      job ? `${STAGE_NAMES[state.stage]}・${job.label}` : STAGE_NAMES[state.stage],
-    );
+    this.header.showStage(stageTitle(state, this.myPlayerIndex()));
   }
 
   private waitingOn(state: LifeState): number {
@@ -994,58 +599,16 @@ export class LifeScene extends Phaser.Scene {
     this.renderTurn();
   }
 
-  private renderStalledBanner(state: LifeState): void {
-    const waited = state.players[this.waitingOn(state)]?.name ?? '';
-    this.turnText.setFontSize(14);
-    repaintText(this.turnText, `${waited}${STALLED_SUFFIX}`);
-  }
-
   private renderTurn(): void {
     const state = this.state;
     if (state === null) return;
-
-    this.updateTurnPortrait(this.stalled ? this.waitingOn(state) : state.turn);
-
-    if (this.myPlayerIndex() === null) {
-      if (this.stalled) {
-        this.renderStalledBanner(state);
-        return;
-      }
-      this.turnText.setFontSize(20).setText('かんせん中');
-      return;
-    }
-    if (this.stalled) {
-      this.renderStalledBanner(state);
-      return;
-    }
-    const examinee = state.players[state.turn];
-    if (
-      !state.finished &&
-      state.stage === UNIVERSITY_STAGE &&
-      examinee?.graduated == null &&
-      playerIndexOf(this.room, this.clientId) !== state.turn
-    ) {
-      this.turnText.setFontSize(14);
-      repaintText(this.turnText, `${examinee.name}${EXAM_SUFFIX}`);
-      return;
-    }
-    const chooser = state.players[state.turn];
-    if (
-      mustChoose(state) &&
-      chooser != null &&
-      playerIndexOf(this.room, this.clientId) !== state.turn
-    ) {
-      this.turnText.setFontSize(14);
-      repaintText(this.turnText, `${chooser.name}${CHOOSING_SUFFIX}`);
-      return;
-    }
-    this.turnText.setFontSize(20);
-    repaintText(
-      this.turnText,
-      playerIndexOf(this.room, this.clientId) === state.turn
-        ? 'あなたのばん'
-        : `${state.players[state.turn].name} のばん`,
-    );
+    const banner = turnBanner({
+      state,
+      me: this.myPlayerIndex(),
+      stalled: this.stalled,
+      waitingOn: this.waitingOn(state),
+    });
+    this.header.showTurn(banner, seatOfPlayer(this.room, banner.portrait) ?? banner.portrait);
   }
 
   private commitOrRestore(next: Room, restore: () => void): void {
@@ -1109,7 +672,7 @@ export class LifeScene extends Phaser.Scene {
       },
       land: () => this.cue(LAND),
     };
-    walkToken(this, this.tokens[player], walkPath(from, to, player), hooks, done);
+    walkToken(this, this.board.tokens[player], walkPath(from, to, player), hooks, done);
   }
 
   private reveal(log: TurnLog, state: LifeState, done: () => void): void {
@@ -1241,9 +804,9 @@ export class LifeScene extends Phaser.Scene {
   private returnHome(state: LifeState): void {
     this.renderStage(state);
     const home = tileCenter(0);
-    this.youRing.setRotation(tileAngle(0));
+    this.board.ring.setRotation(tileAngle(0));
     this.tweens.add({
-      targets: this.youRing,
+      targets: this.board.ring,
       x: home.x,
       y: home.y,
       duration: STAGE_RETURN_DURATION,
@@ -1252,7 +815,7 @@ export class LifeScene extends Phaser.Scene {
     state.players.forEach((_, index) => {
       const { x, y } = tokenCenter(0, index);
       this.tweens.add({
-        targets: this.tokens[index],
+        targets: this.board.tokens[index],
         x,
         y,
         duration: STAGE_RETURN_DURATION,

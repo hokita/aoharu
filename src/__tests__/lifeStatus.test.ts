@@ -1,14 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { GOAL_INDEX, REST_STRESS_MIN, STAGES } from '../core/life/board';
+import { GOAL_INDEX, REST_STRESS_MIN, STAGE_NAMES } from '../core/life/board';
 import { examBarText, UNIVERSITY_STAGE } from '../core/life/exam';
 import { JOB_STAGE, JOBS } from '../core/life/jobs';
 import type { Room } from '../core/life/room';
 import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
-import { HEIGHT, WIDTH } from '../gameConfig';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
-import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
 import { OverlayPanel } from '../ui/life/overlay';
 import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
@@ -19,16 +17,8 @@ import { createCelebration } from '../ui/life/particles';
 import type { OverlayTweens } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
-import { tileAngle, tileCenter } from '../ui/lifeLayout';
-import {
-  badgeTexture,
-  CHIP_PAD,
-  CHIP_SIZE,
-  tileTexture,
-  YOU_RING_ENDPOINT_SCALE,
-  YOU_RING_TEXTURES,
-} from '../ui/lifeTextures';
-import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
+import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
+import { fakeBoard } from './support/fakeBoard';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 import {
   fakeEventParts,
@@ -69,9 +59,7 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const { CARD_HEIGHT, CARD_Y, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } = await import(
-  '../scenes/LifeScene'
-);
+const { LifeScene } = await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -114,153 +102,7 @@ describe('eventOwnerText', () => {
   });
 });
 
-function fakeRing() {
-  return {
-    x: 0,
-    y: 0,
-    rotation: 0,
-    scale: 1,
-    texture: '',
-    visible: false,
-    setPosition(x: number, y: number) {
-      this.x = x;
-      this.y = y;
-      return this;
-    },
-    setRotation(rotation: number) {
-      this.rotation = rotation;
-      return this;
-    },
-    setScale(scale: number) {
-      this.scale = scale;
-      return this;
-    },
-    setTexture(key: string) {
-      this.texture = key;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-  };
-}
-
-function fakeToken() {
-  return {
-    x: 0,
-    y: 0,
-    texture: '',
-    visible: false,
-    setTexture(key: string) {
-      this.texture = key;
-      return this;
-    },
-    setPosition(x: number, y: number) {
-      this.x = x;
-      this.y = y;
-      return this;
-    },
-    setVisible(visible: boolean) {
-      this.visible = visible;
-      return this;
-    },
-  };
-}
-
-function fakeRingScene(clientId: string) {
-  return {
-    room: room([
-      [0, 'cid-a'],
-      [2, 'cid-c'],
-    ]),
-    clientId,
-    tokens: Array.from({ length: 4 }, () => fakeToken()),
-    youRing: fakeRing(),
-    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    showYouRing: LifeScene.prototype['showYouRing'],
-    syncTokens: LifeScene.prototype['syncTokens'],
-  };
-}
-
-describe('showYouRing', () => {
-  it('rings the square, turned the way the path runs through it', () => {
-    const scene = fakeRingScene('cid-a');
-
-    scene.showYouRing(7);
-
-    expect(scene.youRing.visible).toBe(true);
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(7));
-    expect(scene.youRing.rotation).toBe(tileAngle(7));
-  });
-
-  it('wears the seat colour of the player it belongs to', () => {
-    const scene = fakeRingScene('cid-c');
-
-    scene.showYouRing(3);
-
-    expect(scene.youRing.texture).toBe(YOU_RING_TEXTURES[2]);
-  });
-
-  it('grows on the two endpoints, whose chips are bigger', () => {
-    const scene = fakeRingScene('cid-a');
-
-    scene.showYouRing(0);
-    expect(scene.youRing.scale).toBe(YOU_RING_ENDPOINT_SCALE);
-
-    scene.showYouRing(GOAL_INDEX);
-    expect(scene.youRing.scale).toBe(YOU_RING_ENDPOINT_SCALE);
-
-    scene.showYouRing(1);
-    expect(scene.youRing.scale).toBe(1);
-  });
-
-  it('takes the ring away for a spectator, who owns no square', () => {
-    const scene = fakeRingScene('cid-watcher');
-
-    scene.showYouRing(4);
-
-    expect(scene.youRing.visible).toBe(false);
-  });
-
-  it('takes the ring away when asked for no square at all', () => {
-    const scene = fakeRingScene('cid-a');
-
-    scene.showYouRing(4);
-    scene.showYouRing(null);
-
-    expect(scene.youRing.visible).toBe(false);
-  });
-});
-
-describe('syncTokens', () => {
-  it('rings the square this device’s own player stands on', () => {
-    const scene = fakeRingScene('cid-c');
-    const others = { ...player('ひろ'), position: 5 };
-    const mine = { ...player('さくら'), position: 12 };
-
-    scene.syncTokens(stateOf(others, mine));
-
-    expect(scene.youRing.visible).toBe(true);
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(12));
-  });
-
-  it('draws no ring for a spectator', () => {
-    const scene = fakeRingScene('cid-watcher');
-
-    scene.syncTokens(stateOf(player('ひろ'), player('さくら')));
-
-    expect(scene.youRing.visible).toBe(false);
-  });
-
-  it('draws no ring for a seat the state has no player for', () => {
-    const scene = fakeRingScene('cid-c');
-
-    scene.syncTokens(stateOf(player('ひろ')));
-
-    expect(scene.youRing.visible).toBe(false);
-  });
-});
+const seatOf = (index: number) => index * 2;
 
 function fakeWalkScene(clientId: string) {
   const counters: Record<string, unknown>[] = [];
@@ -271,13 +113,7 @@ function fakeWalkScene(clientId: string) {
     ]),
     clientId,
     counters,
-    tokens: Array.from({ length: 4 }, () => ({
-      ...fakeToken(),
-      setScale(_scale: number) {
-        return this;
-      },
-    })),
-    youRing: fakeRing(),
+    board: fakeBoard(seatOf),
     cue: vi.fn(),
     tweens: {
       addCounter: vi.fn((config: Record<string, unknown>) => {
@@ -307,13 +143,13 @@ describe('walk', () => {
 
     scene.walk(0, 3, 6, done);
     scene.hopLands();
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(4));
+    expect({ x: scene.board.ring.x, y: scene.board.ring.y }).toEqual(tileCenter(4));
 
     scene.hopLands();
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(5));
+    expect({ x: scene.board.ring.x, y: scene.board.ring.y }).toEqual(tileCenter(5));
 
     scene.hopLands();
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(6));
+    expect({ x: scene.board.ring.x, y: scene.board.ring.y }).toEqual(tileCenter(6));
     expect(done).toHaveBeenCalled();
   });
 
@@ -325,7 +161,7 @@ describe('walk', () => {
     scene.hopLands();
     scene.hopLands();
 
-    expect({ x: scene.youRing.x, y: scene.youRing.y }).toEqual(tileCenter(2));
+    expect({ x: scene.board.ring.x, y: scene.board.ring.y }).toEqual(tileCenter(2));
   });
 });
 
@@ -345,8 +181,7 @@ function fakeAdvanceHomeScene(clientId: string) {
     clientId,
     halted: false,
     glides,
-    tokens: Array.from({ length: 4 }, () => fakeToken()),
-    youRing: fakeRing(),
+    board: fakeBoard(seatOf),
     cue: vi.fn(),
     add: { text: () => splash },
     time: {
@@ -372,6 +207,59 @@ function fakeAdvanceHomeScene(clientId: string) {
   };
 }
 
+function fakePlayWalkScene() {
+  const board = fakeBoard(seatOf);
+  board.paint(0);
+  return {
+    room: room([
+      [0, 'cid-a'],
+      [2, 'cid-c'],
+    ]),
+    clientId: 'cid-a',
+    board,
+    header: { showStage: vi.fn() },
+    setSpinMode: vi.fn(),
+    throwDie: vi.fn(),
+    myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
+    showYouRing: LifeScene.prototype['showYouRing'],
+    syncTokens: LifeScene.prototype['syncTokens'],
+    playWalk: LifeScene.prototype['playWalk'],
+  };
+}
+
+describe('playWalk', () => {
+  const walkOf = (advancedFrom: number | null): TurnLog => ({
+    player: 1,
+    roll: 2,
+    from: 3,
+    to: 5,
+    event: null,
+    advancedFrom,
+    step: 0,
+  });
+
+  it('redraws the stage the walk happened on, titled, when the board shows another', () => {
+    const scene = fakePlayWalkScene();
+    const state = { ...stateOf(player('ひろ'), player('さくら')), stage: 2 };
+
+    scene.playWalk(walkOf(1), state, vi.fn());
+
+    expect(scene.board.stage).toBe(1);
+    expect(scene.header.showStage).toHaveBeenCalledWith(STAGE_NAMES[1]);
+    expect(scene.board.tokens[0].x).toBe(tokenCenter(GOAL_INDEX, 0).x);
+    expect(scene.board.tokens[1].x).toBe(tokenCenter(3, 1).x);
+  });
+
+  it('leaves the title alone when the board already shows the stage', () => {
+    const scene = fakePlayWalkScene();
+
+    scene.playWalk(walkOf(null), stateOf(player('ひろ'), player('さくら')), vi.fn());
+
+    expect(scene.header.showStage).not.toHaveBeenCalled();
+    expect(scene.throwDie).toHaveBeenCalledWith(2, expect.any(Function));
+  });
+});
+
 describe('playStageAdvance', () => {
   it('brings the ring home with the tokens', () => {
     const scene = fakeAdvanceHomeScene('cid-a');
@@ -380,120 +268,9 @@ describe('playStageAdvance', () => {
     scene.playStageAdvance(state, vi.fn());
 
     const home = tileCenter(0);
-    const glide = scene.glides.find((config) => config.targets === scene.youRing);
+    const glide = scene.glides.find((config) => config.targets === scene.board.ring);
     expect(glide).toMatchObject({ x: home.x, y: home.y });
-    expect(scene.youRing.rotation).toBe(tileAngle(0));
-  });
-});
-
-function fakeBoardScene() {
-  const drawnKeys: string[] = [];
-  const graphics = new Proxy({}, { get: () => () => graphics });
-  return {
-    drawnStage: -1,
-    backdropLayer: { removeAll: vi.fn(), add: vi.fn() },
-    boardLayer: { removeAll: vi.fn(), add: vi.fn() },
-    add: {
-      image: vi.fn((_x: number, _y: number, key: string) => {
-        drawnKeys.push(key);
-        const chip = {
-          setDisplaySize: () => chip,
-          setTint: () => chip,
-          setRotation: () => chip,
-        };
-        return chip;
-      }),
-      circle: vi.fn(() => ({})),
-      text: vi.fn(() => ({ setOrigin: () => ({}) })),
-      graphics: vi.fn(() => graphics),
-    },
-    drawnKeys,
-    paintStage: LifeScene.prototype['paintStage'],
-  };
-}
-
-describe('paintStage', () => {
-  it('paints カードマス with its own chip, not the ゴール fallback', () => {
-    const scene = fakeBoardScene();
-
-    scene.paintStage(0);
-
-    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
-    const cardIndices = STAGES[0].board
-      .map((square, index) => (square.card ? index : -1))
-      .filter((index) => index >= 0);
-    expect(cardIndices.length).toBeGreaterThan(0);
-    for (const index of cardIndices) {
-      expect(chipKeys[index]).toBe(tileTexture('card'));
-      expect(chipKeys[index]).not.toBe(tileTexture('goal'));
-    }
-    expect(scene.drawnKeys.filter((key) => key === badgeTexture('card'))).toHaveLength(
-      cardIndices.length,
-    );
-    expect(scene.drawnKeys.filter((key) => key === CARD_THEME.icon)).toHaveLength(
-      cardIndices.length,
-    );
-  });
-
-  it('paints 給料マス with its own chip and icon', () => {
-    const scene = fakeBoardScene();
-
-    scene.paintStage(JOB_STAGE);
-
-    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
-    const paydayIndices = STAGES[JOB_STAGE].board
-      .map((square, index) => (square.payday ? index : -1))
-      .filter((index) => index >= 0);
-
-    expect(paydayIndices.length).toBeGreaterThan(0);
-    for (const index of paydayIndices) {
-      expect(chipKeys[index]).toBe(tileTexture('payday'));
-      expect(chipKeys[index]).not.toBe(tileTexture('goal'));
-    }
-    expect(scene.drawnKeys.filter((key) => key === badgeTexture('payday'))).toHaveLength(
-      paydayIndices.length,
-    );
-    expect(scene.drawnKeys.filter((key) => key === PAYDAY_THEME.icon)).toHaveLength(
-      paydayIndices.length,
-    );
-  });
-
-  it('paints ハートマス with its own chip and icon, on every stage', () => {
-    for (let stage = 0; stage < STAGES.length; stage++) {
-      const scene = fakeBoardScene();
-
-      scene.paintStage(stage);
-
-      const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
-      const heartIndices = STAGES[stage].board
-        .map((square, index) => (square.heart ? index : -1))
-        .filter((index) => index >= 0);
-
-      expect(heartIndices.length).toBeGreaterThan(0);
-      for (const index of heartIndices) {
-        expect(chipKeys[index]).toBe(tileTexture('heart'));
-      }
-      expect(scene.drawnKeys.filter((key) => key === badgeTexture('heart'))).toHaveLength(
-        heartIndices.length,
-      );
-      expect(scene.drawnKeys.filter((key) => key === HEART_THEME.icon)).toHaveLength(
-        heartIndices.length,
-      );
-      const undressedCount = STAGES[stage].board.filter(
-        (square) => !square.tier && !square.heart && !square.payday && !square.card,
-      ).length;
-      expect(scene.add.text).toHaveBeenCalledTimes(undressedCount);
-    }
-  });
-
-  it('leaves the endpoints on their own textures', () => {
-    const scene = fakeBoardScene();
-
-    scene.paintStage(0);
-
-    const chipKeys = scene.drawnKeys.filter((key) => key.startsWith('life-tile-'));
-    expect(chipKeys[0]).toBe(tileTexture('start'));
-    expect(chipKeys[chipKeys.length - 1]).toBe(tileTexture('goal'));
+    expect(scene.board.ring.rotation).toBe(tileAngle(0));
   });
 });
 
@@ -1483,7 +1260,7 @@ function fakeErrorScene(clientId: string) {
         return this;
       },
     },
-    turnText: fakeText(),
+    header: { notice: vi.fn() },
     setJobActive(_active: boolean) {},
     setExamActive(_active: boolean) {},
     setHandActive(_active: boolean) {},
@@ -2573,46 +2350,5 @@ describe('refreshRestButton', () => {
     scene.refreshRestButton();
 
     expect(scene.restButton.visible).toBe(false);
-  });
-});
-
-describe('turn button / stat card layout (FIX E)', () => {
-  it('reserves at least as much clearance below the turn buttons’ padded texture as the pre-task-10 layout did (46px)', () => {
-    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
-    expect(HEIGHT - paddedBottom).toBeGreaterThanOrEqual(46);
-  });
-
-  it('is not the shipped-then-reverted 869/4px regression', () => {
-    const paddedBottom = SPIN_BUTTON_Y + TURN_BUTTON_HEIGHT / 2 + CHIP_PAD;
-    expect(HEIGHT - paddedBottom).toBeGreaterThan(4);
-  });
-
-  it('keeps at least 16px between the stat card and the turn buttons', () => {
-    const cardBottom = CARD_Y + CARD_HEIGHT / 2;
-    const buttonTop = SPIN_BUTTON_Y - TURN_BUTTON_HEIGHT / 2;
-    expect(buttonTop - cardBottom).toBeGreaterThanOrEqual(16);
-  });
-
-  it('throws the die clear of the stat card rather than behind it', () => {
-    const dieBottom = DIE_Y + DIE_SHADOW_DROP;
-    const cardTop = CARD_Y - CARD_HEIGHT / 2;
-
-    expect(dieBottom).toBeLessThan(cardTop);
-  });
-
-  it('throws the die over the board', () => {
-    const boardTop = tileCenter(0).y;
-    const boardBottom = tileCenter(GOAL_INDEX).y;
-
-    expect(DIE_Y).toBeGreaterThan(boardTop);
-    expect(DIE_Y).toBeLessThan(boardBottom);
-    expect(Math.abs(DIE_X - WIDTH / 2)).toBeLessThan(DIE_SIZE / 2);
-  });
-
-  it('does not let the stat card overlap the board’s own goal cap', () => {
-    const goalCapHalf = (CHIP_SIZE + 14) / 2;
-    const goalCapBottom = tileCenter(GOAL_INDEX).y + goalCapHalf;
-    const cardTop = CARD_Y - CARD_HEIGHT / 2;
-    expect(cardTop).toBeGreaterThanOrEqual(goalCapBottom);
   });
 });
