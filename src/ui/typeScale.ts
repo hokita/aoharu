@@ -7,6 +7,8 @@ export const TYPE = {
   hero: 48,
 } as const;
 
-export function px(size: number): string {
+export type TypeStep = (typeof TYPE)[keyof typeof TYPE];
+
+export function px(size: TypeStep): string {
   return `${size}px`;
 }

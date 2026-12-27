@@ -4,6 +4,7 @@ import { currentUid, roomBackendFor } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
+import { addLifeHeading } from '../ui/life/lifeHeading';
 import { RoomController } from '../ui/life/roomController';
 import { roomCodeLabel, roomRouteOf } from '../ui/life/roomRoute';
 import { RoomView } from '../ui/life/roomView';
@@ -12,15 +13,14 @@ import {
   addPressEffect,
   buttonTexture,
   DAY_INK_CSS,
-  DIM_FLOAT_CSS,
   DIM_INK_CSS,
-  FLOAT_STROKE_CSS,
-  floatStrokeWidth,
+  floatTextStyle,
   makeButton,
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/lifeTextures';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
+import { px, TYPE } from '../ui/typeScale';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const DIM = DIM_INK_CSS;
@@ -83,32 +83,20 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildTitle(): void {
-    this.add
-      .text(WIDTH / 2, 128, '人生ゲーム', { ...TEXT_STYLE, fontSize: '36px' })
-      .setShadow(0, 3, '#000000', 6)
-      .setOrigin(0.5);
-    this.add
-      .text(WIDTH / 2, 184, roomCodeLabel(this.roomId), {
-        ...TEXT_STYLE,
-        fontSize: '19px',
-        color: DIM_FLOAT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(19),
-      })
-      .setOrigin(0.5);
+    addLifeHeading(this, roomCodeLabel(this.roomId));
   }
 
   private buildButtons(lobby: RoomController) {
-    const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', 26);
+    const start = makeButton(this, WIDTH / 2, START_Y, 260, 60, 'スタート', 'primary', TYPE.title);
     start.image.on('pointerdown', () => lobby.commit({ type: 'start' }));
     addPressEffect(this, start);
 
-    const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', 22);
+    const reset = makeButton(this, WIDTH / 2, RESET_Y, 260, 52, 'リセット', 'ghost', TYPE.label);
     reset.image.on('pointerdown', () => lobby.commit({ type: 'reset' }));
     addPressEffect(this, reset);
     this.time.addEvent({ delay: RESET_RECHECK_MS, loop: true, callback: () => this.render() });
 
-    const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'もどる', 'ghost', 22);
+    const menu = makeButton(this, WIDTH / 2, MENU_Y, 260, 52, 'もどる', 'ghost', TYPE.label);
     menu.image.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
       lobby.leave();
       this.scene.start('LifeLobby');
@@ -118,15 +106,7 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildStatus(): Phaser.GameObjects.Text {
-    return this.add
-      .text(WIDTH / 2, RESET_Y - 46, '', {
-        ...TEXT_STYLE,
-        fontSize: '16px',
-        color: DIM_FLOAT_CSS,
-        stroke: FLOAT_STROKE_CSS,
-        strokeThickness: floatStrokeWidth(16),
-      })
-      .setOrigin(0.5);
+    return this.add.text(WIDTH / 2, RESET_Y - 46, '', floatTextStyle(TYPE.body)).setOrigin(0.5);
   }
 
   private connect(lobby: RoomController): void {
@@ -174,18 +154,18 @@ export class LifeRoomScene extends Phaser.Scene {
       this.add
         .text(WIDTH / 2 - SEAT_WIDTH / 2 + 52, y, SEAT_LABELS[seat], {
           ...TEXT_STYLE,
-          fontSize: '24px',
+          fontSize: px(TYPE.label),
           color: PLAYER_TEXT_CSS[seat],
         })
         .setOrigin(0, 0.5);
       seatNames.push(
-        this.add.text(WIDTH / 2, y, '', { ...TEXT_STYLE, fontSize: '19px' }).setOrigin(0.5),
+        this.add.text(WIDTH / 2, y, '', { ...TEXT_STYLE, fontSize: px(TYPE.label) }).setOrigin(0.5),
       );
       seatStates.push(
         this.add
           .text(WIDTH / 2 + SEAT_WIDTH / 2 - 22, y, '空', {
             ...TEXT_STYLE,
-            fontSize: '19px',
+            fontSize: px(TYPE.label),
             color: DIM,
           })
           .setOrigin(1, 0.5),

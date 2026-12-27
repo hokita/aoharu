@@ -1,7 +1,7 @@
 import type { Entry } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { MENU_BRIGHT, MENU_DIM, MENU_FONT } from './menuStyle';
-import { px } from './typeScale';
+import { px, type TypeStep } from './typeScale';
 
 export const RANKING_COLORS = { entry: MENU_BRIGHT, empty: MENU_DIM, mine: '#ffd76a' } as const;
 
@@ -58,7 +58,7 @@ export interface RankingLayout {
   right: number;
   rowY: (row: number) => number;
   rows: number;
-  size: number;
+  size: TypeStep;
 }
 
 export function buildRankingRows(

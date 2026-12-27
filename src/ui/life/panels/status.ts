@@ -15,7 +15,7 @@ import { repaintText } from '../../fontReady';
 import { addPressEffect, makeButton } from '../../lifeChrome';
 import { PAWN_TEXTURES } from '../../lifeTextures';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
-import { px, TYPE } from '../../typeScale';
+import { px, TYPE, type TypeStep } from '../../typeScale';
 import { besideText, buildBadgeStrip } from '../badgeStrip';
 import { type Badge, familyBadges } from '../badges';
 import { buildOverlay, OverlayPanel } from '../overlay';
@@ -97,9 +97,9 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
 function buildRow(scene: Phaser.Scene, row: number) {
   const top = -155 + row * ROW_HEIGHT;
   const badges = buildBadgeStrip(scene, 0, top);
-  const text = (x: number, y: number, size: number, color?: string) =>
+  const text = (x: number, y: number, size: TypeStep, color?: string) =>
     scene.add
-      .text(x, y, '', { ...TEXT_STYLE, fontSize: `${size}px`, ...(color ? { color } : {}) })
+      .text(x, y, '', { ...TEXT_STYLE, fontSize: px(size), ...(color ? { color } : {}) })
       .setOrigin(0.5);
   return {
     pawn: scene.add

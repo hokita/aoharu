@@ -21,11 +21,14 @@ const BOARD: Entry[] = [
 const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
+const lobbyOffline = params.get('lobby') === 'offline';
 let room: HostedRoom | null = scenario === null ? null : scenarioRoom(scenario);
 const listeners = new Set<(room: HostedRoom | null) => void>();
 
-export const currentUid: typeof Real.currentUid = () =>
-  signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
+export const currentUid: typeof Real.currentUid = () => {
+  if (lobbyOffline) return Promise.reject(new Error('harness offline'));
+  return signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
+};
 
 export const fetchTop: typeof Real.fetchTop = async () => BOARD;
 
@@ -61,8 +64,10 @@ export const roomBackendFor: typeof Real.roomBackendFor = () => backend;
 
 export const createRoomOnline: typeof Real.createRoomOnline = async () => HARNESS_ROOM_ID;
 
-export const watchLobby: typeof Real.watchLobby = (onRooms, _onError, now) => {
-  queueMicrotask(() => onRooms(lobbyRooms(now)));
+export const watchLobby: typeof Real.watchLobby = (onRooms, onError, now) => {
+  queueMicrotask(() =>
+    lobbyOffline ? onError(new Error('harness offline')) : onRooms(lobbyRooms(now)),
+  );
   return () => {};
 };
 

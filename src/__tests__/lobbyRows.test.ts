@@ -1,6 +1,16 @@
+import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import type { LobbyView, RoomSummary } from '../core/lobbyView';
-import { CREATING_TEXT, lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
+import {
+  CREATING_TEXT,
+  lobbyControls,
+  lobbyListStatus,
+  lobbyRows,
+  OFFLINE_TEXT,
+  parseRoomCode,
+  RECONNECTING_TEXT,
+  RETRY_TEXT,
+} from '../ui/life/lobbyRows';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
 
 const room = (id: string, over: Partial<RoomSummary> = {}): RoomSummary => ({
@@ -65,10 +75,8 @@ describe('lobbyListStatus', () => {
     expect(lobbyListStatus({ ...quiet, loaded: false })).toBe(SIGNING_IN_TEXT);
   });
 
-  it('puts a lost connection ahead of everything else', () => {
-    expect(lobbyListStatus({ ...quiet, offline: true, notice: 'コードがちがいます' })).toBe(
-      'せつぞくできません',
-    );
+  it('leaves a lost connection to the offline notice, saying nothing else', () => {
+    expect(lobbyListStatus({ ...quiet, offline: true, notice: 'コードがちがいます' })).toBe('');
   });
 
   it('says a room is being made while the create is pending', () => {
@@ -81,5 +89,36 @@ describe('lobbyListStatus', () => {
     );
     expect(lobbyListStatus({ ...quiet, empty: true })).toBe('あいているへやはまだありません');
     expect(lobbyListStatus(quiet)).toBe('');
+  });
+});
+
+describe('lobbyControls', () => {
+  it('keeps create and join live while connecting for the first time and once online', () => {
+    const live = { joinLive: true, offlineNotice: null };
+    expect(lobbyControls('connecting')).toEqual(live);
+    expect(lobbyControls('online')).toEqual(live);
+  });
+
+  it('greys out create and join and offers a retry while offline', () => {
+    expect(lobbyControls('offline')).toEqual({
+      joinLive: false,
+      offlineNotice: { text: OFFLINE_TEXT, retry: RETRY_TEXT, retryLive: true },
+    });
+  });
+
+  it('keeps create and join grey and the retry dead while a retry is pending', () => {
+    expect(lobbyControls('reconnecting')).toEqual({
+      joinLive: false,
+      offlineNotice: { text: RECONNECTING_TEXT, retry: RETRY_TEXT, retryLive: false },
+    });
+  });
+});
+
+describe('offline notice copy', () => {
+  it('has every glyph preloaded', () => {
+    const missing = [...(OFFLINE_TEXT + RECONNECTING_TEXT + RETRY_TEXT)].filter(
+      (char) => !LIFE_GLYPHS.includes(char),
+    );
+    expect(missing).toEqual([]);
   });
 });

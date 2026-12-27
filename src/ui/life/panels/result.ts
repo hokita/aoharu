@@ -178,7 +178,7 @@ function buildRows(scene: Phaser.Scene) {
   const y = (row: number) => ROW_TOP + row * ROW_STEP;
   return {
     rows: Array.from({ length: SEAT_COUNT }, (_, row) =>
-      scene.add.text(0, y(row), '', { ...TEXT_STYLE, fontSize: `${ROW_SIZE}px` }).setOrigin(0.5),
+      scene.add.text(0, y(row), '', { ...TEXT_STYLE, fontSize: px(ROW_SIZE) }).setOrigin(0.5),
     ),
     strips: Array.from({ length: SEAT_COUNT }, (_, row) =>
       buildBadgeStrip(scene, 0, y(row) + BADGE_LINE),

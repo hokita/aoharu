@@ -4,6 +4,7 @@ import { Header } from '../ui/life/hud/header';
 import { StatCard } from '../ui/life/hud/statCard';
 import { PAWN_TEXTURES } from '../ui/lifeTextures';
 import { PLAYER_COLORS } from '../ui/playerColors';
+import { TYPE } from '../ui/typeScale';
 import { fakeRowText, fakeText } from './support/lifeBuilders';
 
 function headerRig() {
@@ -30,20 +31,20 @@ describe('Header', () => {
   it('shows the turn line in its size, with the portrait and ring of the player’s seat', () => {
     const { turn, portrait, ring, header } = headerRig();
 
-    header.showTurn({ text: 'ひろ のばん', size: 14, portrait: 0 }, 2);
+    header.showTurn({ text: 'ひろ のばん', size: TYPE.caption, portrait: 0 }, 2);
 
-    expect([turn.text, turn.fontSize]).toEqual(['ひろ のばん', 14]);
+    expect([turn.text, turn.fontSize]).toEqual(['ひろ のばん', TYPE.caption]);
     expect(portrait.texture).toBe(PAWN_TEXTURES[2]);
     expect(ring.stroke[1]).toBe(PLAYER_COLORS[2]);
   });
 
   it('shows a notice in the large size', () => {
     const { turn, header } = headerRig();
-    turn.setFontSize(14);
+    turn.setFontSize(TYPE.caption);
 
     header.notice('エラー');
 
-    expect([turn.text, turn.fontSize]).toEqual(['エラー', 20]);
+    expect([turn.text, turn.fontSize]).toEqual(['エラー', TYPE.label]);
   });
 
   it('titles the stage', () => {

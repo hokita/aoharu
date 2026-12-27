@@ -12,7 +12,7 @@ import {
 } from './menuLayout';
 import { MENU_DIM, MENU_FONT, MENU_LINE, MENU_LINE_ALPHA } from './menuStyle';
 import { buildRankingRows, RankingList } from './rankingList';
-import { TYPE } from './typeScale';
+import { px, TYPE, type TypeStep } from './typeScale';
 
 const RANKING_INSET = 28;
 
@@ -81,11 +81,11 @@ function rowText(
   x: number,
   y: number,
   text: string,
-  size: number,
+  size: TypeStep,
 ): Phaser.GameObjects.Text {
   return scene.add.text(x, y, text, {
     fontFamily: MENU_FONT,
-    fontSize: `${size}px`,
+    fontSize: px(size),
     color: MENU_DIM,
   });
 }

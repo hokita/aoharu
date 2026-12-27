@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { OverlayPanel } from '../ui/life/overlay';
 import { HandPanel } from '../ui/life/panels/hand';
 import type { HandAction, HandMode, HandView } from '../ui/life/panels/handView';
+import { TYPE } from '../ui/typeScale';
 import { fakeFxScene } from './support/fakeFxScene';
 import { fakeButton, fakeOverlayParts } from './support/lifeBuilders';
 
@@ -35,7 +36,7 @@ function viewFor(mode: HandMode): HandView {
         width: 1,
         height: 1,
         text: 'x',
-        fontSize: 1,
+        fontSize: TYPE.label,
         live: true,
         action: { type: 'buy' },
       },

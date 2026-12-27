@@ -1,5 +1,6 @@
 import { SEAT_COUNT } from '@aoharu/life-core';
 import type { LobbyView, RoomSummary } from '../../core/lobbyView';
+import type { LobbyPhase } from './lobbyConnection';
 import { SIGNING_IN_TEXT } from './lobbySeat';
 
 export type LobbyRow =
@@ -46,9 +47,40 @@ export interface LobbyListState {
 export const CREATING_TEXT = 'へやをつくっています…';
 
 export function lobbyListStatus(state: LobbyListState): string {
-  if (state.offline) return 'せつぞくできません';
+  if (state.offline) return '';
   if (!state.loaded) return SIGNING_IN_TEXT;
   if (state.creating) return CREATING_TEXT;
   if (state.notice !== null) return state.notice;
   return state.empty ? 'あいているへやはまだありません' : '';
+}
+
+export const OFFLINE_TEXT = 'せつぞくできません';
+export const RECONNECTING_TEXT = 'つなぎなおしています…';
+export const RETRY_TEXT = 'つなぎなおす';
+
+export interface OfflineNoticeView {
+  text: string;
+  retry: string;
+  retryLive: boolean;
+}
+
+export interface LobbyControls {
+  joinLive: boolean;
+  offlineNotice: OfflineNoticeView | null;
+}
+
+export function lobbyControls(phase: LobbyPhase): LobbyControls {
+  if (phase === 'offline') {
+    return {
+      joinLive: false,
+      offlineNotice: { text: OFFLINE_TEXT, retry: RETRY_TEXT, retryLive: true },
+    };
+  }
+  if (phase === 'reconnecting') {
+    return {
+      joinLive: false,
+      offlineNotice: { text: RECONNECTING_TEXT, retry: RETRY_TEXT, retryLive: false },
+    };
+  }
+  return { joinLive: true, offlineNotice: null };
 }

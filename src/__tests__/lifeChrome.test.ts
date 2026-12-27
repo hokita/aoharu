@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DIM_ALPHA, fitFontSize, popIn, restOverlay } from '../ui/lifeChrome';
+import {
+  BUTTON_LABEL_CSS,
+  BUTTON_STYLE,
+  DIM_ALPHA,
+  fitFontSize,
+  popIn,
+  restOverlay,
+  setButtonLive,
+} from '../ui/lifeChrome';
+import { contrast, hexToRgb, packedToRgb } from './support/contrast';
 
 function fakeOverlayPiece() {
   return {
@@ -72,5 +81,64 @@ describe('fitFontSize', () => {
 
   it('never returns a size above the preferred one', () => {
     expect(fitFontSize(measure(1), 10_000, 20, 12)).toBe(20);
+  });
+});
+
+function fakeButton() {
+  const image = {
+    texture: '',
+    interactive: false,
+    setTexture(key: string) {
+      this.texture = key;
+      return this;
+    },
+    setInteractive() {
+      this.interactive = true;
+      return this;
+    },
+    disableInteractive() {
+      this.interactive = false;
+      return this;
+    },
+  };
+  const label = {
+    color: '',
+    setColor(color: string) {
+      this.color = color;
+      return this;
+    },
+  };
+  return { image, label };
+}
+
+const textureScene = { textures: { exists: () => true, createCanvas: () => null } };
+
+describe('setButtonLive', () => {
+  it('draws a live button in its own variant and takes taps', () => {
+    const button = fakeButton();
+
+    setButtonLive(textureScene, button, { variant: 'primary', width: 260, height: 60 }, true);
+
+    expect(button.image.texture).toBe('life-btn-primary-260x60');
+    expect(button.label.color).toBe(BUTTON_LABEL_CSS.primary);
+    expect(button.image.interactive).toBe(true);
+  });
+
+  it('draws a dead button in the disabled look and ignores taps', () => {
+    const button = fakeButton();
+    button.image.interactive = true;
+
+    setButtonLive(textureScene, button, { variant: 'ghost', width: 260, height: 52 }, false);
+
+    expect(button.image.texture).toBe('life-btn-disabled-260x52');
+    expect(button.label.color).toBe(BUTTON_LABEL_CSS.disabled);
+    expect(button.image.interactive).toBe(false);
+  });
+});
+
+describe('disabled button label', () => {
+  it('stays readable on the disabled plate', () => {
+    const plate = packedToRgb(BUTTON_STYLE.disabled.fill);
+    expect(contrast(hexToRgb(BUTTON_LABEL_CSS.disabled), plate)).toBeGreaterThanOrEqual(4.5);
   });
 });
