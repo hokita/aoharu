@@ -1,3 +1,4 @@
+import type { ThrowHooks } from '../die';
 import type { PlaybackHost } from '../playback/host';
 import type { EventReveal } from './eventReveal';
 import { type LifeTable, myIndex } from './lifeTable';
@@ -6,7 +7,7 @@ import type { TableButtons } from './tableButtons';
 import type { TableScreen } from './tableScreen';
 
 export interface PlaybackWiring
-  extends Pick<PlaybackHost, 'board' | 'header' | 'event' | 'hand' | 'status'> {
+  extends Pick<PlaybackHost, 'board' | 'header' | 'event' | 'hand' | 'status' | 'fx'> {
   readonly audio: Pick<PlaybackHost, 'cue'>;
   readonly screen: Pick<
     TableScreen,
@@ -18,11 +19,12 @@ export interface PlaybackWiring
     'setEventActive' | 'setHandActive' | 'setStatusActive' | 'setJobActive' | 'setExamActive'
   >;
   readonly reveal: Pick<EventReveal, 'content' | 'phase'>;
-  readonly tumble: { throw(roll: number, done: () => void): void };
+  readonly tumble: { throw(roll: number, hooks: ThrowHooks): void };
+  readonly motion: { reduced(): boolean };
 }
 
 export function playbackHost(table: LifeTable, wiring: PlaybackWiring): PlaybackHost {
-  const { audio, screen, buttons, deck, reveal, tumble } = wiring;
+  const { audio, screen, buttons, deck, reveal, tumble, motion } = wiring;
   return {
     get halted() {
       return table.halted;
@@ -38,6 +40,8 @@ export function playbackHost(table: LifeTable, wiring: PlaybackWiring): Playback
     event: wiring.event,
     hand: wiring.hand,
     status: wiring.status,
+    fx: wiring.fx,
+    reducedMotion: () => motion.reduced(),
     myPlayerIndex: () => myIndex(table),
     cue: (tones) => audio.cue(tones),
     finishTurn: () => screen.finishTurn(),
@@ -46,7 +50,7 @@ export function playbackHost(table: LifeTable, wiring: PlaybackWiring): Playback
     syncTokens: (state) => screen.syncTokens(state),
     showYouRing: (square) => screen.showYouRing(square),
     setSpinMode: (mode) => buttons.setSpinMode(mode),
-    throwDie: (roll, done) => tumble.throw(roll, done),
+    throwDie: (roll, hooks) => tumble.throw(roll, hooks),
     setEventActive: (active) => deck.setEventActive(active),
     setHandActive: (active) => deck.setHandActive(active),
     setStatusActive: (active) => deck.setStatusActive(active),

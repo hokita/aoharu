@@ -199,7 +199,9 @@ describe('the playback host', () => {
     const host = playbackHost(table, {
       board: fakeBoard(seatOf),
       header: { showStage: vi.fn() },
-      event: { showStats: vi.fn(), burst: vi.fn() },
+      event: { showStats: vi.fn() },
+      fx: { play: record('play') },
+      motion: { reduced: () => true },
       hand: { panel: { visible: false } },
       status: { panel: { visible: false } },
       audio: { cue: record('cue') },
@@ -228,7 +230,8 @@ describe('the playback host', () => {
     const { host, calls } = hostRig();
     const log = turnAt(0);
     const state = stateAt(0);
-    const done = vi.fn();
+    const hooks = { landed: vi.fn(), done: vi.fn() };
+    const cues = [{ kind: 'dust' as const }];
 
     host.cue(HOP);
     host.finishTurn();
@@ -237,7 +240,7 @@ describe('the playback host', () => {
     host.syncTokens(state);
     host.showYouRing(4);
     host.setSpinMode('throw');
-    host.throwDie(5, done);
+    host.throwDie(5, hooks);
     host.setEventActive(true);
     host.setHandActive(false);
     host.setStatusActive(true);
@@ -245,7 +248,9 @@ describe('the playback host', () => {
     host.setExamActive(true);
     host.renderEventContent(log, state);
     host.renderEventPanel(log);
+    host.fx.play(cues, 7);
 
+    expect(host.reducedMotion()).toBe(true);
     expect(calls).toEqual([
       ['cue', [HOP]],
       ['finishTurn', []],
@@ -254,7 +259,7 @@ describe('the playback host', () => {
       ['syncTokens', [state]],
       ['showYouRing', [4]],
       ['setSpinMode', ['throw']],
-      ['throw', [5, done]],
+      ['throw', [5, hooks]],
       ['setEventActive', [true]],
       ['setHandActive', [false]],
       ['setStatusActive', [true]],
@@ -262,6 +267,7 @@ describe('the playback host', () => {
       ['setExamActive', [true]],
       ['content', [log, state]],
       ['phase', [log]],
+      ['play', [cues, 7]],
     ]);
   });
 

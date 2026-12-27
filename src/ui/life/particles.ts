@@ -85,3 +85,25 @@ export function createCelebration(
     },
   };
 }
+
+interface CountedEmitter {
+  getAliveParticleCount(): number;
+}
+
+function isEmitter(object: object): object is CountedEmitter {
+  return 'getAliveParticleCount' in object && typeof object.getAliveParticleCount === 'function';
+}
+
+function childrenOf(object: object): readonly unknown[] {
+  return 'list' in object && Array.isArray(object.list) ? object.list : [];
+}
+
+export function liveParticleCount(objects: readonly unknown[]): number {
+  let alive = 0;
+  for (const object of objects) {
+    if (typeof object !== 'object' || object === null) continue;
+    if (isEmitter(object)) alive += object.getAliveParticleCount();
+    alive += liveParticleCount(childrenOf(object));
+  }
+  return alive;
+}

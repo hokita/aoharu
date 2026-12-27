@@ -1,10 +1,10 @@
-import { applyEffects, START_STATS } from '@aoharu/life-core';
+import { applyEffects, START_STATS, STAT_KEYS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { OverlayPanel } from '../ui/life/overlay';
 import { GAIN, LOSS } from '../ui/life/panelStyle';
-import { EventPanel } from '../ui/life/panels/event';
+import { EventPanel, statCellCenter } from '../ui/life/panels/event';
 import { DAY_INK_CSS, DIM_INK_CSS } from '../ui/lifeChrome';
-import { TIER_THEME } from '../ui/lifeTheme';
+import { TIER_GLOW, TIER_THEME } from '../ui/lifeTheme';
 import { fakeFxScene } from './support/fakeFxScene';
 import { fakeEventParts, fakeOverlayParts } from './support/lifeBuilders';
 
@@ -238,14 +238,69 @@ describe('EventPanel.setActive', () => {
 });
 
 describe('EventPanel.burst', () => {
+  const whole = (requested: number) => requested;
+
   it('throws stars for a great square and a puff for a terrible one', () => {
     const { parts, event } = setup();
 
-    event.burst('great');
-    event.burst('terrible');
-    event.burst('good');
+    event.burst('great', whole);
+    event.burst('terrible', whole);
+    event.burst('good', whole);
 
     expect(parts.star.explode).toHaveBeenCalledExactlyOnceWith(26);
     expect(parts.puff.explode).toHaveBeenCalledExactlyOnceWith(18);
+  });
+
+  it('throws only what the particle cap grants', () => {
+    const { parts, event } = setup();
+
+    event.burst('great', (requested) => requested - 20);
+
+    expect(parts.star.explode).toHaveBeenCalledExactlyOnceWith(6);
+  });
+
+  it('throws nothing when the cap grants nothing', () => {
+    const { parts, event } = setup();
+
+    event.burst('terrible', () => 0);
+
+    expect(parts.puff.explode).not.toHaveBeenCalled();
+  });
+});
+
+describe('statCellCenter', () => {
+  it('puts each stat in its own cell of the two-column grid on the card', () => {
+    const centers = STAT_KEYS.map((key) => statCellCenter(key));
+    expect(new Set(centers.map(({ x, y }) => `${x},${y}`)).size).toBe(STAT_KEYS.length);
+    expect(centers[0].y).toBe(centers[1].y);
+    expect(centers[0].x).toBeLessThan(centers[1].x);
+    expect(centers[2].y).toBeGreaterThan(centers[0].y);
+  });
+});
+
+describe('EventPanel.flip', () => {
+  it('swings the card in from a tilt to upright, haloed in the tier colour', () => {
+    const { fx, parts, event } = setup();
+
+    event.flip('terrible');
+    expect(parts.frame.angle).toBeLessThan(0);
+    expect(parts.halo.color).toBe(TIER_GLOW.terrible);
+
+    fx.finishTweens();
+    expect(parts.frame.angle).toBe(0);
+  });
+
+  it('rests the card upright with no halo when the panel closes mid-swing', () => {
+    const { fx, parts, event } = setup();
+    event.setActive(true);
+    event.flip('great');
+
+    event.setActive(false);
+
+    expect(parts.frame.angle).toBe(0);
+    expect(parts.halo.color).toBeNull();
+    expect(
+      fx.tweens.filter((tween) => !tween.removed && tween.config.targets === parts.frame),
+    ).toEqual([]);
   });
 });

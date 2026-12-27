@@ -19,6 +19,7 @@ export class FakeSprite {
   scaleX = 1;
   scaleY = 1;
   rotation = 0;
+  angle = 0;
   visible = true;
   depth = 0;
   texture: string;
@@ -56,6 +57,10 @@ export class FakeSprite {
   }
   setRotation(rotation: number) {
     this.rotation = rotation;
+    return this;
+  }
+  setAngle(angle: number) {
+    this.angle = angle;
     return this;
   }
   setTexture(texture: string) {

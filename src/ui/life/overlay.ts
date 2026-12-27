@@ -65,6 +65,7 @@ export function buildOverlay(
   ui: Phaser.GameObjects.Container;
   dim: Phaser.GameObjects.Rectangle;
   inner: Phaser.GameObjects.Container;
+  panel: Phaser.GameObjects.Image;
 } {
   const cx = WIDTH / 2;
   const cy = HEIGHT / 2;
@@ -82,5 +83,5 @@ export function buildOverlay(
     .setAlpha(PANEL_ALPHA);
   const inner = scene.add.container(cx, cy, [panel, ...children]);
   const ui = scene.add.container(0, 0, [dim, inner]).setDepth(OVERLAY_DEPTH).setVisible(false);
-  return { ui, dim, inner };
+  return { ui, dim, inner, panel };
 }

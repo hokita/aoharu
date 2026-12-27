@@ -1,6 +1,8 @@
-import type { LifeEvent, LifeState, Stats, Tier, TurnLog } from '@aoharu/life-core';
+import type { LifeEvent, LifeState, Stats, TurnLog } from '@aoharu/life-core';
 import type { ToneSpec } from '../../../audio/sfx';
 import type { SpinMode } from '../../lifeDice';
+import type { ThrowHooks } from '../die';
+import type { FxCue } from '../fxPlan';
 import type { Walker } from '../walk';
 
 interface Shown {
@@ -21,8 +23,9 @@ export interface PlaybackHost {
   readonly header: { showStage(title: string): void };
   readonly event: {
     showStats(stats: Stats, event: LifeEvent | null): void;
-    burst(tier: Tier | null): void;
   };
+  readonly fx: { play(cues: FxCue[], square: number): void };
+  reducedMotion(): boolean;
   readonly hand: Shown;
   readonly status: Shown;
   myPlayerIndex(): number | null;
@@ -33,7 +36,7 @@ export interface PlaybackHost {
   syncTokens(state: LifeState): void;
   showYouRing(square: number | null): void;
   setSpinMode(mode: SpinMode): void;
-  throwDie(roll: number, done: () => void): void;
+  throwDie(roll: number, hooks: ThrowHooks): void;
   setEventActive(active: boolean): void;
   setHandActive(active: boolean): void;
   setStatusActive(active: boolean): void;

@@ -34,6 +34,13 @@ export const TIER_THEME: Record<
   },
 };
 
+export const TIER_GLOW: Record<Tier, number> = {
+  great: TIER_THEME.great.badge,
+  good: TIER_THEME.good.badge,
+  bad: TIER_THEME.bad.badge,
+  terrible: TIER_THEME.terrible.badge,
+};
+
 export const HEART_THEME = {
   icon: 'life-icon-heart',
   iconTint: 0xffffff,

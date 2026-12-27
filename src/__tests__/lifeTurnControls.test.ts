@@ -151,12 +151,12 @@ describe('Tumble', () => {
 
   it('throws the roll, leaving nothing in hand', () => {
     const { die, tumble } = tumbleRig();
-    const done = vi.fn();
+    const hooks = { landed: vi.fn(), done: vi.fn() };
     tumble.start();
 
-    tumble.throw(4, done);
+    tumble.throw(4, hooks);
 
     expect(tumble.active).toBe(false);
-    expect(die.throw).toHaveBeenCalledWith(4, done);
+    expect(die.throw).toHaveBeenCalledWith(4, hooks);
   });
 });

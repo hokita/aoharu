@@ -1,11 +1,12 @@
 import { canThrow } from '../../lifeDice';
+import type { ThrowHooks } from '../die';
 
 export interface TumblingDie {
   show(): void;
   hide(): void;
   startTumble(): void;
   stopTumble(): void;
-  throw(roll: number, done: () => void): void;
+  throw(roll: number, hooks: ThrowHooks): void;
 }
 
 export class Tumble {
@@ -40,8 +41,8 @@ export class Tumble {
     return true;
   }
 
-  throw(roll: number, done: () => void): void {
+  throw(roll: number, hooks: ThrowHooks): void {
     this.inHand = false;
-    this.die.throw(roll, done);
+    this.die.throw(roll, hooks);
   }
 }

@@ -4,6 +4,7 @@ import {
   CONFETTI_HOLD,
   confettiEmitter,
   createCelebration,
+  liveParticleCount,
   puffBurst,
   starBurst,
 } from '../ui/life/particles';
@@ -89,5 +90,18 @@ describe('createCelebration', () => {
 
     expect(emitter.explode).toHaveBeenCalledWith(8);
     expect(emitter.start).not.toHaveBeenCalled();
+  });
+});
+
+describe('liveParticleCount', () => {
+  const emitter = (alive: number) => ({ getAliveParticleCount: () => alive });
+
+  it('adds up every emitter on the display list, including those inside containers', () => {
+    const objects = [emitter(30), { list: [emitter(12), { list: [emitter(5)] }] }, { x: 1 }];
+    expect(liveParticleCount(objects)).toBe(47);
+  });
+
+  it('counts nothing on an empty scene', () => {
+    expect(liveParticleCount([])).toBe(0);
   });
 });

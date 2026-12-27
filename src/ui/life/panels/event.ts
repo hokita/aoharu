@@ -1,24 +1,46 @@
 import type { LifeEvent, Tier } from '@aoharu/life-core';
-import { isGain, STAT_KEYS, STAT_LABELS, type Stats, statLines } from '@aoharu/life-core';
+import {
+  isGain,
+  STAT_KEYS,
+  STAT_LABELS,
+  type StatKey,
+  type Stats,
+  statLines,
+} from '@aoharu/life-core';
 import type Phaser from 'phaser';
-import { WIDTH } from '../../../gameConfig';
+import { HEIGHT, WIDTH } from '../../../gameConfig';
 import { type Repaintable, repaintText } from '../../fontReady';
 import { addPressEffect, DAY_INK_CSS, makeButton, type OverlayTweens } from '../../lifeChrome';
 import { type EventPhaseView, othersLine, STRESS_NOTE, signed } from '../../lifeEvent';
 import { ensureRoundedRect, SPINNER_TEXTURE } from '../../lifeTextures';
-import { TIER_THEME } from '../../lifeTheme';
+import { TIER_GLOW, TIER_THEME } from '../../lifeTheme';
+import type { Removable } from '../fxScene';
 import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { DIM, GAIN, LOSS, TEXT_STYLE } from '../panelStyle';
 import { puffBurst, starBurst } from '../particles';
 
 const SPINNER_TURN = 900;
-const GREAT_STARS = 26;
-const TERRIBLE_PUFFS = 18;
+const BURSTS: Partial<Record<Tier, { emitter: 'star' | 'puff'; count: number }>> = {
+  great: { emitter: 'star', count: 26 },
+  terrible: { emitter: 'puff', count: 18 },
+};
 const GRID_COLUMNS = 2;
 const GRID_LABEL_X = [-150, 10];
 const GRID_DELTA_X = [-10, 150];
 const GRID_ROW_Y = [-16, 14, 44];
 const ICON_Y = -116;
+const FLIP_TILT = -10;
+const FLIP_DURATION = 420;
+const HALO_STRENGTH = 6;
+
+export function statCellCenter(key: StatKey): { x: number; y: number } {
+  const index = STAT_KEYS.indexOf(key);
+  const column = index % GRID_COLUMNS;
+  return {
+    x: WIDTH / 2 + (GRID_LABEL_X[column] + GRID_DELTA_X[column]) / 2,
+    y: HEIGHT / 2 + GRID_ROW_Y[Math.floor(index / GRID_COLUMNS)],
+  };
+}
 
 interface Showable {
   setVisible(visible: boolean): unknown;
@@ -39,6 +61,11 @@ interface Spinner extends Showable {
   setAngle(angle: number): Showable;
 }
 
+interface Halo {
+  show(color: number): void;
+  hide(): void;
+}
+
 export interface EventParts {
   owner: Label;
   icon: Icon;
@@ -52,6 +79,8 @@ export interface EventParts {
   spinner: Spinner;
   star: { explode(count: number): unknown };
   puff: { explode(count: number): unknown };
+  frame: { setAngle(angle: number): unknown };
+  halo: Halo;
 }
 
 export interface LandingView {
@@ -61,6 +90,8 @@ export interface LandingView {
 }
 
 export class EventPanel {
+  private swing: Removable | null = null;
+
   constructor(
     readonly panel: OverlayPanel,
     private readonly parts: EventParts,
@@ -133,15 +164,38 @@ export class EventPanel {
     if (active) return;
     this.disarmNext();
     this.setSpinnerActive(false);
+    this.settle();
   }
 
   disarmNext(): void {
     this.parts.next.disableInteractive();
   }
 
-  burst(tier: Tier | null): void {
-    if (tier === 'great') this.parts.star.explode(GREAT_STARS);
-    else if (tier === 'terrible') this.parts.puff.explode(TERRIBLE_PUFFS);
+  burst(tier: Tier, cap: (requested: number) => number): void {
+    const burst = BURSTS[tier];
+    if (burst === undefined) return;
+    const granted = cap(burst.count);
+    if (granted > 0) this.parts[burst.emitter].explode(granted);
+  }
+
+  flip(tier: Tier): void {
+    const { frame, halo } = this.parts;
+    this.swing?.remove();
+    frame.setAngle(FLIP_TILT);
+    halo.show(TIER_GLOW[tier]);
+    this.swing = this.tweens.add({
+      targets: frame,
+      angle: 0,
+      duration: FLIP_DURATION,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  private settle(): void {
+    this.swing?.remove();
+    this.swing = null;
+    this.parts.frame.setAngle(0);
+    this.parts.halo.hide();
   }
 
   private setSpinnerActive(active: boolean): void {
@@ -157,6 +211,21 @@ export class EventPanel {
       ease: 'Linear',
     });
   }
+}
+
+function glowHalo(card: Phaser.GameObjects.Image): Halo {
+  let glow: Phaser.Filters.Glow | undefined;
+  return {
+    show(color) {
+      glow ??= card.enableFilters().filters?.external.addGlow(color, HALO_STRENGTH, 0);
+      if (glow !== undefined) glow.color = color;
+    },
+    hide() {
+      if (glow === undefined) return;
+      card.filters?.external.remove(glow);
+      glow = undefined;
+    },
+  };
 }
 
 function bandTextureOf(scene: Phaser.Scene): (tier: Tier) => string {
@@ -236,6 +305,8 @@ export function buildEventPanel(scene: Phaser.Scene, onNext: () => void): EventP
     spinner,
     star,
     puff,
+    frame: overlay.inner,
+    halo: glowHalo(overlay.panel),
   };
   return new EventPanel(new OverlayPanel(scene, overlay, []), parts, scene.tweens, bandTexture);
 }

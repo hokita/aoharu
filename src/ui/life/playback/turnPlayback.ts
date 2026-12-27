@@ -6,11 +6,13 @@ import {
   STAGE_NAMES,
   STAGES,
   STAT_LABELS,
+  type Tier,
   type TurnLog,
 } from '@aoharu/life-core';
 import { CARD, GOAL_FANFARE, HOP, LAND, PAYDAY, SHIELD } from '../../../audio/lifeSfx';
 import { dealtTier, eventCue, signed } from '../../lifeEvent';
 import { tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
+import { type FxCue, fxPlan } from '../fxPlan';
 import type { FxTweens } from '../fxScene';
 import { turnPlan } from '../turnPlan';
 import { walkPath, walkToken } from '../walk';
@@ -19,6 +21,7 @@ import { TurnResults } from './turnResults';
 import type { TurnSplashes } from './turnSplash';
 
 const STAGE_RETURN_DURATION = 300;
+const atImpact = (cue: FxCue) => cue.kind === 'dust';
 const SHIELD_SPLASH = 'おまもりはつどう';
 const CARD_DRAWN_PREFIX = 'カードをひいた\n';
 const HAND_FULL_SPLASH = 'てもちがいっぱい';
@@ -91,8 +94,10 @@ export class TurnPlayback {
       if (log.player === this.host.myPlayerIndex()) this.host.showYouRing(log.from);
     }
     this.host.setSpinMode('disabled');
-    this.host.throwDie(log.roll, () => {
-      this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
+    const impact = this.cues(log, dealtTier(log, STAGES[walkStage].board[log.to])).filter(atImpact);
+    this.host.throwDie(log.roll, {
+      landed: () => this.host.fx.play(impact, log.to),
+      done: () => this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done)),
     });
   }
 
@@ -182,9 +187,20 @@ export class TurnPlayback {
     }
     this.host.setEventActive(true);
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    this.host.event.burst(tier);
+    this.host.fx.play(
+      this.cues(log, tier).filter((cue) => !atImpact(cue)),
+      log.to,
+    );
     this.host.cue(eventCue(log, tier));
     done();
+  }
+
+  private cues(log: TurnLog, tier: Tier | null): FxCue[] {
+    return fxPlan(log, {
+      tier,
+      mine: log.player === this.host.myPlayerIndex(),
+      reducedMotion: this.host.reducedMotion(),
+    });
   }
 
   private landingSplash(log: TurnLog) {

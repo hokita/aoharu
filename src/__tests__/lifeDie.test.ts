@@ -93,7 +93,7 @@ describe('createDie', () => {
     const { fx, cue, die } = setup();
     const done = vi.fn();
 
-    die.throw(4, done);
+    die.throw(4, { landed: vi.fn(), done });
     expect(die.visible).toBe(true);
     fx.advance(PRE_THROW_TUMBLE - 1);
     expect(cue).not.toHaveBeenCalledWith(THROW);
@@ -110,12 +110,26 @@ describe('createDie', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
+  it('reports the impact as the die lands, before the hold ends', () => {
+    const { fx, die } = setup();
+    const landed = vi.fn();
+    const done = vi.fn();
+
+    die.throw(3, { landed, done });
+    fx.advance(PRE_THROW_TUMBLE);
+    expect(landed).not.toHaveBeenCalled();
+
+    fx.finishTweens();
+    expect(landed).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+  });
+
   it('throws a die already tumbling in hand straight away', () => {
     const { fx, cue, die } = setup();
     die.show();
     die.startTumble();
 
-    die.throw(2, vi.fn());
+    die.throw(2, { landed: vi.fn(), done: vi.fn() });
     fx.advance(0);
 
     expect(cue).toHaveBeenCalledWith(THROW);
@@ -126,7 +140,7 @@ describe('createDie', () => {
   it('ends a throw hidden and at rest once the fade finishes', () => {
     const { fx, die } = setup();
 
-    die.throw(6, vi.fn());
+    die.throw(6, { landed: vi.fn(), done: vi.fn() });
     fx.advance(PRE_THROW_TUMBLE);
     fx.finishTweens();
     fx.advance(THROW_HOLD);

@@ -2,6 +2,7 @@ import type { LifeState, TurnLog } from '@aoharu/life-core';
 import { BECAME_SUFFIX, cardById, jobById, STAT_LABELS } from '@aoharu/life-core';
 import { CARD, EXAM_FAIL, EXAM_PASS, TIER_STINGER } from '../../../audio/lifeSfx';
 import { signed } from '../../lifeEvent';
+import { fxPlan } from '../fxPlan';
 import type { PlaybackHost } from './host';
 import type { TurnSplashes } from './turnSplash';
 
@@ -67,13 +68,21 @@ export class TurnResults {
       done();
       return;
     }
-    this.host.throwDie(exam.roll, () => {
-      if (this.host.halted) {
-        done();
-        return;
-      }
-      this.host.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
-      this.splash.verdict(exam, done);
+    const impact = fxPlan(log, {
+      tier: null,
+      mine: false,
+      reducedMotion: this.host.reducedMotion(),
+    });
+    this.host.throwDie(exam.roll, {
+      landed: () => this.host.fx.play(impact, log.to),
+      done: () => {
+        if (this.host.halted) {
+          done();
+          return;
+        }
+        this.host.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
+        this.splash.verdict(exam, done);
+      },
     });
   }
 
