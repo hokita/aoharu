@@ -102,10 +102,11 @@ function buildPortrait(scene: Phaser.Scene) {
     .image(PORTRAIT_X, PORTRAIT_Y, PAWN_TEXTURES[0])
     .setOrigin(0.5, PORTRAIT_ORIGIN_Y)
     .setScale(PORTRAIT_SCALE);
-  const mask = scene.add.graphics().setVisible(false);
+  const mask = scene.make.graphics({}, false);
   mask.fillStyle(0xffffff);
   mask.fillCircle(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_RADIUS);
-  portrait.setMask(mask.createGeometryMask());
+  portrait.enableFilters().filters?.external.addMask(mask);
+  portrait.once('destroy', () => mask.destroy());
   const ring = scene.add.circle(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_RADIUS + PORTRAIT_RING_WIDTH / 2);
   ring.setStrokeStyle(PORTRAIT_RING_WIDTH, PLAYER_COLORS[0]);
   return { portrait, ring };
