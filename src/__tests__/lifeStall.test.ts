@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createTable } from '../ui/life/table/lifeTable';
+import { RoomFeed } from '../ui/life/table/roomFeed';
+import { TableScreen } from '../ui/life/table/tableScreen';
 import { STALL_MS, type TableState, tableStalled } from '../ui/lifeStall';
+import { idleFeed, idleScreen } from './support/fakeTable';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -18,9 +22,7 @@ vi.mock('../ui/fontReady', () => ({
   repaintText: vi.fn(),
 }));
 
-const { LifeScene } = await import('../scenes/LifeScene');
 const { createLife } = await import('../core/life/state');
-const { createRoom } = await import('../core/life/room');
 
 function stalled(over: Partial<TableState> = {}): TableState {
   return {
@@ -62,51 +64,50 @@ describe('tableStalled', () => {
 });
 
 function fakeStallScene(over: { halted?: boolean; quietFor?: number } = {}) {
-  return {
-    room: createRoom(),
+  const table = {
+    ...createTable(),
     clientId: 'cid-a',
     state: createLife(['ひろ', 'さくら']),
-    session: { quietFor: () => over.quietFor ?? STALL_MS + 1 },
-    animating: false,
-    pending: [],
     halted: over.halted ?? false,
-    stalled: false,
-    event: { panel: { visible: false } },
-    renderTurn: vi.fn(),
-    waitingOn: LifeScene.prototype['waitingOn'],
-    refreshStall: LifeScene.prototype['refreshStall'],
   };
+  const header = { showStage: vi.fn(), showTurn: vi.fn() };
+  const screen = new TableScreen(table, {
+    ...idleScreen(),
+    header,
+    session: { quietFor: () => over.quietFor ?? STALL_MS + 1 },
+  });
+  return { table, header, screen };
 }
 
 describe('refreshStall', () => {
   it('repaints the banner when the answer changes', () => {
     const scene = fakeStallScene();
 
-    scene.refreshStall();
+    scene.screen.refreshStall();
 
-    expect(scene.stalled).toBe(true);
-    expect(scene.renderTurn).toHaveBeenCalled();
+    expect(scene.table.stalled).toBe(true);
+    expect(scene.header.showTurn).toHaveBeenCalled();
   });
 
   it('repaints only on a change, not once a second forever', () => {
     const scene = fakeStallScene();
 
-    scene.refreshStall();
-    scene.refreshStall();
+    scene.screen.refreshStall();
+    scene.screen.refreshStall();
 
-    expect(scene.renderTurn).toHaveBeenCalledTimes(1);
+    expect(scene.header.showTurn).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a latched error banner alone when the stall clears under it', () => {
     const scene = fakeStallScene();
-    scene.refreshStall();
-    expect(scene.stalled).toBe(true);
+    scene.screen.refreshStall();
+    expect(scene.table.stalled).toBe(true);
 
-    scene.halted = true;
-    scene.refreshStall();
+    scene.table.halted = true;
+    scene.screen.refreshStall();
 
-    expect(scene.stalled).toBe(false);
-    expect(scene.renderTurn).toHaveBeenCalledTimes(1);
+    expect(scene.table.stalled).toBe(false);
+    expect(scene.header.showTurn).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -119,39 +120,34 @@ function fakeRoomScene(stalled: boolean) {
     state: createLife(['ひろ', 'さくら']),
     version: 7,
   };
-  return {
-    leaving: false,
-    halted: false,
-    generation: 1,
+  const table = {
+    ...createTable(),
     rendered: true,
     clientId: 'cid-a',
-    pending: [] as unknown[],
     room,
     state: createLife(['ひろ', 'さくら']),
     stalled,
-    drain: vi.fn(),
-    syncBgm: vi.fn(),
-    renderTurn: vi.fn(),
-    onRoom: LifeScene.prototype['onRoom'],
   };
+  const parts = idleFeed();
+  return { table, room, renderTurn: parts.screen.renderTurn, feed: new RoomFeed(table, parts) };
 }
 
 describe('onRoom, when the room moves again under a stall', () => {
   it('repaints the banner itself rather than trusting the render paths', () => {
     const scene = fakeRoomScene(true);
 
-    scene.onRoom({ ...scene.room, version: 8 }, true);
+    scene.feed.onRoom({ ...scene.room, version: 8 }, true);
 
-    expect(scene.stalled).toBe(false);
+    expect(scene.table.stalled).toBe(false);
     expect(scene.renderTurn).toHaveBeenCalled();
   });
 
   it('keeps the banner on a redelivery of the same version', () => {
     const scene = fakeRoomScene(true);
 
-    scene.onRoom({ ...scene.room }, false);
+    scene.feed.onRoom({ ...scene.room }, false);
 
-    expect(scene.stalled).toBe(true);
+    expect(scene.table.stalled).toBe(true);
     expect(scene.renderTurn).not.toHaveBeenCalled();
   });
 });

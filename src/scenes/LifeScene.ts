@@ -1,130 +1,101 @@
 import Phaser from 'phaser';
 
 import { LAND, RESULT_FANFARE } from '../audio/lifeSfx';
-import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
-import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
-import type { ToneSpec } from '../audio/sfx';
+import { stopBgm, stopSfx } from '../audio/player';
 import { saveBest } from '../core/highScore';
-import { STAGES } from '../core/life/board';
-import { examBarText } from '../core/life/exam';
-import {
-  applyAdvance,
-  applyBuy,
-  applyChoose,
-  applyExam,
-  applyPlay,
-  applyRest,
-  applySpin,
-  canAdvance,
-  canRestNow,
-  canUseCards,
-  createRoom,
-  isMyTurn,
-  isRenderable,
-  mustChooseJob,
-  mustExamNow,
-  playerIndexOf,
-  type Room,
-  resetRoom,
-  seatOfPlayer,
-} from '../core/life/room';
-import {
-  type LifeState,
-  type Player,
-  revealStep,
-  rollRoulette,
-  type TurnLog,
-} from '../core/life/state';
 import { currentUid, roomBackend } from '../firebase';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
-import { ensureGlyphs } from '../ui/fontReady';
-import { buildBoard, type PhaserBoard } from '../ui/life/board/board';
-import {
-  cardsButtonView,
-  restButtonView,
-  spinState,
-  type TableGate,
-} from '../ui/life/controls/controlsView';
+import { buildBoard } from '../ui/life/board/board';
 import { Tumble } from '../ui/life/controls/tumble';
-import {
-  buildTurnControls,
-  type SideButton,
-  type SpinButton,
-} from '../ui/life/controls/turnControls';
+import { buildTurnControls } from '../ui/life/controls/turnControls';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
-import { buildHeader, type Header } from '../ui/life/hud/header';
-import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
-import { buildStatCard, type StatCard } from '../ui/life/hud/statCard';
+import { buildHeader } from '../ui/life/hud/header';
+import { buildStatCard } from '../ui/life/hud/statCard';
+import { LifeAudio } from '../ui/life/lifeAudio';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
-import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
-import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
-import { buildHandPanel, type HandPanel } from '../ui/life/panels/hand';
+import { buildEventPanel } from '../ui/life/panels/event';
+import { buildExamPanel } from '../ui/life/panels/exam';
+import { buildHandPanel } from '../ui/life/panels/hand';
 import { handView } from '../ui/life/panels/handView';
-import { buildJobPanel, type JobPanel, jobChoices } from '../ui/life/panels/job';
+import { buildJobPanel } from '../ui/life/panels/job';
 import { PausePanel } from '../ui/life/panels/pause';
-import { buildResultPanel, type ResultPanel } from '../ui/life/panels/result';
-import { resultLines, totalOf } from '../ui/life/panels/resultView';
-import { StatusPanel, statusRows } from '../ui/life/panels/status';
+import { buildResultPanel } from '../ui/life/panels/result';
+import { StatusPanel } from '../ui/life/panels/status';
 import { examSplash } from '../ui/life/playback/examSplash';
-import type { PlaybackHost } from '../ui/life/playback/host';
 import { TurnPlayback } from '../ui/life/playback/turnPlayback';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
-import type { SpinMode } from '../ui/lifeDice';
-import {
-  boardButtons,
-  dealtTier,
-  eventPanel,
-  luckDowngraded,
-  type TapPhase,
-} from '../ui/lifeEvent';
-import { tableStalled } from '../ui/lifeStall';
+import { EventReveal } from '../ui/life/table/eventReveal';
+import { createTable, type LifeTable, seatOf } from '../ui/life/table/lifeTable';
+import { PanelDeck } from '../ui/life/table/panelDeck';
+import { playbackHost } from '../ui/life/table/playbackHost';
+import { RoomFeed } from '../ui/life/table/roomFeed';
+import { TableButtons } from '../ui/life/table/tableButtons';
+import { TableScreen } from '../ui/life/table/tableScreen';
+import { TurnActions } from '../ui/life/table/turnActions';
 import { ensureLifeTextures } from '../ui/lifeTextures';
 import { LIFE_ICON_FILES } from '../ui/lifeTheme';
-import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
 const STALL_TICK = 1000;
 
+interface Late {
+  actions(): TurnActions;
+  deck(): PanelDeck;
+  leave(scene: string): void;
+}
+
+function buildControls(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, late: Late) {
+  const board = buildBoard(scene, (player) => seatOf(table, player));
+  board.paint(0);
+  const header = buildHeader(scene);
+  const { statCard, statusButton } = buildStatCard(scene, () => late.deck().setStatusActive(true));
+  const tumble = new Tumble(new LifeDie(scene, (tones) => audio.cue(tones)), scene.time);
+  const { spin, cards, rest } = buildTurnControls(scene, {
+    spin: () => late.actions().spinPressed(),
+    cards: () => late.actions().cardsPressed(),
+    rest: () => late.actions().restPressed(),
+  });
+  return { board, header, statCard, statusButton, tumble, spin, cards, rest };
+}
+
+function buildPanels(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, late: Late) {
+  const event = buildEventPanel(scene, () => late.actions().advanceEvent());
+  const result = buildResultPanel(scene, {
+    reset: () => late.actions().reset(),
+    menu: () => late.leave('Menu'),
+    cue: (winner) => audio.cue(winner ? RESULT_FANFARE : LAND),
+  });
+  const status = new StatusPanel(scene, () => late.deck().setStatusActive(false));
+  const job = buildJobPanel(scene, (choice) => late.actions().jobPressed(choice));
+  const exam = buildExamPanel(scene, () => late.actions().examPressed());
+  const hand = buildHandPanel(
+    scene,
+    (mode) => handView(mode, table.state, (player) => seatOf(table, player)),
+    {
+      play: (move) => late.actions().playCard(move),
+      buy: () => late.actions().buyCard(),
+      close: () => late.deck().setHandActive(false),
+    },
+  );
+  const pause = new PausePanel(scene, {
+    open: () => late.deck().setPauseActive(true),
+    menu: () => late.leave('Menu'),
+    reset: () => late.actions().reset(),
+    close: () => late.deck().setPauseActive(false),
+  });
+  return { event, result, status, job, exam, hand, pause };
+}
+
+type Controls = ReturnType<typeof buildControls>;
+type Panels = ReturnType<typeof buildPanels>;
+
 export class LifeScene extends Phaser.Scene {
-  private room: Room = createRoom();
-  private clientId = '';
-  private session!: RoomSession;
-  private state: LifeState | null = null;
-  private pending: LifeState[] = [];
-  private animating = false;
-  private rendered = false;
-  private halted = false;
-  private leaving = false;
+  private table: LifeTable = createTable();
   private generation = 0;
-
-  private bgmWanted = true;
-  private bgmTheme = -1;
-
-  private board!: PhaserBoard;
-  private header!: Header;
-  private statCard!: StatCard;
-  private tumble!: Tumble;
-  private spin!: SpinButton;
-  private cards!: SideButton;
-  private rest!: SideButton;
-  private playback!: TurnPlayback;
-  private stalled = false;
-  private stallTicker: Phaser.Time.TimerEvent | null = null;
-
-  private pause!: PausePanel;
-
-  private event!: EventPanel;
-
-  private status!: StatusPanel;
-  private statusButton!: Phaser.GameObjects.Image;
-
-  private hand!: HandPanel;
-
-  private job!: JobPanel;
-  private exam!: ExamPanel;
-
-  private result!: ResultPanel;
+  private deck!: PanelDeck;
+  private actions!: TurnActions;
+  private feed!: RoomFeed;
 
   constructor() {
     super('Life');
@@ -139,719 +110,91 @@ export class LifeScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.clientId = '';
-    this.room = createRoom();
-    this.state = null;
-    this.pending = [];
-    this.animating = false;
-    this.rendered = false;
-    this.halted = false;
-    this.leaving = false;
-    this.stalled = false;
-    this.stallTicker = null;
-    this.bgmWanted = true;
-    this.bgmTheme = -1;
+    const table = createTable();
+    this.table = table;
     this.generation += 1;
+    const audio = new LifeAudio(table);
+    const late: Late = {
+      actions: () => this.actions,
+      deck: () => this.deck,
+      leave: (scene) => this.leaveTo(scene),
+    };
 
     ensureLifeTextures(this);
-    this.board = buildBoard(this, (player) => seatOfPlayer(this.room, player) ?? player);
-    this.board.paint(0);
-    this.header = buildHeader(this);
-    const hud = buildStatCard(this, () => this.setStatusActive(true));
-    this.statCard = hud.statCard;
-    this.statusButton = hud.statusButton;
+    const controls = buildControls(this, table, audio, late);
+    const panels = buildPanels(this, table, audio, late);
+    const buttons = new TableButtons(table, { ...panels, ...controls });
+    this.deck = new PanelDeck(table, { ...panels, ...controls, buttons, audio });
+    buttons.setSpinMode('disabled');
 
-    this.tumble = new Tumble(new LifeDie(this, (tones) => this.cue(tones)), this.time);
+    controls.header.notice(SIGNING_IN_TEXT);
+    const session = this.openSession(table);
+    const screen = this.wire(table, audio, controls, panels, buttons, session);
+    this.listen(table, audio, screen, session);
+  }
 
-    const controls = buildTurnControls(this, {
-      spin: () => this.onSpinPressed(),
-      cards: () => this.onCardsPressed(),
-      rest: () => this.onRestPressed(),
-    });
-    this.spin = controls.spin;
-    this.cards = controls.cards;
-    this.rest = controls.rest;
-
-    this.event = buildEventPanel(this, () => this.advanceEvent());
-    this.result = buildResultPanel(this, {
-      reset: () => this.commitReset(),
-      menu: () => {
-        this.leaving = true;
-        this.scene.start('Menu');
-      },
-      cue: (winner) => this.cue(winner ? RESULT_FANFARE : LAND),
-    });
-    this.status = new StatusPanel(this, () => this.setStatusActive(false));
-    this.job = buildJobPanel(this, (job) => this.onJobPressed(job));
-    this.exam = buildExamPanel(this, () => this.onExamPressed());
-    this.hand = buildHandPanel(
-      this,
-      (mode) => handView(mode, this.state, (player) => seatOfPlayer(this.room, player) ?? player),
-      {
-        play: (move) => this.commitCard(applyPlay(this.room, move)),
-        buy: () => this.commitCard(applyBuy(this.room, Math.random())),
-        close: () => this.setHandActive(false),
-      },
-    );
-    this.pause = new PausePanel(this, {
-      open: () => this.setPauseActive(true),
-      menu: () => {
-        this.leaving = true;
-        this.scene.start('Menu');
-      },
-      reset: () => this.commitReset(),
-      close: () => this.setPauseActive(false),
-    });
-    this.setSpinMode('disabled');
-    const host = this.playbackHost();
-    const splash = new TurnSplash(this, host, (exam) => examSplash(this, exam));
-    this.playback = new TurnPlayback(this, host, splash);
-
-    this.header.notice(SIGNING_IN_TEXT);
+  private openSession(table: LifeTable): RoomSession {
     const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
-      this.clientId = uid;
+      table.clientId = uid;
     });
-    this.session = createRoomSession(rooms, sceneClock(this.time), {
-      onRoom: (room, moved) => this.onRoom(room, moved),
-      onError: () => this.onError(),
+    return createRoomSession(rooms, sceneClock(this.time), {
+      onRoom: (room, moved) => this.feed.onRoom(room, moved),
+      onError: () => this.feed.onError(),
     });
-    this.input.on('pointerdown', () => this.onPointerDown());
+  }
 
-    this.stallTicker = this.time.addEvent({
+  private wire(
+    table: LifeTable,
+    audio: LifeAudio,
+    controls: Controls,
+    panels: Panels,
+    buttons: TableButtons,
+    session: RoomSession,
+  ): TableScreen {
+    const { deck } = this;
+    const generation = this.generation;
+    const reveal = new EventReveal(table, panels.event);
+    const shared = { ...panels, ...controls, buttons, deck, reveal, audio };
+    this.actions = new TurnActions(table, { ...shared, session });
+    const screen = new TableScreen(table, {
+      ...shared,
+      session,
+      saveBest: (total) => saveBest(this.scene.key, total),
+    });
+    const host = playbackHost(table, { ...shared, screen });
+    const splash = new TurnSplash(this, host, (verdict) => examSplash(this, verdict));
+    this.feed = new RoomFeed(table, {
+      ...shared,
+      screen,
+      playback: new TurnPlayback(this, host, splash),
+      toLobby: () => this.scene.start('LifeLobby'),
+      current: () => generation === this.generation,
+    });
+    return screen;
+  }
+
+  private listen(
+    table: LifeTable,
+    audio: LifeAudio,
+    screen: TableScreen,
+    session: RoomSession,
+  ): void {
+    this.input.on('pointerdown', () => audio.unlock(table.state?.stage ?? 0));
+    const stallTicker = this.time.addEvent({
       delay: STALL_TICK,
       loop: true,
-      callback: () => this.refreshStall(),
+      callback: () => screen.refreshStall(),
     });
-
     this.events.once('shutdown', () => {
-      this.session.dispose();
-      this.stallTicker?.remove();
-      this.stallTicker = null;
+      session.dispose();
+      stallTicker.remove();
       stopBgm();
       stopSfx();
     });
   }
 
-  private cue(tones: ToneSpec[]): void {
-    if (this.halted) return;
-    playSfx(tones);
-  }
-
-  private onPointerDown(): void {
-    unlockAudio();
-    this.syncBgm(this.state?.stage ?? 0);
-  }
-
-  private syncBgm(stage: number): void {
-    if (this.halted || !this.bgmWanted || !audioReady()) return;
-    const theme = lifeThemeForStage(stage);
-    if (theme === this.bgmTheme) return;
-    this.bgmTheme = theme;
-    stopBgm();
-    startBgm(lifeBgmLoop(stage));
-  }
-
-  private hushAudio(): void {
-    stopSfx();
-    this.bgmTheme = -1;
-    stopBgm();
-  }
-
-  private silenceBgm(): void {
-    this.bgmWanted = false;
-    this.bgmTheme = -1;
-    stopBgm();
-  }
-
-  private onRoom(room: Room | null, moved: boolean): void {
-    if (this.leaving) return;
-
-    if (room === null || room.phase === 'lobby') {
-      this.leaving = true;
-      this.scene.start('LifeLobby');
-      return;
-    }
-
-    this.room = room;
-
-    if (moved && this.stalled) {
-      this.stalled = false;
-      if (this.state !== null) this.renderTurn();
-    }
-
-    if (!isRenderable(room)) {
-      this.showRoomError();
-      return;
-    }
-    const recovered = this.halted;
-    this.halted = false;
-    const state = room.state as LifeState;
-
-    if (recovered) this.syncBgm(state.stage);
-
-    const generation = this.generation;
-    void ensureGlyphs(state.players.map((p) => p.name).join('')).then(() => {
-      if (generation !== this.generation || this.leaving || this.halted) return;
-      this.renderTurn();
-      if (this.status.panel.visible) this.renderStatus();
-      if (this.result.panel.visible) this.showResult();
-      const log = this.state?.last;
-      if (this.event.panel.visible && this.state !== null && log != null) {
-        this.showEventOwner(this.state, log.player);
-      }
-    });
-
-    if (!this.rendered) {
-      this.rendered = true;
-      this.renderAll(state);
-      return;
-    }
-
-    this.pending.push(state);
-    this.drain();
-  }
-
-  private showRoomError(): void {
-    this.halted = true;
-    this.pending = [];
-    this.setEventActive(false);
-    this.setResultActive(false);
-    this.setJobActive(false);
-    this.setExamActive(false);
-    this.setHandActive(false);
-    this.header.notice('エラー');
-    this.cancelTumble();
-    this.setSpinMode('disabled');
-    this.hushAudio();
-  }
-
-  private onError(): void {
-    this.halted = true;
-    this.pending = [];
-    this.setEventActive(false);
-    this.setJobActive(false);
-    this.setExamActive(false);
-    this.setHandActive(false);
-    this.header.notice('せつぞくできません');
-    this.cancelTumble();
-    this.setSpinMode('disabled');
-    this.hushAudio();
-  }
-
-  private drain(): void {
-    if (this.animating || this.halted) return;
-
-    const next = this.pending.shift();
-    if (next === undefined) return;
-
-    this.animating = true;
-    this.playback.playTurn(next, () => {
-      this.animating = false;
-      this.drain();
-      this.refreshSpin();
-      this.refreshJobChoice();
-      this.refreshExam();
-      this.refreshBoardButtons();
-    });
-  }
-
-  private playbackHost(): PlaybackHost {
-    const scene = this;
-    return {
-      get halted() {
-        return scene.halted;
-      },
-      get state() {
-        return scene.state;
-      },
-      set state(state) {
-        scene.state = state;
-      },
-      board: this.board,
-      header: this.header,
-      event: this.event,
-      hand: this.hand,
-      status: this.status,
-      myPlayerIndex: () => this.myPlayerIndex(),
-      cue: (tones) => this.cue(tones),
-      finishTurn: () => this.finishTurn(),
-      renderAll: (state) => this.renderAll(state),
-      renderStage: (state) => this.renderStage(state),
-      syncTokens: (state) => this.syncTokens(state),
-      showYouRing: (square) => this.showYouRing(square),
-      setSpinMode: (mode) => this.setSpinMode(mode),
-      throwDie: (roll, done) => this.throwDie(roll, done),
-      setEventActive: (active) => this.setEventActive(active),
-      setHandActive: (active) => this.setHandActive(active),
-      setStatusActive: (active) => this.setStatusActive(active),
-      setJobActive: (active) => this.setJobActive(active),
-      setExamActive: (active) => this.setExamActive(active),
-      renderEventContent: (log, state) => this.renderEventContent(log, state),
-      renderEventPanel: (log) => this.renderEventPanel(log),
-    };
-  }
-
-  private myPlayerIndex(): number | null {
-    return playerIndexOf(this.room, this.clientId);
-  }
-
-  private syncTokens(state: LifeState): void {
-    this.board.placeTokens(state, this.myPlayerIndex());
-  }
-
-  private showYouRing(square: number | null): void {
-    this.board.showYouRing(square, this.myPlayerIndex());
-  }
-
-  private renderAll(state: LifeState): void {
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-
-    this.cancelTumble();
-    this.renderStats();
-    this.renderTurn();
-
-    const log = state.last;
-    if (log !== null && log.event !== null && revealStep(log) < 2) {
-      this.renderEventContent(log, state);
-      this.setEventActive(true);
-    } else {
-      this.setEventActive(false);
-    }
-
-    if (state.finished) {
-      this.showResult(false);
-    } else {
-      this.setResultActive(false);
-      this.refreshSpin();
-    }
-    this.refreshJobChoice();
-    this.refreshExam();
-  }
-
-  private renderStats(): void {
-    const state = this.state;
-    if (state === null) return;
-    this.statCard.render(statCardView(state, this.myPlayerIndex()));
-    if (this.status.panel.visible) this.renderStatus();
-  }
-
-  private renderStatus(): void {
-    const state = this.state;
-    if (state === null) return;
-    this.status.render(statusRows(state, this.room, this.myPlayerIndex()));
-  }
-
-  private renderStage(state: LifeState): void {
-    this.board.paint(state.stage);
-    this.syncBgm(state.stage);
-    this.header.showStage(stageTitle(state, this.myPlayerIndex()));
-  }
-
-  private waitingOn(state: LifeState): number {
-    if (this.event.panel.visible && state.last !== null) return state.last.player;
-    return state.turn;
-  }
-
-  private refreshStall(): void {
-    const state = this.state;
-    const next =
-      state !== null &&
-      tableStalled({
-        quietFor: this.session.quietFor(),
-        animating: this.animating,
-        queued: this.pending.length,
-        halted: this.halted,
-        waitingOnOther: playerIndexOf(this.room, this.clientId) !== this.waitingOn(state),
-      });
-
-    if (next === this.stalled) return;
-    this.stalled = next;
-    if (this.halted) return;
-    this.renderTurn();
-  }
-
-  private renderTurn(): void {
-    const state = this.state;
-    if (state === null) return;
-    const banner = turnBanner({
-      state,
-      me: this.myPlayerIndex(),
-      stalled: this.stalled,
-      waitingOn: this.waitingOn(state),
-    });
-    this.header.showTurn(banner, seatOfPlayer(this.room, banner.portrait) ?? banner.portrait);
-  }
-
-  private commitOrRestore(next: Room, restore: () => void): void {
-    this.session.commitOrRestore(next, this.room.version, () => {
-      if (!this.halted && !this.leaving) restore();
-    });
-  }
-
-  private takeTurn(): void {
-    if (!isMyTurn(this.room, this.clientId)) return;
-    this.setSpinMode('disabled');
-    this.cards.disarm();
-    this.rest.disarm();
-
-    const roll = rollRoulette(Math.random);
-    const draw = Math.random();
-    this.commitOrRestore(applySpin(this.room, { type: 'spin', roll, draw }), () => {
-      this.refreshSpin();
-      this.refreshCardsButton();
-      this.refreshRestButton();
-    });
-  }
-
-  private onSpinPressed(): void {
-    if (!this.tumble.active) {
-      this.startTumble();
-      return;
-    }
-    if (!this.tumble.ready()) return;
-    this.takeTurn();
-  }
-
-  private startTumble(): void {
-    if (!isMyTurn(this.room, this.clientId)) return;
-    this.tumble.start();
-    this.setSpinMode('throw');
-    this.refreshRestButton();
-  }
-
-  private cancelTumble(): void {
-    if (!this.tumble.cancel()) return;
-    this.refreshRestButton();
-  }
-
-  private throwDie(roll: number, done: () => void): void {
-    this.tumble.throw(roll, done);
-  }
-
-  private renderEventContent(log: TurnLog, state: LifeState): void {
-    const square = STAGES[state.stage].board[log.to];
-    this.showEventOwner(state, log.player);
-    this.event.showLanding({
-      tier: dealtTier(log, square),
-      stressNote: luckDowngraded(log, square),
-      label: log.event?.label ?? '',
-    });
-    this.event.showStats(state.players[log.player].stats, log.event ?? null);
-    this.renderEventPanel(log);
-  }
-
-  private showEventOwner(state: LifeState, player: number): void {
-    const seat = seatOfPlayer(this.room, player) ?? player;
-    this.event.showOwner(this.eventOwnerText(state, player), PLAYER_TEXT_CSS[seat]);
-  }
-
-  private renderEventPanel(log: TurnLog, phase: TapPhase = 'ready'): void {
-    this.event.showPhase(eventPanel(revealStep(log), log.player === this.myPlayerIndex(), phase));
-  }
-
-  private eventOwnerText(state: LifeState, player: number): string {
-    if (player === this.myPlayerIndex()) return 'あなたのイベント';
-    return `${state.players[player].name} のイベント`;
-  }
-
-  private advanceEvent(): void {
-    if (this.halted) return;
-    if (!canAdvance(this.room, this.clientId)) return;
-    const log = this.state?.last;
-    if (log != null) this.renderEventPanel(log, 'waiting');
-    else this.event.disarmNext();
-
-    this.commitOrRestore(applyAdvance(this.room), () => this.rearmNextButton());
-  }
-
-  private rearmNextButton(): void {
-    if (!this.event.panel.visible) return;
-
-    const log = this.state?.last;
-    if (log != null) this.renderEventPanel(log, 'retry');
-  }
-
-  private finishTurn(): void {
-    if (this.halted) return;
-
-    this.renderStats();
-    this.renderTurn();
-
-    if (this.state?.finished) {
-      this.showResult();
-      return;
-    }
-    if (this.state !== null) this.renderStage(this.state);
-    this.refreshSpin();
-    this.refreshJobChoice();
-    this.refreshExam();
-  }
-
-  private showResult(celebrate = true): void {
-    const state = this.state;
-    if (state === null) return;
-
-    const mine = this.myPlayerIndex();
-    const lines = resultLines(state, mine, (player) => seatOfPlayer(this.room, player) ?? player);
-    const opening = !this.result.panel.visible;
-    this.result.render(
-      lines,
-      mine === null ? '' : `ベスト ${saveBest(this.scene.key, totalOf(lines))}`,
-    );
-    this.setResultActive(true);
-    if (celebrate && opening) this.result.celebrate(lines);
-  }
-
-  private tableGate(): TableGate {
-    return {
-      halted: this.halted,
-      animating: this.animating,
-      queued: this.pending.length,
-      covered:
-        this.event.panel.visible ||
-        this.result.panel.visible ||
-        this.status.panel.visible ||
-        this.job.panel.visible ||
-        this.exam.panel.visible ||
-        this.hand.panel.visible ||
-        this.pause.panel.visible,
-    };
-  }
-
-  private refreshSpin(): void {
-    const { mode, dropTumble } = spinState(this.tableGate(), {
-      myTurn: isMyTurn(this.room, this.clientId),
-      tumbling: this.tumble.active,
-    });
-    if (dropTumble) this.cancelTumble();
-    this.setSpinMode(mode);
-  }
-
-  private setSpinMode(mode: SpinMode): void {
-    this.spin.setMode(mode);
-  }
-
-  private renderJobChoice(): void {
-    const state = this.state;
-    const mine = this.myPlayerIndex();
-    if (state === null || mine === null || mine >= state.players.length) return;
-
-    this.job.render(jobChoices(state.players[mine]));
-  }
-
-  private setJobActive(active: boolean): void {
-    if (active) this.renderJobChoice();
-    this.job.setActive(active);
-    this.closeCoveredStatus(active);
-    this.closeCoveredPause(active);
-    this.refreshSpin();
-    this.refreshBoardButtons();
-  }
-
-  private refreshJobChoice(): void {
-    const open =
-      !this.halted &&
-      !this.animating &&
-      this.pending.length === 0 &&
-      !this.event.panel.visible &&
-      !this.result.panel.visible &&
-      !this.exam.panel.visible &&
-      !this.hand.panel.visible &&
-      mustChooseJob(this.room, this.clientId);
-    if (open !== this.job.panel.visible) this.setJobActive(open);
-    else if (open) this.renderJobChoice();
-  }
-
-  private onJobPressed(job: string): void {
-    if (this.halted) return;
-    if (!mustChooseJob(this.room, this.clientId)) return;
-
-    this.job.disarm();
-    this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice());
-  }
-
-  private renderExam(): void {
-    const state = this.state;
-    const mine = this.myPlayerIndex();
-    if (state === null || mine === null || mine >= state.players.length) return;
-
-    this.exam.render(examBarText(state.players[mine].stats.smart));
-  }
-
-  private setExamActive(active: boolean): void {
-    if (active) this.renderExam();
-    this.exam.setActive(active);
-    this.closeCoveredStatus(active);
-    this.closeCoveredPause(active);
-    this.refreshSpin();
-    this.refreshBoardButtons();
-  }
-
-  private refreshExam(): void {
-    const open =
-      !this.halted &&
-      !this.animating &&
-      this.pending.length === 0 &&
-      !this.event.panel.visible &&
-      !this.result.panel.visible &&
-      !this.job.panel.visible &&
-      !this.hand.panel.visible &&
-      mustExamNow(this.room, this.clientId);
-    if (open !== this.exam.panel.visible) this.setExamActive(open);
-    else if (open) this.renderExam();
-  }
-
-  private onExamPressed(): void {
-    if (this.halted) return;
-    if (!mustExamNow(this.room, this.clientId)) return;
-
-    this.exam.disarm();
-    const roll = rollRoulette(Math.random);
-    this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam());
-  }
-
-  private commitReset(): void {
-    this.session.commit(resetRoom(this.room), this.room.version);
-  }
-
-  private setStatusActive(active: boolean): void {
-    if (active) this.renderStatus();
-    this.status.panel.setActive(active);
-    this.closeCoveredPause(active);
-    this.refreshSpin();
-    this.refreshBoardButtons();
-    if (!active) this.refreshJobChoice();
-    if (!active) this.refreshExam();
-  }
-
-  private setHandActive(active: boolean): void {
-    this.hand.setActive(active);
-    this.closeCoveredStatus(active);
-    this.closeCoveredPause(active);
-    this.refreshSpin();
-    this.refreshBoardButtons();
-    if (!active) {
-      this.refreshJobChoice();
-      this.refreshExam();
-    }
-  }
-
-  private setPauseActive(active: boolean): void {
-    this.pause.panel.setActive(active);
-    this.refreshSpin();
-    this.refreshBoardButtons();
-  }
-
-  private refreshCardsButton(): void {
-    const mine = this.myPlayerIndex();
-    this.cards.show(
-      cardsButtonView(this.tableGate(), {
-        seated: mine !== null,
-        player: this.seatedPlayer(mine),
-        canUse: () => canUseCards(this.room, this.clientId),
-      }),
-    );
-  }
-
-  private seatedPlayer(mine: number | null): Player | null {
-    const state = this.state;
-    if (state === null || mine === null || mine >= state.players.length) return null;
-    return state.players[mine];
-  }
-
-  private refreshRestButton(): void {
-    this.rest.show(
-      restButtonView(this.tableGate(), {
-        player: this.seatedPlayer(this.myPlayerIndex()),
-        tumbling: this.tumble.active,
-        canRest: () => canRestNow(this.room, this.clientId),
-      }),
-    );
-  }
-
-  private onRestPressed(): void {
-    if (this.halted) return;
-    if (!canRestNow(this.room, this.clientId)) return;
-
-    this.rest.disarm();
-    this.cards.disarm();
-    this.setSpinMode('disabled');
-    this.commitOrRestore(applyRest(this.room), () => {
-      this.refreshSpin();
-      this.refreshRestButton();
-      this.refreshCardsButton();
-    });
-  }
-
-  private onCardsPressed(): void {
-    if (this.halted) return;
-    if (!canUseCards(this.room, this.clientId)) return;
-    this.setHandActive(true);
-  }
-
-  private commitCard(next: Room): void {
-    if (this.halted) return;
-    if (!canUseCards(this.room, this.clientId)) return;
-
-    this.setHandActive(false);
-    this.cards.disarm();
-    this.commitOrRestore(next, () => this.refreshCardsButton());
-  }
-
-  private refreshBoardButtons(): void {
-    const live = boardButtons({
-      event: this.event.panel.visible,
-      result: this.result.panel.visible,
-      status: this.status.panel.visible,
-      job: this.job.panel.visible,
-      exam: this.exam.panel.visible,
-      hand: this.hand.panel.visible,
-    });
-
-    if (live.reset && this.pause.panel.visible) {
-      this.pause.resetButton.setInteractive({ useHandCursor: true });
-    } else {
-      this.pause.resetButton.disableInteractive();
-    }
-
-    this.refreshCardsButton();
-    this.refreshRestButton();
-
-    if (live.status && !this.animating && !this.pause.panel.visible) {
-      this.statusButton.setInteractive({ useHandCursor: true });
-    } else {
-      this.statusButton.disableInteractive();
-    }
-  }
-
-  private setEventActive(active: boolean): void {
-    this.event.setActive(active);
-    this.closeCoveredStatus(active);
-    this.closeCoveredHand(active);
-    this.closeCoveredPause(active);
-    this.refreshBoardButtons();
-  }
-
-  private setResultActive(active: boolean): void {
-    if (active && !this.result.panel.visible) this.silenceBgm();
-    this.result.setActive(active);
-    this.closeCoveredStatus(active);
-    this.closeCoveredHand(active);
-    this.closeCoveredPause(active);
-    this.refreshBoardButtons();
-  }
-
-  private closeCoveredStatus(active: boolean): void {
-    if (active && this.status.panel.visible) this.setStatusActive(false);
-  }
-
-  private closeCoveredHand(active: boolean): void {
-    if (active && this.hand.panel.visible) this.setHandActive(false);
-  }
-
-  private closeCoveredPause(active: boolean): void {
-    if (active && this.pause.panel.visible) this.setPauseActive(false);
+  private leaveTo(scene: string): void {
+    this.table.leaving = true;
+    this.scene.start(scene);
   }
 }

@@ -1,0 +1,55 @@
+import { createRoom, playerIndexOf, type Room, seatOfPlayer } from '../../../core/life/room';
+import type { LifeState, Player } from '../../../core/life/state';
+
+export interface Seating {
+  readonly room: Room;
+  readonly clientId: string;
+}
+
+export interface TableView extends Seating {
+  readonly state: LifeState | null;
+  readonly pending: readonly LifeState[];
+  readonly halted: boolean;
+  readonly animating: boolean;
+}
+
+export interface LifeTable extends TableView {
+  room: Room;
+  clientId: string;
+  state: LifeState | null;
+  pending: LifeState[];
+  halted: boolean;
+  animating: boolean;
+  rendered: boolean;
+  leaving: boolean;
+  stalled: boolean;
+}
+
+export function createTable(): LifeTable {
+  return {
+    room: createRoom(),
+    clientId: '',
+    state: null,
+    pending: [],
+    halted: false,
+    animating: false,
+    rendered: false,
+    leaving: false,
+    stalled: false,
+  };
+}
+
+export function myIndex(table: Seating): number | null {
+  return playerIndexOf(table.room, table.clientId);
+}
+
+export function seatOf(table: Seating, player: number): number {
+  return seatOfPlayer(table.room, player) ?? player;
+}
+
+export function seatedPlayer(table: Seating & { readonly state: LifeState | null }): Player | null {
+  const state = table.state;
+  const mine = myIndex(table);
+  if (state === null || mine === null || mine >= state.players.length) return null;
+  return state.players[mine];
+}

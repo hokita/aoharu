@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Room } from '../core/life/room';
 import { createLife, type LifeState } from '../core/life/state';
+import { createTable } from '../ui/life/table/lifeTable';
+import { RoomFeed } from '../ui/life/table/roomFeed';
+import { idleFeed } from './support/fakeTable';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -19,8 +22,6 @@ vi.mock('../ui/fontReady', () => ({
   repaintText: vi.fn(),
 }));
 
-const { LifeScene } = await import('../scenes/LifeScene');
-
 function playingRoom(state: LifeState): Room {
   return {
     phase: 'playing',
@@ -33,19 +34,14 @@ function playingRoom(state: LifeState): Room {
 }
 
 function fakeRoomScene(halted: boolean) {
-  return {
-    leaving: false,
+  const table = {
+    ...createTable(),
     halted,
-    generation: 1,
     rendered: true,
-    pending: [] as LifeState[],
     room: playingRoom(createLife(['ひろ'])),
-    state: null as LifeState | null,
-    drain: vi.fn(),
-    syncBgm: vi.fn(),
-    stalled: false,
-    onRoom: LifeScene.prototype['onRoom'],
   };
+  const parts = idleFeed();
+  return { table, ...parts, feed: new RoomFeed(table, parts) };
 }
 
 describe('onRoom, on the snapshot that clears the error latch', () => {
@@ -58,26 +54,25 @@ describe('onRoom, on the snapshot that clears the error latch', () => {
   it('puts the tune back on, at the stage the recovered room is on', () => {
     const scene = fakeRoomScene(true);
 
-    scene.onRoom(playingRoom(state), true);
+    scene.feed.onRoom(playingRoom(state), true);
 
-    expect(scene.halted).toBe(false);
-    expect(scene.syncBgm).toHaveBeenCalledWith(3);
+    expect(scene.table.halted).toBe(false);
+    expect(scene.audio.sync).toHaveBeenCalledWith(3);
   });
 
   it('leaves an ordinary snapshot to the stage repaint', () => {
     const scene = fakeRoomScene(false);
 
-    scene.onRoom(playingRoom(state), true);
+    scene.feed.onRoom(playingRoom(state), true);
 
-    expect(scene.syncBgm).not.toHaveBeenCalled();
+    expect(scene.audio.sync).not.toHaveBeenCalled();
   });
 
   it('still queues the snapshot it recovered on', () => {
     const scene = fakeRoomScene(true);
 
-    scene.onRoom(playingRoom(state), true);
+    scene.feed.onRoom(playingRoom(state), true);
 
-    expect(scene.pending).toHaveLength(1);
-    expect(scene.drain).toHaveBeenCalled();
+    expect(scene.playback.playTurn).toHaveBeenCalledWith(state, expect.any(Function));
   });
 });
