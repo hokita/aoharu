@@ -1,10 +1,15 @@
-import { actOnRoom, parseHostedRoom, type RoomAction } from '@aoharu/life-core';
+import { actOnRoom, type HostedRoom, parseHostedRoom, type RoomAction } from '@aoharu/life-core';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { drawCode, randomFraction } from './random';
 
 const ROOM_CODE_LENGTH = 6;
 const CREATE_ATTEMPTS = 5;
+const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+function roomDocument(room: HostedRoom, seq: number, now: number) {
+  return { ...room, version: seq, updatedAt: now, expireAt: new Date(now + ROOM_LIFETIME_MS) };
+}
 
 export function recordAction(
   db: Firestore,
@@ -27,7 +32,7 @@ export function recordAction(
     if (!result.ok) throw new HttpsError(result.refusal, 'not allowed');
     const seq = call.expectedSeq + 1;
     if (result.room === null) tx.delete(ref);
-    else tx.set(ref, { ...result.room, version: seq, updatedAt: call.now });
+    else tx.set(ref, roomDocument(result.room, seq, call.now));
     return { seq };
   });
 }
@@ -48,7 +53,7 @@ function createAt(db: Firestore, uid: string, now: number): Promise<string | nul
       },
     );
     if (!result.ok || result.room === null) throw new HttpsError('internal', 'create refused');
-    tx.set(ref, { ...result.room, version: 1, updatedAt: now });
+    tx.set(ref, roomDocument(result.room, 1, now));
     return roomId;
   });
 }

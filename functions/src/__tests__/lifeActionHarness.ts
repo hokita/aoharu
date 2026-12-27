@@ -106,6 +106,11 @@ export const queueCodes = (...codes: string[]) => {
 
 export const storedAt = (roomId: string) => parseHostedRoom(docs().get(`rooms/${roomId}`));
 
+export const expiryAt = (roomId: string): unknown => {
+  const raw: unknown = docs().get(`rooms/${roomId}`);
+  return typeof raw === 'object' && raw !== null && 'expireAt' in raw ? raw.expireAt : undefined;
+};
+
 export const seedRoom = (roomId: string, room: HostedRoom) => {
   docs().set(`rooms/${roomId}`, room);
 };

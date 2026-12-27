@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   callLifeAction,
+  expiryAt,
   NOW,
   queueCodes,
   reject,
@@ -16,6 +17,25 @@ beforeEach(resetHarness);
 
 const create = (data: Record<string, unknown> = {}) =>
   callLifeAction(uidA, { action: { type: 'create' }, ...data });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+describe('rooms expire a day after their last change', () => {
+  it('stamps a new room to expire a day after it was made', async () => {
+    const { roomId } = await create();
+
+    expect(expiryAt(roomId)).toEqual(new Date(NOW + DAY_MS));
+  });
+
+  it('pushes the expiry back with every action', async () => {
+    seedRoom('table', table());
+    vi.spyOn(Date, 'now').mockReturnValue(NOW + 5000);
+
+    await callLifeAction(uidA, { roomId: 'table', expectedSeq: 1, action: { type: 'leave' } });
+
+    expect(expiryAt('table')).toEqual(new Date(NOW + 5000 + DAY_MS));
+  });
+});
 
 describe('creating a room', () => {
   it('opens it at a code the server draws, and returns that code as its id', async () => {
