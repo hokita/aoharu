@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { SEAT_COUNT } from '../core/life/room';
-import {
-  ACCENT_TEXT_CSS,
-  CARD_STRESS_WARN,
-  CARD_STRESS_WARN_HEX,
-  GAIN,
-  LOSS,
-} from '../scenes/LifeScene';
-import { DIM_COLOR, PANEL_ALPHA } from '../ui/life/panelStyle';
+import { CARD_STRESS_WARN, CARD_STRESS_WARN_HEX, GAIN, LOSS } from '../scenes/LifeScene';
+import { ACCENT_TEXT_CSS, DIM_COLOR, PANEL_ALPHA } from '../ui/life/panelStyle';
 import {
   BUTTON_LABEL_CSS,
   BUTTON_STYLE,

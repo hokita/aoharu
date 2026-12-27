@@ -74,6 +74,17 @@ function playToEnd(start: Room): Room {
   throw new Error(`match did not finish within ${MAX_TURNS} turns`);
 }
 
+function untilMyTurnTo(decide: (state: LifeState) => boolean): Room {
+  let room = startMatch(seated(PLAYERS.length));
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const state = room.state;
+    if (state === null || state.finished) break;
+    if (state.turn === 0 && decide(state)) return room;
+    room = playTurn(room, state);
+  }
+  throw new Error('the harness player never reached that decision');
+}
+
 function midGame(): Room {
   return GAME_SPINS.reduce(
     (room, { roll, draw }) => settle(spin(room, roll, draw)),
@@ -96,6 +107,8 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   game: midGame,
   event: revealingEvent,
   result: () => playToEnd(startMatch(seated(PLAYERS.length))),
+  job: () => untilMyTurnTo(mustChoose),
+  exam: () => untilMyTurnTo(mustExam),
 };
 
 export function scenarioRoom(name: ScenarioName): Room {
