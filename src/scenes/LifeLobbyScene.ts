@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { lobbyView, type RoomSummary } from '../core/lobbyView';
 import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
 import { WIDTH } from '../gameConfig';
+import { LobbyFlow } from '../ui/life/lobbyFlow';
 import { LOBBY_LAYOUT, lobbyPages, type PlacedRow, pageWithin } from '../ui/life/lobbyLayout';
 import { LobbyPager } from '../ui/life/lobbyPager';
-import { lobbyListStatus, lobbyRows, parseRoomCode } from '../ui/life/lobbyRows';
+import { lobbyListStatus, lobbyRows } from '../ui/life/lobbyRows';
 import { drawBackdrop } from '../ui/lifeBackdrop';
 import {
   addPressEffect,
@@ -17,6 +18,7 @@ import {
 } from '../ui/lifeChrome';
 import { ensureLifeTextures, ensureRoundedRect } from '../ui/lifeTextures';
 import { promptName } from '../ui/nameInput';
+import { SceneVisit } from '../ui/sceneVisit';
 
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 const CREATE_Y = 252;
@@ -37,7 +39,16 @@ export class LifeLobbyScene extends Phaser.Scene {
   private offline = false;
   private notice: string | null = null;
   private leaving = false;
-  private promptAbort: AbortController | null = null;
+  private readonly visit = new SceneVisit();
+  private readonly flow = new LobbyFlow(this.visit, {
+    createRoom: createRoomOnline,
+    promptCode: (signal) => promptName({ label: 'へやのコード', value: '', signal, theme: 'day' }),
+    open: (roomId) => this.go('LifeRoom', { roomId }),
+    notice: (text) => {
+      this.notice = text;
+      this.render();
+    },
+  });
   private rowObjects: Phaser.GameObjects.GameObject[] = [];
   private statusText!: Phaser.GameObjects.Text;
   private pager!: LobbyPager;
@@ -56,6 +67,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.leaving = false;
     this.rowObjects = [];
     this.page = 0;
+    this.visit.begin();
 
     ensureLifeTextures(this);
     drawBackdrop(this, 0);
@@ -70,9 +82,12 @@ export class LifeLobbyScene extends Phaser.Scene {
       .setShadow(0, 3, '#000000', 6)
       .setOrigin(0.5);
     this.add.text(WIDTH / 2, 184, 'へやをえらぶ', this.floatStyle(19)).setOrigin(0.5);
-    this.button(CREATE_Y, 'へやをつくる', 'primary', 60, () => void this.createRoom());
-    this.button(CODE_Y, 'コードではいる', 'ghost', 52, () => void this.enterCode());
-    this.button(MENU_Y, 'メニューへ', 'ghost', MENU_HEIGHT, () => this.leave('Menu'));
+    this.button(CREATE_Y, 'へやをつくる', 'primary', 60, () => {
+      this.notice = null;
+      void this.flow.createRoom();
+    });
+    this.button(CODE_Y, 'コードではいる', 'ghost', 52, () => void this.flow.enterCode());
+    this.button(MENU_Y, 'メニューへ', 'ghost', MENU_HEIGHT, () => this.go('Menu', {}));
     this.pager = new LobbyPager(this, this.floatStyle(17), (delta) => {
       this.page += delta;
       this.render();
@@ -103,13 +118,17 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   private listen(): void {
+    const here = this.visit.token();
     const stop = watchLobby(
       (rooms) => {
+        if (!here.live()) return;
         this.rooms = rooms;
         this.offline = false;
         this.render();
       },
-      () => this.onError(),
+      () => {
+        if (here.live()) this.onError();
+      },
       Date.now(),
     );
     const idleCheck = this.time.addEvent({
@@ -117,14 +136,16 @@ export class LifeLobbyScene extends Phaser.Scene {
       loop: true,
       callback: () => this.render(),
     });
-    currentUid().then(
+    this.flow.whileHere(
+      currentUid(),
       (uid) => {
         this.uid = uid;
         this.render();
       },
       () => this.onError(),
     );
-    fetchFriendUids().then(
+    this.flow.whileHere(
+      fetchFriendUids(),
       (friends) => {
         this.friends = friends;
         this.render();
@@ -132,9 +153,9 @@ export class LifeLobbyScene extends Phaser.Scene {
       () => {},
     );
     this.events.once('shutdown', () => {
+      this.visit.end();
       stop();
       idleCheck.remove();
-      this.promptAbort?.abort();
     });
   }
 
@@ -179,7 +200,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     const plate = this.add
       .image(WIDTH / 2, centre, texture)
       .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.openRoom(row.roomId));
+      .on('pointerdown', () => this.go('LifeRoom', { roomId: row.roomId }));
     const code = this.add
       .text(WIDTH / 2 - ROW_WIDTH / 2 + 22, centre, row.roomId, { ...TEXT_STYLE, fontSize: '22px' })
       .setOrigin(0, 0.5);
@@ -193,44 +214,9 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.rowObjects.push(plate, code, detail);
   }
 
-  private async createRoom(): Promise<void> {
-    this.notice = null;
-    try {
-      this.openRoom(await createRoomOnline());
-    } catch {
-      this.notice = 'へやをつくれませんでした';
-      this.render();
-    }
-  }
-
-  private async enterCode(): Promise<void> {
-    const controller = new AbortController();
-    this.promptAbort = controller;
-    const typed = await promptName({
-      label: 'へやのコード',
-      value: '',
-      signal: controller.signal,
-      theme: 'day',
-    });
-    if (this.promptAbort === controller) this.promptAbort = null;
-    if (typed === null || this.leaving) return;
-    const code = parseRoomCode(typed);
-    if (code === null) {
-      this.notice = 'コードがちがいます';
-      this.render();
-      return;
-    }
-    this.openRoom(code);
-  }
-
-  private openRoom(roomId: string): void {
+  private go(scene: string, data: object): void {
     if (this.leaving) return;
     this.leaving = true;
-    this.scene.start('LifeRoom', { roomId });
-  }
-
-  private leave(scene: string): void {
-    this.leaving = true;
-    this.scene.start(scene);
+    this.scene.start(scene, data);
   }
 }
