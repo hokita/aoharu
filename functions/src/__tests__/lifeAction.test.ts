@@ -266,6 +266,30 @@ describe('creating, joining and leaving a room', () => {
   });
 });
 
+describe('seats of players who left', () => {
+  it("frees a departed player's seat on reset, and a new start leaves them out", async () => {
+    const room = hosted(lobbyWith([0, uidA, 'あか'], [1, uidB, 'あお']), { members: [uidA, uidB] });
+    await run(uidA, { type: 'start' }, { room });
+    await run(uidB, { type: 'leave' });
+
+    const reset = await run(uidA, { type: 'reset' });
+    expect('seats' in reset && reset.seats.slice(0, 2)).toEqual([uidA, null]);
+    expect('names' in reset && reset.names[1]).toBeNull();
+
+    await run(uidC, { type: 'join', code: 'ABC234', seat: 1, name: 'みどり' });
+    const started = await run(uidA, { type: 'start' });
+    expect('owners' in started && started.owners).toEqual([uidA, uidC]);
+  });
+
+  it('starts without a seat whose holder is no longer a member', async () => {
+    const room = hosted(lobbyWith([0, uidA], [1, uidB]), { members: [uidA] });
+
+    const started = await run(uidA, { type: 'start' }, { room });
+
+    expect('owners' in started && started.owners).toEqual([uidA]);
+  });
+});
+
 describe('resetting a room', () => {
   it('only the host may reset', async () => {
     await reject(run(uidB, { type: 'reset' }), 'permission-denied');

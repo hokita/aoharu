@@ -91,9 +91,28 @@ function leave(room: HostedRoom, uid: string): HostedRoom | null {
   return { ...room, ...seated, members, hostUid: room.hostUid === uid ? first : room.hostUid };
 }
 
+function membersSeated(room: HostedRoom): HostedRoom {
+  const seated = (seat: number) => {
+    const holder = room.seats[seat];
+    return holder !== null && holder !== undefined && room.members.includes(holder);
+  };
+  return {
+    ...room,
+    seats: room.seats.map((holder, seat) => (seated(seat) ? holder : null)),
+    names: room.names.map((name, seat) => (seated(seat) ? name : null)),
+  };
+}
+
 function reset(room: HostedRoom, uid: string, now: number): HostedRoom {
   if (!isHost(room, uid)) return { ...freshRoom(uid, room.code, now), version: room.version };
-  return { ...room, phase: 'lobby', state: null, owners: [], turnDeadline: null };
+  const lobby: HostedRoom = {
+    ...room,
+    phase: 'lobby',
+    state: null,
+    owners: [],
+    turnDeadline: null,
+  };
+  return membersSeated(lobby);
 }
 
 function join(room: HostedRoom, uid: string, action: { seat: number; name: string }) {
@@ -122,7 +141,10 @@ function transition(room: HostedRoom, uid: string, action: RoomAction, now: numb
   if (action.type === 'join') return join(room, uid, action);
   if (action.type === 'leave') return leave(room, uid);
   if (action.type === 'reset') return reset(room, uid, now);
-  if (action.type === 'start') return { ...room, ...startMatch(room) };
+  if (action.type === 'start') {
+    const lobby = membersSeated(room);
+    return { ...lobby, ...startMatch(lobby) };
+  }
   const next = played(room, action);
   if (next.state === room.state) throw new HttpsError('failed-precondition', 'nothing changed');
   return { ...room, ...next };
