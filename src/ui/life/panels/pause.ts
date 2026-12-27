@@ -73,13 +73,8 @@ export class PausePanel {
       { key: 'life-panel-pause', width: WIDTH - 100, height: 320 },
       [title, menu.image, menu.label, reset.image, reset.label, close.image, close.label],
     );
-    this.resetButton = gatedHittable(reset.image, actions.mayReset);
-    buildPauseButton(scene, () => {
-      const shown = actions.mayReset();
-      reset.image.setVisible(shown);
-      reset.label.setVisible(shown);
-      actions.open();
-    });
+    this.resetButton = gatedHittable(reset.image, reset.label, actions.mayReset);
+    buildPauseButton(scene, actions.open);
     this.panel = new OverlayPanel(scene, parts, [menu.image, close.image], {
       dimCatchesTaps: true,
     });

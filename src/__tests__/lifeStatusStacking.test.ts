@@ -7,6 +7,7 @@ import { HandPanel } from '../ui/life/panels/hand';
 import { JobPanel } from '../ui/life/panels/job';
 import { ResultPanel } from '../ui/life/panels/result';
 import { createCelebration } from '../ui/life/particles';
+import { gatedHittable } from '../ui/life/resetGate';
 import { fakeSpin, fakeTumble, wireTable } from './support/fakeTable';
 import {
   fakeOverlayParts,
@@ -36,6 +37,11 @@ function fakePanelScene() {
   const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
   const button = () => ({
     interactive: false,
+    visible: true,
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
     setInteractive() {
       this.interactive = true;
       return this;
@@ -79,6 +85,7 @@ function fakePanelScene() {
   const pauseMenuButton = button();
   const closePauseButton = button();
   const boardResetButton = button();
+  const boardResetLabel = button();
   const jobParts = fakeOverlayParts();
   const examParts = fakeOverlayParts();
   const examButton = button();
@@ -138,6 +145,7 @@ function fakePanelScene() {
     pauseMenuButton,
     closePauseButton,
     boardResetButton,
+    boardResetLabel,
     pause: {
       panel: new OverlayPanel(
         { tweens },
@@ -145,7 +153,7 @@ function fakePanelScene() {
         [pauseMenuButton, closePauseButton],
         { dimCatchesTaps: true },
       ),
-      resetButton: boardResetButton,
+      resetButton: gatedHittable(boardResetButton, boardResetLabel, () => true),
     },
     room: room([
       [0, 'cid-a'],
@@ -328,6 +336,7 @@ describe('きゅうけい keeps the recovery reset reachable', () => {
 
     expect(scene.pauseUi.visible).toBe(true);
     expect(scene.boardResetButton.interactive).toBe(true);
+    expect(scene.boardResetButton.visible).toBe(true);
   });
 
   it.each([
@@ -344,6 +353,10 @@ describe('きゅうけい keeps the recovery reset reachable', () => {
 
       expect(scene.pauseUi.visible).toBe(true);
       expect(scene.boardResetButton.interactive).toBe(false);
+      expect([scene.boardResetButton.visible, scene.boardResetLabel.visible]).toEqual([
+        false,
+        false,
+      ]);
     },
   );
 });
