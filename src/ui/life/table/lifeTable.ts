@@ -1,12 +1,27 @@
 import type { LifeState, Player } from '@aoharu/life-core';
-import { createRoom, playerIndexOf, type Room, seatOfPlayer } from '@aoharu/life-core';
+import {
+  createRoom,
+  playerIndexOf,
+  type Room,
+  seatOfPlayer,
+  type TurnMove,
+  turnAllowed,
+} from '@aoharu/life-core';
 
 export interface Seating {
   readonly room: Room;
   readonly clientId: string;
 }
 
-export interface TableView extends Seating {
+export interface PlayGate extends Seating {
+  readonly resyncing: boolean;
+}
+
+export function mayPlay(table: PlayGate, move: TurnMove): boolean {
+  return !table.resyncing && turnAllowed(table.room, table.clientId, move);
+}
+
+export interface TableView extends PlayGate {
   readonly state: LifeState | null;
   readonly pending: readonly LifeState[];
   readonly halted: boolean;

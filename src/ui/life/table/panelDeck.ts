@@ -1,9 +1,9 @@
-import { examBarText, turnAllowed } from '@aoharu/life-core';
+import { examBarText } from '@aoharu/life-core';
 import { boardButtons } from '../../lifeEvent';
 import type { Hittable } from '../overlay';
 import { jobChoices } from '../panels/job';
 import { type StatusRowView, statusRows } from '../panels/status';
-import { myIndex, seatedPlayer, type TableView } from './lifeTable';
+import { mayPlay, myIndex, seatedPlayer, type TableView } from './lifeTable';
 import type { TableButtons } from './tableButtons';
 
 interface Shown {
@@ -110,7 +110,7 @@ export class PanelDeck {
       !result.panel.visible &&
       !exam.panel.visible &&
       !hand.panel.visible &&
-      turnAllowed(this.table.room, this.table.clientId, 'choose');
+      mayPlay(this.table, 'choose');
     if (open !== job.panel.visible) this.setJobActive(open);
     else if (open) this.renderJobChoice();
   }
@@ -123,7 +123,7 @@ export class PanelDeck {
       !result.panel.visible &&
       !job.panel.visible &&
       !hand.panel.visible &&
-      turnAllowed(this.table.room, this.table.clientId, 'exam');
+      mayPlay(this.table, 'exam');
     if (open !== exam.panel.visible) this.setExamActive(open);
     else if (open) this.renderExam();
   }
