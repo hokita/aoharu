@@ -1,7 +1,7 @@
 import type { BoardEntry } from './core';
 import type { StoredRun } from './runs';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 

@@ -4,6 +4,13 @@ import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { isValidScore, sanitizeName } from './core';
+import { answerField, codeField, fieldsOf, legacyClientIdField, uidField } from './friendInput';
+import {
+  addFriend as addFriendFor,
+  ensureProfile as ensureProfileFor,
+  removeFriend as removeFriendFor,
+  respondFriend as respondFriendFor,
+} from './friends';
 import { recordRun } from './scores';
 
 const GAME_KEYS = new Set(['bird']);
@@ -22,7 +29,7 @@ function callerUid(auth: { uid: string } | undefined): string {
 
 export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (request) => {
   const uid = callerUid(request.auth);
-  const data = (request.data ?? {}) as Record<string, unknown>;
+  const data = fieldsOf(request.data);
 
   const gameKey = data.gameKey;
   if (typeof gameKey !== 'string' || !GAME_KEYS.has(gameKey)) {
@@ -47,4 +54,33 @@ export const startRun = onCall({ region: REGION, maxInstances: 1 }, async (reque
   const token = db.collection('runs').doc();
   await token.create({ uid, startedAt: Date.now(), used: false });
   return { runId: token.id };
+});
+
+const callable = { region: REGION, maxInstances: 1 };
+
+export const ensureProfile = onCall(callable, async (request) => {
+  const uid = callerUid(request.auth);
+  const data = fieldsOf(request.data);
+  const name = sanitizeName(data.name);
+  if (name === null) throw new HttpsError('invalid-argument', 'invalid name');
+  const legacyClientId = legacyClientIdField(data.legacyClientId);
+  return ensureProfileFor(db, uid, { name, legacyClientId, now: Date.now() });
+});
+
+export const addFriend = onCall(callable, async (request) => {
+  const uid = callerUid(request.auth);
+  const code = codeField(fieldsOf(request.data).code);
+  return addFriendFor(db, uid, { code, now: Date.now() });
+});
+
+export const respondFriend = onCall(callable, async (request) => {
+  const uid = callerUid(request.auth);
+  const data = fieldsOf(request.data);
+  const from = uidField(data.from);
+  return respondFriendFor(db, uid, { from, accept: answerField(data.accept), now: Date.now() });
+});
+
+export const removeFriend = onCall(callable, async (request) => {
+  const uid = callerUid(request.auth);
+  return removeFriendFor(db, uid, uidField(fieldsOf(request.data).uid));
 });

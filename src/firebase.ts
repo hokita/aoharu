@@ -95,6 +95,41 @@ export async function startRunOnline(): Promise<StartedRun> {
   return { uid: await currentUid(), runId };
 }
 
+type FriendStatus = 'requested' | 'friends' | 'declined' | 'removed';
+
+interface ProfileRequest {
+  name: string;
+  legacyClientId?: string;
+}
+
+export async function ensureProfileOnline(
+  name: string,
+  legacyClientId: string | null,
+): Promise<string> {
+  const request: ProfileRequest = legacyClientId === null ? { name } : { name, legacyClientId };
+  const { friendCode } = await callAuthed<ProfileRequest, { friendCode: string }>(
+    'ensureProfile',
+    request,
+  );
+  return friendCode;
+}
+
+async function friendCall<Request>(name: string, data: Request): Promise<FriendStatus> {
+  return (await callAuthed<Request, { status: FriendStatus }>(name, data)).status;
+}
+
+export function addFriendOnline(code: string): Promise<FriendStatus> {
+  return friendCall('addFriend', { code });
+}
+
+export function respondFriendOnline(from: string, accept: boolean): Promise<FriendStatus> {
+  return friendCall('respondFriend', { from, accept });
+}
+
+export function removeFriendOnline(uid: string): Promise<FriendStatus> {
+  return friendCall('removeFriend', { uid });
+}
+
 const roomRef = doc(db, 'rooms', 'life');
 
 function subscribeRoom(

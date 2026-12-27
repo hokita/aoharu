@@ -11,6 +11,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /users/{uid} {
+      allow read: if request.auth != null
+                  && (request.auth.uid == uid
+                      || exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid)));
+      allow write: if false;
+
+      match /{list}/{other} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
     match /rooms/life {
       allow read: if true;
       allow create: if isValidRoom() && request.resource.data.version == 1;

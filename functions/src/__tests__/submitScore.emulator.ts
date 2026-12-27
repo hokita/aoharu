@@ -1,48 +1,18 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is unset; run this suite through firebase emulators:exec`);
-  return value;
-}
+import {
+  callAs,
+  clearFirestore,
+  connectFunctions,
+  functionUrl,
+  ORIGIN,
+  ownerGet,
+  ownerPatchInteger,
+  signIn,
+} from './emulatorClient';
 
-const project = requireEnv('GCLOUD_PROJECT');
-const firestoreHost = requireEnv('FIRESTORE_EMULATOR_HOST');
-const hubHost = requireEnv('FIREBASE_EMULATOR_HUB');
-const authHost = requireEnv('FIREBASE_AUTH_EMULATOR_HOST');
-const documentsUrl = `http://${firestoreHost}/v1/projects/${project}/databases/(default)/documents`;
-const ORIGIN = 'http://localhost:5173';
-
-let functionsBase = '';
-
-beforeAll(async () => {
-  const emulators = (await (await fetch(`http://${hubHost}/emulators`)).json()) as {
-    functions: { host: string; port: number };
-  };
-  const { host, port } = emulators.functions;
-  functionsBase = `http://${host}:${port}/${project}/asia-northeast1`;
-});
-
-beforeEach(async () => {
-  const cleared = await fetch(
-    `http://${firestoreHost}/emulator/v1/projects/${project}/databases/(default)/documents`,
-    { method: 'DELETE' },
-  );
-  expect(cleared.ok).toBe(true);
-});
-
-async function signIn(): Promise<{ uid: string; token: string }> {
-  const res = await fetch(
-    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emulator`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ returnSecureToken: true }),
-    },
-  );
-  const body = (await res.json()) as { localId: string; idToken: string };
-  return { uid: body.localId, token: body.idToken };
-}
+beforeAll(connectFunctions);
+beforeEach(clearFirestore);
 
 let player = { uid: '', token: '' };
 
@@ -50,20 +20,13 @@ beforeEach(async () => {
   player = await signIn();
 });
 
-async function callFunction(
+function callFunction(
   name: string,
   data: unknown,
   init: RequestInit = {},
   token: string | null = player.token,
 ) {
-  const auth: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
-  const res = await fetch(`${functionsBase}/${name}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...auth },
-    body: JSON.stringify({ data }),
-    ...init,
-  });
-  return { status: res.status, body: await res.json() };
+  return callAs(token, name, data, init);
 }
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
@@ -73,14 +36,7 @@ async function startRun(token: string, startedMsAgo: number): Promise<string> {
   expect(status).toBe(200);
   const runId: string = body.result.runId;
   if (startedMsAgo > 0) {
-    const backdated = await fetch(`${documentsUrl}/runs/${runId}?updateMask.fieldPaths=startedAt`, {
-      method: 'PATCH',
-      headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fields: { startedAt: { integerValue: String(Date.now() - startedMsAgo) } },
-      }),
-    });
-    expect(backdated.ok).toBe(true);
+    await ownerPatchInteger(`runs/${runId}`, 'startedAt', Date.now() - startedMsAgo);
   }
   return runId;
 }
@@ -93,19 +49,8 @@ async function call(data: unknown, init: RequestInit = {}, token: string | null 
   return callFunction('submitScore', { ...data, runId }, init, token);
 }
 
-async function storedBest(uid: string) {
-  const res = await fetch(`${documentsUrl}/scores/bird_all/entries/${uid}`, {
-    headers: { Authorization: 'Bearer owner' },
-  });
-  return { status: res.status, body: await res.json() };
-}
-
-async function storedBoard() {
-  const res = await fetch(`${documentsUrl}/leaderboards/bird`, {
-    headers: { Authorization: 'Bearer owner' },
-  });
-  return { status: res.status, body: await res.json() };
-}
+const storedBest = (uid: string) => ownerGet(`scores/bird_all/entries/${uid}`);
+const storedBoard = () => ownerGet('leaderboards/bird');
 
 const stored = (uid: string, name: string, score: number) => ({
   mapValue: {
@@ -192,7 +137,7 @@ describe('submitScore over the callable protocol', () => {
   });
 
   it('answers the CORS preflight for the game origin', async () => {
-    const res = await fetch(`${functionsBase}/submitScore`, {
+    const res = await fetch(functionUrl('submitScore'), {
       method: 'OPTIONS',
       headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'POST' },
     });
