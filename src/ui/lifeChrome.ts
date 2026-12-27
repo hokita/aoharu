@@ -18,6 +18,9 @@ export function floatStrokeWidth(fontSize: number): number {
 
 export const DIM_FLOAT_CSS = '#7f93b3';
 
+export const ACCENT = 0xffb347;
+export const ACCENT_CSS = cssColor(ACCENT);
+
 const TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: DAY_INK_CSS };
 
 const HORIZON = 205;

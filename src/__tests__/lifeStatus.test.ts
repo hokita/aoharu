@@ -8,6 +8,8 @@ import type { LifeState, Player, RevealStep, TurnLog } from '../core/life/state'
 import { applyEffects, START_STATS } from '../core/life/stats';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
+import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
+import { createCelebration } from '../ui/life/particles';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
@@ -36,19 +38,8 @@ vi.mock('../audio/player', () => ({
   audioReady: () => true,
 }));
 
-const {
-  CARD_HEIGHT,
-  CARD_Y,
-  DIE_SHADOW_DROP,
-  DIE_SIZE,
-  DIE_X,
-  DIE_Y,
-  GAIN,
-  LOSS,
-  LifeScene,
-  SPIN_BUTTON_Y,
-  TURN_BUTTON_HEIGHT,
-} = await import('../scenes/LifeScene');
+const { CARD_HEIGHT, CARD_Y, GAIN, LOSS, LifeScene, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } =
+  await import('../scenes/LifeScene');
 const { playSfx, startBgm } = await import('../audio/player');
 const { HOP } = await import('../audio/lifeSfx');
 const { lifeBgmLoop } = await import('../audio/music');
@@ -479,6 +470,7 @@ function fakeAdvanceHomeScene(clientId: string) {
   const splash = {
     setOrigin: () => splash,
     setAlpha: () => splash,
+    setDepth: () => splash,
     destroy: () => {},
   };
   return {
@@ -511,6 +503,7 @@ function fakeAdvanceHomeScene(clientId: string) {
     finishTurn: vi.fn(),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     showYouRing: LifeScene.prototype['showYouRing'],
+    returnHome: LifeScene.prototype['returnHome'],
     playStageAdvance: LifeScene.prototype['playStageAdvance'],
   };
 }
@@ -790,8 +783,7 @@ describe('refreshSpin', () => {
 function fakeTumbleScene(tumbling: boolean) {
   return {
     tumbling,
-    stopTumbleTicker: vi.fn(),
-    hideDie: vi.fn(),
+    die: { stopTumble: vi.fn(), hide: vi.fn() },
     refreshRestButton() {},
     cancelTumble: LifeScene.prototype['cancelTumble'],
   };
@@ -804,8 +796,8 @@ describe('cancelTumble', () => {
     scene.cancelTumble();
 
     expect(scene.tumbling).toBe(false);
-    expect(scene.hideDie).toHaveBeenCalled();
-    expect(scene.stopTumbleTicker).toHaveBeenCalled();
+    expect(scene.die.hide).toHaveBeenCalled();
+    expect(scene.die.stopTumble).toHaveBeenCalled();
   });
 
   it('leaves a die that is no longer in hand alone', () => {
@@ -813,11 +805,12 @@ describe('cancelTumble', () => {
 
     scene.cancelTumble();
 
-    expect(scene.hideDie).not.toHaveBeenCalled();
+    expect(scene.die.hide).not.toHaveBeenCalled();
   });
 });
 
 function fakePanelScene() {
+  const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
   const button = () => ({
     interactive: false,
     setInteractive() {
@@ -866,7 +859,8 @@ function fakePanelScene() {
     tumbling: false,
     tweens: { killTweensOf: vi.fn(), add: vi.fn() },
     time: { delayedCall: vi.fn() },
-    confetti: { start: vi.fn(), stop: vi.fn() },
+    confetti,
+    celebration: createCelebration({ delayedCall: vi.fn() }, confetti),
     bgmWanted: true,
     bgmTheme: 0,
     silenceBgm: LifeScene.prototype['silenceBgm'],
@@ -1716,75 +1710,6 @@ function fakeErrorScene(clientId: string) {
   };
 }
 
-function fakeSplashScene() {
-  const tweens: { onComplete?: () => void }[] = [];
-  const timers: (() => void)[] = [];
-  const text = {
-    setOrigin: () => text,
-    setAlpha: () => text,
-    setDepth: () => text,
-    destroy: vi.fn(),
-  };
-
-  return {
-    halted: false,
-    text,
-    add: { text: vi.fn(() => text) },
-    tweens: {
-      add: vi.fn((config: { onComplete?: () => void }) => {
-        tweens.push(config);
-        return config;
-      }),
-    },
-    time: { delayedCall: vi.fn((_delay: number, fire: () => void) => timers.push(fire)) },
-    run(this: { halted: boolean }, between: () => void) {
-      tweens[0].onComplete?.();
-      timers[0]();
-      between();
-      tweens[1].onComplete?.();
-    },
-    holdSplash: LifeScene.prototype['holdSplash'],
-  };
-}
-
-describe('holdSplash', () => {
-  it('reports the halt that landed during the fade-out, not the one before it', () => {
-    const scene = fakeSplashScene();
-    const resume = vi.fn();
-
-    scene.holdSplash('きゅうりょう', resume);
-    scene.run(() => {
-      scene.halted = true;
-    });
-
-    expect(resume).toHaveBeenCalledWith(true);
-  });
-
-  it('reports a clean beat as clean', () => {
-    const scene = fakeSplashScene();
-    const resume = vi.fn();
-
-    scene.holdSplash('きゅうりょう', resume);
-    scene.run(() => {});
-
-    expect(resume).toHaveBeenCalledWith(false);
-    expect(scene.text.destroy).toHaveBeenCalled();
-  });
-
-  it('skips the fade-out when the halt landed during the hold', () => {
-    const scene = fakeSplashScene();
-    const resume = vi.fn();
-
-    scene.holdSplash('きゅうりょう', resume);
-    scene.halted = true;
-    scene.tweens.add.mock.calls[0][0].onComplete?.();
-    scene.time.delayedCall.mock.calls[0][1]();
-
-    expect(resume).toHaveBeenCalledWith(true);
-    expect(scene.tweens.add).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('reveal, on a walk that collected a salary', () => {
   const paidTurn = (over: Partial<TurnLog> = {}): TurnLog => ({
     ...turnAt(0),
@@ -2398,6 +2323,7 @@ function fakeJobChosenScene(clientId: string) {
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
     playJobChosen: LifeScene.prototype['playJobChosen'],
+    holdTurnSplash: LifeScene.prototype['holdTurnSplash'],
   };
 }
 
@@ -2840,6 +2766,18 @@ function fakeCeremonyScene(...names: string[]) {
     },
   });
 
+  const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
+  const time = {
+    delayedCall: vi.fn(function (this: void, delay: number, fire: () => void) {
+      const timer = { at: clock.now + delay, fire, removed: false, remove: () => {} };
+      timer.remove = () => {
+        timer.removed = true;
+      };
+      timers.push(timer);
+      return timer;
+    }),
+  };
+
   return {
     timers,
     tweenLog,
@@ -2879,18 +2817,10 @@ function fakeCeremonyScene(...names: string[]) {
         return this;
       },
     },
-    confetti: { start: vi.fn(), stop: vi.fn(), explode: vi.fn() },
+    confetti,
+    celebration: createCelebration(time, confetti),
     now: 0,
-    time: {
-      delayedCall: vi.fn(function (this: void, delay: number, fire: () => void) {
-        const timer = { at: clock.now + delay, fire, removed: false, remove: () => {} };
-        timer.remove = () => {
-          timer.removed = true;
-        };
-        timers.push(timer);
-        return timer;
-      }),
-    },
+    time,
     tweens: {
       add: vi.fn((config: Record<string, unknown>) => {
         const tween = { config, removed: false, remove: () => {} };
