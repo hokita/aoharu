@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseBest, parseBoard } from '../stored';
+import { parseBest, parseBoard, parseRun } from '../stored';
 
 describe('parseBoard', () => {
   it('keeps legacy rows and rows with a uid', () => {
@@ -30,5 +30,21 @@ describe('parseBest', () => {
   it('treats a missing or malformed best as no best yet', () => {
     expect(parseBest(undefined)).toBe(0);
     expect(parseBest({ best: '25' })).toBe(0);
+  });
+});
+
+describe('parseRun', () => {
+  it('reads a stored run', () => {
+    expect(parseRun({ uid: 'u1', startedAt: 5, used: false })).toEqual({
+      uid: 'u1',
+      startedAt: 5,
+      used: false,
+    });
+  });
+
+  it('treats a missing or malformed run as unknown', () => {
+    expect(parseRun(undefined)).toBeNull();
+    expect(parseRun({ uid: 'u1', startedAt: '5', used: false })).toBeNull();
+    expect(parseRun({ uid: 'u1', startedAt: 5 })).toBeNull();
   });
 });

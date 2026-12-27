@@ -1,12 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => vi.stubGlobal('self', {}));
 
 const order = vi.hoisted(() => [] as string[]);
+const responses: Record<string, unknown> = {
+  submitScore: { qualified: false, entries: [], best: 12 },
+  startRun: { runId: 'run-1' },
+};
 const callable = vi.hoisted(() =>
-  vi.fn(async () => {
-    order.push('callable');
-    return { data: { qualified: false, entries: [], best: 12 } };
+  vi.fn(async (name: string, _data: unknown) => {
+    order.push(name);
+    return { data: responses[name] };
   }),
 );
 
@@ -37,17 +41,37 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('firebase/functions', () => ({
   connectFunctionsEmulator: () => {},
   getFunctions: () => ({}),
-  httpsCallable: () => callable,
+  httpsCallable: (_fns: unknown, name: string) => (data: unknown) => callable(name, data),
 }));
 
-const { submitScoreOnline } = await import('../firebase');
+const freshModule = () => import('../firebase');
 
-describe('submitScoreOnline for a visitor who only plays Bird', () => {
-  it('signs in anonymously before the callable runs, then resolves', async () => {
-    const result = await submitScoreOnline('bird', 12, 'あお');
+beforeEach(() => {
+  vi.resetModules();
+  order.length = 0;
+  callable.mockClear();
+});
 
-    expect(order).toEqual(['signIn', 'callable']);
-    expect(callable).toHaveBeenCalledWith({ gameKey: 'bird', score: 12, name: 'あお' });
+describe('callables for a visitor who only plays Bird', () => {
+  it('signs in anonymously before submitScore runs, sending the run id', async () => {
+    const { submitScoreOnline } = await freshModule();
+
+    const result = await submitScoreOnline('bird', 12, 'あお', 'run-1');
+
+    expect(order).toEqual(['signIn', 'submitScore']);
+    expect(callable).toHaveBeenCalledWith('submitScore', {
+      gameKey: 'bird',
+      score: 12,
+      name: 'あお',
+      runId: 'run-1',
+    });
     expect(result).toEqual({ qualified: false, entries: [], best: 12 });
+  });
+
+  it('signs in anonymously before startRun runs, then returns who started which run', async () => {
+    const { startRunOnline } = await freshModule();
+
+    expect(await startRunOnline()).toEqual({ uid: 'uid-bird', runId: 'run-1' });
+    expect(order).toEqual(['signIn', 'startRun']);
   });
 });

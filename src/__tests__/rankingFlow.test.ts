@@ -7,11 +7,7 @@ const promptName = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
 const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
 
-vi.mock('../firebase', () => ({
-  currentUid: () => Promise.resolve('me'),
-  fetchTop,
-  submitScoreOnline,
-}));
+vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
@@ -29,6 +25,7 @@ function fakeScene(board: Entry[]) {
     phase: 'gameOver',
     runId: 1,
     topPromise: Promise.resolve(board),
+    startedRun: Promise.resolve({ uid: 'me', runId: 'run-1' }),
     sys: { isActive: () => true },
     rankingStatus: { setText: vi.fn() },
     renderRanking: vi.fn(),
@@ -126,7 +123,7 @@ describe('runRankingFlow records every valid run', () => {
     await scene.runRankingFlow(25);
 
     expect(promptName).not.toHaveBeenCalled();
-    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり');
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり', 'run-1');
   });
 
   it('prompts on the first run when no name is stored, then saves it', async () => {
@@ -138,7 +135,7 @@ describe('runRankingFlow records every valid run', () => {
 
     expect(promptName).toHaveBeenCalledWith({ label: 'なまえを入力', value: '' });
     expect(playerName.saved).toEqual(['あお']);
-    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'あお');
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'あお', 'run-1');
   });
 
   it('offers the stored name in the prompt for a top-five run', async () => {
@@ -175,6 +172,16 @@ describe('runRankingFlow records every valid run', () => {
     await scene.runRankingFlow(12);
 
     expect(promptName).not.toHaveBeenCalled();
-    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 12, 'とり');
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 12, 'とり', 'run-1');
+  });
+
+  it('records nothing when the run never got a token', async () => {
+    const scene = { ...fakeScene([]), startedRun: Promise.reject(new Error('offline')) };
+    playerName.stored = 'とり';
+
+    await scene.runRankingFlow(5);
+
+    expect(promptName).not.toHaveBeenCalled();
+    expect(submitScoreOnline).not.toHaveBeenCalled();
   });
 });

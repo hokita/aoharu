@@ -7,6 +7,8 @@ const WEEK = periodKey(new Date(NOW));
 const BOARD = 'leaderboards/bird';
 const ALL_TIME = 'scores/bird_all/entries/u1';
 const WEEKLY = `scores/bird_${WEEK}/entries/u1`;
+const RUN = 'runs/r1';
+const RUN_STARTED = NOW - 10 * 60 * 1000;
 
 const admin = vi.hoisted(() => {
   type Ref = { path: string; collection(name: string): { doc(id: string): Ref } };
@@ -18,13 +20,18 @@ const admin = vi.hoisted(() => {
   const tx = {
     get: vi.fn(async (at: Ref) => ({ data: () => docs.get(at.path) })),
     set: vi.fn(),
+    update: vi.fn(),
   };
   const runTransaction = vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+  const create = vi.fn(async () => {});
   const db = {
-    collection: (name: string) => ({ doc: (id: string) => ref(`${name}/${id}`) }),
+    collection: (name: string) => ({
+      doc: (id?: string) => ({ ...ref(`${name}/${id ?? 'r-new'}`), id: id ?? 'r-new', create }),
+    }),
     runTransaction,
   };
   return {
+    create,
     docs,
     tx,
     runTransaction,
@@ -36,19 +43,28 @@ const admin = vi.hoisted(() => {
 vi.mock('firebase-admin/app', () => ({ initializeApp: admin.initializeApp }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: admin.getFirestore }));
 
-const { submitScore } = await import('../index');
+const { startRun, submitScore } = await import('../index');
+
+const asCaller = (uid: string | null) => (uid === null ? {} : { auth: { uid } });
 
 const run = (data: unknown, uid: string | null = 'u1') =>
-  submitScore.run({ data, ...(uid === null ? {} : { auth: { uid } }) } as never);
+  submitScore.run({
+    data: typeof data === 'object' && data !== null ? { runId: 'r1', ...data } : data,
+    ...asCaller(uid),
+  } as never);
 
 const written = () =>
-  Object.fromEntries(admin.tx.set.mock.calls.map(([at, data]) => [at.path, data]));
+  Object.fromEntries(
+    admin.tx.set.mock.calls.filter(([at]) => at.path !== RUN).map(([at, data]) => [at.path, data]),
+  );
 
 const legacy = (name: string, score: number): BoardEntry => ({ name, score, at: 0 });
 
 describe('submitScore', () => {
   beforeEach(() => {
     admin.docs.clear();
+    admin.docs.set(RUN, { uid: 'u1', startedAt: RUN_STARTED, used: false });
+    admin.create.mockClear();
     admin.tx.get.mockClear();
     admin.tx.set.mockClear();
     admin.runTransaction.mockClear();
@@ -127,7 +143,7 @@ describe('submitScore', () => {
     const result = await run({ gameKey: 'bird', score: 15, name: 'とり' });
 
     expect(result).toMatchObject({ qualified: false, best: 25 });
-    expect(admin.tx.set).not.toHaveBeenCalled();
+    expect(written()).toEqual({});
   });
 
   it('starts a new week from this run while the all-time best stays', async () => {
@@ -138,5 +154,60 @@ describe('submitScore', () => {
     expect(result).toMatchObject({ best: 30 });
     expect(Object.keys(written()).sort()).toEqual([BOARD, WEEKLY]);
     expect(written()[WEEKLY]).toEqual({ uid: 'u1', name: 'とり', best: 20, at: NOW });
+  });
+
+  it('marks the run used in the same transaction as the scores', async () => {
+    await run({ gameKey: 'bird', score: 3, name: 'とり' });
+
+    expect(admin.tx.update).toHaveBeenCalledWith(expect.objectContaining({ path: RUN }), {
+      used: true,
+    });
+  });
+
+  it('rejects a reused run without writing scores', async () => {
+    admin.docs.set(RUN, { uid: 'u1', startedAt: RUN_STARTED, used: true });
+
+    await expect(run({ gameKey: 'bird', score: 3, name: 'とり' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: 'run already used',
+    });
+    expect(admin.tx.set).not.toHaveBeenCalled();
+  });
+
+  it('rejects a score too high for the time since the run started', async () => {
+    admin.docs.set(RUN, { uid: 'u1', startedAt: NOW - 2000, used: false });
+
+    await expect(run({ gameKey: 'bird', score: 50, name: 'とり' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: 'too fast',
+    });
+    expect(admin.tx.set).not.toHaveBeenCalled();
+  });
+
+  it('rejects a submission without a run id before touching Firestore', async () => {
+    const call = submitScore.run({
+      data: { gameKey: 'bird', score: 3, name: 'とり' },
+      ...asCaller('u1'),
+    } as never);
+
+    await expect(call).rejects.toMatchObject({ code: 'invalid-argument', message: 'invalid run' });
+    expect(admin.runTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('startRun', () => {
+  it('rejects a caller without auth', async () => {
+    await expect(startRun.run({ data: {} } as never)).rejects.toMatchObject({
+      code: 'unauthenticated',
+    });
+  });
+
+  it('stores who started the run and when, unused, and returns its id', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+
+    const result = await startRun.run({ data: {}, auth: { uid: 'u1' } } as never);
+
+    expect(result).toEqual({ runId: 'r-new' });
+    expect(admin.create).toHaveBeenCalledWith({ uid: 'u1', startedAt: NOW, used: false });
   });
 });

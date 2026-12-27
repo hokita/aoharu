@@ -1,4 +1,5 @@
 import type { BoardEntry } from './core';
+import type { StoredRun } from './runs';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -19,4 +20,13 @@ export function parseBoard(data: unknown): BoardEntry[] {
 export function parseBest(data: unknown): number {
   if (!isRecord(data) || typeof data.best !== 'number') return 0;
   return data.best;
+}
+
+export function parseRun(data: unknown): StoredRun | null {
+  if (!isRecord(data)) return null;
+  const { uid, startedAt, used } = data;
+  if (typeof uid !== 'string' || typeof startedAt !== 'number' || typeof used !== 'boolean') {
+    return null;
+  }
+  return { uid, startedAt, used };
 }

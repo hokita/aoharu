@@ -62,6 +62,22 @@ describe('scores', () => {
   });
 });
 
+describe('runs', () => {
+  const run = { uid: 'u1', startedAt: 1, used: false };
+
+  it('hides runs from every client, including their owner', async () => {
+    await seed('runs/r1', run);
+    await assertFails(getDoc(doc(anon, 'runs/r1')));
+    await assertFails(getDoc(doc(env.authenticatedContext('u1').firestore(), 'runs/r1')));
+  });
+
+  it('denies client writes, so no one can start or backdate a run directly', async () => {
+    const owner = env.authenticatedContext('u1').firestore();
+    await assertFails(setDoc(doc(owner, 'runs/r1'), run));
+    await assertFails(setDoc(doc(anon, 'runs/r1'), run));
+  });
+});
+
 describe('rooms/life', () => {
   it('lets anyone read the room', () => assertSucceeds(getDoc(doc(anon, 'rooms/life'))));
 
