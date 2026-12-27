@@ -19,7 +19,7 @@ on:
       - '.firebaserc'
       - '.github/workflows/deploy.yml'
       - 'functions/**'
-      - 'firestore.rules'
+      - 'packages/**'
   workflow_dispatch:
     inputs:
       rebuild_submit_score:
