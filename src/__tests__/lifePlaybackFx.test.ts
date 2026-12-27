@@ -65,23 +65,47 @@ describe('effects during a walk', () => {
 
     expect(plays).toHaveLength(1);
     expect(plays[0].square).toBe(log.to);
-    expect(kinds(plays[0].cues)).toEqual([
-      'glow',
-      'shake',
-      'flip',
-      'burst',
-      'deltaChip',
-      'deltaChip',
-    ]);
+    expect(kinds(plays[0].cues)).toEqual(['glow', 'shake', 'flip', 'burst']);
   });
 
-  it("sends no stat chips for another player's event", () => {
+  it('sends the stat chips when 「つぎへ」 reveals the stats, after their cells are shown', () => {
+    const { host, plays } = fxHost();
+    const order: string[] = [];
+    const landed = landingOn('terrible');
+    const revealed: TurnLog = { ...landed, step: 1 };
+    const shown = { ...twoPlayers(), last: landed };
+    const reveal = Object.assign(host, {
+      state: shown,
+      renderEventPanel: () => order.push('cells shown'),
+    });
+    const play = host.fx.play;
+    host.fx.play = (cues, square) => {
+      order.push('fx');
+      play(cues, square);
+    };
+
+    played(reveal).playTurn({ ...twoPlayers(), last: revealed }, vi.fn());
+
+    expect(plays).toEqual([
+      {
+        cues: [
+          { kind: 'deltaChip', stat: 'sport', amount: -25 },
+          { kind: 'deltaChip', stat: 'stress', amount: 10 },
+        ],
+        square: landed.to,
+      },
+    ]);
+    expect(order).toEqual(['cells shown', 'fx']);
+  });
+
+  it("sends no chips when another player's stats are revealed", () => {
     const { host, plays } = fxHost({ mine: 1 });
-    const log = landingOn('great');
+    const landed = landingOn('great');
+    const reveal = Object.assign(host, { state: { ...twoPlayers(), last: landed } });
 
-    played(host).reveal(log, { ...twoPlayers(), last: log }, vi.fn());
+    played(reveal).playTurn({ ...twoPlayers(), last: { ...landed, step: 1 } }, vi.fn());
 
-    expect(kinds(plays[0].cues)).not.toContain('deltaChip');
+    expect(plays.flatMap(({ cues }) => cues)).toEqual([]);
   });
 
   it('keeps only the landing glow, and no dust, when reduced motion is preferred', () => {

@@ -1,6 +1,12 @@
 import type { Tier, TurnLog } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { type FxCue, fxPlan, MAX_LIVE_PARTICLES, particleBudget } from '../ui/life/fxPlan';
+import {
+  type FxCue,
+  fxMoment,
+  fxPlan,
+  MAX_LIVE_PARTICLES,
+  particleBudget,
+} from '../ui/life/fxPlan';
 
 const FALL = { label: '自転車で転ぶ', effects: { sport: -25, stress: 10 } };
 
@@ -103,5 +109,20 @@ describe('particleBudget', () => {
 
   it('caps at 120 live particles', () => {
     expect(MAX_LIVE_PARTICLES).toBe(120);
+  });
+});
+
+describe('fxMoment', () => {
+  it('plays dust at the impact, chips at the reveal, and the rest at the landing', () => {
+    const cues = plan('terrible');
+    expect(cues.map((cue) => [cue.kind, fxMoment(cue)])).toEqual([
+      ['dust', 'impact'],
+      ['glow', 'landing'],
+      ['shake', 'landing'],
+      ['flip', 'landing'],
+      ['burst', 'landing'],
+      ['deltaChip', 'reveal'],
+      ['deltaChip', 'reveal'],
+    ]);
   });
 });

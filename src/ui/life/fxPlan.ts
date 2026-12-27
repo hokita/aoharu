@@ -37,6 +37,13 @@ function deltaChips(effects: Partial<Record<StatKey, number>>): FxCue[] {
   });
 }
 
+export type FxMoment = 'impact' | 'landing' | 'reveal';
+
+export function fxMoment(cue: FxCue): FxMoment {
+  if (cue.kind === 'dust') return 'impact';
+  return cue.kind === 'deltaChip' ? 'reveal' : 'landing';
+}
+
 export function particleBudget(active: number, requested: number): number {
   return Math.max(0, Math.min(requested, MAX_LIVE_PARTICLES - active));
 }

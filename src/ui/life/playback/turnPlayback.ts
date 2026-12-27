@@ -12,7 +12,7 @@ import {
 import { CARD, GOAL_FANFARE, HOP, LAND, PAYDAY, SHIELD } from '../../../audio/lifeSfx';
 import { dealtTier, eventCue, signed } from '../../lifeEvent';
 import { tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
-import { type FxCue, fxPlan } from '../fxPlan';
+import { type FxCue, type FxMoment, fxMoment, fxPlan } from '../fxPlan';
 import type { FxTweens } from '../fxScene';
 import { turnPlan } from '../turnPlan';
 import { walkPath, walkToken } from '../walk';
@@ -21,7 +21,6 @@ import { TurnResults } from './turnResults';
 import type { TurnSplashes } from './turnSplash';
 
 const STAGE_RETURN_DURATION = 300;
-const atImpact = (cue: FxCue) => cue.kind === 'dust';
 const SHIELD_SPLASH = 'おまもりはつどう';
 const CARD_DRAWN_PREFIX = 'カードをひいた\n';
 const HAND_FULL_SPLASH = 'てもちがいっぱい';
@@ -94,7 +93,7 @@ export class TurnPlayback {
       if (log.player === this.host.myPlayerIndex()) this.host.showYouRing(log.from);
     }
     this.host.setSpinMode('disabled');
-    const impact = this.cues(log, dealtTier(log, STAGES[walkStage].board[log.to])).filter(atImpact);
+    const impact = this.cues(log, dealtTier(log, STAGES[walkStage].board[log.to]), 'impact');
     this.host.throwDie(log.roll, {
       landed: () => this.host.fx.play(impact, log.to),
       done: () => this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done)),
@@ -166,6 +165,8 @@ export class TurnPlayback {
     this.host.event.showStats(state.players[log.player].stats, log.event ?? null);
     this.host.renderEventPanel(log);
     this.host.setEventActive(true);
+    const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
+    this.host.fx.play(this.cues(log, tier, 'reveal'), log.to);
   }
 
   private revealLanding(log: TurnLog, state: LifeState, done: () => void): void {
@@ -187,20 +188,18 @@ export class TurnPlayback {
     }
     this.host.setEventActive(true);
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    this.host.fx.play(
-      this.cues(log, tier).filter((cue) => !atImpact(cue)),
-      log.to,
-    );
+    this.host.fx.play(this.cues(log, tier, 'landing'), log.to);
     this.host.cue(eventCue(log, tier));
     done();
   }
 
-  private cues(log: TurnLog, tier: Tier | null): FxCue[] {
-    return fxPlan(log, {
+  private cues(log: TurnLog, tier: Tier | null, moment: FxMoment): FxCue[] {
+    const cues = fxPlan(log, {
       tier,
       mine: log.player === this.host.myPlayerIndex(),
       reducedMotion: this.host.reducedMotion(),
     });
+    return cues.filter((cue) => fxMoment(cue) === moment);
   }
 
   private landingSplash(log: TurnLog) {
