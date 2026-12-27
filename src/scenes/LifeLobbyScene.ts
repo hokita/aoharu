@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 
-import { getClientId } from '../core/clientId';
 import {
   canStart,
   claimSeat,
@@ -16,10 +15,12 @@ import {
   startMatch,
 } from '../core/life/room';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
-import { roomBackend } from '../firebase';
+import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
+import { lobbyStatus, seatTappable } from '../ui/life/lobbySeat';
 import {
   addPressEffect,
   BUTTON_LABEL_CSS,
@@ -70,7 +71,7 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.clientId = getClientId();
+    this.clientId = '';
     this.room = createRoom();
     this.offline = false;
     this.leaving = false;
@@ -126,7 +127,10 @@ export class LifeLobbyScene extends Phaser.Scene {
 
     this.render();
 
-    this.session = createRoomSession(roomBackend, sceneClock(this.time), {
+    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
+      this.clientId = uid;
+    });
+    this.session = createRoomSession(rooms, sceneClock(this.time), {
       onRoom: (room) => this.onRoom(room),
       onError: () => this.onError(),
     });
@@ -226,7 +230,8 @@ export class LifeLobbyScene extends Phaser.Scene {
       this.seatStates[seat].setText(state).setColor(mine ? PLAYER_TEXT_CSS[seat] : DIM);
       this.seatButtons[seat].setTexture(this.seatTexture(mine));
 
-      if (!this.offline && !stale && (holder === null || mine)) {
+      const identified = this.clientId !== '';
+      if (seatTappable({ identified, offline: this.offline, stale, holder, mine })) {
         this.seatButtons[seat].setInteractive({ useHandCursor: true });
       } else {
         this.seatButtons[seat].disableInteractive();
@@ -239,10 +244,9 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (live) this.startButton.setInteractive({ useHandCursor: true });
     else this.startButton.disableInteractive();
 
-    let status = '';
-    if (this.offline) status = 'せつぞくできません';
-    else if (stale) status = 'まえのゲームをリセットしてください';
-    this.statusText.setText(status);
+    this.statusText.setText(
+      lobbyStatus({ identified: this.clientId !== '', offline: this.offline, stale }),
+    );
   }
 
   private async toggleSeat(seat: number): Promise<void> {

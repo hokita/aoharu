@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
   collection,
   connectFirestoreEmulator,
@@ -13,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
+import { uidSource } from './auth';
 import type { Entry } from './core/leaderboard';
 import type { Room } from './core/life/room';
 import type { Suggestion } from './core/suggestion';
@@ -39,13 +41,17 @@ try {
   });
 } catch {}
 
+const auth = getAuth(app);
 const db = getFirestore(app);
 const fns = getFunctions(app, 'asia-northeast1');
 
 if (import.meta.env.VITE_EMULATORS === '1') {
+  connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, 'localhost', 8080);
   connectFunctionsEmulator(fns, 'localhost', 5001);
 }
+
+export const currentUid = uidSource(async () => (await signInAnonymously(auth)).user.uid);
 
 export async function fetchTop(gameKey: string): Promise<Entry[]> {
   const snap = await getDoc(doc(db, 'leaderboards', gameKey));

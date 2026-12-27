@@ -11,7 +11,7 @@ import { MenuScene } from '../../src/scenes/MenuScene';
 import { FACE } from '../../src/ui/fontReady';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
-import { HARNESS_CLIENT_ID, HARNESS_NAME } from './scenarios';
+import { HARNESS_NAME } from './scenarios';
 
 const SCENE_OF: Record<ScenarioName, string> = {
   lobby: 'LifeLobby',
@@ -47,7 +47,6 @@ function boot(): void {
   });
 }
 
-localStorage.setItem('aoharu:clientId', HARNESS_CLIENT_ID);
 localStorage.setItem('aoharu:life:name', HARNESS_NAME);
 document.fonts
   .load(FACE, LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS)
