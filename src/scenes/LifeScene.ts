@@ -31,8 +31,6 @@ import {
 import { type CardKind, cardById, handOf } from '../core/life/cards';
 import {
   EXAM_SUFFIX,
-  EXAM_THROW_LABEL,
-  EXAM_TITLE,
   examBarLine,
   examBarText,
   examRollText,
@@ -40,15 +38,7 @@ import {
   PASSED_TEXT,
   UNIVERSITY_STAGE,
 } from '../core/life/exam';
-import {
-  BECAME_SUFFIX,
-  CHOOSE_TITLE,
-  CHOOSING_SUFFIX,
-  canChoose,
-  JOBS,
-  jobById,
-  requirementText,
-} from '../core/life/jobs';
+import { BECAME_SUFFIX, CHOOSING_SUFFIX, jobById } from '../core/life/jobs';
 import { childrenOf, familyBadge, partnerOf } from '../core/life/romance';
 import {
   applyAdvance,
@@ -97,6 +87,7 @@ import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
 import {
+  ACCENT_TEXT_CSS,
   DIM,
   DIM_COLOR,
   PANEL_ALPHA,
@@ -104,6 +95,8 @@ import {
   STAT_COLUMNS,
   TEXT_STYLE,
 } from '../ui/life/panelStyle';
+import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
+import { buildJobPanel, type JobPanel, jobChoices } from '../ui/life/panels/job';
 import { PausePanel } from '../ui/life/panels/pause';
 import { StatusPanel, statusRows } from '../ui/life/panels/status';
 import {
@@ -192,7 +185,6 @@ import {
 import { PLAYER_COLORS, PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
-export const ACCENT_TEXT_CSS = '#a36000';
 export const GAIN = '#317a53';
 export const LOSS = '#b24a3f';
 export const CARD_STRESS_WARN_HEX = 0xcc4242;
@@ -358,20 +350,8 @@ export class LifeScene extends Phaser.Scene {
   private handMode: 'hand' | 'target' | 'face' = 'hand';
   private pendingCard: string | null = null;
 
-  private jobUi!: Phaser.GameObjects.Container;
-  private jobInner!: Phaser.GameObjects.Container;
-  private jobDim!: Phaser.GameObjects.Rectangle;
-  private jobRows!: {
-    button: Phaser.GameObjects.Image;
-    label: Phaser.GameObjects.Text;
-    requirement: Phaser.GameObjects.Text;
-  }[];
-
-  private examUi!: Phaser.GameObjects.Container;
-  private examInner!: Phaser.GameObjects.Container;
-  private examDim!: Phaser.GameObjects.Rectangle;
-  private examBar!: Phaser.GameObjects.Text;
-  private examButton!: Phaser.GameObjects.Image;
+  private job!: JobPanel;
+  private exam!: ExamPanel;
 
   private resultUi!: Phaser.GameObjects.Container;
   private resultInner!: Phaser.GameObjects.Container;
@@ -505,8 +485,8 @@ export class LifeScene extends Phaser.Scene {
     this.buildEventUi();
     this.buildResultUi();
     this.status = new StatusPanel(this, () => this.setStatusActive(false));
-    this.buildJobUi();
-    this.buildExamUi();
+    this.job = buildJobPanel(this, (job) => this.onJobPressed(job));
+    this.exam = buildExamPanel(this, () => this.onExamPressed());
     this.buildHandUi();
     this.pause = new PausePanel(this, {
       open: () => this.setPauseActive(true),
@@ -1753,8 +1733,8 @@ export class LifeScene extends Phaser.Scene {
       this.eventUi.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
-      this.jobUi.visible ||
-      this.examUi.visible ||
+      this.job.panel.visible ||
+      this.exam.panel.visible ||
       this.handUi.visible ||
       this.pause.panel.visible
     ) {
@@ -1886,75 +1866,17 @@ export class LifeScene extends Phaser.Scene {
       .setVisible(false);
   }
 
-  private buildJobUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    this.jobDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-job', WIDTH - 60, 560, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    const title = this.add
-      .text(0, -240, CHOOSE_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
-      .setOrigin(0.5);
-
-    this.jobRows = JOBS.map((job, index) => {
-      const y = -190 + index * 54;
-      const row = makeButton(this, 0, y, 340, 52, job.label, 'ghost', 20);
-      row.label.setX(-150).setOrigin(0, 0.5);
-      row.image.on('pointerdown', () => this.onJobPressed(job.id));
-      addPressEffect(this, row);
-      return {
-        button: row.image,
-        label: row.label,
-        requirement: this.add
-          .text(150, y, requirementText(job), { ...TEXT_STYLE, fontSize: '13px', color: DIM })
-          .setOrigin(1, 0.5),
-      };
-    });
-
-    this.jobInner = this.add.container(cx, cy, [
-      panel,
-      title,
-      ...this.jobRows.flatMap((row) => [row.button, row.label, row.requirement]),
-    ]);
-    this.jobUi = this.add
-      .container(0, 0, [this.jobDim, this.jobInner])
-      .setDepth(20)
-      .setVisible(false);
-  }
-
   private renderJobChoice(): void {
     const state = this.state;
     const mine = this.myPlayerIndex();
     if (state === null || mine === null || mine >= state.players.length) return;
 
-    const player = state.players[mine];
-    this.jobRows.forEach((row, index) => {
-      const live = canChoose(JOBS[index], player.stats, player.graduated ?? null);
-      row.button.setAlpha(live ? 1 : 0.35);
-      row.label.setAlpha(live ? 1 : 0.5);
-      if (live) row.button.setInteractive({ useHandCursor: true });
-      else row.button.disableInteractive();
-    });
+    this.job.render(jobChoices(state.players[mine]));
   }
 
   private setJobActive(active: boolean): void {
     if (active) this.renderJobChoice();
-    if (active && !this.jobUi.visible) popIn(this, this.jobDim, this.jobInner);
-    if (!active) {
-      restOverlay(this, this.jobDim, this.jobInner);
-      for (const row of this.jobRows) row.button.disableInteractive();
-    }
-    this.jobUi.setVisible(active);
+    this.job.setActive(active);
     this.closeCoveredStatus(active);
     this.closeCoveredPause(active);
     this.refreshSpin();
@@ -1968,10 +1890,10 @@ export class LifeScene extends Phaser.Scene {
       this.pending.length === 0 &&
       !this.eventUi.visible &&
       !this.resultUi.visible &&
-      !this.examUi.visible &&
+      !this.exam.panel.visible &&
       !this.handUi.visible &&
       mustChooseJob(this.room, this.clientId);
-    if (open !== this.jobUi.visible) this.setJobActive(open);
+    if (open !== this.job.panel.visible) this.setJobActive(open);
     else if (open) this.renderJobChoice();
   }
 
@@ -1979,49 +1901,8 @@ export class LifeScene extends Phaser.Scene {
     if (this.halted) return;
     if (!mustChooseJob(this.room, this.clientId)) return;
 
-    for (const row of this.jobRows) row.button.disableInteractive();
+    this.job.disarm();
     this.commitOrRestore(applyChoose(this.room, job), () => this.refreshJobChoice());
-  }
-
-  private buildExamUi(): void {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-
-    this.examDim = this.add.rectangle(cx, cy, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
-    const panel = this.add
-      .image(
-        0,
-        0,
-        ensureRoundedRect(this, 'life-panel-exam', WIDTH - 80, 240, 20, {
-          fill: PANEL_FILL,
-          stroke: ACCENT,
-          raised: false,
-        }),
-      )
-      .setAlpha(PANEL_ALPHA);
-    const title = this.add
-      .text(0, -75, EXAM_TITLE, { ...TEXT_STYLE, fontSize: '26px' })
-      .setOrigin(0.5);
-    this.examBar = this.add
-      .text(0, -20, '', { ...TEXT_STYLE, fontSize: '18px', color: ACCENT_TEXT_CSS })
-      .setOrigin(0.5);
-
-    const button = makeButton(this, 0, 55, 240, 56, EXAM_THROW_LABEL, 'primary', 22);
-    button.image.on('pointerdown', () => this.onExamPressed());
-    addPressEffect(this, button);
-    this.examButton = button.image;
-
-    this.examInner = this.add.container(cx, cy, [
-      panel,
-      title,
-      this.examBar,
-      button.image,
-      button.label,
-    ]);
-    this.examUi = this.add
-      .container(0, 0, [this.examDim, this.examInner])
-      .setDepth(20)
-      .setVisible(false);
   }
 
   private renderExam(): void {
@@ -2029,20 +1910,12 @@ export class LifeScene extends Phaser.Scene {
     const mine = this.myPlayerIndex();
     if (state === null || mine === null || mine >= state.players.length) return;
 
-    repaintText(this.examBar, examBarText(state.players[mine].stats.smart));
-    this.examButton.setInteractive({ useHandCursor: true });
+    this.exam.render(examBarText(state.players[mine].stats.smart));
   }
 
   private setExamActive(active: boolean): void {
     if (active) this.renderExam();
-    if (active && !this.examUi.visible) popIn(this, this.examDim, this.examInner);
-    if (!active) {
-      restOverlay(this, this.examDim, this.examInner);
-      this.examButton.disableInteractive();
-    } else {
-      this.examButton.setInteractive({ useHandCursor: true });
-    }
-    this.examUi.setVisible(active);
+    this.exam.setActive(active);
     this.closeCoveredStatus(active);
     this.closeCoveredPause(active);
     this.refreshSpin();
@@ -2056,10 +1929,10 @@ export class LifeScene extends Phaser.Scene {
       this.pending.length === 0 &&
       !this.eventUi.visible &&
       !this.resultUi.visible &&
-      !this.jobUi.visible &&
+      !this.job.panel.visible &&
       !this.handUi.visible &&
       mustExamNow(this.room, this.clientId);
-    if (open !== this.examUi.visible) this.setExamActive(open);
+    if (open !== this.exam.panel.visible) this.setExamActive(open);
     else if (open) this.renderExam();
   }
 
@@ -2067,7 +1940,7 @@ export class LifeScene extends Phaser.Scene {
     if (this.halted) return;
     if (!mustExamNow(this.room, this.clientId)) return;
 
-    this.examButton.disableInteractive();
+    this.exam.disarm();
     const roll = rollRoulette(Math.random);
     this.commitOrRestore(applyExam(this.room, roll), () => this.refreshExam());
   }
@@ -2370,8 +2243,8 @@ export class LifeScene extends Phaser.Scene {
       this.eventUi.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
-      this.jobUi.visible ||
-      this.examUi.visible ||
+      this.job.panel.visible ||
+      this.exam.panel.visible ||
       this.handUi.visible ||
       this.pause.panel.visible;
     const live =
@@ -2402,8 +2275,8 @@ export class LifeScene extends Phaser.Scene {
       this.eventUi.visible ||
       this.resultUi.visible ||
       this.status.panel.visible ||
-      this.jobUi.visible ||
-      this.examUi.visible ||
+      this.job.panel.visible ||
+      this.exam.panel.visible ||
       this.handUi.visible ||
       this.pause.panel.visible;
     const live =
@@ -2491,8 +2364,8 @@ export class LifeScene extends Phaser.Scene {
       event: this.eventUi.visible,
       result: this.resultUi.visible,
       status: this.status.panel.visible,
-      job: this.jobUi.visible,
-      exam: this.examUi.visible,
+      job: this.job.panel.visible,
+      exam: this.exam.panel.visible,
       hand: this.handUi.visible,
     });
 

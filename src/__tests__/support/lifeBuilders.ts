@@ -1,6 +1,7 @@
 import type { Room } from '../../core/life/room';
 import type { LifeState, Player } from '../../core/life/state';
 import { START_STATS } from '../../core/life/stats';
+import { FakeSprite } from './fakeFxScene';
 
 export function player(name: string): Player {
   return {
@@ -90,4 +91,10 @@ export function fakePawn() {
       return this;
     },
   };
+}
+
+export function fakeOverlayParts() {
+  const ui = new FakeSprite().setVisible(false);
+  const dim = Object.assign(new FakeSprite(), fakeButton());
+  return { ui, dim, inner: new FakeSprite() };
 }

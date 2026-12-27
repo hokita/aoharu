@@ -12,7 +12,7 @@ export function ensureGlyphs(text: string): Promise<void> {
   ]).catch(() => undefined);
 }
 
-interface Repaintable {
+export interface Repaintable {
   readonly text: string;
   setText(value: string): unknown;
 }

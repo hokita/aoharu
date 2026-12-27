@@ -10,6 +10,8 @@ import { HEIGHT, WIDTH } from '../gameConfig';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
 import { OverlayPanel } from '../ui/life/overlay';
+import { ExamPanel } from '../ui/life/panels/exam';
+import { JobPanel } from '../ui/life/panels/job';
 import { createCelebration } from '../ui/life/particles';
 import { DIM_INK_CSS } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
@@ -25,7 +27,7 @@ import {
 } from '../ui/lifeTextures';
 import { CARD_THEME, HEART_THEME, PAYDAY_THEME } from '../ui/lifeTheme';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
-import { fakeText, player, room, stateOf } from './support/lifeBuilders';
+import { fakeOverlayParts, fakeText, player, room, stateOf } from './support/lifeBuilders';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../firebase', () => ({ roomBackend: { subscribe: vi.fn(), commit: vi.fn() } }));
@@ -505,8 +507,8 @@ function fakeSpinScene(overlays: {
     eventUi: { visible: overlays.event ?? false },
     resultUi: { visible: overlays.result ?? false },
     status: { panel: { visible: overlays.status ?? false } },
-    jobUi: { visible: overlays.job ?? false },
-    examUi: { visible: overlays.exam ?? false },
+    job: { panel: { visible: overlays.job ?? false } },
+    exam: { panel: { visible: overlays.exam ?? false } },
     handUi: { visible: overlays.hand ?? false },
     pause: { panel: { visible: overlays.pause ?? false } },
     tumbling: false,
@@ -701,8 +703,20 @@ function fakePanelScene() {
   const pauseMenuButton = button();
   const closePauseButton = button();
   const boardResetButton = button();
+  const jobParts = fakeOverlayParts();
+  const examParts = fakeOverlayParts();
+  const examButton = button();
 
   return {
+    jobUi: jobParts.ui,
+    job: new JobPanel(new OverlayPanel({ tweens }, jobParts, []), []),
+    examUi: examParts.ui,
+    examButton,
+    exam: new ExamPanel(
+      new OverlayPanel({ tweens }, examParts, [examButton]),
+      fakeText(),
+      examButton,
+    ),
     statusUi,
     closeStatusButton,
     status: {
@@ -747,19 +761,11 @@ function fakePanelScene() {
     silenceBgm: LifeScene.prototype['silenceBgm'],
     eventUi: panel(),
     resultUi: panel(),
-    jobUi: panel(),
-    examUi: panel(),
     handUi: panel(),
     eventDim: overlayPiece(),
     eventInner: overlayPiece(),
     resultDim: overlayPiece(),
     resultInner: overlayPiece(),
-    jobDim: overlayPiece(),
-    jobInner: overlayPiece(),
-    jobRows: [] as { button: ReturnType<typeof button> }[],
-    examDim: overlayPiece(),
-    examInner: overlayPiece(),
-    examButton: button(),
     handDim: overlayPiece(),
     handInner: overlayPiece(),
     handButtons: [] as ReturnType<typeof button>[],
@@ -1233,6 +1239,8 @@ function fakeAdvanceScene(clientId: string) {
 
   const statusUi = panel();
   const pauseUi = panel();
+  const jobUi = panel();
+  const examUi = panel();
   return {
     room: {
       ...room([
@@ -1258,8 +1266,10 @@ function fakeAdvanceScene(clientId: string) {
     resultUi: panel(),
     statusUi,
     status: { panel: statusUi },
-    jobUi: panel(),
-    examUi: panel(),
+    jobUi,
+    job: { panel: jobUi },
+    examUi,
+    exam: { panel: examUi },
     handUi: panel(),
     pauseUi,
     pause: { panel: pauseUi, resetButton: eventButton() },
@@ -1906,6 +1916,8 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     [0, 'cid-a'],
     [2, 'cid-c'],
   ]);
+  const jobUi = { visible: false };
+  const examUi = { visible: false };
   return {
     room: { ...base, state: { ...stateOf(player('ひろ'), player('さくら')), stage } },
     clientId,
@@ -1914,8 +1926,10 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     animating: false,
     eventUi: { visible: false },
     resultUi: { visible: false },
-    jobUi: { visible: false },
-    examUi: { visible: false },
+    jobUi,
+    job: { panel: jobUi },
+    examUi,
+    exam: { panel: examUi },
     handUi: { visible: false },
     activated: [] as boolean[],
     rendered: 0,
@@ -1997,6 +2011,10 @@ function fakeExamScene(clientId: string, stage: number) {
     [2, 'cid-c'],
   ]);
   const roomState = { ...stateOf(player('ひろ'), player('さくら')), stage };
+  const jobUi = { visible: false };
+  const examParts = fakeOverlayParts();
+  const examBar = fakeText();
+  const examButton = fakeExamButton();
   return {
     room: { ...base, state: roomState },
     clientId,
@@ -2006,11 +2024,19 @@ function fakeExamScene(clientId: string, stage: number) {
     animating: false,
     eventUi: { visible: false },
     resultUi: { visible: false },
-    jobUi: { visible: false },
-    examUi: { visible: false },
+    jobUi,
+    examUi: examParts.ui,
+    examBar,
+    examButton,
+    exam: new ExamPanel(
+      new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, examParts, [
+        examButton,
+      ]),
+      examBar,
+      examButton,
+    ),
+    job: { panel: jobUi },
     handUi: { visible: false },
-    examBar: fakeText(),
-    examButton: fakeExamButton(),
     activated: [] as boolean[],
     setExamActive(active: boolean) {
       this.activated.push(active);
@@ -2108,10 +2134,17 @@ function fakeJobRow() {
 
 describe('onJobPressed', () => {
   it('a failed write does not re-arm rows under a modal the room closed', async () => {
+    const jobParts = fakeOverlayParts();
+    jobParts.ui.setVisible(true);
+    const jobRows = Array.from({ length: JOBS.length }, fakeJobRow);
     const scene = {
       ...fakeErrorScene('cid-c'),
-      jobUi: { visible: true },
-      jobRows: Array.from({ length: JOBS.length }, fakeJobRow),
+      jobUi: jobParts.ui,
+      jobRows,
+      job: new JobPanel(
+        new OverlayPanel({ tweens: { killTweensOf: vi.fn(), add: vi.fn() } }, jobParts, []),
+        jobRows,
+      ),
       activated: [] as boolean[],
       setJobActive(active: boolean) {
         this.activated.push(active);
@@ -2175,6 +2208,7 @@ function fakeJobChosenScene(clientId: string) {
     },
   });
   const statusUi = panel();
+  const jobUi = panel();
   return {
     ...fakeSplashRig(),
     clientId,
@@ -2182,7 +2216,8 @@ function fakeJobChosenScene(clientId: string) {
     statusUi,
     status: { panel: statusUi },
     handUi: panel(),
-    jobUi: panel(),
+    jobUi,
+    job: { panel: jobUi },
     setEventActive(active: boolean) {
       this.eventUi.setVisible(active);
     },
@@ -2254,6 +2289,7 @@ function fakeExamResultScene(clientId: string) {
     },
   });
   const statusUi = panel();
+  const examUi = panel();
   return {
     halted: false,
     cue: LifeScene.prototype['cue'],
@@ -2262,7 +2298,8 @@ function fakeExamResultScene(clientId: string) {
     statusUi,
     status: { panel: statusUi },
     handUi: panel(),
-    examUi: panel(),
+    examUi,
+    exam: { panel: examUi },
     setEventActive(active: boolean) {
       this.eventUi.setVisible(active);
     },
@@ -2502,6 +2539,8 @@ function fakeRestScene(options: {
 
   const statusUi = panel();
   const pauseUi = panel();
+  const jobUi = panel();
+  const examUi = panel();
   return {
     room: seated,
     clientId: options.clientId ?? 'cid-a',
@@ -2516,8 +2555,10 @@ function fakeRestScene(options: {
     resultUi: panel(),
     statusUi,
     status: { panel: statusUi },
-    jobUi: panel(),
-    examUi: panel(),
+    jobUi,
+    job: { panel: jobUi },
+    examUi,
+    exam: { panel: examUi },
     handUi: panel(),
     pauseUi,
     pause: { panel: pauseUi },
