@@ -92,13 +92,14 @@ describe('SideButton', () => {
     expect([button.visible, label.visible]).toEqual([false, false]);
   });
 
-  it('disarms on demand', () => {
-    const { button, side } = sideRig();
+  it('disarms on demand and looks dead while it is', () => {
+    const { button, label, count, side } = sideRig();
     side.show({ visible: true, live: true, count: '' });
 
     side.disarm();
 
     expect(button.interactive).toBe(false);
+    expect([button.alpha, label.alpha, count.alpha]).toEqual([0.4, 0.5, 0.5]);
   });
 });
 
