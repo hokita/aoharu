@@ -1,13 +1,16 @@
 import type { Firestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { applyBest, type BoardEntry, periodKey } from './core';
-import { parseBest, parseBoard } from './stored';
+import { runProblem } from './runs';
+import { parseBest, parseBoard, parseRun } from './stored';
 
 export interface Run {
   gameKey: string;
   uid: string;
   name: string;
   score: number;
+  runId: string;
   now: number;
 }
 
@@ -23,14 +26,19 @@ export function recordRun(db: Firestore, run: Run): Promise<SubmitResult> {
     db.collection('scores').doc(`${run.gameKey}_${period}`).collection('entries').doc(run.uid);
   const allTime = bestIn('all');
   const weekly = bestIn(periodKey(new Date(run.now)));
+  const token = db.collection('runs').doc(run.runId);
   const personal = { uid: run.uid, name: run.name, best: run.score, at: run.now };
 
   return db.runTransaction(async (tx) => {
-    const [boardSnap, allSnap, weekSnap] = await Promise.all([
+    const [tokenSnap, boardSnap, allSnap, weekSnap] = await Promise.all([
+      tx.get(token),
       tx.get(board),
       tx.get(allTime),
       tx.get(weekly),
     ]);
+    const problem = runProblem(parseRun(tokenSnap.data()), run.uid, run.score, run.now);
+    if (problem !== null) throw new HttpsError('failed-precondition', problem);
+    tx.update(token, { used: true });
     const allBest = parseBest(allSnap.data());
     const result = applyBest(parseBoard(boardSnap.data()), {
       uid: run.uid,

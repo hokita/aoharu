@@ -13,14 +13,14 @@ const authHost = requireEnv('FIREBASE_AUTH_EMULATOR_HOST');
 const documentsUrl = `http://${firestoreHost}/v1/projects/${project}/databases/(default)/documents`;
 const ORIGIN = 'http://localhost:5173';
 
-let functionUrl = '';
+let functionsBase = '';
 
 beforeAll(async () => {
   const emulators = (await (await fetch(`http://${hubHost}/emulators`)).json()) as {
     functions: { host: string; port: number };
   };
   const { host, port } = emulators.functions;
-  functionUrl = `http://${host}:${port}/${project}/asia-northeast1/submitScore`;
+  functionsBase = `http://${host}:${port}/${project}/asia-northeast1`;
 });
 
 beforeEach(async () => {
@@ -50,15 +50,47 @@ beforeEach(async () => {
   player = await signIn();
 });
 
-async function call(data: unknown, init: RequestInit = {}, token: string | null = player.token) {
+async function callFunction(
+  name: string,
+  data: unknown,
+  init: RequestInit = {},
+  token: string | null = player.token,
+) {
   const auth: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
-  const res = await fetch(functionUrl, {
+  const res = await fetch(`${functionsBase}/${name}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...auth },
     body: JSON.stringify({ data }),
     ...init,
   });
   return { status: res.status, body: await res.json() };
+}
+
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+
+async function startRun(token: string, startedMsAgo: number): Promise<string> {
+  const { status, body } = await callFunction('startRun', {}, {}, token);
+  expect(status).toBe(200);
+  const runId: string = body.result.runId;
+  if (startedMsAgo > 0) {
+    const backdated = await fetch(`${documentsUrl}/runs/${runId}?updateMask.fieldPaths=startedAt`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: { startedAt: { integerValue: String(Date.now() - startedMsAgo) } },
+      }),
+    });
+    expect(backdated.ok).toBe(true);
+  }
+  return runId;
+}
+
+async function call(data: unknown, init: RequestInit = {}, token: string | null = player.token) {
+  if (token === null || typeof data !== 'object' || data === null) {
+    return callFunction('submitScore', data, init, token);
+  }
+  const runId = await startRun(token, TEN_MINUTES_MS);
+  return callFunction('submitScore', { ...data, runId }, init, token);
 }
 
 async function storedBest(uid: string) {
@@ -160,12 +192,76 @@ describe('submitScore over the callable protocol', () => {
   });
 
   it('answers the CORS preflight for the game origin', async () => {
-    const res = await fetch(functionUrl, {
+    const res = await fetch(`${functionsBase}/submitScore`, {
       method: 'OPTIONS',
       headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'POST' },
     });
 
     expect(res.status).toBe(204);
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+  });
+});
+
+describe('run tokens', () => {
+  it('refuses to start a run without auth', async () => {
+    const { status, body } = await callFunction('startRun', {}, {}, null);
+
+    expect(status).toBe(401);
+    expect(body.error.status).toBe('UNAUTHENTICATED');
+  });
+
+  it('rejects a score of 50 two seconds into the run', async () => {
+    const runId = await startRun(player.token, 2000);
+
+    const res = await callFunction('submitScore', {
+      gameKey: 'bird',
+      score: 50,
+      name: 'とり',
+      runId,
+    });
+
+    expect(res).toEqual({
+      status: 400,
+      body: { error: { message: 'too fast', status: 'FAILED_PRECONDITION' } },
+    });
+    expect((await storedBoard()).status).toBe(404);
+  });
+
+  it('rejects a reused run and keeps the first score only', async () => {
+    const runId = await startRun(player.token, TEN_MINUTES_MS);
+    const first = await callFunction('submitScore', {
+      gameKey: 'bird',
+      score: 3,
+      name: 'とり',
+      runId,
+    });
+    expect(first.status).toBe(200);
+
+    const again = await callFunction('submitScore', {
+      gameKey: 'bird',
+      score: 9,
+      name: 'とり',
+      runId,
+    });
+
+    expect(again).toEqual({
+      status: 400,
+      body: { error: { message: 'run already used', status: 'FAILED_PRECONDITION' } },
+    });
+    expect((await storedBest(player.uid)).body.fields.best).toEqual({ integerValue: '3' });
+  });
+
+  it('rejects another player using my run', async () => {
+    const runId = await startRun(player.token, TEN_MINUTES_MS);
+    const other = await signIn();
+
+    const res = await callFunction(
+      'submitScore',
+      { gameKey: 'bird', score: 3, name: 'よこどり', runId },
+      {},
+      other.token,
+    );
+
+    expect(res.body.error).toEqual({ message: 'not your run', status: 'FAILED_PRECONDITION' });
   });
 });

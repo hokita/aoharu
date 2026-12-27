@@ -21,6 +21,7 @@ import {
 } from '../core/pipes';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
+import { runTicket } from '../core/runTicket';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -30,7 +31,7 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
-import { currentUid, fetchTop, submitScoreOnline } from '../firebase';
+import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
 import { ensureGlyphs } from '../ui/fontReady';
@@ -79,6 +80,7 @@ export class BirdScene extends Phaser.Scene {
   private rewardPromptUi!: Phaser.GameObjects.Container;
   private rewardPromptButton!: Phaser.GameObjects.Rectangle;
   private topPromise!: Promise<Entry[]>;
+  private readonly runs = runTicket(startRunOnline);
   private runId = 0;
 
   constructor() {
@@ -205,9 +207,9 @@ export class BirdScene extends Phaser.Scene {
     const myRun = this.runId;
     const pending = this.topPromise;
     let entries: Entry[];
-    let uid: string;
+    let started: StartedRun;
     try {
-      [entries, uid] = await Promise.all([pending, currentUid()]);
+      [entries, started] = await Promise.all([pending, this.runs.current()]);
     } catch {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
@@ -222,7 +224,7 @@ export class BirdScene extends Phaser.Scene {
 
     this.renderRanking(entries);
     const stored = loadPlayerName();
-    const submission = submissionFor(entries, uid, score, stored);
+    const submission = submissionFor(entries, started.uid, score, stored);
     if (submission === 'skip') return;
 
     const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
@@ -230,7 +232,7 @@ export class BirdScene extends Phaser.Scene {
 
     savePlayerName(name);
     try {
-      const result = await submitScoreOnline(BIRD_GAME_KEY, score, name);
+      const result = await submitScoreOnline(BIRD_GAME_KEY, score, name, started.runId);
       if (!this.stillCurrent(myRun)) return;
       this.topPromise = Promise.resolve(result.entries);
       await ensureGlyphs(glyphsOf(result.entries));
@@ -260,6 +262,7 @@ export class BirdScene extends Phaser.Scene {
   private resetRun(): void {
     this.phase = 'ready';
     this.runId += 1;
+    this.runs.next();
     this.flight = createFlight(BIRD_START_Y);
     this.pipesState = createPipes();
     this.scoreState = createScore();

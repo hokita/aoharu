@@ -23,6 +23,11 @@ export const currentUid: typeof Real.currentUid = () =>
 
 export const fetchTop: typeof Real.fetchTop = async () => BOARD;
 
+export const startRunOnline: typeof Real.startRunOnline = async () => ({
+  uid: await currentUid(),
+  runId: 'harness-run',
+});
+
 export const submitScoreOnline: typeof Real.submitScoreOnline = async (_gameKey, score) => ({
   qualified: false,
   entries: BOARD,

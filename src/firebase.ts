@@ -69,16 +69,30 @@ async function callAuthed<Request, Response>(name: string, data: Request): Promi
   return (await httpsCallable<Request, Response>(fns, name)(data)).data;
 }
 
+interface SubmitRequest {
+  gameKey: string;
+  score: number;
+  name: string;
+  runId: string;
+}
+
 export function submitScoreOnline(
   gameKey: string,
   score: number,
   name: string,
+  runId: string,
 ): Promise<SubmitResult> {
-  return callAuthed<{ gameKey: string; score: number; name: string }, SubmitResult>('submitScore', {
-    gameKey,
-    score,
-    name,
-  });
+  return callAuthed<SubmitRequest, SubmitResult>('submitScore', { gameKey, score, name, runId });
+}
+
+export interface StartedRun {
+  uid: string;
+  runId: string;
+}
+
+export async function startRunOnline(): Promise<StartedRun> {
+  const { runId } = await callAuthed<Record<string, never>, { runId: string }>('startRun', {});
+  return { uid: await currentUid(), runId };
 }
 
 const roomRef = doc(db, 'rooms', 'life');
