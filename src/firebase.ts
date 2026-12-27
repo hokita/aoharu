@@ -15,7 +15,8 @@ import {
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
 import { uidSource } from './auth';
-import type { Entry } from './core/leaderboard';
+import { type Entry, parseEntries } from './core/leaderboard';
+import { parseRoom } from './core/life/parse';
 import type { Room } from './core/life/room';
 import type { Suggestion } from './core/suggestion';
 import type { RoomBackend } from './net/roomSession';
@@ -55,7 +56,7 @@ export const currentUid = uidSource(async () => (await signInAnonymously(auth)).
 
 export async function fetchTop(gameKey: string): Promise<Entry[]> {
   const snap = await getDoc(doc(db, 'leaderboards', gameKey));
-  return (snap.data()?.entries ?? []) as Entry[];
+  return parseEntries(snap.data()?.entries);
 }
 
 export interface SubmitResult {
@@ -138,7 +139,7 @@ function subscribeRoom(
 ): () => void {
   return onSnapshot(
     roomRef,
-    (snap) => onChange(snap.exists() ? (snap.data() as Room) : null),
+    (snap) => onChange(snap.exists() ? parseRoom(snap.data()) : null),
     onError,
   );
 }
@@ -146,7 +147,7 @@ function subscribeRoom(
 async function commitRoom(next: Room, expectedVersion: number): Promise<boolean> {
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(roomRef);
-    const current = snap.exists() ? (snap.data() as Room).version : 0;
+    const current = snap.exists() ? (parseRoom(snap.data())?.version ?? 0) : 0;
     if (current !== expectedVersion) return false;
 
     tx.set(roomRef, { ...next, version: expectedVersion + 1 });
