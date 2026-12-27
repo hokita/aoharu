@@ -3,15 +3,11 @@ import Phaser from 'phaser';
 import { isDebug } from './core/debug';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
-import {
-  BirdScene,
-  REWARD_DISMISS_LABEL,
-  REWARD_MESSAGE,
-  REWARD_PROMPT_LABEL,
-} from './scenes/BirdScene';
+import { BirdScene } from './scenes/BirdScene';
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
+import { REWARD_DISMISS_LABEL, REWARD_MESSAGE, REWARD_PROMPT_LABEL } from './ui/birdOverlays';
 import { showCrashNotice } from './ui/crashNotice';
 import { BOLD_FACE, FACE } from './ui/fontReady';
 
