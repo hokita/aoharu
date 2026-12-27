@@ -26,6 +26,7 @@
 - Production changes (enabling Auth or RTDB, enforcing App Check, budgets) are console or IaC steps that the user approves. No PR changes production config by itself.
 - Every implementer and worker invokes `unslop-code` before writing code and before reporting done. No file grows past about 400 lines and no function past about 40.
 - No type escapes (`as unknown`, `as any`, `@ts-*`). External data is parsed at the boundary. Tests use typed builders and fakes and never use bracket access to private members.
+- Every client call that needs `request.auth` (callables, owner-only reads, RTDB writes) goes through `src/firebase.ts`, which awaits `currentUid()` first. No scene assumes another scene already signed in: a visitor can open Bird, Ranking or Friends without ever opening 人生ゲーム.
 - The one directive kept is `rules_version = '2';` (`firestore.rules:1`), which the rules language requires.
 
 ## Review Focus
@@ -477,9 +478,9 @@ Risk: medium (the functions bundle and deploy must include the workspace package
 
 **Files:** Create `src/auth.ts` and `src/__tests__/auth.test.ts`. Modify `src/firebase.ts:20-50` (`getAuth`, `connectAuthEmulator`), `src/scenes/LifeScene.ts:433` and `src/scenes/LifeLobbyScene.ts:71` (`getClientId()` becomes `await currentUid()`), and `firebase.json` (auth emulator on port 9099).
 
-**Interfaces:** Produces `currentUid(): Promise<string>` (it signs in anonymously once and caches the result) and `legacyClientId(): string | null` (reads `aoharu:clientId` without minting one).
+**Interfaces:** Produces `currentUid(): Promise<string>` (it signs in anonymously once and caches the in-flight promise, so concurrent callers share one sign-in), `legacyClientId(): string | null` (reads `aoharu:clientId` without minting one), and `callAuthed<Req, Res>(name: string, data: Req): Promise<Res>` in `src/firebase.ts`, which awaits `currentUid()` and then invokes `httpsCallable`. Every later callable (`lifeAction`, `submitScore`, `startRun`, the friends functions) goes through `callAuthed`.
 
-- [ ] **Step 1: Failing test.** With a mocked `firebase/auth`, `currentUid()` calls `signInAnonymously` once across two calls and returns the uid. `legacyClientId()` returns the stored UUID or `null`.
+- [ ] **Step 1: Failing test.** With a mocked `firebase/auth`, `currentUid()` calls `signInAnonymously` once across two concurrent calls and returns the uid. `legacyClientId()` returns the stored UUID or `null`. On a freshly imported module, `callAuthed('x', {})` resolves `signInAnonymously` before the mocked `httpsCallable` function is invoked.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat: anonymous Firebase Auth identity`.
 
 Migration: the first sign-in records `legacyClientId` in `users/{uid}` (Task 5.1). Old clients keep working until Task 3.3 changes the rules. Cost: Anonymous Auth is Tier 1, with a free allowance of about 50k MAU ([Identity Platform pricing](https://cloud.google.com/identity-platform/pricing)), so $0.
@@ -527,11 +528,11 @@ Risk: **high** (cutover). Rollback: revert the PR. That restores the old rules a
 
 ### Task 3.4: Lobby with codes, open rooms and invites (UI)
 
-**Files:** Modify `src/scenes/LifeLobbyScene.ts` (room list plus a code entry). Create `src/core/life/lobbyView.ts` and `src/__tests__/lobbyView.test.ts`.
+**Files:** Modify `src/scenes/LifeLobbyScene.ts` (room list plus a code entry) and `src/firebase.ts` (`watchLobby(onChange)`, which awaits `currentUid()` because `rooms/{roomId}` reads require auth). Create `src/core/life/lobbyView.ts` and `src/__tests__/lobbyView.test.ts`.
 
 **Interfaces:** Produces `lobbyView(rooms: RoomSummary[], friends: Set<string>, now: number): { friendRooms; openRooms; }`. It sorts friend rooms first and drops rooms idle for more than 1 h.
 
-- [ ] **Step 1: Failing test.** A room with `updatedAt` older than now − 3,600,000 ms is excluded. Friend rooms come first. The query is capped at `limit(20)`, asserted on the query builder.
+- [ ] **Step 1: Failing test.** A room with `updatedAt` older than now − 3,600,000 ms is excluded. Friend rooms come first. The query is capped at `limit(20)`, asserted on the query builder. On a fresh module, `watchLobby` signs in before subscribing.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(life): room lobby with codes`.
 
 Cost: the lobby listener reads up to 20 documents, plus 1 read per change.
@@ -542,7 +543,7 @@ Cost: the lobby listener reads up to 20 documents, plus 1 read per change.
 
 **Interfaces:** Produces `canSkip(room: Room, now: number, presence: Record<string, 'online' | 'offline'>): boolean` (always false while a reveal is pending), `stalledReveal(room: Room, now: number, presence: Record<string, 'online' | 'offline'>): boolean` (a reveal is pending, `now >= turnDeadline`, and the owner of `last.player` is offline; `authorize` then lets any member `advance`), `TURN_SECONDS = 60` (`lifeAction` resets `turnDeadline` on every commit, so the reveal gets its own deadline), `presenceOf(connections: unknown): 'online' | 'offline'` and `applyObservation(stored: {state: 'online' | 'offline', seq: number} | undefined, observed: {state: 'online' | 'offline', seq: number}): {state: 'online' | 'offline', seq: number} | null` (null means drop) in `functions/src/presenceMirror.ts`.
 
-**Presence model:** one uid can have several connections (two tabs share one Anonymous Auth uid), so a single `status/{uid}` flag would let one tab's disconnect mark the player offline while the other tab is still playing, and `canSkip` would skip an active player. Each connection instead adds `status/{uid}/connections/{pushId}` (`push()` when `.info/connected` turns true) with `onDisconnect().remove()`, Firebase's documented per-connection pattern ([guide](https://firebase.google.com/docs/database/web/offline-capabilities#sample_presence_app)). The uid is online while any connection exists. The mirror is an RTDB `onValueWritten` trigger on `status/{uid}/connections/{pushId}` and writes `offline` only when the last connection is gone.
+**Presence model:** one uid can have several connections (two tabs share one Anonymous Auth uid), so a single `status/{uid}` flag would let one tab's disconnect mark the player offline while the other tab is still playing, and `canSkip` would skip an active player. `presence.ts` takes its uid from an awaited `currentUid()`, because the RTDB rules require auth. Each connection instead adds `status/{uid}/connections/{pushId}` (`push()` when `.info/connected` turns true) with `onDisconnect().remove()`, Firebase's documented per-connection pattern ([guide](https://firebase.google.com/docs/database/web/offline-capabilities#sample_presence_app)). The uid is online while any connection exists. The mirror is an RTDB `onValueWritten` trigger on `status/{uid}/connections/{pushId}` and writes `offline` only when the last connection is gone.
 
 **Versioned mirror:** re-reading alone is not enough, because two handlers can overlap: handler A (a disconnect) reads no connections, handler B (a new tab) reads one and writes `online`, then A finishes and writes its stale `offline`. So every add and remove also bumps a per-uid counter `status/{uid}/seq` in the same atomic multi-path update on `status/{uid}`: `update({['connections/' + id]: true, seq: increment(1)})` on connect, and `onDisconnect().update({['connections/' + id]: null, seq: increment(1)})` for the disconnect. The handler reads `status/{uid}` once, so connections and seq come from one snapshot, and computes `{state: presenceOf(connections), seq}`. The Firestore write is a transaction that stores `rooms/{roomId}.presence.{uid} = {state, seq}` only if `applyObservation` returns non-null, which happens when `seq` is greater than the stored seq. Older observations are dropped, so the newest RTDB state wins whatever order the handlers finish in. `canSkip` receives the `state` values. `database.rules.json` lets a uid write only under its own `status/{uid}`, and `seq` must be a number greater than its previous value.
 
@@ -571,33 +572,33 @@ Risk: medium (locks out unregistered dev tokens). Rollback: flip the flag back.
 
 ### Task 4.1: Per-player scores keyed by uid, with a legacy-compatible top-N cache
 
-**Files:** Modify `functions/src/core.ts` (`applyScore` keyed by uid), `functions/src/index.ts:16-40` (require `request.auth`), and `src/firebase.ts:52-72`.
+**Files:** Modify `functions/src/core.ts` (`applyScore` keyed by uid), `functions/src/index.ts:16-40` (require `request.auth`), and `src/firebase.ts:52-72` (`submitScoreOnline` calls `callAuthed`, so it awaits `currentUid()` itself). Today Bird submits straight from `BirdScene.ts:221` through `submitScoreOnline` (`src/firebase.ts:60`), and Task 3.2 signs in only from the Life scenes, so without this a visitor who only plays Bird would be rejected.
 
 **Interfaces:** Produces `applyBest(entries: Entry[], candidate: Entry & { uid: string }): { entries: Entry[]; qualified: boolean }`. Each uid holds at most one row. Legacy rows without a uid are kept until they are pushed out.
 
-- [ ] **Step 1: Failing tests.** The same uid posting 10 and then 20 leaves one row with 20. The same uid posting 20 and then 10 keeps 20 with `qualified: false`. The 5 legacy rows `{name, score, at}` survive a merge.
+- [ ] **Step 1: Failing tests.** The same uid posting 10 and then 20 leaves one row with 20. The same uid posting 20 and then 10 keeps 20 with `qualified: false`. The 5 legacy rows `{name, score, at}` survive a merge. Bird-only visitor: on a freshly imported `src/firebase.ts` with mocked auth and functions and no prior `currentUid()` call, `submitScoreOnline('bird', 12, 'あお')` signs in anonymously before the callable runs, and resolves. In the emulator test, a `submitScore` call without auth gets `unauthenticated`.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): one best score per player`.
 
 Migration: the existing `leaderboards/bird.entries` keep their shape. Old clients read them unchanged (D9).
 
 ### Task 4.2: Bird run token (plausibility)
 
-**Files:** Create `functions/src/startRun.ts`. Modify `functions/src/index.ts` and `src/scenes/BirdScene.ts:221`.
+**Files:** Create `functions/src/startRun.ts`. Modify `functions/src/index.ts`, `src/firebase.ts` (`startRunOnline()` through `callAuthed`) and `src/scenes/BirdScene.ts:221`.
 
 **Interfaces:** `startRun(): { runId: string }` stores `runs/{runId}` as `{uid, startedAt}`. `submitScore({ runId, score, name })` rejects when `now - startedAt < score * MIN_MS_PER_PIPE`. Take `MIN_MS_PER_PIPE` from `src/core/tuning.ts` (pipe spacing divided by scroll speed).
 
-- [ ] **Step 1: Failing test.** A score of 50 submitted 2 s after `startRun` is rejected. A reused `runId` is rejected.
+- [ ] **Step 1: Failing test.** A score of 50 submitted 2 s after `startRun` is rejected. A reused `runId` is rejected. On a fresh module, `startRunOnline()` signs in before calling `startRun`.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): run tokens for bird scores`.
 
 Cost: +1 write and +1 read per run, which is negligible against the free tier.
 
 ### Task 4.3: Life results, weekly and friends boards, and RankingScene
 
-**Files:** Modify `functions/src/lifeAction.ts` (at `finished`, write `rankPlayers` totals, `room.ts:562-575`). Create `src/scenes/RankingScene.ts`, `src/core/rankingView.ts` and `src/__tests__/rankingView.test.ts`. Modify `src/main.ts:51` and `src/scenes/MenuScene.ts`.
+**Files:** Modify `functions/src/lifeAction.ts` (at `finished`, write `rankPlayers` totals, `room.ts:562-575`). Create `src/scenes/RankingScene.ts`, `src/core/rankingView.ts` and `src/__tests__/rankingView.test.ts`. Modify `src/main.ts:51`, `src/scenes/MenuScene.ts` and `src/firebase.ts` (`fetchRanking(game, period)`, which awaits `currentUid()` because the friends board reads the owner-only `users/{uid}/friends` and `mine` needs the uid; the public top-N stays readable without auth).
 
 **Interfaces:** `periodKey(date: Date): string` returns ISO weeks in Asia/Tokyo, such as `'2026-W52'`. `rankingView(rows: Row[], me: string): { top3; rest; mine: Row | null }`.
 
-- [ ] **Step 1: Failing tests.** `periodKey(new Date('2026-12-27T15:30:00Z'))` is `'2026-W53'`. The week crosses the year at the Tokyo midnight boundary, so pin both sides. `mine` is pinned when the player ranks outside the top 50. The friends board uses chunks of at most 30 uids per `in` query.
+- [ ] **Step 1: Failing tests.** `periodKey(new Date('2026-12-27T15:30:00Z'))` is `'2026-W53'`. The week crosses the year at the Tokyo midnight boundary, so pin both sides. `mine` is pinned when the player ranks outside the top 50. The friends board uses chunks of at most 30 uids per `in` query. Opening Ranking from the menu on a fresh module signs in before the friends query runs.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(ranking): ranking screen with weekly and friends boards`.
 
 Cost: the screen reads up to 50 rows, plus `ceil(friends/30)` queries.
@@ -606,18 +607,18 @@ Cost: the screen reads up to 50 rows, plus `ceil(friends/30)` queries.
 
 ### Task 5.1: Profiles and friend codes
 
-**Files:** Create `functions/src/friends.ts` (`ensureProfile`, `addFriend`, `respondFriend`, `removeFriend`) and `functions/src/__tests__/friends.test.ts`. Modify `firestore.rules` (users, friends and requests can only be read by their owner, and nobody writes them from a client) and the rules tests.
+**Files:** Create `functions/src/friends.ts` (`ensureProfile`, `addFriend`, `respondFriend`, `removeFriend`) and `functions/src/__tests__/friends.test.ts`. Modify `firestore.rules` (users, friends and requests can only be read by their owner, and nobody writes them from a client), the rules tests, and `src/firebase.ts` (client wrappers for the four callables through `callAuthed`).
 
 **Interfaces:** `ensureProfile({ name, legacyClientId? }): { friendCode: string }` makes an 8-character code from an alphabet without 0, O, 1 or I. `addFriend({ code })` creates `users/{target}/requests/{me}`. `respondFriend({ from, accept })` creates both `friends` documents in one transaction. The cap is `MAX_FRIENDS = 50`.
 
-- [ ] **Step 1: Failing tests.** Adding yourself is rejected. A duplicate request is idempotent. Accepting makes both sides list each other. The 51st friend is rejected. A rules test checks that uid A can't read `users/B/friends`.
+- [ ] **Step 1: Failing tests.** Adding yourself is rejected. A duplicate request is idempotent. Accepting makes both sides list each other. The 51st friend is rejected. A rules test checks that uid A can't read `users/B/friends`. On a fresh module, `addFriendOnline(code)` signs in before calling `addFriend`.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(friends): profiles, codes and requests`.
 
 ### Task 5.2: Friends screen, invites and account linking (blocked by D5)
 
-**Files:** Create `src/scenes/FriendsScene.ts`, `src/core/friendsView.ts` and `src/__tests__/friendsView.test.ts`. Modify `src/auth.ts` (`linkWithGoogle()` through `linkWithPopup`, keeping the uid).
+**Files:** Create `src/scenes/FriendsScene.ts`, `src/core/friendsView.ts` and `src/__tests__/friendsView.test.ts`. Modify `src/auth.ts` (`linkWithGoogle()` through `linkWithPopup`, keeping the uid) and `src/firebase.ts` (`watchFriends(onChange)`, which awaits `currentUid()` before subscribing to `users/{uid}/friends`).
 
-- [ ] **Step 1: Failing test.** `friendsView` puts online friends first and shows the guest banner only while `user.isAnonymous`. An invite produces the share text `あおはる 人生ゲーム コード XXXX` and calls `navigator.share`, falling back to the clipboard.
+- [ ] **Step 1: Failing test.** `friendsView` puts online friends first and shows the guest banner only while `user.isAnonymous`. Opening Friends straight from the menu on a fresh module signs in before `watchFriends` subscribes. An invite produces the share text `あおはる 人生ゲーム コード XXXX` and calls `navigator.share`, falling back to the clipboard.
 - [ ] **Steps 2–5:** fail, implement, pass, commit `feat(friends): friends screen and invites`.
 
 Cost: 1 listener on your own friends subcollection (at most 50 documents).
