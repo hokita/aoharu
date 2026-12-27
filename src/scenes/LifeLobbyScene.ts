@@ -38,6 +38,7 @@ export class LifeLobbyScene extends Phaser.Scene {
   private uid = '';
   private offline = false;
   private notice: string | null = null;
+  private creating = false;
   private leaving = false;
   private readonly visit = new SceneVisit();
   private readonly flow = new LobbyFlow(this.visit, {
@@ -46,6 +47,10 @@ export class LifeLobbyScene extends Phaser.Scene {
     open: (roomId) => this.go('LifeRoom', { roomId }),
     notice: (text) => {
       this.notice = text;
+      this.render();
+    },
+    pending: (active) => {
+      this.creating = active;
       this.render();
     },
   });
@@ -64,6 +69,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.uid = '';
     this.offline = false;
     this.notice = null;
+    this.creating = false;
     this.leaving = false;
     this.rowObjects = [];
     this.page = 0;
@@ -180,6 +186,7 @@ export class LifeLobbyScene extends Phaser.Scene {
         offline: this.offline,
         empty,
         notice: this.notice,
+        creating: this.creating,
       }),
     );
   }
