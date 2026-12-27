@@ -95,6 +95,7 @@ import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
+import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
 import {
   DIM,
   DIM_COLOR,
@@ -518,6 +519,7 @@ export class LifeScene extends Phaser.Scene {
     });
     this.setSpinMode('disabled');
 
+    this.turnText.setFontSize(20).setText(SIGNING_IN_TEXT);
     const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
       this.clientId = uid;
     });

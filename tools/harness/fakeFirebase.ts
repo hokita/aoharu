@@ -12,11 +12,14 @@ const BOARD: Entry[] = [
   { name: 'りん', score: 7, at: 5 },
 ];
 
-const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
+const params = new URLSearchParams(location.search);
+const scenario = parseScenarioName(params.get('s'));
+const signInPending = params.get('signin') === 'pending';
 let room: Room | null = scenario === null ? null : scenarioRoom(scenario);
 const listeners = new Set<(room: Room | null) => void>();
 
-export const currentUid: typeof Real.currentUid = async () => HARNESS_CLIENT_ID;
+export const currentUid: typeof Real.currentUid = () =>
+  signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
 
 export const fetchTop: typeof Real.fetchTop = async () => BOARD;
 

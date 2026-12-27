@@ -20,7 +20,7 @@ import { HEIGHT, WIDTH } from '../gameConfig';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
-import { seatTappable } from '../ui/life/lobbySeat';
+import { lobbyStatus, seatTappable } from '../ui/life/lobbySeat';
 import {
   addPressEffect,
   BUTTON_LABEL_CSS,
@@ -244,10 +244,9 @@ export class LifeLobbyScene extends Phaser.Scene {
     if (live) this.startButton.setInteractive({ useHandCursor: true });
     else this.startButton.disableInteractive();
 
-    let status = '';
-    if (this.offline) status = 'せつぞくできません';
-    else if (stale) status = 'まえのゲームをリセットしてください';
-    this.statusText.setText(status);
+    this.statusText.setText(
+      lobbyStatus({ identified: this.clientId !== '', offline: this.offline, stale }),
+    );
   }
 
   private async toggleSeat(seat: number): Promise<void> {
