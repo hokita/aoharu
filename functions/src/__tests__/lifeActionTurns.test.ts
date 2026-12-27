@@ -1,8 +1,7 @@
-import { applySpin, JOBS, STALE_ROOM_MS } from '@aoharu/life-core';
+import { applySpin, authorize, JOBS, STALE_ROOM_MS } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  authorize,
   EVENT_ROLL,
   NOW,
   reject,
@@ -44,6 +43,16 @@ describe('resetting a room', () => {
 
     expect(r).toMatchObject({ phase: 'lobby', hostUid: uidC, members: [uidC], code: 'ABC234' });
     expect('seats' in r && r.seats).toEqual([null, null, null, null]);
+  });
+
+  it('lets anyone signed in reset a finished match straight away', async () => {
+    const room = table();
+    if (room.state === null) throw new Error('no match');
+    const finished = { ...room, state: { ...room.state, finished: true } };
+
+    const r = await run(uidC, { type: 'reset' }, { room: finished });
+
+    expect(r).toMatchObject({ phase: 'lobby', hostUid: uidC, members: [uidC] });
   });
 
   it('still refuses a non-host reset just before the room goes stale', async () => {

@@ -3,8 +3,9 @@ import type Phaser from 'phaser';
 import { WIDTH } from '../../../gameConfig';
 import { ACCENT, addPressEffect, DAY_INK, makeButton } from '../../lifeChrome';
 import { ensureRoundedRect } from '../../lifeTextures';
-import { buildOverlay, OverlayPanel } from '../overlay';
+import { buildOverlay, type Hittable, OverlayPanel } from '../overlay';
 import { TEXT_STYLE } from '../panelStyle';
+import { gatedHittable } from '../resetGate';
 
 const BUTTON_X = 386;
 const BUTTON_Y = 58;
@@ -20,6 +21,7 @@ export interface PauseActions {
   open(): void;
   menu(): void;
   reset(): void;
+  mayReset(): boolean;
   close(): void;
 }
 
@@ -50,10 +52,9 @@ function buildPauseButton(scene: Phaser.Scene, open: () => void): void {
 
 export class PausePanel {
   readonly panel: OverlayPanel;
-  readonly resetButton: Phaser.GameObjects.Image;
+  readonly resetButton: Hittable;
 
   constructor(scene: Phaser.Scene, actions: PauseActions) {
-    buildPauseButton(scene, actions.open);
     const title = scene.add
       .text(0, -110, 'きゅうけい', { ...TEXT_STYLE, fontSize: '26px' })
       .setOrigin(0.5);
@@ -72,7 +73,13 @@ export class PausePanel {
       { key: 'life-panel-pause', width: WIDTH - 100, height: 320 },
       [title, menu.image, menu.label, reset.image, reset.label, close.image, close.label],
     );
-    this.resetButton = reset.image;
+    this.resetButton = gatedHittable(reset.image, actions.mayReset);
+    buildPauseButton(scene, () => {
+      const shown = actions.mayReset();
+      reset.image.setVisible(shown);
+      reset.label.setVisible(shown);
+      actions.open();
+    });
     this.panel = new OverlayPanel(scene, parts, [menu.image, close.image], {
       dimCatchesTaps: true,
     });

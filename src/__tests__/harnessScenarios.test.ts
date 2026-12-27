@@ -4,6 +4,14 @@ import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
 import { HARNESS_CLIENT_ID, scenarioRoom } from '../../tools/harness/scenarios';
 
 describe('scenarioRoom', () => {
+  it('hosts every scenario with the harness player, every seated player a member', () => {
+    for (const name of SCENARIO_NAMES) {
+      const room = scenarioRoom(name);
+      expect(room.hostUid).toBe(HARNESS_CLIENT_ID);
+      expect(room.members).toEqual(room.seats.filter((uid) => uid !== null));
+    }
+  });
+
   it('seats three players in the lobby', () => {
     const room = scenarioRoom('lobby');
     expect(room.phase).toBe('lobby');

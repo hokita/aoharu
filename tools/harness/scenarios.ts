@@ -6,6 +6,7 @@ import {
   canChoose,
   claimSeat,
   createRoom,
+  type HostedRoom,
   JOBS,
   type LifeState,
   mustChoose,
@@ -130,7 +131,15 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   'hand-target': holdingCards,
 };
 
-export function scenarioRoom(name: ScenarioName): Room {
+export function scenarioRoom(name: ScenarioName): HostedRoom {
   const room = BUILDERS[name]();
-  return { ...room, version: room.version + 1 };
+  return {
+    ...room,
+    version: room.version + 1,
+    code: 'HARNES',
+    hostUid: HARNESS_CLIENT_ID,
+    members: room.seats.filter((uid): uid is string => uid !== null),
+    updatedAt: 0,
+    turnDeadline: null,
+  };
 }

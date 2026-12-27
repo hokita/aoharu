@@ -104,6 +104,39 @@ describe('TurnActions', () => {
     expect(halted.parts.deck.setHandActive).not.toHaveBeenCalled();
   });
 
+  it('sends each move as an action and leaves the dice to the server', () => {
+    const rest = actionsAt(tableAt(tired()));
+    const exam = actionsAt(tableAt(examDue()));
+    const spin = actionsAt(tableAt(twoPlayers()));
+    const buy = actionsAt(tableAt(tired()));
+    const play = actionsAt(tableAt(tired()));
+    const random = vi.spyOn(Math, 'random');
+
+    rest.actions.restPressed();
+    exam.actions.examPressed();
+    spin.actions.spinPressed();
+    spin.actions.spinPressed();
+    buy.actions.buyCard();
+    play.actions.playCard({ card: 'boots' });
+
+    const sent = (parts: { session: { commitOrRestore: ReturnType<typeof vi.fn> } }) =>
+      parts.session.commitOrRestore.mock.calls.map(([action]) => action);
+    expect(sent(rest.parts)).toEqual([{ type: 'rest' }]);
+    expect(sent(exam.parts)).toEqual([{ type: 'exam' }]);
+    expect(sent(spin.parts)).toEqual([{ type: 'spin' }]);
+    expect(sent(buy.parts)).toEqual([{ type: 'buy' }]);
+    expect(sent(play.parts)).toEqual([{ type: 'play', card: 'boots' }]);
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it('sends reset as an action', () => {
+    const { parts, actions } = actionsAt(tableAt(twoPlayers()));
+
+    actions.reset();
+
+    expect(parts.session.commit).toHaveBeenCalledWith({ type: 'reset' }, 1);
+  });
+
   it('disarms the exam button while the throw is written', () => {
     const { parts, actions } = actionsAt(tableAt(examDue()));
 

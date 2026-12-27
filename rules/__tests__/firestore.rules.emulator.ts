@@ -120,87 +120,28 @@ describe('runs', () => {
   });
 });
 
-describe('rooms/life', () => {
-  it('lets anyone read the room', () => assertSucceeds(getDoc(doc(anon, 'rooms/life'))));
+describe('rooms', () => {
+  const player = () => env.authenticatedContext('uid-a').firestore();
 
-  it('creates the room only at version 1', async () => {
+  it('lets a signed-in player read a room, and nobody signed out', async () => {
+    await seed('rooms/table', emptyRoom);
+    await assertSucceeds(getDoc(doc(player(), 'rooms/table')));
+    await assertFails(getDoc(doc(anon, 'rooms/table')));
+  });
+
+  it('refuses the writes an old bundle makes to rooms/life', async () => {
+    await assertFails(setDoc(doc(player(), 'rooms/life'), emptyRoom));
+    await seed('rooms/life', emptyRoom);
+    await assertFails(setDoc(doc(player(), 'rooms/life'), { ...emptyRoom, version: 2 }));
+    await assertFails(setDoc(doc(player(), 'rooms/life'), { ...playingRoom, version: 2 }));
     await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 2 }));
-    await assertSucceeds(setDoc(doc(anon, 'rooms/life'), emptyRoom));
   });
 
-  it('allows any client to reset rooms/life today', async () => {
-    await seed('rooms/life', playingRoom);
-    await assertSucceeds(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 3 }));
-  });
-
-  it('allows any client to write a playing state today', async () => {
-    await seed('rooms/life', emptyRoom);
-    await assertSucceeds(setDoc(doc(anon, 'rooms/life'), playingRoom));
-  });
-
-  it('rejects an update that does not bump the version by one', async () => {
-    await seed('rooms/life', emptyRoom);
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 1 }));
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: 3 }));
-  });
-
-  it('never deletes the room', async () => {
-    await seed('rooms/life', emptyRoom);
-    await assertFails(deleteDoc(doc(anon, 'rooms/life')));
-  });
-
-  it('rejects an unknown key', () =>
-    assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, extra: true })));
-
-  it('rejects a missing key', () => {
-    const { names: _names, ...withoutNames } = emptyRoom;
-    return assertFails(setDoc(doc(anon, 'rooms/life'), withoutNames));
-  });
-
-  it('rejects an unknown phase', () =>
-    assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, phase: 'result' })));
-
-  it('rejects seats or names that are not four long', async () => {
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, seats: [null, null, null] }));
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, names: [null] }));
-  });
-
-  it('rejects more than four owners', () =>
-    assertFails(
-      setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, owners: ['a', 'b', 'c', 'd', 'e'] }),
-    ));
-
-  it('rejects a non-integer version', () =>
-    assertFails(setDoc(doc(anon, 'rooms/life'), { ...emptyRoom, version: '1' })));
-
-  it('rejects a playing room without a state', async () => {
-    await seed('rooms/life', emptyRoom);
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...playingRoom, state: null }));
-  });
-
-  it('rejects a playing state missing a field', async () => {
-    await seed('rooms/life', emptyRoom);
-    const { finished: _finished, ...state } = playingRoom.state;
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...playingRoom, state }));
-  });
-
-  it('rejects owners that do not match the players', async () => {
-    await seed('rooms/life', emptyRoom);
-    await assertFails(setDoc(doc(anon, 'rooms/life'), { ...playingRoom, owners: ['client-a'] }));
-  });
-
-  it('rejects a playing state with mistyped fields', async () => {
-    await seed('rooms/life', emptyRoom);
-    const write = (state: Record<string, unknown>) =>
-      setDoc(doc(anon, 'rooms/life'), {
-        ...playingRoom,
-        state: { ...playingRoom.state, ...state },
-      });
-    await assertFails(write({ turn: 0.5 }));
-    await assertFails(write({ stage: '0' }));
-    await assertFails(write({ finished: 'no' }));
-    await assertFails(write({ last: 'spin' }));
-    await assertFails(write({ players: [] }));
+  it('keeps every client write off the shared table, so only lifeAction changes it', async () => {
+    await assertFails(setDoc(doc(player(), 'rooms/table'), emptyRoom));
+    await seed('rooms/table', emptyRoom);
+    await assertFails(setDoc(doc(player(), 'rooms/table'), { ...emptyRoom, version: 2 }));
+    await assertFails(deleteDoc(doc(player(), 'rooms/table')));
   });
 });
 

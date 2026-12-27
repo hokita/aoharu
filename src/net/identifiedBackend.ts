@@ -30,7 +30,7 @@ export function identifiedBackend(
         stopInner?.();
       };
     },
-    commit: async (next, expectedVersion) =>
-      signedIn ? backend.commit(next, expectedVersion) : false,
+    commit: async (action, expectedVersion) =>
+      signedIn ? backend.commit(action, expectedVersion) : false,
   };
 }

@@ -1,4 +1,4 @@
-import type { Room } from '@aoharu/life-core';
+import type { HostedRoom, Room } from '@aoharu/life-core';
 import { vi } from 'vitest';
 import type { RoomBackend, SessionClock } from '../../net/roomSession';
 
@@ -28,20 +28,36 @@ export function fakeClock(start = 0) {
   return clock;
 }
 
+export function hostedRoom(room: Room, over: Partial<HostedRoom> = {}): HostedRoom {
+  const members = room.seats.filter((uid): uid is string => uid !== null);
+  return {
+    ...room,
+    code: 'ABC234',
+    hostUid: members[0] ?? '',
+    members,
+    updatedAt: 0,
+    turnDeadline: null,
+    ...over,
+  };
+}
+
 export function fakeBackend() {
-  let push: (room: Room | null) => void = () => {};
+  let push: (room: HostedRoom | null) => void = () => {};
   let fail: (error: Error) => void = () => {};
   const unsubscribe = vi.fn();
 
   const backend = {
-    subscribe: vi.fn((onRoom: (room: Room | null) => void, onError: (error: Error) => void) => {
-      push = onRoom;
-      fail = onError;
-      return unsubscribe;
-    }),
+    subscribe: vi.fn(
+      (onRoom: (room: HostedRoom | null) => void, onError: (error: Error) => void) => {
+        push = onRoom;
+        fail = onError;
+        return unsubscribe;
+      },
+    ),
     commit: vi.fn<RoomBackend['commit']>(() => new Promise<boolean>(() => {})),
     unsubscribe,
-    push: (room: Room | null) => push(room),
+    push: (room: Room | HostedRoom | null) =>
+      push(room === null || 'code' in room ? room : hostedRoom(room)),
     fail: (error: Error) => fail(error),
   };
   return backend;

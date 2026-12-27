@@ -1,9 +1,16 @@
 import { createRoom } from '@aoharu/life-core';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => vi.stubGlobal('self', {}));
 
 const stored = vi.hoisted((): { data: unknown } => ({ data: undefined }));
+const callable = vi.hoisted(() => {
+  const state: { sent: { name: string; data: unknown }[]; failure: Error | null } = {
+    sent: [],
+    failure: null,
+  };
+  return state;
+});
 
 vi.mock('firebase/app', () => ({ initializeApp: () => ({}) }));
 vi.mock('firebase/app-check', () => ({
@@ -38,8 +45,17 @@ vi.mock('firebase/firestore', () => {
 vi.mock('firebase/functions', () => ({
   connectFunctionsEmulator: () => {},
   getFunctions: () => ({}),
-  httpsCallable: () => async () => ({ data: {} }),
+  httpsCallable: (_fns: unknown, name: string) => async (data: unknown) => {
+    callable.sent.push({ name, data });
+    if (callable.failure !== null) throw callable.failure;
+    return { data: { seq: 1 } };
+  },
 }));
+
+beforeEach(() => {
+  callable.sent = [];
+  callable.failure = null;
+});
 
 async function delivered(data: unknown) {
   stored.data = data;
@@ -50,16 +66,24 @@ async function delivered(data: unknown) {
 }
 
 describe('the room document, as it arrives', () => {
-  it('delivers a malformed playing room with its match dropped, keeping its version', async () => {
-    expect(await delivered({ ...createRoom(), phase: 'playing', state: 'x', version: 7 })).toEqual([
-      { ...createRoom(), phase: 'playing', state: null, version: 7 },
+  const hostedFields = {
+    code: 'ABC234',
+    hostUid: 'uid-a',
+    members: ['uid-a'],
+    updatedAt: 1,
+    turnDeadline: null,
+  };
+
+  it('delivers a hosted room, dropping a malformed match but keeping its version', async () => {
+    const data = { ...createRoom(), ...hostedFields, phase: 'playing', state: 'x', version: 7 };
+
+    expect(await delivered(data)).toEqual([
+      { ...createRoom(), ...hostedFields, phase: 'playing', state: null, version: 7 },
     ]);
   });
 
-  it('fills in the names a legacy lobby never wrote', async () => {
-    const { names: _names, ...legacy } = createRoom();
-
-    expect(await delivered(legacy)).toEqual([createRoom()]);
+  it('delivers nothing for a room the server never wrote', async () => {
+    expect(await delivered({ ...createRoom(), version: 3 })).toEqual([null]);
   });
 
   it('delivers nothing for a missing document', async () => {
@@ -67,13 +91,28 @@ describe('the room document, as it arrives', () => {
   });
 });
 
-describe('committing over the room document', () => {
-  it('compares against the stored version read through the parser', async () => {
-    stored.data = { ...createRoom(), version: 3, names: 'garbage' };
+describe('committing an action', () => {
+  it('sends the action to lifeAction for the shared table with the expected sequence', async () => {
     const { roomBackend } = await import('../firebase');
 
-    expect(await roomBackend.commit(createRoom(), 3)).toBe(true);
-    expect(await roomBackend.commit(createRoom(), 2)).toBe(false);
+    expect(await roomBackend.commit({ type: 'spin' }, 3)).toBe(true);
+    expect(callable.sent).toEqual([
+      { name: 'lifeAction', data: { roomId: 'table', expectedSeq: 3, action: { type: 'spin' } } },
+    ]);
+  });
+
+  it('reports a stale sequence as a write that did not land', async () => {
+    callable.failure = Object.assign(new Error('stale'), { code: 'functions/aborted' });
+    const { roomBackend } = await import('../firebase');
+
+    expect(await roomBackend.commit({ type: 'spin' }, 2)).toBe(false);
+  });
+
+  it('passes any other refusal on as an error', async () => {
+    callable.failure = Object.assign(new Error('no'), { code: 'functions/permission-denied' });
+    const { roomBackend } = await import('../firebase');
+
+    await expect(roomBackend.commit({ type: 'spin' }, 2)).rejects.toThrow('no');
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Entry, Room } from '@aoharu/life-core';
+import { actOnRoom, type Entry, type HostedRoom } from '@aoharu/life-core';
 import type * as Real from '../../src/firebase';
 import { parseScenarioName } from './scenarioNames';
 import { HARNESS_CLIENT_ID, scenarioRoom } from './scenarios';
@@ -14,8 +14,8 @@ const BOARD: Entry[] = [
 const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
-let room: Room | null = scenario === null ? null : scenarioRoom(scenario);
-const listeners = new Set<(room: Room | null) => void>();
+let room: HostedRoom | null = scenario === null ? null : scenarioRoom(scenario);
+const listeners = new Set<(room: HostedRoom | null) => void>();
 
 export const currentUid: typeof Real.currentUid = () =>
   signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
@@ -39,9 +39,12 @@ export const roomBackend: typeof Real.roomBackend = {
     queueMicrotask(() => onRoom(room));
     return () => listeners.delete(onRoom);
   },
-  async commit(next, expectedVersion) {
+  async commit(action, expectedVersion) {
     if ((room?.version ?? 0) !== expectedVersion) return false;
-    room = { ...next, version: expectedVersion + 1 };
+    const env = { now: Date.now(), random: Math.random, drawCode: () => 'HARNES' };
+    const result = actOnRoom(room, HARNESS_CLIENT_ID, action, env);
+    if (!result.ok) throw new Error(result.refusal);
+    room = result.room === null ? null : { ...result.room, version: expectedVersion + 1 };
     for (const listener of listeners) listener(room);
     return true;
   },

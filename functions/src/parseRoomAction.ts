@@ -1,22 +1,7 @@
-import { SEAT_COUNT } from '@aoharu/life-core';
+import { type RoomAction, SEAT_COUNT } from '@aoharu/life-core';
 
 import { sanitizeName } from './core';
 import { isRecord } from './stored';
-
-export type RoomAction =
-  | { type: 'create' }
-  | { type: 'join'; code: string; seat: number; name: string }
-  | { type: 'leave' }
-  | { type: 'start' }
-  | { type: 'spin' }
-  | { type: 'advance' }
-  | { type: 'choose'; job: string }
-  | { type: 'exam' }
-  | { type: 'buy' }
-  | { type: 'play'; card: string; target?: number; face?: number }
-  | { type: 'rest' }
-  | { type: 'skip' }
-  | { type: 'reset' };
 
 const BARE: Readonly<Record<string, RoomAction>> = {
   create: { type: 'create' },
