@@ -25,7 +25,7 @@ function fakeScene(board: Entry[]) {
     phase: 'gameOver',
     runId: 1,
     topPromise: Promise.resolve(board),
-    startedRun: Promise.resolve({ uid: 'me', runId: 'run-1' }),
+    runs: { current: () => Promise.resolve({ uid: 'me', runId: 'run-1' }) },
     sys: { isActive: () => true },
     rankingStatus: { setText: vi.fn() },
     renderRanking: vi.fn(),
@@ -176,12 +176,31 @@ describe('runRankingFlow records every valid run', () => {
   });
 
   it('records nothing when the run never got a token', async () => {
-    const scene = { ...fakeScene([]), startedRun: Promise.reject(new Error('offline')) };
+    const scene = {
+      ...fakeScene([]),
+      runs: { current: () => Promise.reject(new Error('offline')) },
+    };
     playerName.stored = 'とり';
 
     await scene.runRankingFlow(5);
 
     expect(promptName).not.toHaveBeenCalled();
     expect(submitScoreOnline).not.toHaveBeenCalled();
+  });
+
+  it('submits once a slow token arrives after the run has already ended', async () => {
+    let arrive: (run: { uid: string; runId: string }) => void = () => {};
+    const late = new Promise<{ uid: string; runId: string }>((resolve) => (arrive = resolve));
+    const scene = { ...fakeScene(full), runs: { current: () => late } };
+    playerName.stored = 'とり';
+    submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
+
+    const flow = scene.runRankingFlow(25);
+    await Promise.resolve();
+    expect(submitScoreOnline).not.toHaveBeenCalled();
+    arrive({ uid: 'me', runId: 'run-late' });
+    await flow;
+
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり', 'run-late');
   });
 });

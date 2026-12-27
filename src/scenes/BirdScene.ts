@@ -21,6 +21,7 @@ import {
 } from '../core/pipes';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
+import { runTicket } from '../core/runTicket';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -79,7 +80,7 @@ export class BirdScene extends Phaser.Scene {
   private rewardPromptUi!: Phaser.GameObjects.Container;
   private rewardPromptButton!: Phaser.GameObjects.Rectangle;
   private topPromise!: Promise<Entry[]>;
-  private startedRun!: Promise<StartedRun>;
+  private readonly runs = runTicket(startRunOnline);
   private runId = 0;
 
   constructor() {
@@ -118,8 +119,6 @@ export class BirdScene extends Phaser.Scene {
       if (currentlyOver.length > 0) return;
       if (this.phase === 'ready') {
         this.phase = 'playing';
-        this.startedRun = startRunOnline();
-        this.startedRun.catch(() => {});
         this.flight = flap(this.flight);
         this.hint.setVisible(false);
         playSfx(FLAP);
@@ -210,7 +209,7 @@ export class BirdScene extends Phaser.Scene {
     let entries: Entry[];
     let started: StartedRun;
     try {
-      [entries, started] = await Promise.all([pending, this.startedRun]);
+      [entries, started] = await Promise.all([pending, this.runs.current()]);
     } catch {
       if (this.stillCurrent(myRun)) {
         this.rankingStatus.setText('ランキングを取得できませんでした');
@@ -263,6 +262,7 @@ export class BirdScene extends Phaser.Scene {
   private resetRun(): void {
     this.phase = 'ready';
     this.runId += 1;
+    this.runs.next();
     this.flight = createFlight(BIRD_START_Y);
     this.pipesState = createPipes();
     this.scoreState = createScore();

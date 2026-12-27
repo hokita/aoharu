@@ -21,6 +21,10 @@ describe('runProblem', () => {
     expect(runProblem(started, 'u1', 50, after(2000))).toBe('too fast');
   });
 
+  it('rejects a submit the moment the run started', () => {
+    expect(runProblem(started, 'u1', 1, after(0))).toBe('too fast');
+  });
+
   it('rejects a reused run', () => {
     expect(runProblem({ ...started, used: true }, 'u1', 1, after(60_000))).toBe('run already used');
   });
