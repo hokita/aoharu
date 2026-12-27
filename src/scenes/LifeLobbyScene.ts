@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 
-import { getClientId } from '../core/clientId';
 import {
   canStart,
   claimSeat,
@@ -16,8 +15,9 @@ import {
   startMatch,
 } from '../core/life/room';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
-import { roomBackend } from '../firebase';
+import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import {
@@ -70,7 +70,7 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.clientId = getClientId();
+    this.clientId = '';
     this.room = createRoom();
     this.offline = false;
     this.leaving = false;
@@ -126,7 +126,10 @@ export class LifeLobbyScene extends Phaser.Scene {
 
     this.render();
 
-    this.session = createRoomSession(roomBackend, sceneClock(this.time), {
+    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
+      this.clientId = uid;
+    });
+    this.session = createRoomSession(rooms, sceneClock(this.time), {
       onRoom: (room) => this.onRoom(room),
       onError: () => this.onError(),
     });

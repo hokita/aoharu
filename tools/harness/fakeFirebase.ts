@@ -2,7 +2,7 @@ import type { Entry } from '../../src/core/leaderboard';
 import type { Room } from '../../src/core/life/room';
 import type * as Real from '../../src/firebase';
 import { parseScenarioName } from './scenarioNames';
-import { scenarioRoom } from './scenarios';
+import { HARNESS_CLIENT_ID, scenarioRoom } from './scenarios';
 
 const BOARD: Entry[] = [
   { name: 'そら', score: 42, at: 1 },
@@ -15,6 +15,8 @@ const BOARD: Entry[] = [
 const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
 let room: Room | null = scenario === null ? null : scenarioRoom(scenario);
 const listeners = new Set<(room: Room | null) => void>();
+
+export const currentUid: typeof Real.currentUid = async () => HARNESS_CLIENT_ID;
 
 export const fetchTop: typeof Real.fetchTop = async () => BOARD;
 

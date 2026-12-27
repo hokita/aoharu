@@ -15,7 +15,6 @@ import {
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
-import { getClientId } from '../core/clientId';
 import { saveBest } from '../core/highScore';
 import { awardBadge } from '../core/life/awards';
 import {
@@ -90,8 +89,9 @@ import {
   type Stats,
   statLines,
 } from '../core/life/stats';
-import { roomBackend } from '../firebase';
+import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { ensureGlyphs, repaintText } from '../ui/fontReady';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
@@ -399,7 +399,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.clientId = getClientId();
+    this.clientId = '';
     this.room = createRoom();
     this.state = null;
     this.pending = [];
@@ -518,7 +518,10 @@ export class LifeScene extends Phaser.Scene {
     });
     this.setSpinMode('disabled');
 
-    this.session = createRoomSession(roomBackend, sceneClock(this.time), {
+    const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
+      this.clientId = uid;
+    });
+    this.session = createRoomSession(rooms, sceneClock(this.time), {
       onRoom: (room, moved) => this.onRoom(room, moved),
       onError: () => this.onError(),
     });
