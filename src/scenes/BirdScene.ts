@@ -88,20 +88,9 @@ export class BirdScene extends Phaser.Scene {
     });
     this.reward = buildRewardOverlay(this);
 
-    this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) => {
-      unlockAudio();
-      if (currentlyOver.length > 0) return;
-      if (this.phase === 'ready') {
-        this.phase = 'playing';
-        this.flight = flap(this.flight);
-        this.hint.setVisible(false);
-        playSfx(FLAP);
-        startBgm();
-      } else if (this.phase === 'playing') {
-        this.flight = flap(this.flight);
-        playSfx(FLAP);
-      }
-    });
+    this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, currentlyOver: unknown[]) =>
+      this.tap(currentlyOver),
+    );
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stopBgm();
@@ -165,6 +154,21 @@ export class BirdScene extends Phaser.Scene {
       void this.ranking.run(score, () => this.stillCurrent(myRun));
     };
     revealGameOver(score, this.reward, showPanel);
+  }
+
+  private tap(currentlyOver: unknown[]): void {
+    unlockAudio();
+    if (currentlyOver.length > 0) return;
+    if (this.phase === 'ready') {
+      this.phase = 'playing';
+      this.flight = flap(this.flight);
+      this.hint.setVisible(false);
+      playSfx(FLAP);
+      startBgm();
+    } else if (this.phase === 'playing') {
+      this.flight = flap(this.flight);
+      playSfx(FLAP);
+    }
   }
 
   private stillCurrent(myRun: number): boolean {
