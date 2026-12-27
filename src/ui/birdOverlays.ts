@@ -2,6 +2,7 @@ import { type Entry, highlightIndexOf } from '@aoharu/life-core';
 import type Phaser from 'phaser';
 import { availableRewardTexture, rewardTextureFor } from '../core/reward';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { buildRankingRows, RankingList } from './rankingList';
 import { px, TYPE } from './typeScale';
 
 export const BIRD_TEXT_STYLE = { fontFamily: '"Zen Maru Gothic", sans-serif', color: '#e8f4ff' };
@@ -176,14 +177,17 @@ const ROW_COUNT = 5;
 const PANEL = 0x0b1226;
 const DIM = 0x9fb4d8;
 const DIM_TEXT = '#9fb4d8';
-const MINE_TEXT = '#ffd76a';
+const RANKING_HALF_WIDTH = 140;
+const RANKING_ROW_STEP = 36;
 
 interface Line {
   setText(text: string): unknown;
 }
 
-interface Row extends Line {
-  setColor(color: string): unknown;
+interface RankingRow {
+  setText(text: string): RankingRow;
+  setColor(color: string): RankingRow;
+  setVisible(visible: boolean): RankingRow;
 }
 
 interface Switch {
@@ -196,7 +200,8 @@ export interface PanelParts {
   retry: Switch;
   menu: Switch;
   score: Line;
-  rows: Row[];
+  names: RankingRow[];
+  scores: RankingRow[];
   status: Line;
 }
 
@@ -206,7 +211,11 @@ export interface PanelActions {
 }
 
 export class GameOverPanel {
-  constructor(private readonly parts: PanelParts) {}
+  private readonly ranking: RankingList;
+
+  constructor(private readonly parts: PanelParts) {
+    this.ranking = new RankingList(parts.names, parts.scores);
+  }
 
   setActive(active: boolean): void {
     const { ui, retry, menu } = this.parts;
@@ -223,16 +232,7 @@ export class GameOverPanel {
 
   render(entries: Entry[], highlight?: { name: string; score: number }): void {
     const mine = highlightIndexOf(entries, highlight);
-    this.parts.rows.forEach((row, i) => {
-      const entry = entries[i];
-      if (!entry) {
-        row.setText(`${i + 1}  ---`);
-        row.setColor(DIM_TEXT);
-        return;
-      }
-      row.setText(`${i + 1}  ${entry.name}  ${entry.score}`);
-      row.setColor(i === mine ? MINE_TEXT : BIRD_TEXT_STYLE.color);
-    });
+    this.ranking.render(entries, mine < 0 ? null : mine);
     this.parts.status.setText('');
   }
 
@@ -252,18 +252,6 @@ function panelText(
   style: Phaser.Types.GameObjects.Text.TextStyle,
 ): Phaser.GameObjects.Text {
   return scene.add.text(WIDTH / 2, y, text, { ...BIRD_TEXT_STYLE, ...style }).setOrigin(0.5);
-}
-
-function rankingRows(scene: Phaser.Scene, cy: number): Phaser.GameObjects.Text[] {
-  return Array.from({ length: ROW_COUNT }, (_, i) =>
-    scene.add
-      .text(WIDTH / 2 - 140, cy - 80 + i * 36, `${i + 1}  ---`, {
-        ...BIRD_TEXT_STYLE,
-        fontSize: px(TYPE.label),
-        color: DIM_TEXT,
-      })
-      .setOrigin(0, 0.5),
-  );
 }
 
 function panelButtons(scene: Phaser.Scene, cy: number, actions: PanelActions) {
@@ -295,12 +283,26 @@ export function buildGameOverPanel(scene: Phaser.Scene, actions: PanelActions): 
     fontSize: px(TYPE.label),
     color: DIM_TEXT,
   });
-  const rows = rankingRows(scene, cy);
+  const { names, scores } = buildRankingRows(scene, {
+    left: WIDTH / 2 - RANKING_HALF_WIDTH,
+    right: WIDTH / 2 + RANKING_HALF_WIDTH,
+    rowY: (row) => cy - 80 + row * RANKING_ROW_STEP,
+    rows: ROW_COUNT,
+    size: TYPE.label,
+  });
   const status = panelText(scene, cy + 115, '', { fontSize: px(TYPE.body), color: DIM_TEXT });
   const buttons = panelButtons(scene, cy, actions);
   const ui = scene.add
-    .container(0, 0, [panel, title, score, label, ...rows, status, ...buttons.layers])
+    .container(0, 0, [panel, title, score, label, ...names, ...scores, status, ...buttons.layers])
     .setDepth(20)
     .setVisible(false);
-  return new GameOverPanel({ ui, retry: buttons.retry, menu: buttons.menu, score, rows, status });
+  return new GameOverPanel({
+    ui,
+    retry: buttons.retry,
+    menu: buttons.menu,
+    score,
+    names,
+    scores,
+    status,
+  });
 }
