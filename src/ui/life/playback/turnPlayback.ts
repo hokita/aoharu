@@ -6,11 +6,13 @@ import {
   STAGE_NAMES,
   STAGES,
   STAT_LABELS,
+  type Tier,
   type TurnLog,
 } from '@aoharu/life-core';
 import { CARD, GOAL_FANFARE, HOP, LAND, PAYDAY, SHIELD } from '../../../audio/lifeSfx';
 import { dealtTier, eventCue, signed } from '../../lifeEvent';
 import { tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
+import { type FxCue, type FxMoment, fxMoment, fxPlan } from '../fxPlan';
 import type { FxTweens } from '../fxScene';
 import { turnPlan } from '../turnPlan';
 import { walkPath, walkToken } from '../walk';
@@ -91,8 +93,10 @@ export class TurnPlayback {
       if (log.player === this.host.myPlayerIndex()) this.host.showYouRing(log.from);
     }
     this.host.setSpinMode('disabled');
-    this.host.throwDie(log.roll, () => {
-      this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
+    const impact = this.cues(log, dealtTier(log, STAGES[walkStage].board[log.to]), 'impact');
+    this.host.throwDie(log.roll, {
+      landed: () => this.host.fx.play(impact, log.to),
+      done: () => this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done)),
     });
   }
 
@@ -161,6 +165,8 @@ export class TurnPlayback {
     this.host.event.showStats(state.players[log.player].stats, log.event ?? null);
     this.host.renderEventPanel(log);
     this.host.setEventActive(true);
+    const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
+    this.host.fx.play(this.cues(log, tier, 'reveal'), log.to);
   }
 
   private revealLanding(log: TurnLog, state: LifeState, done: () => void): void {
@@ -182,9 +188,18 @@ export class TurnPlayback {
     }
     this.host.setEventActive(true);
     const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    this.host.event.burst(tier);
+    this.host.fx.play(this.cues(log, tier, 'landing'), log.to);
     this.host.cue(eventCue(log, tier));
     done();
+  }
+
+  private cues(log: TurnLog, tier: Tier | null, moment: FxMoment): FxCue[] {
+    const cues = fxPlan(log, {
+      tier,
+      mine: log.player === this.host.myPlayerIndex(),
+      reducedMotion: this.host.reducedMotion(),
+    });
+    return cues.filter((cue) => fxMoment(cue) === moment);
   }
 
   private landingSplash(log: TurnLog) {

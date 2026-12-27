@@ -158,6 +158,20 @@ export function fakeEventParts() {
     spinner: fakeSpinner(),
     star: { explode: vi.fn() },
     puff: { explode: vi.fn() },
+    frame: new FakeSprite(),
+    halo: fakeHalo(),
+  };
+}
+
+function fakeHalo() {
+  return {
+    color: null as number | null,
+    show(color: number) {
+      this.color = color;
+    },
+    hide() {
+      this.color = null;
+    },
   };
 }
 

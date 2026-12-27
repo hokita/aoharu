@@ -11,6 +11,8 @@ import { buildBoard } from '../ui/life/board/board';
 import { Tumble } from '../ui/life/controls/tumble';
 import { buildTurnControls } from '../ui/life/controls/turnControls';
 import { ICON_TEXTURE_SIZE, LifeDie } from '../ui/life/die';
+import { LifeFx } from '../ui/life/fx';
+import { phaserFxPainter } from '../ui/life/fxPainter';
 import { buildHeader } from '../ui/life/hud/header';
 import { buildStatCard } from '../ui/life/hud/statCard';
 import { LifeAudio } from '../ui/life/lifeAudio';
@@ -23,6 +25,7 @@ import { buildJobPanel } from '../ui/life/panels/job';
 import { PausePanel } from '../ui/life/panels/pause';
 import { buildResultPanel } from '../ui/life/panels/result';
 import { StatusPanel } from '../ui/life/panels/status';
+import { liveParticleCount } from '../ui/life/particles';
 import { examSplash } from '../ui/life/playback/examSplash';
 import { TurnPlayback } from '../ui/life/playback/turnPlayback';
 import { TurnSplash } from '../ui/life/playback/turnSplash';
@@ -38,6 +41,7 @@ import { TableScreen } from '../ui/life/table/tableScreen';
 import { TurnActions } from '../ui/life/table/turnActions';
 import { ensureLifeTextures } from '../ui/lifeTextures';
 import { LIFE_ICON_FILES } from '../ui/lifeTheme';
+import { reducedMotionReader } from '../ui/reducedMotion';
 import { sceneClock } from '../ui/sceneClock';
 
 const STALL_TICK = 1000;
@@ -177,7 +181,11 @@ export class LifeScene extends Phaser.Scene {
       session,
       saveBest: (total) => saveBest(this.scene.key, total),
     });
-    const host = playbackHost(table, { ...shared, screen });
+    const fx = new LifeFx(this, phaserFxPainter(this), panels.event, () =>
+      liveParticleCount(this.children.list),
+    );
+    const motion = { reduced: reducedMotionReader(window) };
+    const host = playbackHost(table, { ...shared, screen, fx, motion });
     const splash = new TurnSplash(this, host, (verdict) => examSplash(this, verdict));
     this.feed = new RoomFeed(table, {
       ...shared,

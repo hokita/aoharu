@@ -13,8 +13,9 @@ export const DIE_Y = 430;
 export const DIE_SHADOW_ALPHA = 0.35;
 const DIE_SHADOW_GAP = 8;
 const DIE_SHADOW_HEIGHT = 18;
+export const DIE_FOOT_Y = DIE_Y + DIE_SIZE / 2 + DIE_SHADOW_GAP;
 export const DIE_SHADOW_DROP = DIE_SIZE / 2 + DIE_SHADOW_GAP + DIE_SHADOW_HEIGHT / 2;
-const DIE_DEPTH = 15;
+export const DIE_DEPTH = 15;
 const THROW_HEIGHT = 130;
 const THROW_DURATION = 620;
 export const TUMBLE_TICK = 90;
@@ -30,6 +31,11 @@ interface DieScene<S extends FxSprite, H extends FxShape> {
   time: FxTime;
 }
 
+export interface ThrowHooks {
+  landed(): void;
+  done(): void;
+}
+
 export class LifeDie<S extends FxSprite = FxSprite, H extends FxShape = FxShape> {
   readonly sprite: S;
   readonly shadow: H;
@@ -40,14 +46,7 @@ export class LifeDie<S extends FxSprite = FxSprite, H extends FxShape = FxShape>
     private readonly cue: (tones: ToneSpec[]) => void,
   ) {
     this.shadow = scene.add
-      .ellipse(
-        DIE_X,
-        DIE_Y + DIE_SIZE / 2 + DIE_SHADOW_GAP,
-        64,
-        DIE_SHADOW_HEIGHT,
-        0x000000,
-        DIE_SHADOW_ALPHA,
-      )
+      .ellipse(DIE_X, DIE_FOOT_Y, 64, DIE_SHADOW_HEIGHT, 0x000000, DIE_SHADOW_ALPHA)
       .setDepth(DIE_DEPTH)
       .setVisible(false);
     this.sprite = scene.add
@@ -101,16 +100,16 @@ export class LifeDie<S extends FxSprite = FxSprite, H extends FxShape = FxShape>
     this.ticker = null;
   }
 
-  throw(roll: number, done: () => void): void {
+  throw(roll: number, hooks: ThrowHooks): void {
     const lead = this.sprite.visible ? 0 : PRE_THROW_TUMBLE;
     if (lead > 0) {
       this.show();
       this.startTumble();
     }
-    this.scene.time.delayedCall(lead, () => this.toss(roll, done));
+    this.scene.time.delayedCall(lead, () => this.toss(roll, hooks));
   }
 
-  private toss(roll: number, done: () => void): void {
+  private toss(roll: number, hooks: ThrowHooks): void {
     this.stopTumble();
     this.scene.tweens.killTweensOf(this.sprite);
     this.sprite.setTexture(dieIcon(roll)).setAlpha(1).setY(DIE_Y).setScale(DIE_SCALE);
@@ -120,7 +119,7 @@ export class LifeDie<S extends FxSprite = FxSprite, H extends FxShape = FxShape>
       to: 1,
       duration: THROW_DURATION,
       onUpdate: (tween) => this.pose(throwPose(tween.getValue() ?? 1)),
-      onComplete: () => this.land(done),
+      onComplete: () => this.land(hooks),
     });
   }
 
@@ -132,8 +131,9 @@ export class LifeDie<S extends FxSprite = FxSprite, H extends FxShape = FxShape>
     this.shadow.setAlpha(DIE_SHADOW_ALPHA * (1 - lift * 0.7)).setScale(1 - lift * 0.45);
   }
 
-  private land(done: () => void): void {
+  private land({ landed, done }: ThrowHooks): void {
     this.cue(DIE_LAND);
+    landed();
     this.scene.tweens.killTweensOf(this.sprite);
     this.sprite
       .setY(DIE_Y)

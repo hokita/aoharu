@@ -210,7 +210,10 @@ describe('playWalk', () => {
     played(scene).playWalk(walkOf(null), stateOf(player('ひろ'), player('さくら')), vi.fn());
 
     expect(scene.header.showStage).not.toHaveBeenCalled();
-    expect(scene.throwDie).toHaveBeenCalledWith(2, expect.any(Function));
+    expect(scene.throwDie).toHaveBeenCalledWith(2, {
+      landed: expect.any(Function),
+      done: expect.any(Function),
+    });
   });
 });
 

@@ -77,7 +77,7 @@ function buildCard(scene: Phaser.Scene): Phaser.GameObjects.Image {
   return scene.add.image(CARD_X, CARD_Y, cardKey);
 }
 
-function statSpot(key: StatKey) {
+export function statSpot(key: StatKey) {
   const index = STAT_KEYS.indexOf(key);
   const column = index % STAT_COLUMNS;
   return {
