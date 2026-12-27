@@ -16,22 +16,37 @@ export function statusUpdate(change: StatusChange, bump: object): Record<string,
   return { [`connections/${change.connection}`]: change.present ? true : null, seq: bump };
 }
 
+async function connect(
+  port: PresencePort,
+  connection: string,
+  stopped: () => boolean,
+): Promise<string | null> {
+  await port.bumpSeq();
+  if (stopped()) return null;
+  await port.armDisconnect({ connection, present: false });
+  if (stopped()) return connection;
+  await port.write({ connection, present: true });
+  return connection;
+}
+
+async function disconnect(port: PresencePort, setup: Promise<string | null>): Promise<void> {
+  const connection = await setup;
+  if (connection === null) return;
+  await port.cancelDisconnect();
+  await port.write({ connection, present: false });
+}
+
 export function trackPresence(port: PresencePort): () => void {
-  let connection: string | null = null;
+  let stopped = false;
+  let setup: Promise<string | null> = Promise.resolve(null);
   const unwatch = port.watchConnected((up) => {
-    if (!up) return;
-    const id = port.newConnectionId();
-    connection = id;
-    void port
-      .bumpSeq()
-      .then(() => port.armDisconnect({ connection: id, present: false }))
-      .then(() => port.write({ connection: id, present: true }));
+    if (!up || stopped) return;
+    setup = connect(port, port.newConnectionId(), () => stopped);
   });
   return () => {
+    stopped = true;
     unwatch();
-    if (connection === null) return;
-    const id = connection;
-    void port.cancelDisconnect().then(() => port.write({ connection: id, present: false }));
+    void disconnect(port, setup);
   };
 }
 

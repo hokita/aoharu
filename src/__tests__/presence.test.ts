@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type PresencePort, type StatusChange, trackPresence } from '../net/presence';
 
-function fakePort() {
+function fakePort(hold: Partial<Record<'bump' | 'arm', Promise<void>>> = {}) {
   const log: string[] = [];
   let listener: ((up: boolean) => void) | null = null;
   let made = 0;
@@ -21,9 +21,11 @@ function fakePort() {
     },
     bumpSeq: async () => {
       log.push('bump');
+      await hold.bump;
     },
     armDisconnect: async (change) => {
       log.push(`arm ${show(change)}`);
+      await hold.arm;
     },
     cancelDisconnect: async () => {
       log.push('cancel');
@@ -41,6 +43,14 @@ function fakePort() {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
 
 describe('trackPresence', () => {
   it('makes sure the status exists, then arms the cleanup, then announces the connection', async () => {
@@ -94,6 +104,39 @@ describe('trackPresence', () => {
 
     expect(fake.listening()).toBe(false);
     expect(fake.log).toEqual(['cancel', 'write {"connection":"conn1","present":false}']);
+  });
+
+  it('never announces a connection when the player left while the seq bump was pending', async () => {
+    const bump = gate();
+    const fake = fakePort({ bump: bump.opened });
+    const stop = trackPresence(fake.port);
+    fake.connected(true);
+    await settle();
+
+    stop();
+    bump.open();
+    await settle();
+
+    expect(fake.log).toEqual(['bump']);
+  });
+
+  it('cleans up, and never announces, when the player left while arming was pending', async () => {
+    const arm = gate();
+    const fake = fakePort({ arm: arm.opened });
+    const stop = trackPresence(fake.port);
+    fake.connected(true);
+    await settle();
+
+    stop();
+    arm.open();
+    await settle();
+
+    expect(fake.log).toEqual([
+      'bump',
+      'arm {"connection":"conn1","present":false}',
+      'cancel',
+      'write {"connection":"conn1","present":false}',
+    ]);
   });
 
   it('writes nothing on stop when it never connected', async () => {
