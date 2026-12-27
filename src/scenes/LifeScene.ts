@@ -1,31 +1,12 @@
 import Phaser from 'phaser';
 
-import {
-  CARD,
-  EXAM_FAIL,
-  EXAM_PASS,
-  GOAL_FANFARE,
-  HOP,
-  LAND,
-  PAYDAY,
-  RESULT_FANFARE,
-  SHIELD,
-  TIER_STINGER,
-} from '../audio/lifeSfx';
+import { LAND, RESULT_FANFARE } from '../audio/lifeSfx';
 import { lifeBgmLoop, lifeThemeForStage } from '../audio/music';
 import { audioReady, playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { saveBest } from '../core/highScore';
-import { GOAL_INDEX, STAGE_NAMES, STAGES } from '../core/life/board';
-import { cardById } from '../core/life/cards';
-import {
-  examBarLine,
-  examBarText,
-  examRollText,
-  FAILED_TEXT,
-  PASSED_TEXT,
-} from '../core/life/exam';
-import { BECAME_SUFFIX, jobById } from '../core/life/jobs';
+import { STAGES } from '../core/life/board';
+import { examBarText } from '../core/life/exam';
 import {
   applyAdvance,
   applyBuy,
@@ -54,7 +35,6 @@ import {
   rollRoulette,
   type TurnLog,
 } from '../core/life/state';
-import { STAT_LABELS } from '../core/life/stats';
 import { currentUid, roomBackend } from '../firebase';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
@@ -77,7 +57,6 @@ import { buildHeader, type Header } from '../ui/life/hud/header';
 import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
 import { buildStatCard, type StatCard } from '../ui/life/hud/statCard';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
-import { TEXT_STYLE } from '../ui/life/panelStyle';
 import { buildEventPanel, type EventPanel } from '../ui/life/panels/event';
 import { buildExamPanel, type ExamPanel } from '../ui/life/panels/exam';
 import { buildHandPanel, type HandPanel } from '../ui/life/panels/hand';
@@ -87,29 +66,18 @@ import { PausePanel } from '../ui/life/panels/pause';
 import { buildResultPanel, type ResultPanel } from '../ui/life/panels/result';
 import { resultLines, totalOf } from '../ui/life/panels/resultView';
 import { StatusPanel, statusRows } from '../ui/life/panels/status';
-import { starBurst } from '../ui/life/particles';
-import {
-  holdSplash,
-  SPLASH_DEPTH,
-  SPLASH_X,
-  SPLASH_Y,
-  type SplashTarget,
-  splashText,
-} from '../ui/life/splash';
-import { turnPlan } from '../ui/life/turnPlan';
-import { walkPath, walkToken } from '../ui/life/walk';
-import { ACCENT_CSS, DIM_FLOAT_CSS, FLOAT_STROKE_CSS, floatStrokeWidth } from '../ui/lifeChrome';
+import { examSplash } from '../ui/life/playback/examSplash';
+import type { PlaybackHost } from '../ui/life/playback/host';
+import { TurnPlayback } from '../ui/life/playback/turnPlayback';
+import { TurnSplash } from '../ui/life/playback/turnSplash';
 import type { SpinMode } from '../ui/lifeDice';
 import {
   boardButtons,
   dealtTier,
-  eventCue,
   eventPanel,
   luckDowngraded,
-  signed,
   type TapPhase,
 } from '../ui/lifeEvent';
-import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { tableStalled } from '../ui/lifeStall';
 import { ensureLifeTextures } from '../ui/lifeTextures';
 import { LIFE_ICON_FILES } from '../ui/lifeTheme';
@@ -117,14 +85,6 @@ import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 
 const STALL_TICK = 1000;
-const STAGE_RETURN_DURATION = 300;
-const SHIELD_SPLASH = 'おまもりはつどう';
-const CARD_DRAWN_PREFIX = 'カードをひいた\n';
-const HAND_FULL_SPLASH = 'てもちがいっぱい';
-const CARD_USED_SUFFIX = 'をつかった';
-const CARD_TARGET_ARROW = '→ ';
-const PAID_SPLASH_SUFFIX = 'に\nきゅうりょう';
-const REST_SPLASH_SUFFIX = 'はひとやすみ';
 
 export class LifeScene extends Phaser.Scene {
   private room: Room = createRoom();
@@ -148,6 +108,7 @@ export class LifeScene extends Phaser.Scene {
   private spin!: SpinButton;
   private cards!: SideButton;
   private rest!: SideButton;
+  private playback!: TurnPlayback;
   private stalled = false;
   private stallTicker: Phaser.Time.TimerEvent | null = null;
 
@@ -242,6 +203,9 @@ export class LifeScene extends Phaser.Scene {
       close: () => this.setPauseActive(false),
     });
     this.setSpinMode('disabled');
+    const host = this.playbackHost();
+    const splash = new TurnSplash(this, host, (exam) => examSplash(this, exam));
+    this.playback = new TurnPlayback(this, host, splash);
 
     this.header.notice(SIGNING_IN_TEXT);
     const rooms = identifiedBackend(roomBackend, currentUid, (uid) => {
@@ -381,7 +345,7 @@ export class LifeScene extends Phaser.Scene {
     if (next === undefined) return;
 
     this.animating = true;
-    this.playTurn(next, () => {
+    this.playback.playTurn(next, () => {
       this.animating = false;
       this.drain();
       this.refreshSpin();
@@ -391,79 +355,40 @@ export class LifeScene extends Phaser.Scene {
     });
   }
 
-  private playTurn(state: LifeState, done: () => void): void {
-    const log = state.last;
-    if (log === null) {
-      this.renderAll(state);
-      done();
-      return;
-    }
-
-    const plan = turnPlan(log, state.stage, this.state);
-    switch (plan) {
-      case 'final':
-      case 'reveal':
-        this.playStep(plan, log, state);
-        done();
-        return;
-      case 'card':
-        this.playCardUsed(log, state, done);
-        return;
-      case 'bought':
-        this.playCardBought(log, state, done);
-        return;
-      case 'rest':
-        this.playRested(log, state, done);
-        return;
-      case 'job':
-        this.playJobChosen(log, state, done);
-        return;
-      case 'exam':
-        this.playExamResult(log, state, done);
-        return;
-      case 'walk':
-        this.playWalk(log, state, done);
-    }
-  }
-
-  private playStep(plan: 'final' | 'reveal', log: TurnLog, state: LifeState): void {
-    this.state = state;
-    if (plan === 'final') {
-      this.setEventActive(false);
-      this.finishTurn();
-      return;
-    }
-    this.event.showStats(state.players[log.player].stats, log.event ?? null);
-    this.renderEventPanel(log);
-    this.setEventActive(true);
-  }
-
-  private playWalk(log: TurnLog, state: LifeState, done: () => void): void {
-    const walkStage = log.advancedFrom ?? state.stage;
-    const stageStale = this.board.stage !== walkStage;
-    if (stageStale) {
-      this.board.paint(walkStage);
-      this.header.showStage(STAGE_NAMES[walkStage]);
-    }
-
-    if (log.advancedFrom !== null) {
-      state.players.forEach((_, index) => {
-        const at = index === log.player ? log.from : GOAL_INDEX;
-        const spot = tokenCenter(at, index);
-        this.board.tokens[index].setPosition(spot.x, spot.y);
-        if (index === this.myPlayerIndex()) this.showYouRing(at);
-      });
-    } else if (stageStale) {
-      this.syncTokens(state);
-      const start = tokenCenter(log.from, log.player);
-      this.board.tokens[log.player].setPosition(start.x, start.y);
-      if (log.player === this.myPlayerIndex()) this.showYouRing(log.from);
-    }
-
-    this.setSpinMode('disabled');
-    this.throwDie(log.roll, () => {
-      this.walk(log.player, log.from, log.to, () => this.reveal(log, state, done));
-    });
+  private playbackHost(): PlaybackHost {
+    const scene = this;
+    return {
+      get halted() {
+        return scene.halted;
+      },
+      get state() {
+        return scene.state;
+      },
+      set state(state) {
+        scene.state = state;
+      },
+      board: this.board,
+      header: this.header,
+      event: this.event,
+      hand: this.hand,
+      status: this.status,
+      myPlayerIndex: () => this.myPlayerIndex(),
+      cue: (tones) => this.cue(tones),
+      finishTurn: () => this.finishTurn(),
+      renderAll: (state) => this.renderAll(state),
+      renderStage: (state) => this.renderStage(state),
+      syncTokens: (state) => this.syncTokens(state),
+      showYouRing: (square) => this.showYouRing(square),
+      setSpinMode: (mode) => this.setSpinMode(mode),
+      throwDie: (roll, done) => this.throwDie(roll, done),
+      setEventActive: (active) => this.setEventActive(active),
+      setHandActive: (active) => this.setHandActive(active),
+      setStatusActive: (active) => this.setStatusActive(active),
+      setJobActive: (active) => this.setJobActive(active),
+      setExamActive: (active) => this.setExamActive(active),
+      renderEventContent: (log, state) => this.renderEventContent(log, state),
+      renderEventPanel: (log) => this.renderEventPanel(log),
+    };
   }
 
   private myPlayerIndex(): number | null {
@@ -605,102 +530,6 @@ export class LifeScene extends Phaser.Scene {
     this.tumble.throw(roll, done);
   }
 
-  private walk(player: number, from: number, to: number, done: () => void): void {
-    const hooks = {
-      hop: () => this.cue(HOP),
-      reached: (at: number) => {
-        if (player === this.myPlayerIndex()) this.showYouRing(at);
-      },
-      land: () => this.cue(LAND),
-    };
-    walkToken(this, this.board.tokens[player], walkPath(from, to, player), hooks, done);
-  }
-
-  private reveal(log: TurnLog, state: LifeState, done: () => void): void {
-    this.state = state;
-    if (log.advancedFrom !== null) {
-      this.setEventActive(false);
-      this.playStageAdvance(state, done);
-      return;
-    }
-    this.syncTokens(state);
-
-    if (log.paid !== undefined && log.paid > 0) {
-      this.setEventActive(false);
-      if (this.hand.panel.visible) this.setHandActive(false);
-      if (this.status.panel.visible) this.setStatusActive(false);
-      this.cue(PAYDAY);
-      const name = state.players[log.player]?.name ?? '';
-      this.holdSplash(
-        `${name}${PAID_SPLASH_SUFFIX}\n${STAT_LABELS.money} ${signed(log.paid)}`,
-        (halted) => {
-          if (halted) {
-            done();
-            return;
-          }
-          this.revealLanding(log, state, done);
-        },
-      );
-      return;
-    }
-
-    this.revealLanding(log, state, done);
-  }
-
-  private revealLanding(log: TurnLog, state: LifeState, done: () => void): void {
-    if (log.shielded === true) {
-      this.setEventActive(false);
-      if (this.hand.panel.visible) this.setHandActive(false);
-      if (this.status.panel.visible) this.setStatusActive(false);
-      this.cue(SHIELD);
-      this.playSplash(SHIELD_SPLASH, done);
-      return;
-    }
-
-    if (log.bought != null) {
-      const label = cardById(log.bought)?.label;
-      if (label !== undefined) {
-        this.setEventActive(false);
-        if (this.hand.panel.visible) this.setHandActive(false);
-        if (this.status.panel.visible) this.setStatusActive(false);
-        this.cue(CARD);
-        this.playSplash(`${CARD_DRAWN_PREFIX}${label}`, done);
-        return;
-      }
-    }
-
-    if (log.handFull === true) {
-      this.setEventActive(false);
-      if (this.hand.panel.visible) this.setHandActive(false);
-      if (this.status.panel.visible) this.setStatusActive(false);
-      this.cue(CARD);
-      this.playSplash(HAND_FULL_SPLASH, done);
-      return;
-    }
-
-    if (log.event === null) {
-      this.setEventActive(false);
-      this.finishTurn();
-      done();
-      return;
-    }
-
-    this.renderEventContent(log, state);
-
-    if (revealStep(log) >= 2) {
-      this.setEventActive(false);
-      this.finishTurn();
-      done();
-      return;
-    }
-
-    this.setEventActive(true);
-    const tier = dealtTier(log, STAGES[state.stage].board[log.to]);
-    this.event.burst(tier);
-    this.cue(eventCue(log, tier));
-    done();
-  }
-
   private renderEventContent(log: TurnLog, state: LifeState): void {
     const square = STAGES[state.stage].board[log.to];
     this.showEventOwner(state, log.player);
@@ -720,192 +549,6 @@ export class LifeScene extends Phaser.Scene {
 
   private renderEventPanel(log: TurnLog, phase: TapPhase = 'ready'): void {
     this.event.showPhase(eventPanel(revealStep(log), log.player === this.myPlayerIndex(), phase));
-  }
-
-  private playStageAdvance(state: LifeState, done: () => void): void {
-    this.cue(GOAL_FANFARE);
-    const splash = splashText(this, `${STAGE_NAMES[state.stage]}！`, { size: 40, depth: 0 });
-    holdSplash(
-      this,
-      splash,
-      () => this.halted,
-      {
-        cut: done,
-        held: () => this.returnHome(state),
-        faded: () => {
-          this.syncTokens(state);
-          this.finishTurn();
-          done();
-        },
-      },
-      STAGE_RETURN_DURATION,
-    );
-  }
-
-  private returnHome(state: LifeState): void {
-    this.renderStage(state);
-    const home = tileCenter(0);
-    this.board.ring.setRotation(tileAngle(0));
-    this.tweens.add({
-      targets: this.board.ring,
-      x: home.x,
-      y: home.y,
-      duration: STAGE_RETURN_DURATION,
-      ease: 'Sine.easeInOut',
-    });
-    state.players.forEach((_, index) => {
-      const { x, y } = tokenCenter(0, index);
-      this.tweens.add({
-        targets: this.board.tokens[index],
-        x,
-        y,
-        duration: STAGE_RETURN_DURATION,
-        ease: 'Sine.easeInOut',
-      });
-    });
-  }
-
-  private playJobChosen(log: TurnLog, state: LifeState, done: () => void): void {
-    this.setJobActive(false);
-    this.setEventActive(false);
-    if (this.hand.panel.visible) this.setHandActive(false);
-    if (this.status.panel.visible) this.setStatusActive(false);
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-
-    const player = state.players[log.player];
-    const label = jobById(log.job)?.label ?? '';
-    this.cue(TIER_STINGER.great);
-    const text = `${player?.name ?? ''}は\n${label}${BECAME_SUFFIX}`;
-    this.holdTurnSplash(splashText(this, text, { size: 30, depth: SPLASH_DEPTH }), done);
-  }
-
-  private holdTurnSplash(splash: SplashTarget, done: () => void): void {
-    holdSplash(this, splash, () => this.halted, {
-      cut: done,
-      faded: () => {
-        this.finishTurn();
-        done();
-      },
-    });
-  }
-
-  private playSplash(text: string, done: () => void): void {
-    this.holdSplash(text, (halted) => {
-      if (!halted) this.finishTurn();
-      done();
-    });
-  }
-
-  private holdSplash(text: string, resume: (halted: boolean) => void): void {
-    holdSplash(this, splashText(this, text, { size: 28, depth: SPLASH_DEPTH }), () => this.halted, {
-      cut: () => resume(true),
-      faded: () => resume(this.halted),
-    });
-  }
-
-  private playCardUsed(log: TurnLog, state: LifeState, done: () => void): void {
-    this.setEventActive(false);
-    if (this.hand.panel.visible) this.setHandActive(false);
-    if (this.status.panel.visible) this.setStatusActive(false);
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-
-    const player = state.players[log.player];
-    const label = cardById(log.card?.id)?.label ?? '';
-    const target = log.card?.target;
-    const victim = target != null ? state.players[target] : undefined;
-    const aimed = victim === undefined ? '' : `\n${CARD_TARGET_ARROW}${victim.name}`;
-
-    this.cue(CARD);
-    this.playSplash(`${player?.name ?? ''}が\n${label}${CARD_USED_SUFFIX}${aimed}`, done);
-  }
-
-  private playRested(log: TurnLog, state: LifeState, done: () => void): void {
-    this.setEventActive(false);
-    if (this.hand.panel.visible) this.setHandActive(false);
-    if (this.status.panel.visible) this.setStatusActive(false);
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-
-    const player = state.players[log.player];
-    const shed = log.rest?.stress ?? 0;
-    this.playSplash(
-      `${player?.name ?? ''}${REST_SPLASH_SUFFIX}\n${STAT_LABELS.stress} ${signed(-shed)}`,
-      done,
-    );
-  }
-
-  private playCardBought(log: TurnLog, state: LifeState, done: () => void): void {
-    this.setEventActive(false);
-    if (this.hand.panel.visible) this.setHandActive(false);
-    if (log.player === this.myPlayerIndex()) this.cue(CARD);
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-    this.finishTurn();
-    done();
-  }
-
-  private playExamResult(log: TurnLog, state: LifeState, done: () => void): void {
-    this.setExamActive(false);
-    this.setEventActive(false);
-    if (this.hand.panel.visible) this.setHandActive(false);
-    if (this.status.panel.visible) this.setStatusActive(false);
-    this.state = state;
-    this.renderStage(state);
-    this.syncTokens(state);
-
-    const exam = log.exam;
-    if (exam === undefined) {
-      this.finishTurn();
-      done();
-      return;
-    }
-
-    this.throwDie(exam.roll, () => {
-      if (this.halted) {
-        done();
-        return;
-      }
-
-      this.cue(exam.passed ? EXAM_PASS : EXAM_FAIL);
-      const verdict = this.add
-        .text(0, -22, exam.passed ? PASSED_TEXT : FAILED_TEXT, {
-          ...TEXT_STYLE,
-          fontSize: '38px',
-          color: exam.passed ? ACCENT_CSS : DIM_FLOAT_CSS,
-          stroke: FLOAT_STROKE_CSS,
-          strokeThickness: floatStrokeWidth(38),
-          align: 'center',
-        })
-        .setOrigin(0.5);
-      const detail = this.add
-        .text(0, 26, `${examBarLine(exam.required)}\n${examRollText(exam.roll)}`, {
-          ...TEXT_STYLE,
-          fontSize: '18px',
-          color: DIM_FLOAT_CSS,
-          stroke: FLOAT_STROKE_CSS,
-          strokeThickness: floatStrokeWidth(18),
-          align: 'center',
-        })
-        .setOrigin(0.5)
-        .setLineSpacing(4);
-      const splash = this.add
-        .container(SPLASH_X, SPLASH_Y, [verdict, detail])
-        .setAlpha(0)
-        .setDepth(SPLASH_DEPTH);
-
-      if (exam.passed) {
-        const burst = starBurst(this, 0, -20);
-        splash.add(burst);
-        burst.explode(26);
-      }
-      this.holdTurnSplash(splash, done);
-    });
   }
 
   private eventOwnerText(state: LifeState, player: number): string {

@@ -7,6 +7,7 @@ import type { LifeState, RevealStep, TurnLog } from '../core/life/state';
 import { START_STATS } from '../core/life/stats';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { Tumble } from '../ui/life/controls/tumble';
+import type { CounterConfig, TweenConfig } from '../ui/life/fxScene';
 import { OverlayPanel } from '../ui/life/overlay';
 import { EventPanel } from '../ui/life/panels/event';
 import { ExamPanel } from '../ui/life/panels/exam';
@@ -14,11 +15,13 @@ import { HandPanel } from '../ui/life/panels/hand';
 import { JobPanel } from '../ui/life/panels/job';
 import { ResultPanel } from '../ui/life/panels/result';
 import { createCelebration } from '../ui/life/particles';
+import { TurnSplash } from '../ui/life/playback/turnSplash';
 import type { OverlayTweens } from '../ui/lifeChrome';
 import type { SpinMode } from '../ui/lifeDice';
 import { RETRY_LABEL } from '../ui/lifeEvent';
 import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import { fakeBoard } from './support/fakeBoard';
+import { asHost, played, resulted, splashSpy } from './support/fakePlayback';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';
 import {
   fakeEventParts,
@@ -106,7 +109,7 @@ describe('eventOwnerText', () => {
 const seatOf = (index: number) => index * 2;
 
 function fakeWalkScene(clientId: string) {
-  const counters: Record<string, unknown>[] = [];
+  const counters: CounterConfig[] = [];
   return {
     room: room([
       [0, 'cid-a'],
@@ -117,22 +120,22 @@ function fakeWalkScene(clientId: string) {
     board: fakeBoard(seatOf),
     cue: vi.fn(),
     tweens: {
-      addCounter: vi.fn((config: Record<string, unknown>) => {
+      addCounter: vi.fn((config: CounterConfig) => {
         counters.push(config);
         return { remove: () => {} };
       }),
-      add: vi.fn((config: Record<string, unknown>) => {
-        (config.onComplete as () => void)?.();
+      add: vi.fn((config: TweenConfig) => {
+        config.onComplete?.();
         return { remove: () => {} };
       }),
+      killTweensOf: vi.fn(),
     },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     showYouRing: LifeScene.prototype['showYouRing'],
-    walk: LifeScene.prototype['walk'],
-    hopLands(this: { counters: Record<string, unknown>[] }) {
+    hopLands(this: { counters: CounterConfig[] }) {
       const hop = this.counters.shift();
-      if (hop === undefined) throw new Error('no hop is in the air');
-      (hop.onComplete as () => void)();
+      if (hop?.onComplete === undefined) throw new Error('no hop is in the air');
+      hop.onComplete();
     },
   };
 }
@@ -142,7 +145,7 @@ describe('walk', () => {
     const scene = fakeWalkScene('cid-a');
     const done = vi.fn();
 
-    scene.walk(0, 3, 6, done);
+    played(scene, { tweens: scene.tweens }).walk(0, 3, 6, done);
     scene.hopLands();
     expect({ x: scene.board.ring.x, y: scene.board.ring.y }).toEqual(tileCenter(4));
 
@@ -158,7 +161,7 @@ describe('walk', () => {
     const scene = fakeWalkScene('cid-a');
 
     scene.showYouRing(2);
-    scene.walk(1, 3, 5, vi.fn());
+    played(scene, { tweens: scene.tweens }).walk(1, 3, 5, vi.fn());
     scene.hopLands();
     scene.hopLands();
 
@@ -186,9 +189,11 @@ function fakeAdvanceHomeScene(clientId: string) {
     cue: vi.fn(),
     add: { text: () => splash },
     time: {
+      now: 0,
+      addEvent: vi.fn(() => ({ remove: () => {} })),
       delayedCall: vi.fn((_delay: number, fire: () => void) => {
         fire();
-        return {};
+        return { remove: () => {} };
       }),
     },
     tweens: {
@@ -197,14 +202,14 @@ function fakeAdvanceHomeScene(clientId: string) {
         (config.onComplete as (() => void) | undefined)?.();
         return { remove: () => {} };
       }),
+      addCounter: vi.fn(() => ({ remove: () => {} })),
+      killTweensOf: vi.fn(),
     },
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     showYouRing: LifeScene.prototype['showYouRing'],
-    returnHome: LifeScene.prototype['returnHome'],
-    playStageAdvance: LifeScene.prototype['playStageAdvance'],
   };
 }
 
@@ -224,7 +229,6 @@ function fakePlayWalkScene() {
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
     showYouRing: LifeScene.prototype['showYouRing'],
     syncTokens: LifeScene.prototype['syncTokens'],
-    playWalk: LifeScene.prototype['playWalk'],
   };
 }
 
@@ -243,7 +247,7 @@ describe('playWalk', () => {
     const scene = fakePlayWalkScene();
     const state = { ...stateOf(player('ひろ'), player('さくら')), stage: 2 };
 
-    scene.playWalk(walkOf(1), state, vi.fn());
+    played(scene).playWalk(walkOf(1), state, vi.fn());
 
     expect(scene.board.stage).toBe(1);
     expect(scene.header.showStage).toHaveBeenCalledWith(STAGE_NAMES[1]);
@@ -254,7 +258,7 @@ describe('playWalk', () => {
   it('leaves the title alone when the board already shows the stage', () => {
     const scene = fakePlayWalkScene();
 
-    scene.playWalk(walkOf(null), stateOf(player('ひろ'), player('さくら')), vi.fn());
+    played(scene).playWalk(walkOf(null), stateOf(player('ひろ'), player('さくら')), vi.fn());
 
     expect(scene.header.showStage).not.toHaveBeenCalled();
     expect(scene.throwDie).toHaveBeenCalledWith(2, expect.any(Function));
@@ -266,7 +270,9 @@ describe('playStageAdvance', () => {
     const scene = fakeAdvanceHomeScene('cid-a');
     const state = { ...stateOf(player('ひろ'), player('さくら')), stage: 1 };
 
-    scene.playStageAdvance(state, vi.fn());
+    const splash = new TurnSplash(scene, asHost(scene), () => ({ destroy() {} }));
+
+    played(scene, { tweens: scene.tweens, splash }).playStageAdvance(state, vi.fn());
 
     const home = tileCenter(0);
     const glide = scene.glides.find((config) => config.targets === scene.board.ring);
@@ -431,6 +437,73 @@ describe('the turn controls, under a snapshot the board rejects', () => {
     expect(scene.header.notice).toHaveBeenCalledWith('エラー');
     expect(scene.hushAudio).toHaveBeenCalled();
     expect([scene.restButton.interactive, scene.cardsButton.interactive]).toEqual([false, false]);
+  });
+});
+
+describe('the playback host', () => {
+  const forwarded = [
+    'myPlayerIndex',
+    'cue',
+    'finishTurn',
+    'renderAll',
+    'renderStage',
+    'syncTokens',
+    'showYouRing',
+    'setSpinMode',
+    'throwDie',
+    'setEventActive',
+    'setHandActive',
+    'setStatusActive',
+    'setJobActive',
+    'setExamActive',
+    'renderEventContent',
+    'renderEventPanel',
+  ] as const;
+
+  function hostRig() {
+    const calls: [string, unknown[]][] = [];
+    const scene = {
+      halted: false,
+      state: null as LifeState | null,
+      board: fakeBoard(seatOf),
+      header: { showStage: vi.fn() },
+      event: { showStats: vi.fn(), burst: vi.fn() },
+      hand: { panel: { visible: false } },
+      status: { panel: { visible: false } },
+      ...Object.fromEntries(
+        forwarded.map((name) => [name, (...args: unknown[]) => calls.push([name, args])]),
+      ),
+      playbackHost: LifeScene.prototype['playbackHost'],
+    };
+    return { scene, calls, host: scene.playbackHost() };
+  }
+
+  it('forwards every call to the scene member of the same name, with its arguments', () => {
+    const { host, calls } = hostRig();
+
+    const arity = (name: string) =>
+      ['myPlayerIndex', 'finishTurn'].includes(name)
+        ? 0
+        : ['throwDie', 'renderEventContent'].includes(name)
+          ? 2
+          : 1;
+
+    for (const name of forwarded) Reflect.apply(host[name], host, ['first', 'second']);
+
+    expect(calls).toEqual(
+      forwarded.map((name) => [name, ['first', 'second'].slice(0, arity(name))]),
+    );
+  });
+
+  it('reads the scene’s live halted flag and state, and writes the state back', () => {
+    const { scene, host } = hostRig();
+    const state = stateOf(player('ひろ'));
+
+    scene.halted = true;
+    host.state = state;
+
+    expect(host.halted).toBe(true);
+    expect(scene.state).toBe(state);
   });
 });
 
@@ -961,7 +1034,6 @@ function fakeAdvanceScene(clientId: string) {
       this.tumble.active = false;
     },
     myPlayerIndex: LifeScene.prototype['myPlayerIndex'],
-    playStep: LifeScene.prototype['playStep'],
     renderEventPanel: LifeScene.prototype['renderEventPanel'],
     refreshBoardButtons: LifeScene.prototype['refreshBoardButtons'],
     refreshCardsButton() {},
@@ -971,7 +1043,6 @@ function fakeAdvanceScene(clientId: string) {
     closeCoveredPause: LifeScene.prototype['closeCoveredPause'],
     setEventActive: LifeScene.prototype['setEventActive'],
     refreshSpin: LifeScene.prototype['refreshSpin'],
-    playTurn: LifeScene.prototype['playTurn'],
   };
 }
 
@@ -980,7 +1051,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
     const scene = fakeAdvanceScene('cid-a');
     const done = vi.fn();
 
-    scene.playTurn(stateAt(1), done);
+    played(scene).playTurn(stateAt(1), done);
 
     expect(scene.eventUi.visible).toBe(true);
     expect(scene.nextButton.visible).toBe(true);
@@ -991,7 +1062,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
   it('leaves ルーレット disabled for the next player once the popup is back up', () => {
     const scene = fakeAdvanceScene('cid-c');
 
-    scene.playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(1), vi.fn());
     scene.refreshSpin();
 
     expect(scene.spinMode).toBe('disabled');
@@ -1000,7 +1071,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
   it('re-opens without a button for a player who did not throw', () => {
     const scene = fakeAdvanceScene('cid-c');
 
-    scene.playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(1), vi.fn());
 
     expect(scene.eventUi.visible).toBe(true);
     expect(scene.nextButton.visible).toBe(false);
@@ -1010,7 +1081,7 @@ describe('playTurn, on a further step of the turn already drawn', () => {
   it('reveals the stat cells at step 1', () => {
     const scene = fakeAdvanceScene('cid-a');
 
-    scene.playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(1), vi.fn());
 
     expect(scene.statCells.every((cell) => cell.value.visible)).toBe(true);
     expect(scene.statCells[0].delta.text).toBe('+300');
@@ -1019,9 +1090,9 @@ describe('playTurn, on a further step of the turn already drawn', () => {
 
   it('closes the popup at step 2', () => {
     const scene = fakeAdvanceScene('cid-a');
-    scene.playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(1), vi.fn());
 
-    scene.playTurn(stateAt(2), vi.fn());
+    played(scene).playTurn(stateAt(2), vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
     expect(scene.nextButton.interactive).toBe(false);
@@ -1035,8 +1106,6 @@ function fakeRevealScene(clientId: string) {
     ...fakeAdvanceScene(clientId),
     syncTokens: vi.fn(),
     renderEventContent: vi.fn(),
-    reveal: LifeScene.prototype['reveal'],
-    revealLanding: LifeScene.prototype['revealLanding'],
   };
 }
 
@@ -1047,7 +1116,7 @@ describe('reveal, on a turn minted by a client that predates step', () => {
     const legacyState = stateAt(undefined as unknown as RevealStep);
     const done = vi.fn();
 
-    scene.reveal(legacyLog, legacyState, done);
+    played(scene).reveal(legacyLog, legacyState, done);
 
     expect(scene.eventUi.visible).toBe(false);
     expect(scene.nextButton.interactive).toBe(false);
@@ -1060,7 +1129,7 @@ describe('reveal, on a turn minted by a client that predates step', () => {
     const legacyLog = turnAt(undefined as unknown as RevealStep);
     const legacyState = stateAt(undefined as unknown as RevealStep);
 
-    scene.reveal(legacyLog, legacyState, vi.fn());
+    played(scene).reveal(legacyLog, legacyState, vi.fn());
     scene.refreshSpin();
 
     expect(scene.spinMode).toBe('roll');
@@ -1089,7 +1158,7 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     const log = turnB(null, 2);
     const done = vi.fn();
 
-    scene.reveal(log, stateB(null, 2), done);
+    played(scene).reveal(log, stateB(null, 2), done);
 
     expect(scene.eventUi.visible).toBe(false);
     expect(scene.finishTurn).toHaveBeenCalled();
@@ -1100,7 +1169,7 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     const scene = fakeRevealScene('cid-c');
     scene.eventUi.visible = true;
 
-    scene.reveal(turnB(null, 2), stateB(null, 2), vi.fn());
+    played(scene).reveal(turnB(null, 2), stateB(null, 2), vi.fn());
     scene.refreshSpin();
 
     expect(scene.spinMode).toBe('roll');
@@ -1112,7 +1181,7 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     const log = turnB(ADVANCE_EVENT, 2);
     const done = vi.fn();
 
-    scene.reveal(log, stateB(ADVANCE_EVENT, 2), done);
+    played(scene).reveal(log, stateB(ADVANCE_EVENT, 2), done);
 
     expect(scene.eventUi.visible).toBe(false);
     expect(scene.finishTurn).toHaveBeenCalled();
@@ -1123,7 +1192,7 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
     const scene = fakeRevealScene('cid-c');
     scene.eventUi.visible = true;
 
-    scene.reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
+    played(scene).reveal(turnB(ADVANCE_EVENT, 2), stateB(ADVANCE_EVENT, 2), vi.fn());
     scene.refreshSpin();
 
     expect(scene.spinMode).toBe('roll');
@@ -1132,12 +1201,13 @@ describe('reveal, retiring a stale popup left by an earlier turn', () => {
 
 describe('reveal, on a shielded landing', () => {
   it('closes the カード panel before playing the shield splash', () => {
-    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     scene.handUi.setVisible(true);
     const log: TurnLog = { ...turnAt(0), event: null, shielded: true };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
   });
@@ -1145,20 +1215,21 @@ describe('reveal, on a shielded landing', () => {
 
 describe('reveal, on a カードマス landing over a full hand', () => {
   it('plays the full-hand splash instead of finishing silently', () => {
-    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     const log: TurnLog = { ...turnAt(0), event: null, handFull: true };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
-    expect(scene.playSplash).toHaveBeenCalledWith('てもちがいっぱい', expect.any(Function));
+    expect(splash.play).toHaveBeenCalledWith('てもちがいっぱい', expect.any(Function));
     expect(scene.finishTurn).not.toHaveBeenCalled();
   });
 
   it('closes the カード panel and ステータス before playing the splash', () => {
+    const splash = splashSpy();
     const scene = {
       ...fakeRevealScene('cid-a'),
-      playSplash: vi.fn(),
       setStatusActive(active: boolean) {
         this.statusUi.setVisible(active);
       },
@@ -1168,42 +1239,41 @@ describe('reveal, on a カードマス landing over a full hand', () => {
     const log: TurnLog = { ...turnAt(0), event: null, handFull: true };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.statusUi.visible).toBe(false);
   });
 
   it('plays the shield splash when a log carries both', () => {
-    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     const log: TurnLog = { ...turnAt(0), event: null, shielded: true, handFull: true };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
-    expect(scene.playSplash).toHaveBeenCalledWith('おまもりはつどう', expect.any(Function));
+    expect(splash.play).toHaveBeenCalledWith('おまもりはつどう', expect.any(Function));
   });
 });
 
 describe('reveal, on a カードマス landing', () => {
   it('plays the draw splash naming the card, instead of finishing silently', () => {
-    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
-    expect(scene.playSplash).toHaveBeenCalledWith(
-      'カードをひいた\nスピードくつ',
-      expect.any(Function),
-    );
+    expect(splash.play).toHaveBeenCalledWith('カードをひいた\nスピードくつ', expect.any(Function));
     expect(scene.finishTurn).not.toHaveBeenCalled();
   });
 
   it('closes the カード panel and ステータス before playing the draw splash', () => {
+    const splash = splashSpy();
     const scene = {
       ...fakeRevealScene('cid-a'),
-      playSplash: vi.fn(),
       setStatusActive(active: boolean) {
         this.statusUi.setVisible(active);
       },
@@ -1213,21 +1283,22 @@ describe('reveal, on a カードマス landing', () => {
     const log: TurnLog = { ...turnAt(0), event: null, bought: 'boots' };
     const state: LifeState = { ...stateAt(0), last: log };
 
-    scene.reveal(log, state, vi.fn());
+    played(scene, { splash }).reveal(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.statusUi.visible).toBe(false);
   });
 
   it('finishes silently, without an empty splash, when bought names no known card', () => {
-    const scene = { ...fakeRevealScene('cid-a'), playSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     const log: TurnLog = { ...turnAt(0), event: null, bought: 'ninja' };
     const state: LifeState = { ...stateAt(0), last: log };
     const done = vi.fn();
 
-    expect(() => scene.reveal(log, state, done)).not.toThrow();
+    expect(() => played(scene, { splash }).reveal(log, state, done)).not.toThrow();
 
-    expect(scene.playSplash).not.toHaveBeenCalled();
+    expect(splash.play).not.toHaveBeenCalled();
     expect(scene.finishTurn).toHaveBeenCalled();
     expect(done).toHaveBeenCalled();
   });
@@ -1269,41 +1340,43 @@ describe('reveal, on a walk that collected a salary', () => {
 
   it('holds the salary splash before opening the landing popup', () => {
     const order: string[] = [];
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      holdSplash: vi.fn((text: string, resume: (halted: boolean) => void) => {
+    const splash = splashSpy({
+      hold: vi.fn((text: string, resume: (halted: boolean) => void) => {
         order.push(`splash:${text}`);
         resume(false);
       }),
+    });
+    const scene = {
+      ...fakeRevealScene('cid-a'),
       renderEventContent: vi.fn(() => order.push('popup')),
     };
     const log = paidTurn();
 
-    scene.reveal(log, { ...stateAt(0), last: log }, vi.fn());
+    played(scene, { splash }).reveal(log, { ...stateAt(0), last: log }, vi.fn());
 
     expect(order).toEqual(['splash:ひろに\nきゅうりょう\nお金 +120', 'popup']);
     expect(scene.eventUi.visible).toBe(true);
   });
 
   it('plays the salary even when the landing itself deals nothing', () => {
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      holdSplash: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(false)),
-    };
+    const splash = splashSpy({
+      hold: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(false)),
+    });
+    const scene = fakeRevealScene('cid-a');
     const log = paidTurn({ event: null, step: 2 });
     const done = vi.fn();
 
-    scene.reveal(log, { ...stateAt(2), last: log }, done);
+    played(scene, { splash }).reveal(log, { ...stateAt(2), last: log }, done);
 
-    expect(scene.holdSplash).toHaveBeenCalled();
+    expect(splash.hold).toHaveBeenCalled();
     expect(scene.finishTurn).toHaveBeenCalled();
     expect(done).toHaveBeenCalled();
   });
 
   it('closes the カード panel and ステータス before the salary splash', () => {
+    const splash = splashSpy({ hold: vi.fn() });
     const scene = {
       ...fakeRevealScene('cid-a'),
-      holdSplash: vi.fn(),
       setStatusActive(active: boolean) {
         this.statusUi.setVisible(active);
       },
@@ -1312,33 +1385,34 @@ describe('reveal, on a walk that collected a salary', () => {
     scene.statusUi.setVisible(true);
     const log = paidTurn();
 
-    scene.reveal(log, { ...stateAt(0), last: log }, vi.fn());
+    played(scene, { splash }).reveal(log, { ...stateAt(0), last: log }, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
     expect(scene.statusUi.visible).toBe(false);
   });
 
   it('drains the queue without opening the popup when halted mid-splash', () => {
-    const scene = {
-      ...fakeRevealScene('cid-a'),
-      holdSplash: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(true)),
-    };
+    const splash = splashSpy({
+      hold: vi.fn((_text: string, resume: (halted: boolean) => void) => resume(true)),
+    });
+    const scene = fakeRevealScene('cid-a');
     const log = paidTurn();
     const done = vi.fn();
 
-    scene.reveal(log, { ...stateAt(0), last: log }, done);
+    played(scene, { splash }).reveal(log, { ...stateAt(0), last: log }, done);
 
     expect(scene.renderEventContent).not.toHaveBeenCalled();
     expect(done).toHaveBeenCalled();
   });
 
   it('leaves a walk that collected nothing untouched', () => {
-    const scene = { ...fakeRevealScene('cid-a'), holdSplash: vi.fn() };
+    const splash = splashSpy();
+    const scene = fakeRevealScene('cid-a');
     const log = turnAt(0);
 
-    scene.reveal(log, stateAt(0), vi.fn());
+    played(scene, { splash }).reveal(log, stateAt(0), vi.fn());
 
-    expect(scene.holdSplash).not.toHaveBeenCalled();
+    expect(splash.hold).not.toHaveBeenCalled();
     expect(scene.eventUi.visible).toBe(true);
   });
 });
@@ -1426,7 +1500,7 @@ describe('advanceEvent, when the write never lands', () => {
     const scene = open('cid-a');
     scene.advanceEvent();
 
-    scene.playTurn(stateAt(1), vi.fn());
+    played(scene).playTurn(stateAt(1), vi.fn());
 
     expect(scene.eventSpinner.visible).toBe(false);
     expect(scene.nextLabel.visible).toBe(true);
@@ -1915,8 +1989,6 @@ function fakeJobChosenScene(clientId: string) {
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
-    playJobChosen: LifeScene.prototype['playJobChosen'],
-    holdTurnSplash: LifeScene.prototype['holdTurnSplash'],
   };
 }
 
@@ -1936,7 +2008,7 @@ describe('playJobChosen', () => {
     };
     const state = stateOf(player('ひろ'));
 
-    scene.playJobChosen(log, state, vi.fn());
+    resulted(scene).playJobChosen(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
   });
@@ -1956,7 +2028,7 @@ describe('playJobChosen', () => {
     };
     const state = stateOf(player('ひろ'));
 
-    scene.playJobChosen(log, state, vi.fn());
+    resulted(scene).playJobChosen(log, state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
   });
@@ -2002,7 +2074,6 @@ function fakeExamResultScene(clientId: string) {
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
     throwDie: vi.fn(),
-    playExamResult: LifeScene.prototype['playExamResult'],
   };
 }
 
@@ -2022,9 +2093,28 @@ describe('playExamResult', () => {
     };
     const state = stateOf(player('ひろ'));
 
-    scene.playExamResult(log, state, vi.fn());
+    resulted(scene).playExamResult(log, state, vi.fn());
 
     expect(scene.handUi.visible).toBe(false);
+  });
+
+  it('closes the exam panel as the result plays', () => {
+    const scene = fakeExamResultScene('cid-a');
+    scene.examUi.setVisible(true);
+    const log: TurnLog = {
+      player: 0,
+      roll: 3,
+      from: 10,
+      to: 10,
+      event: null,
+      exam: { roll: 3, required: 50, passed: false },
+      advancedFrom: null,
+      step: 0,
+    };
+
+    resulted(scene).playExamResult(log, stateOf(player('ひろ')), vi.fn());
+
+    expect(scene.examUi.visible).toBe(false);
   });
 
   it('retires a stale event popup before playing the exam splash', () => {
@@ -2042,7 +2132,7 @@ describe('playExamResult', () => {
     };
     const state = stateOf(player('ひろ'));
 
-    scene.playExamResult(log, state, vi.fn());
+    resulted(scene).playExamResult(log, state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
   });
@@ -2080,8 +2170,6 @@ function fakeCardUsedScene(clientId: string) {
     },
     renderStage: vi.fn(),
     syncTokens: vi.fn(),
-    playSplash: vi.fn(),
-    playCardUsed: LifeScene.prototype['playCardUsed'],
   };
 }
 
@@ -2101,7 +2189,7 @@ describe('playCardUsed', () => {
     };
     const state = stateOf(player('ひろ'), player('さくら'));
 
-    scene.playCardUsed(log, state, vi.fn());
+    resulted(scene).playCardUsed(log, state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
   });
@@ -2135,7 +2223,6 @@ function fakeCardBoughtScene(clientId: string, mine: number | null = 0) {
     syncTokens: vi.fn(),
     finishTurn: vi.fn(),
     myPlayerIndex: () => mine,
-    playCardBought: LifeScene.prototype['playCardBought'],
   };
 }
 
@@ -2158,7 +2245,7 @@ describe('playCardBought', () => {
     scene.eventUi.setVisible(true);
     const state = stateOf(player('ひろ'), player('さくら'));
 
-    scene.playCardBought(buyLog(0), state, vi.fn());
+    resulted(scene).playCardBought(buyLog(0), state, vi.fn());
 
     expect(scene.eventUi.visible).toBe(false);
   });
@@ -2167,15 +2254,15 @@ describe('playCardBought', () => {
     const state = stateOf(player('ひろ'), player('さくら'));
 
     vi.mocked(playSfx).mockClear();
-    fakeCardBoughtScene('cid-a', 0).playCardBought(buyLog(0), state, vi.fn());
+    resulted(fakeCardBoughtScene('cid-a', 0)).playCardBought(buyLog(0), state, vi.fn());
     expect(playSfx).toHaveBeenCalledTimes(1);
 
     vi.mocked(playSfx).mockClear();
-    fakeCardBoughtScene('cid-b', 1).playCardBought(buyLog(0), state, vi.fn());
+    resulted(fakeCardBoughtScene('cid-b', 1)).playCardBought(buyLog(0), state, vi.fn());
     expect(playSfx).not.toHaveBeenCalled();
 
     vi.mocked(playSfx).mockClear();
-    fakeCardBoughtScene('cid-z', null).playCardBought(buyLog(0), state, vi.fn());
+    resulted(fakeCardBoughtScene('cid-z', null)).playCardBought(buyLog(0), state, vi.fn());
     expect(playSfx).not.toHaveBeenCalled();
   });
 });

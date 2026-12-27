@@ -25,7 +25,7 @@ interface SplashText extends SplashTarget {
   setDepth(depth: number): this;
 }
 
-interface TextScene {
+export interface TextScene {
   add: {
     text(x: number, y: number, text: string, style: Record<string, unknown>): SplashText;
   };
