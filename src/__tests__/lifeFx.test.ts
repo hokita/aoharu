@@ -1,5 +1,6 @@
 import type { Tier } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
+import { WIDTH } from '../gameConfig';
 import { DIE_FOOT_Y, DIE_X } from '../ui/life/die';
 import { LifeFx } from '../ui/life/fx';
 import type { FxCue } from '../ui/life/fxPlan';
@@ -11,7 +12,7 @@ import { TIER_GLOW } from '../ui/lifeTheme';
 import { FakeSprite, fakeFxScene } from './support/fakeFxScene';
 
 interface Drawn {
-  kind: 'dust' | 'glow' | 'chip';
+  kind: 'dust' | 'glow' | 'chip' | 'wipe';
   sprite: FakeSprite;
   color?: number | string;
   text?: string;
@@ -31,11 +32,12 @@ function setup(live = 0) {
     glow: (x: number, y: number, color: number) => draw('glow', x, y, { color }),
     chip: (x: number, y: number, text: string, color: string) =>
       draw('chip', x, y, { text, color }),
+    wipe: (stage: number) => draw('wipe', 0, 0, { color: stage }),
   };
   const card = { flip: vi.fn(), burst: vi.fn() };
   const lifeFx = new LifeFx(fx.scene, painter, card, () => live);
   const play = (cues: FxCue[], square = 5) => lifeFx.play(cues, square);
-  return { fx, drawn, painter, card, play };
+  return { fx, drawn, painter, card, play, lifeFx };
 }
 
 const of = (drawn: Drawn[], kind: Drawn['kind']) => drawn.filter((mark) => mark.kind === kind);
@@ -136,5 +138,44 @@ describe('LifeFx', () => {
     const [tier, cap] = card.burst.mock.calls[0];
     expect(tier).toBe('great');
     expect(cap(asked)).toBe(granted);
+  });
+});
+
+describe('LifeFx.cover', () => {
+  it('sweeps the new stage in from the left until it covers the screen', () => {
+    const { fx, drawn, lifeFx } = setup();
+    lifeFx.cover(2);
+    const [wipe] = of(drawn, 'wipe');
+    expect(wipe.color).toBe(2);
+    expect(wipe.sprite.x).toBe(-WIDTH);
+
+    fx.finishTweens();
+    expect(wipe.sprite.x).toBe(0);
+    expect(wipe.sprite.destroyed).toBe(false);
+  });
+
+  it('sweeps off to the right when lifted, then clears itself', () => {
+    const { fx, drawn, lifeFx } = setup();
+    const cover = lifeFx.cover(3);
+    fx.finishTweens();
+
+    cover.lift();
+    fx.finishTweens();
+
+    const [wipe] = of(drawn, 'wipe');
+    expect(wipe.sprite.x).toBe(WIDTH);
+    expect(wipe.sprite.destroyed).toBe(true);
+  });
+
+  it('lifts from wherever it is if the sweep in is cut short', () => {
+    const { fx, drawn, lifeFx } = setup();
+    const cover = lifeFx.cover(1);
+
+    cover.lift();
+    fx.finishTweens();
+
+    const [wipe] = of(drawn, 'wipe');
+    expect(wipe.sprite.x).toBe(WIDTH);
+    expect(wipe.sprite.destroyed).toBe(true);
   });
 });

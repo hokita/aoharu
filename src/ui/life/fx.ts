@@ -1,4 +1,5 @@
 import { isGain, STAT_LABELS, type Tier } from '@aoharu/life-core';
+import { WIDTH } from '../../gameConfig';
 import { signed } from '../lifeEvent';
 import { tileCenter } from '../lifeLayout';
 import { TIER_GLOW } from '../lifeTheme';
@@ -10,6 +11,7 @@ import { GAIN, LOSS } from './panelStyle';
 import { statCellCenter } from './panels/event';
 
 const SHAKE_DURATION = 260;
+const WIPE_DURATION = 340;
 const SHAKE_INTENSITY = 0.008;
 const DUST_RINGS = 2;
 const DUST_STAGGER = 90;
@@ -33,6 +35,11 @@ export interface FxPainter<M extends FxMark> {
   dust(x: number, y: number): M;
   glow(x: number, y: number, color: number): M;
   chip(x: number, y: number, text: string, color: string): M;
+  wipe(stage: number): M;
+}
+
+export interface Cover {
+  lift(): void;
 }
 
 export interface FxCard {
@@ -76,8 +83,35 @@ export class LifeFx<M extends FxMark> {
         this.card.burst(cue.tier, (requested) => particleBudget(this.liveParticles(), requested));
         return;
       case 'deltaChip':
+      case 'stageWipe':
         return;
     }
+  }
+
+  cover(stage: number): Cover {
+    const mark = this.painter.wipe(stage);
+    mark.x = -WIDTH;
+    const sweepIn = this.scene.tweens.add({
+      targets: mark,
+      x: 0,
+      duration: WIPE_DURATION,
+      ease: 'Cubic.easeOut',
+    });
+    let lifted = false;
+    return {
+      lift: () => {
+        if (lifted) return;
+        lifted = true;
+        sweepIn.remove();
+        this.scene.tweens.add({
+          targets: mark,
+          x: WIDTH,
+          duration: WIPE_DURATION,
+          ease: 'Cubic.easeIn',
+          onComplete: () => mark.destroy(),
+        });
+      },
+    };
   }
 
   private dust(): void {

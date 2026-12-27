@@ -1,13 +1,11 @@
 import { countUpTotal, type ResultRow, resultRowText } from '../../lifeResult';
 import type { FxTime, FxTweens, Removable } from '../fxScene';
 import type { Hittable } from '../overlay';
-import type { Celebration } from '../particles';
 
 const GAP = 700;
 const DRUMROLL = 1200;
 const COUNT_UP = 520;
 const FADE = 220;
-const RUNNER_UP_POP = 8;
 
 export interface Beat {
   row: number;
@@ -28,6 +26,12 @@ export interface CeremonySkip extends Hittable {
   off(event: 'pointerdown'): unknown;
 }
 
+export interface Fanfare {
+  winner(row: number): void;
+  runnerUp(): void;
+  crown(row: number): void;
+}
+
 export class ResultCeremony {
   private beats: Beat[] = [];
   private pending: Removable[] = [];
@@ -36,7 +40,7 @@ export class ResultCeremony {
     private readonly scene: { tweens: FxTweens; time: Pick<FxTime, 'delayedCall'> },
     private readonly rows: CeremonyRow[],
     private readonly skip: CeremonySkip,
-    private readonly celebration: Celebration,
+    private readonly fanfare: Fanfare,
     private readonly cue: (winner: boolean) => void,
   ) {}
 
@@ -74,6 +78,7 @@ export class ResultCeremony {
 
   finish(): void {
     if (!this.running) return;
+    this.fanfare.crown(this.beats[0].row);
     for (const item of this.pending) item.remove();
     this.pending = [];
     for (const { row, entry } of this.beats) {
@@ -110,8 +115,8 @@ export class ResultCeremony {
         onComplete: () => text.setText(resultRowText(beat.entry)),
       }),
     );
-    if (winner) this.celebration.celebrate();
-    else this.celebration.pop(RUNNER_UP_POP);
+    if (winner) this.fanfare.winner(beat.row);
+    else this.fanfare.runnerUp();
     this.cue(winner);
   }
 }

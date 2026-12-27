@@ -53,8 +53,14 @@ interface Late {
   mayReset(): boolean;
 }
 
-function buildControls(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, late: Late) {
-  const board = buildBoard(scene, (player) => seatOf(table, player));
+function buildControls(
+  scene: Phaser.Scene,
+  table: LifeTable,
+  audio: LifeAudio,
+  late: Late,
+  reducedMotion: () => boolean,
+) {
+  const board = buildBoard(scene, (player) => seatOf(table, player), reducedMotion);
   board.paint(0);
   const header = buildHeader(scene);
   const { statCard, statusButton } = buildStatCard(scene, () => late.deck().setStatusActive(true));
@@ -67,12 +73,19 @@ function buildControls(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, 
   return { board, header, statCard, statusButton, tumble, spin, cards, rest };
 }
 
-function buildPanels(scene: Phaser.Scene, table: LifeTable, audio: LifeAudio, late: Late) {
+function buildPanels(
+  scene: Phaser.Scene,
+  table: LifeTable,
+  audio: LifeAudio,
+  late: Late,
+  reducedMotion: () => boolean,
+) {
   const event = buildEventPanel(scene, () => late.actions().advanceEvent());
   const result = buildResultPanel(scene, {
     reset: () => late.actions().reset(),
     menu: () => late.leave('Menu'),
     cue: (winner) => audio.cue(winner ? RESULT_FANFARE : LAND),
+    reducedMotion,
   });
   const status = new StatusPanel(scene, () => late.deck().setStatusActive(false));
   const job = buildJobPanel(scene, (choice) => late.actions().jobPressed(choice));
@@ -107,6 +120,7 @@ export class LifeScene extends Phaser.Scene {
   private deck!: PanelDeck;
   private actions!: TurnActions;
   private feed!: RoomFeed;
+  private readonly reducedMotion = reducedMotionReader(window);
 
   constructor() {
     super('Life');
@@ -138,8 +152,8 @@ export class LifeScene extends Phaser.Scene {
     };
 
     ensureLifeTextures(this);
-    const controls = buildControls(this, table, audio, late);
-    const panels = buildPanels(this, table, audio, late);
+    const controls = buildControls(this, table, audio, late, this.reducedMotion);
+    const panels = buildPanels(this, table, audio, late, this.reducedMotion);
     const buttons = new TableButtons(table, { ...panels, ...controls });
     this.deck = new PanelDeck(table, { ...panels, ...controls, buttons, audio });
     buttons.setSpinMode('disabled');
@@ -184,7 +198,7 @@ export class LifeScene extends Phaser.Scene {
     const fx = new LifeFx(this, phaserFxPainter(this), panels.event, () =>
       liveParticleCount(this.children.list),
     );
-    const motion = { reduced: reducedMotionReader(window) };
+    const motion = { reduced: this.reducedMotion };
     const host = playbackHost(table, { ...shared, screen, fx, motion });
     const splash = new TurnSplash(this, host, (verdict) => examSplash(this, verdict));
     this.feed = new RoomFeed(table, {

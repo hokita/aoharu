@@ -4,13 +4,15 @@ import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
 import { addPressEffect, fitFontSize, makeButton } from '../../lifeChrome';
 import { resultRowText } from '../../lifeResult';
-import { MEDAL_ICON } from '../../lifeTheme';
+import { MEDAL_ICON, TIER_GLOW } from '../../lifeTheme';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
+import { type CeremonyCue, ceremonyPlan } from '../fxPlan';
 import type { FxTime, FxTweens } from '../fxScene';
+import { glowHalo, type Halo } from '../halo';
 import { buildOverlay, OverlayPanel } from '../overlay';
 import { ACCENT_TEXT_CSS, DIM, TEXT_STYLE } from '../panelStyle';
 import { type Celebration, confettiEmitter, createCelebration } from '../particles';
-import { type CeremonySkip, ResultCeremony } from './ceremony';
+import { type CeremonySkip, type Fanfare, ResultCeremony } from './ceremony';
 import type { ResultLine } from './resultView';
 
 const ROW_TOP = -100;
@@ -21,6 +23,8 @@ const MEDAL_X = -150;
 const MEDAL_SIZE = 24;
 const MEDAL_GAP = 8;
 const ROW_WIDTH = 2 * (-(MEDAL_X + MEDAL_SIZE / 2) - MEDAL_GAP);
+const RUNNER_UP_POP = 8;
+const CROWN_COLOR = TIER_GLOW.great;
 
 interface RowText {
   readonly text: string;
@@ -43,6 +47,12 @@ export interface ResultParts {
   medals: Medal[];
   best: { setText(value: string): unknown };
   skip: CeremonySkip;
+  crowns: Halo[];
+}
+
+export interface ResultCues {
+  cue(winner: boolean): void;
+  reducedMotion(): boolean;
 }
 
 export class ResultPanel {
@@ -53,10 +63,12 @@ export class ResultPanel {
     private readonly parts: ResultParts,
     scene: { tweens: FxTweens; time: Pick<FxTime, 'delayedCall'> },
     private readonly celebration: Celebration,
-    cue: (winner: boolean) => void,
+    private readonly cues: ResultCues,
   ) {
     const rows = parts.rows.map((text, row) => ({ text, medal: parts.medals[row] }));
-    this.ceremony = new ResultCeremony(scene, rows, parts.skip, celebration, cue);
+    this.ceremony = new ResultCeremony(scene, rows, parts.skip, this.fanfare(), (winner) =>
+      cues.cue(winner),
+    );
   }
 
   render(lines: ResultLine[], best: string): void {
@@ -86,8 +98,28 @@ export class ResultPanel {
     if (!active) {
       this.ceremony.finish();
       this.celebration.stop();
+      for (const crown of this.parts.crowns) crown.hide();
     }
     this.panel.setActive(active);
+  }
+
+  private fanfare(): Fanfare {
+    const play = (cues: CeremonyCue[], row: number | null) => {
+      for (const cue of cues) this.cheer(cue, row);
+    };
+    const reducedMotion = () => this.cues.reducedMotion();
+    return {
+      winner: (row) => play(ceremonyPlan({ winner: true, reducedMotion: reducedMotion() }), row),
+      runnerUp: () => play(ceremonyPlan({ winner: false, reducedMotion: reducedMotion() }), null),
+      crown: (row) => this.parts.crowns[row]?.show(CROWN_COLOR),
+    };
+  }
+
+  private cheer(cue: CeremonyCue, row: number | null): void {
+    if (cue.kind === 'podium') {
+      if (row !== null) this.parts.crowns[row]?.show(CROWN_COLOR);
+    } else if (cue.kind === 'confetti') this.celebration.celebrate();
+    else this.celebration.pop(RUNNER_UP_POP);
   }
 
   private paintRow(text: RowText, medal: Medal, line: ResultLine): void {
@@ -100,10 +132,9 @@ export class ResultPanel {
   }
 }
 
-export interface ResultActions {
+export interface ResultActions extends ResultCues {
   reset(): void;
   menu(): void;
-  cue(winner: boolean): void;
 }
 
 function buildRows(scene: Phaser.Scene) {
@@ -163,6 +194,6 @@ export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): R
     ],
   );
   const panel = new OverlayPanel(scene, overlay, [reset.image, toMenu.image]);
-  const parts = { rows, medals, best, skip: overlay.dim };
-  return new ResultPanel(panel, parts, scene, celebration, actions.cue);
+  const parts = { rows, medals, best, skip: overlay.dim, crowns: rows.map((row) => glowHalo(row)) };
+  return new ResultPanel(panel, parts, scene, celebration, actions);
 }

@@ -1,12 +1,15 @@
 import type { Tier, TurnLog } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import {
+  ambientPlan,
+  ceremonyPlan,
   type FxCue,
   fxMoment,
   fxPlan,
   MAX_LIVE_PARTICLES,
   particleBudget,
 } from '../ui/life/fxPlan';
+import { stageBlossom } from '../ui/lifeBackdrop';
 
 const FALL = { label: '自転車で転ぶ', effects: { sport: -25, stress: 10 } };
 
@@ -124,5 +127,65 @@ describe('fxMoment', () => {
       ['deltaChip', 'reveal'],
       ['deltaChip', 'reveal'],
     ]);
+  });
+});
+
+describe('fxPlan on a stage advance', () => {
+  const advance: TurnLog = {
+    player: 0,
+    roll: 3,
+    from: 20,
+    to: 23,
+    event: null,
+    advancedFrom: 1,
+    step: 0,
+  };
+
+  it('wipes to the stage being entered, as the advance plays', () => {
+    const cues = fxPlan(advance, { tier: null, mine: true, reducedMotion: false });
+    expect(cues).toContainEqual({ kind: 'stageWipe', stage: 2 });
+    expect(fxMoment({ kind: 'stageWipe', stage: 2 })).toBe('advance');
+  });
+
+  it('does not wipe when reduced motion is preferred', () => {
+    const cues = fxPlan(advance, { tier: null, mine: true, reducedMotion: true });
+    expect(kinds(cues)).not.toContain('stageWipe');
+  });
+
+  it('does not wipe on an ordinary walk', () => {
+    expect(kinds(plan('good'))).not.toContain('stageWipe');
+  });
+});
+
+describe('ceremonyPlan', () => {
+  it('crowns the winner with a podium glow and confetti', () => {
+    expect(ceremonyPlan({ winner: true, reducedMotion: false })).toEqual([
+      { kind: 'podium' },
+      { kind: 'confetti' },
+    ]);
+  });
+
+  it('pops a little confetti for a runner-up', () => {
+    expect(ceremonyPlan({ winner: false, reducedMotion: false })).toEqual([{ kind: 'pop' }]);
+  });
+
+  it('keeps only the podium glow with reduced motion', () => {
+    expect(ceremonyPlan({ winner: true, reducedMotion: true })).toEqual([{ kind: 'podium' }]);
+    expect(ceremonyPlan({ winner: false, reducedMotion: true })).toEqual([]);
+  });
+});
+
+describe('ambientPlan', () => {
+  it('drifts petals in the colour of the stage blossom', () => {
+    expect(ambientPlan(0, false)).toEqual({ kind: 'ambient', tint: stageBlossom(0) });
+  });
+
+  it('is quiet in a stage with no blossom', () => {
+    expect(stageBlossom(1)).toBeNull();
+    expect(ambientPlan(1, false)).toBeNull();
+  });
+
+  it('is off when reduced motion is preferred', () => {
+    expect(ambientPlan(0, true)).toBeNull();
   });
 });

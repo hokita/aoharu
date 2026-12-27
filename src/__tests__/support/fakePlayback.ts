@@ -16,7 +16,7 @@ function idleHost(): PlaybackHost {
     board: fakeBoard((player) => player),
     header: { showStage: () => {} },
     event: { showStats: () => {} },
-    fx: { play: () => {} },
+    fx: { play: () => {}, cover: () => ({ lift: () => {} }) },
     reducedMotion: () => false,
     hand: closed,
     status: closed,

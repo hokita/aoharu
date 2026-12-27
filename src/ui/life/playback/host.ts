@@ -24,7 +24,10 @@ export interface PlaybackHost {
   readonly event: {
     showStats(stats: Stats, event: LifeEvent | null): void;
   };
-  readonly fx: { play(cues: FxCue[], square: number): void };
+  readonly fx: {
+    play(cues: FxCue[], square: number): void;
+    cover(stage: number): { lift(): void };
+  };
   reducedMotion(): boolean;
   readonly hand: Shown;
   readonly status: Shown;

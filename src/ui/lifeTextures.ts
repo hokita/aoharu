@@ -47,6 +47,7 @@ export function badgeTexture(tier: Tier | 'heart' | 'card' | 'payday'): string {
 export const STAR_TEXTURE = 'life-star';
 export const SPARK_TEXTURE = 'life-spark';
 export const CONFETTI_TEXTURE = 'life-confetti';
+export const PETAL_TEXTURE = 'life-petal';
 export const SPINNER_TEXTURE = 'life-spinner';
 export const YOU_RING_TEXTURES = PLAYER_COLORS.map((_, seat) => `life-you-ring-${seat}`);
 
@@ -291,6 +292,13 @@ function drawGrains(scene: Phaser.Scene): void {
     g.fillStyle(0xffffff, 1);
     g.fillRect(0, 0, 8, 5);
     g.generateTexture(CONFETTI_TEXTURE, 8, 5);
+    g.destroy();
+  }
+  if (!scene.textures.exists(PETAL_TEXTURE)) {
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(5, 3, 10, 6);
+    g.generateTexture(PETAL_TEXTURE, 10, 6);
     g.destroy();
   }
 }

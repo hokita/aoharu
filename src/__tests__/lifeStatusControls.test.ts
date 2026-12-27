@@ -200,7 +200,7 @@ describe('the playback host', () => {
       board: fakeBoard(seatOf),
       header: { showStage: vi.fn() },
       event: { showStats: vi.fn() },
-      fx: { play: record('play') },
+      fx: { play: record('play'), cover: () => ({ lift: () => {} }) },
       motion: { reduced: () => true },
       hand: { panel: { visible: false } },
       status: { panel: { visible: false } },
