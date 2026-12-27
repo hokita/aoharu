@@ -488,7 +488,20 @@ Migration: the first sign-in records `legacyClientId` in `users/{uid}` (Task 5.1
 
 **Files:** Create `functions/src/lifeAction.ts`, `functions/src/__tests__/lifeAction.test.ts` and `functions/src/__tests__/lifeAction.emulator.ts`. Modify `functions/src/index.ts` (export), `firestore.rules:9-45` (rooms become client read-only), `rules/__tests__/firestore.rules.emulator.ts` (flip the "anyone can reset" case to `assertFails`), `src/firebase.ts:74-98` (`RoomBackend` implemented by the callable), and `src/net/roomSession.ts`.
 
-**Interfaces:** Produces `lifeAction({ roomId: string; expectedSeq: number; action: { type: 'create' } | { type: 'join'; code: string; seat: number; name: string } | { type: 'leave' } | { type: 'start' } | { type: 'spin' } | { type: 'advance' } | { type: 'choose'; job: string } | { type: 'exam' } | { type: 'buy' } | { type: 'play'; card: string; target?: number; face?: number } | { type: 'rest' } | { type: 'skip' } | { type: 'reset' } }): { seq: number }`. The server draws `roll` and `draw` with `crypto.randomInt` and `crypto.getRandomValues`.
+**Interfaces:** Produces `lifeAction({ roomId: string; expectedSeq: number; action: { type: 'create' } | { type: 'join'; code: string; seat: number; name: string } | { type: 'leave' } | { type: 'start' } | { type: 'spin' } | { type: 'advance' } | { type: 'choose'; job: string } | { type: 'exam' } | { type: 'buy' } | { type: 'play'; card: string; target?: number; face?: number } | { type: 'rest' } | { type: 'skip' } | { type: 'reset' } }): { seq: number }`. The server draws `roll` and `draw` with `crypto.randomInt` and `crypto.getRandomValues`. Also produces `authorize(room: Room, uid: string, action: LifeAction): boolean` in `functions/src/lifeAction.ts`, built from the life-core predicates below.
+
+**Authorization is per action, not "caller owns `state.turn`".** A spin that draws an event already moves `turn` to the next player while the reveal is still at `step: 0` (`src/core/life/state.ts:495,505` at `b169ac5`), and today only the roller may advance that reveal (`canAdvance`, `src/core/life/room.ts:227-234`). A blanket turn-owner check would reject the roller's two reveal advances and stall the game. Each action reuses the check the client applies today, with the uid in place of the clientId:
+
+| Action | Allowed when | Source at `b169ac5` |
+|---|---|---|
+| `spin` | `isMyTurn` and no reveal pending (`last` is null or `revealStep(last) >= 2`) | `room.ts:248-253`; the reveal guard mirrors `canUseCards` (`room.ts:196-197`) and is new on the server |
+| `advance` | `canAdvance`: owner of `last.player` while `revealStep(last) < 2` | `room.ts:227-234` |
+| `choose` / `exam` / `rest` | `mustChooseJob` / `mustExamNow` / `canRestNow` | `room.ts:211-219,188-191` |
+| `buy` / `play` | `canUseCards` | `room.ts:193-199` |
+| `start` | member and `canStart` | `room.ts:127` |
+| `join` / `leave` / `create` | seat free / member / always | Task 3.4 lobby |
+| `skip` | `canSkip` (Task 3.5); `failed-precondition` until 3.5 merges | Task 3.5 |
+| `reset` | host only | this task |
 
 - [ ] **Step 1: Failing tests (unit, with the reducer from `@aoharu/life-core`).**
 ```ts
@@ -496,9 +509,13 @@ it('rejects a spin from a uid that does not own the turn', async () => expect(ru
 it('ignores client-supplied roll', async () => { const r = await run(uidA, { type: 'spin', roll: 6 } as never); expect(r.state.last.roll).toBeGreaterThanOrEqual(1); expect(r.state.last.roll).toBeLessThanOrEqual(6); expect(rng).toHaveBeenCalled(); });
 it('rejects a stale expectedSeq', async () => expect(run(uidA, { type: 'spin' }, { expectedSeq: 0 })).rejects.toThrow('aborted'));
 it('only the host may reset', async () => expect(run(uidB, { type: 'reset' })).rejects.toThrow('permission-denied'));
+it('lets the roller advance both reveal steps after an event spin', async () => { const r = await run(uidA, { type: 'spin' }, { rng: drawsEvent }); expect(r.state.turn).toBe(1); expect(r.state.last.step).toBe(0); await expect(run(uidA, { type: 'advance' })).resolves.toMatchObject({ seq: 2 }); await expect(run(uidA, { type: 'advance' })).resolves.toMatchObject({ seq: 3 }); });
+it('rejects the next player advancing the roller\'s reveal', async () => { await run(uidA, { type: 'spin' }, { rng: drawsEvent }); await expect(run(uidB, { type: 'advance' })).rejects.toThrow('permission-denied'); });
+it('rejects the next player spinning while the reveal is pending', async () => { await run(uidA, { type: 'spin' }, { rng: drawsEvent }); await expect(run(uidB, { type: 'spin' })).rejects.toThrow('permission-denied'); });
 ```
+`drawsEvent` is a stubbed RNG whose roll lands on an event stop; pick the values the way `lifeState.test.ts` does (see the merged-pool note on draw indices).
 - [ ] **Step 2:** `pnpm exec vitest run functions/src` fails.
-- [ ] **Step 3:** Implement it as a transaction: read the room, check that the uid is a member and owns the turn, call `reduce`, then write `seq+1` and `updatedAt`. Rules: `rooms/{roomId}` allows `read: if request.auth != null` and `write: if false`. `rooms/life` gets `write: if false`.
+- [ ] **Step 3:** Implement it as a transaction: read the room, check that the uid is a member and that `authorize(room, uid, action)` passes (the table above), call `reduce`, then write `seq+1` and `updatedAt`. Rules: `rooms/{roomId}` allows `read: if request.auth != null` and `write: if false`. `rooms/life` gets `write: if false`.
 - [ ] **Step 4:** Unit, emulator and rules tests pass.
 - [ ] **Step 5:** Commit `feat(life): server-authoritative lifeAction and per-room documents`.
 
