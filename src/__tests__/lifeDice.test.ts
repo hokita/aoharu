@@ -28,6 +28,16 @@ describe('spinControl', () => {
   });
 });
 
+describe('spinControl while a throw is sent', () => {
+  it('says the die is on its way and takes no second tap', () => {
+    expect(spinControl('waiting')).toEqual({
+      label: 'なげています…',
+      style: 'disabled',
+      enabled: false,
+    });
+  });
+});
+
 describe('canThrow', () => {
   it('refuses the tap that armed it', () => {
     expect(canThrow(1000, 1000)).toBe(false);

@@ -108,7 +108,7 @@ export class TurnActions {
   private takeTurn(): void {
     if (!mayPlay(this.table, 'spin')) return;
     const { buttons, cards, rest } = this.parts;
-    buttons.setSpinMode('disabled');
+    buttons.setSpinMode('waiting');
     cards.disarm();
     rest.disarm();
 
