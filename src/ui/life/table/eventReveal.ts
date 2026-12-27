@@ -1,8 +1,8 @@
-import { type LifeState, revealStep, STAGES, type TurnLog, turnAllowed } from '@aoharu/life-core';
+import { type LifeState, revealStep, STAGES, type TurnLog } from '@aoharu/life-core';
 import { dealtTier, eventPanel, luckDowngraded, type TapPhase } from '../../lifeEvent';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import type { EventPanel } from '../panels/event';
-import { myIndex, type Seating, seatOf } from './lifeTable';
+import { mayPlay, myIndex, type PlayGate, seatOf } from './lifeTable';
 
 export function eventOwnerText(state: LifeState, player: number, mine: number | null): string {
   if (player === mine) return 'あなたのイベント';
@@ -11,7 +11,7 @@ export function eventOwnerText(state: LifeState, player: number, mine: number | 
 
 export class EventReveal {
   constructor(
-    private readonly table: Seating,
+    private readonly table: PlayGate,
     private readonly event: Pick<
       EventPanel,
       'showOwner' | 'showLanding' | 'showStats' | 'showPhase'
@@ -36,8 +36,7 @@ export class EventReveal {
   }
 
   phase(log: TurnLog, phase: TapPhase = 'ready'): void {
-    const { room, clientId } = this.table;
-    const armed = log.player === myIndex(this.table) && turnAllowed(room, clientId, 'advance');
+    const armed = log.player === myIndex(this.table) && mayPlay(this.table, 'advance');
     this.event.showPhase(eventPanel(revealStep(log), armed, phase));
   }
 }

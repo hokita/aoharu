@@ -112,7 +112,11 @@ describe('identifiedBackend', () => {
     const inner = fakeBackend();
     const uid = deferredUid();
     const rooms = identifiedBackend(inner, uid.identify, vi.fn());
-    const session = createRoomSession(rooms, fakeClock(), { onRoom: vi.fn(), onError: vi.fn() });
+    const session = createRoomSession(rooms, fakeClock(), {
+      onRoom: vi.fn(),
+      onError: vi.fn(),
+      onResync: vi.fn(),
+    });
     const join = { type: 'join', code: 'ABC234', seat: 0, name: 'あお' } as const;
     const tapSeat = () => session.commit(join, 0);
 

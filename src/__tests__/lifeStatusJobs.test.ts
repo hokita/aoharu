@@ -42,6 +42,7 @@ function fakeJobChoiceScene(clientId: string, stage: number) {
     pending: [],
     halted: false,
     animating: false,
+    resyncing: false,
   };
   const deck = new PanelDeck(table, {
     ...parts,
@@ -102,6 +103,7 @@ function fakeExamScene(clientId: string, stage: number) {
     pending: [],
     halted: false,
     animating: false,
+    resyncing: false,
   };
   const deck = new PanelDeck(table, {
     ...parts,

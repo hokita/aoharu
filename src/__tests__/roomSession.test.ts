@@ -10,7 +10,7 @@ const SPIN: RoomAction = { type: 'spin' };
 function setup() {
   const backend = fakeBackend();
   const clock = fakeClock(1000);
-  const listener = { onRoom: vi.fn(), onError: vi.fn() };
+  const listener = { onRoom: vi.fn(), onError: vi.fn(), onResync: vi.fn() };
   const session = createRoomSession(backend, clock, listener);
   return { backend, clock, listener, session };
 }
@@ -198,7 +198,11 @@ describe('createRoomSession, commitOrRestore', () => {
     await settle();
     expect(refused).not.toHaveBeenCalled();
 
-    const late = createRoomSession(backend, clock, { onRoom: vi.fn(), onError: vi.fn() });
+    const late = createRoomSession(backend, clock, {
+      onRoom: vi.fn(),
+      onError: vi.fn(),
+      onResync: vi.fn(),
+    });
     late.commitOrRestore(SPIN, 4, stalled);
     late.dispose();
     clock.advance(COMMIT_STALLED_MS);
@@ -223,5 +227,99 @@ describe('createRoomSession, commit', () => {
     session.commit(SPIN, 1);
 
     await expect(settle()).resolves.toBeUndefined();
+  });
+});
+
+describe('createRoomSession, after a refusal for a stale sequence', () => {
+  it('listens afresh, so a listener that went silent cannot lock the board', async () => {
+    const { backend, listener, session } = setup();
+    backend.push(at(3));
+    backend.commit.mockResolvedValue(false);
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    await settle();
+    backend.push(at(5));
+
+    expect(backend.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(backend.subscribe).toHaveBeenCalledTimes(2);
+    expect(listener.onRoom).toHaveBeenLastCalledWith(expect.objectContaining({ version: 5 }), true);
+  });
+
+  it('listens afresh after a refused plain commit too', async () => {
+    const { backend, session } = setup();
+    backend.push(at(3));
+    backend.commit.mockResolvedValue(false);
+
+    session.commit({ type: 'reset' }, 3);
+    await settle();
+
+    expect(backend.subscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the listener when the write landed or failed for another reason', async () => {
+    const { backend, session } = setup();
+    backend.push(at(3));
+    backend.commit
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('permission-denied'));
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    session.commitOrRestore(SPIN, 3, () => {});
+    await settle();
+
+    expect(backend.subscribe).toHaveBeenCalledTimes(1);
+    expect(backend.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('stays closed when the refusal arrives after dispose', async () => {
+    const { backend, session } = setup();
+    backend.push(at(3));
+    let refuse: (landed: boolean) => void = () => {};
+    backend.commit.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        refuse = resolve;
+      }),
+    );
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    session.dispose();
+    refuse(false);
+    await settle();
+
+    expect(backend.subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createRoomSession, when the listener goes quiet', () => {
+  it('listens afresh at the stall when no newer room has arrived', () => {
+    const { backend, clock, session } = setup();
+    backend.push(at(3));
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    clock.advance(COMMIT_STALLED_MS);
+
+    expect(backend.subscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the listener at the stall when the room has moved on', () => {
+    const { backend, clock, session } = setup();
+    backend.push(at(3));
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    backend.push(at(4));
+    clock.advance(COMMIT_STALLED_MS);
+
+    expect(backend.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the listener a resync started, so the board can say so', async () => {
+    const { backend, listener, session } = setup();
+    backend.push(at(3));
+    backend.commit.mockResolvedValue(false);
+
+    session.commitOrRestore(SPIN, 3, () => {});
+    await settle();
+
+    expect(listener.onResync).toHaveBeenCalledTimes(1);
   });
 });

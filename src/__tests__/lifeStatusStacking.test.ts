@@ -156,6 +156,7 @@ function fakePanelScene() {
     pending: [] as LifeState[],
     halted: false,
     animating: false,
+    resyncing: false,
     spin: fakeSpin(),
     tumble: fakeTumble(),
     tweens,
