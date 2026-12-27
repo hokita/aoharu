@@ -12,7 +12,7 @@
 
 **Baseline:** origin/main `0a18e7d02f25f8d4ae772a27a38b155490d6a0bf` (2026-12-22 11:39 +0900, "deps: bump semver to 7.8.6 … (#99)"). Every file:line below refers to that SHA. Facts were checked on 2026-12-26.
 
-**Status (checked 2026-12-27 on origin/main `b169ac5`):** D1–D10 and D12–D21 approved 2026-12-27 (D21 by the orchestrator under the user's delegation on reveal details); D11 awaits user confirmation. Merged: C0 (#100 `f5d8f08`, which kept `plans/2026-11-22-audit-checks.md` because it still lists open ops checks), 1.1 (#101 `3c93ee7`), 1.2 (#102 `3ca8aaf`), 1.3 (#103 `b169ac5`). Line numbers in unmerged tasks still refer to `0a18e7d`; re-locate them before starting.
+**Status (checked 2026-12-27 on origin/main `b169ac5`):** D1–D10 and D12–D21 approved 2026-12-27; D11 awaits user confirmation. Merged: C0 (#100 `f5d8f08`, which kept `plans/2026-11-22-audit-checks.md` because it still lists open ops checks), 1.1 (#101 `3c93ee7`), 1.2 (#102 `3ca8aaf`), 1.3 (#103 `b169ac5`). Line numbers in unmerged tasks still refer to `0a18e7d`; re-locate them before starting.
 
 ## Global Constraints
 
@@ -665,4 +665,4 @@ Cost: 1 listener on your own friends subcollection (at most 50 documents).
 | D18 | Dead-code gate | **knip 6.58.0 in CI (default mode); production mode as a review list** | catches new unused exports mechanically | `knip.json` to maintain | approved 2026-12-27 |
 | D19 | File-size limit | **CI gate at 400 lines after Task 1.6** | stops the next 3,000-line scene | some cohesive data tables need splitting too (`board.ts`) | approved 2026-12-27 |
 | D20 | The next player's actions while a reveal is showing | **Reject them: only the roller's reveal steps and host reset pass** (`noPendingReveal`, Task 3.3) | the turn has already moved on and choose/exam reducers overwrite `last`, so an early action erases the reveal | the next player waits for the roller's two reveal steps; spin gains a reveal guard today's client lacks | approved 2026-12-27 (user decision) |
-| D21 | A stalled reveal (roller offline past `turnDeadline` + 30 s grace) | **Any member may advance it** (`stalledReveal`, Task 3.5) | the turn has moved on, so otherwise only host reset frees the table; advancing completes the reveal in order and never overlaps reveals, so it is consistent with D20 | other players can finish an offline roller's reveal after 90 s in total | approved 2026-12-27 (orchestrator, under the user's delegation on reveal details) |
+| D21 | A stalled reveal (roller offline past `turnDeadline` + 30 s grace) | **Any member may advance it** (`stalledReveal`, Task 3.5) | the turn has moved on, so otherwise only host reset frees the table; advancing completes the reveal in order and never overlaps reveals, so it is consistent with D20 | other players can finish an offline roller's reveal after 90 s in total | approved by the user 2026-12-27 (host reset stays available) |
