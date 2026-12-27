@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWARD_ICONS } from '../ui/life/badges';
 import { resultLines, totalOf } from '../ui/life/panels/resultView';
 import { RANK_MEDAL_TINTS } from '../ui/lifeTheme';
 import { player, stateOf } from './support/lifeBuilders';
@@ -26,12 +27,15 @@ describe('resultLines', () => {
     expect(lines.map((line) => line.entry.mine)).toEqual([false, true]);
   });
 
-  it('hangs the family badge before the award badges', () => {
+  it('draws the family badges before the award badges', () => {
     const married = { ...rich('さくら', 900), partner: 'married' as const, children: 1 };
 
     const [first] = resultLines(stateOf(married, rich('ひろ', 100)), null, seatOf);
 
-    expect(first.entry.badges.startsWith('💍👶')).toBe(true);
+    const textures = first.entry.badges.map((badge) => badge.texture);
+
+    expect(textures.slice(0, 2)).toEqual(['life-icon-ring', 'life-icon-baby']);
+    expect(textures).toContain(AWARD_ICONS.money);
   });
 });
 

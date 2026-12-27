@@ -1,7 +1,6 @@
 import type { LifeState } from '@aoharu/life-core';
 import {
   childrenOf,
-  familyBadge,
   jobById,
   partnerOf,
   type Room,
@@ -17,6 +16,8 @@ import { addPressEffect, makeButton } from '../../lifeChrome';
 import { PAWN_TEXTURES } from '../../lifeTextures';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import { px, TYPE } from '../../typeScale';
+import { besideText, buildBadgeStrip } from '../badgeStrip';
+import { type Badge, familyBadges } from '../badges';
 import { buildOverlay, OverlayPanel } from '../overlay';
 import { DIM, STAT_COLUMNS, TEXT_STYLE } from '../panelStyle';
 
@@ -27,15 +28,16 @@ export interface StatusRowView {
   seat: number;
   job: string;
   lines: string[];
+  badges: Badge[];
 }
 
 export function statusRows(state: LifeState, room: Room, mine: number | null): StatusRowView[] {
   return state.players.map((player, index) => {
     const turn = index === state.turn ? '▶ ' : '';
     const you = index === mine ? '（あなた）' : '';
-    const family = familyBadge(partnerOf(player), childrenOf(player));
     return {
-      name: `${turn}${player.name}${family}${you}`,
+      name: `${turn}${player.name}${you}`,
+      badges: familyBadges(partnerOf(player), childrenOf(player)),
       seat: seatOfPlayer(room, index) ?? index,
       job: jobById(player.job)?.label ?? '',
       lines: [0, 1].map((half) =>
@@ -59,14 +61,20 @@ interface StatusRowObjects {
     setTexture(key: string): { setVisible(visible: boolean): unknown };
     setVisible(visible: boolean): unknown;
   };
-  name: Label;
+  name: Label & { readonly width: number; setX(x: number): unknown };
   job: Label;
   lines: Label[];
+  badges: {
+    show(badges: Badge[]): number;
+    setX(x: number): unknown;
+    setVisible(visible: boolean): unknown;
+  };
 }
 
 export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | undefined): void {
   if (view === undefined) {
     row.pawn.setVisible(false);
+    row.badges.setVisible(false);
     row.name.setText('').setVisible(false);
     row.job.setText('').setVisible(false);
     for (const line of row.lines) line.setText('').setVisible(false);
@@ -74,6 +82,11 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
   }
   repaintText(row.name, view.name);
   row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
+  const stripWidth = row.badges.show(view.badges);
+  const { textX, stripX } = besideText(row.name.width, stripWidth);
+  row.name.setX(textX);
+  row.badges.setX(stripX);
+  row.badges.setVisible(stripWidth > 0);
   row.pawn.setTexture(PAWN_TEXTURES[view.seat]).setVisible(true);
   row.job.setText(view.job).setVisible(true);
   row.lines.forEach((line, half) => {
@@ -83,6 +96,7 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
 
 function buildRow(scene: Phaser.Scene, row: number) {
   const top = -155 + row * ROW_HEIGHT;
+  const badges = buildBadgeStrip(scene, 0, top);
   const text = (x: number, y: number, size: number, color?: string) =>
     scene.add
       .text(x, y, '', { ...TEXT_STYLE, fontSize: `${size}px`, ...(color ? { color } : {}) })
@@ -93,6 +107,8 @@ function buildRow(scene: Phaser.Scene, row: number) {
       .setScale(0.8)
       .setVisible(false),
     name: text(0, top, TYPE.label),
+    badges: badges.strip,
+    badgeLayer: badges.container,
     job: text(-150, top + 48, TYPE.caption, DIM).setVisible(false),
     lines: [0, 1].map((line) => text(0, top + 26 + line * 22, TYPE.body, DIM)),
   };
@@ -116,7 +132,7 @@ export class StatusPanel {
       { key: 'life-panel-status', width: WIDTH - 60, height: 470 },
       [
         title,
-        ...this.rows.flatMap((row) => [row.pawn, row.name, row.job, ...row.lines]),
+        ...this.rows.flatMap((row) => [row.pawn, row.name, row.badgeLayer, row.job, ...row.lines]),
         close.image,
         close.label,
       ],

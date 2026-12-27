@@ -18,7 +18,7 @@ export interface CeremonyRow {
     setAlpha(alpha: number): CeremonyRow['text'];
     setVisible(visible: boolean): CeremonyRow['text'];
   };
-  medal: { setAlpha(alpha: number): unknown };
+  marks: { setAlpha(alpha: number): unknown }[];
 }
 
 export interface CeremonySkip extends Hittable {
@@ -53,7 +53,7 @@ export class ResultCeremony {
     this.beats = beats;
     for (const { row } of beats) {
       this.rows[row].text.setAlpha(0);
-      this.rows[row].medal.setAlpha(0);
+      for (const mark of this.rows[row].marks) mark.setAlpha(0);
     }
     this.skip.setInteractive({ useHandCursor: true });
     this.skip
@@ -83,7 +83,7 @@ export class ResultCeremony {
     this.pending = [];
     for (const { row, entry } of this.beats) {
       this.rows[row].text.setText(resultRowText(entry)).setAlpha(1).setVisible(true);
-      this.rows[row].medal.setAlpha(1);
+      for (const mark of this.rows[row].marks) mark.setAlpha(1);
     }
     this.beats = [];
     this.skip.off('pointerdown');
@@ -91,11 +91,11 @@ export class ResultCeremony {
   }
 
   private reveal(beat: Beat, winner: boolean): void {
-    const { text, medal } = this.rows[beat.row];
+    const { text, marks } = this.rows[beat.row];
     text.setText(resultRowText(beat.entry, 0)).setVisible(true);
     this.pending.push(
       this.scene.tweens.add({
-        targets: [text, medal],
+        targets: [text, ...marks],
         alpha: 1,
         duration: FADE,
         ease: 'Quad.easeOut',

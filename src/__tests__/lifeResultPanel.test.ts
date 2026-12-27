@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { Badge } from '../ui/life/badges';
 import { OverlayPanel } from '../ui/life/overlay';
 import { ResultPanel } from '../ui/life/panels/result';
 import { resultLines } from '../ui/life/panels/resultView';
@@ -30,6 +31,28 @@ function fakeCrown() {
   };
 }
 
+const STRIP_WIDTH = 40;
+
+function fakeStrip() {
+  return {
+    shown: [] as Badge[],
+    x: 0,
+    visible: false,
+    show(badges: Badge[]) {
+      this.shown = badges;
+      return badges.length === 0 ? 0 : STRIP_WIDTH;
+    },
+    setX(x: number) {
+      this.x = x;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
+}
+
 function setup(...names: string[]) {
   const fx = fakeFxScene();
   const crowns = Array.from({ length: 4 }, fakeCrown);
@@ -38,13 +61,15 @@ function setup(...names: string[]) {
   const overlay = { ...fakeOverlayParts(), dim };
   const rows = Array.from({ length: 4 }, fakeRowText);
   const medals = Array.from({ length: 4 }, fakeMedal);
+  const badges = Array.from({ length: 4 }, fakeStrip);
+  const badgeLayers = Array.from({ length: 4 }, fakeMedal);
   const best = fakeText();
   const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
   const celebration = createCelebration(fx.scene.time, confetti);
   const cue = vi.fn();
   const result = new ResultPanel(
     new OverlayPanel(fx.scene, overlay, [fakeButton(), fakeButton()]),
-    { rows, medals, best, skip: dim, crowns },
+    { rows, medals, badges, badgeLayers, best, skip: dim, crowns },
     fx.scene,
     celebration,
     { cue, reducedMotion: () => motion.reduced },
@@ -57,6 +82,8 @@ function setup(...names: string[]) {
     overlay,
     rows,
     medals,
+    badges,
+    badgeLayers,
     best,
     confetti,
     cue,
@@ -123,6 +150,22 @@ describe('ResultPanel.render', () => {
     expect(rows[0].fontSize).toBe(TYPE.caption);
   });
 
+  it('draws each row’s badges centred under it, and none for an empty row', () => {
+    const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
+    const rig = setup();
+    const state = stateOf(married, player('ひろ'));
+    const lines = resultLines(state, 0, (index) => index);
+
+    rig.result.render(lines, '');
+
+    expect(rig.badges[0]).toMatchObject({
+      shown: lines[0].entry.badges,
+      x: -STRIP_WIDTH / 2,
+      visible: true,
+    });
+    expect([rig.badges[2].visible, rig.badges[3].visible]).toEqual([false, false]);
+  });
+
   it('shows the rows outright for a result merely rendered on arrival', () => {
     const { fx, rows, result, lines } = setup('ひろ', 'さくら');
 
@@ -134,6 +177,15 @@ describe('ResultPanel.render', () => {
 });
 
 describe('the result ceremony', () => {
+  it('holds each row’s badges back until the row is revealed', () => {
+    const { fx, badgeLayers } = opened('ひろ', 'さくら');
+    expect(badgeLayers.slice(0, 2).map((layer) => layer.alpha)).toEqual([0, 0]);
+
+    runClock(fx);
+
+    expect(badgeLayers.slice(0, 2).map((layer) => layer.alpha)).toEqual([1, 1]);
+  });
+
   it('reveals the ranking from last place up to first', () => {
     const { fx, rows } = opened('ひろ', 'さくら', 'かい');
     expect(rows.slice(0, 3).every((row) => row.alpha === 0)).toBe(true);

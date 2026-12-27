@@ -77,6 +77,18 @@ describe('scenarioRoom', () => {
     },
   );
 
+  it('gives the status scenario every kind of family, mid-match', () => {
+    const players = scenarioRoom('status').state?.players ?? [];
+    const families = players.map((player) => [player.partner ?? 'none', player.children ?? 0]);
+
+    expect(families).toContainEqual(['dating', 0]);
+    expect(families).toContainEqual(['married', 0]);
+    expect(
+      families.some(([partner, children]) => partner === 'married' && Number(children) > 1),
+    ).toBe(true);
+    expect(families).toContainEqual(['none', 0]);
+  });
+
   it('gives every scenario a positive version so the scene treats it as live', () => {
     for (const name of SCENARIO_NAMES) {
       expect(scenarioRoom(name).version).toBeGreaterThan(0);

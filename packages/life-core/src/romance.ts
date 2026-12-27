@@ -212,13 +212,6 @@ export function childrenOf(player: { children?: unknown }): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
-const BADGE_CHILD_CAP = 8;
-
-export function familyBadge(partner: Partner, children: number): string {
-  const heart = partner === 'married' ? '💍' : partner === 'dating' ? '💕' : '';
-  return heart + '👶'.repeat(Math.min(childrenOf({ children }), BADGE_CHILD_CAP));
-}
-
 export const ROMANCE_GLYPHS = ROMANCE_STAGES.map((stage) =>
   Object.values(stage)
     .flat()

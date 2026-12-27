@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-
+import { besideText } from '../ui/life/badgeStrip';
+import { type Badge, familyBadges } from '../ui/life/badges';
 import { paintStatusRow, statusRows } from '../ui/life/panels/status';
 import { fakePawn, fakeText, player, room, stateOf } from './support/lifeBuilders';
 
@@ -31,13 +32,17 @@ describe('statusRows', () => {
     expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら']);
   });
 
-  it('hangs the family badge off the name', () => {
+  it('draws the family badges beside the name, not inside it', () => {
     const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
     const dating = { ...player('ひろ'), partner: 'dating' as const };
 
     const rows = statusRows(stateOf(dating, married), seated, 1);
 
-    expect(rows.map((row) => row.name)).toEqual(['▶ ひろ💕', 'さくら💍👶👶（あなた）']);
+    expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら（あなた）']);
+    expect(rows.map((row) => row.badges)).toEqual([
+      familyBadges('dating', 0),
+      familyBadges('married', 2),
+    ]);
   });
 
   it('uses the seat each player claimed', () => {
@@ -55,9 +60,48 @@ describe('statusRows', () => {
   });
 });
 
-function rowObjects() {
-  return { pawn: fakePawn(), name: fakeText(), job: fakeText(), lines: [fakeText(), fakeText()] };
+const NAME_WIDTH = 90;
+const STRIP_WIDTH = 40;
+
+function fakeBadges() {
+  return {
+    shown: [] as Badge[],
+    x: 0,
+    visible: false,
+    show(badges: Badge[]) {
+      this.shown = badges;
+      return badges.length === 0 ? 0 : STRIP_WIDTH;
+    },
+    setX(x: number) {
+      this.x = x;
+      return this;
+    },
+    setVisible(visible: boolean) {
+      this.visible = visible;
+      return this;
+    },
+  };
 }
+
+function rowObjects() {
+  const name = Object.assign(fakeText(), {
+    x: 0,
+    width: NAME_WIDTH,
+    setX(x: number) {
+      this.x = x;
+      return this;
+    },
+  });
+  return {
+    pawn: fakePawn(),
+    name,
+    job: fakeText(),
+    lines: [fakeText(), fakeText()],
+    badges: fakeBadges(),
+  };
+}
+
+const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
 
 describe('paintStatusRow', () => {
   it('fills a row in the colour and pawn of its seat', () => {
@@ -71,6 +115,26 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
+  it('sets the family badges right after the name, the pair centred', () => {
+    const objects = rowObjects();
+    const [view] = statusRows(stateOf(married), seated, null);
+
+    paintStatusRow(objects, view);
+
+    const { textX, stripX } = besideText(NAME_WIDTH, STRIP_WIDTH);
+    expect(objects.badges).toMatchObject({ shown: view.badges, x: stripX, visible: true });
+    expect(objects.name.x).toBe(textX);
+  });
+
+  it('centres a name with no badges on its own', () => {
+    const objects = rowObjects();
+    paintStatusRow(objects, statusRows(stateOf(married), seated, null)[0]);
+
+    paintStatusRow(objects, statusRows(stateOf(player('ひろ')), seated, null)[0]);
+
+    expect([objects.name.x, objects.badges.visible]).toEqual([0, false]);
+  });
+
   it('blanks and hides a row with no player', () => {
     const objects = rowObjects();
     paintStatusRow(objects, statusRows(stateOf(player('ひろ')), seated, 0)[0]);
@@ -79,6 +143,7 @@ describe('paintStatusRow', () => {
 
     expect(objects.name).toMatchObject({ text: '', visible: false });
     expect(objects.pawn.visible).toBe(false);
+    expect(objects.badges.visible).toBe(false);
     expect(objects.job).toMatchObject({ text: '', visible: false });
     expect(objects.lines.map((line) => [line.text, line.visible])).toEqual([
       ['', false],

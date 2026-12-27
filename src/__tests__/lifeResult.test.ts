@@ -5,15 +5,17 @@ import { countUpTotal, MINE_SUFFIX, type ResultRow, resultRowText } from '../ui/
 const row = (over: Partial<ResultRow> = {}): ResultRow => ({
   rank: 1,
   name: 'ひろ',
-  badges: '',
+  badges: [],
   total: 1200,
   mine: false,
   ...over,
 });
 
 describe('resultRowText', () => {
-  it('writes place, name, badges and total', () => {
-    expect(resultRowText(row({ rank: 2, badges: '💍👶' }))).toBe('2位  ひろ💍👶  1200');
+  it('writes place, name and total, leaving the badges to be drawn', () => {
+    const badges = [{ texture: 'life-icon-ring', count: 1 }];
+
+    expect(resultRowText(row({ rank: 2, badges }))).toBe('2位  ひろ  1200');
   });
 
   it('marks the reader’s own row and nobody else’s', () => {
@@ -22,10 +24,10 @@ describe('resultRowText', () => {
   });
 
   it('substitutes a count-up total without disturbing the rest of the row', () => {
-    const settled = row({ rank: 3, badges: '🏅', mine: true });
+    const settled = row({ rank: 3, mine: true });
 
-    expect(resultRowText(settled, 400)).toBe(`3位  ひろ🏅  400${MINE_SUFFIX}`);
-    expect(resultRowText(settled)).toBe(`3位  ひろ🏅  1200${MINE_SUFFIX}`);
+    expect(resultRowText(settled, 400)).toBe(`3位  ひろ  400${MINE_SUFFIX}`);
+    expect(resultRowText(settled)).toBe(`3位  ひろ  1200${MINE_SUFFIX}`);
   });
 });
 

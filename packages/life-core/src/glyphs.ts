@@ -23,7 +23,7 @@ const UI_TEXT =
   'カードつかうかうまいえらんでだれにどの目？もどる' +
   'がっをつかった→おまもりはつどうカードをひいたてもちがいっぱい' +
   STAT_KEYS.map((key) => STAT_LABELS[key]).join('') +
-  'P+-0123456789';
+  'P+-×0123456789';
 
 export const LIFE_GLYPHS =
   STAGES.map(
