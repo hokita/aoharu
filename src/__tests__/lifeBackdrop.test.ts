@@ -1,22 +1,32 @@
 import { STAGE_NAMES } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { drawBackdrop } from '../ui/lifeBackdrop';
+import { type BackdropPen, drawBackdrop } from '../ui/lifeBackdrop';
 
-function recordingScene(): { scene: unknown; calls: string[] } {
+function recordingScene() {
   const calls: string[] = [];
-  const graphics = new Proxy(
-    {},
-    {
-      get:
-        () =>
-        (...args: unknown[]) => {
-          calls.push(args.map((a) => JSON.stringify(a)).join(','));
-          return graphics;
-        },
-    },
-  );
+  const record = (...args: unknown[]) => {
+    calls.push(args.map((a) => JSON.stringify(a)).join(','));
+  };
+  const pen: BackdropPen = {
+    beginPath: record,
+    closePath: record,
+    fillCircle: record,
+    fillEllipse: record,
+    fillGradientStyle: record,
+    fillPath: record,
+    fillRect: record,
+    fillRoundedRect: record,
+    fillStyle: record,
+    fillTriangle: record,
+    lineStyle: record,
+    lineTo: record,
+    moveTo: record,
+    strokeCircle: record,
+    strokePath: record,
+    strokeRect: record,
+  };
 
-  return { scene: { add: { graphics: () => graphics } }, calls };
+  return { scene: { add: { graphics: () => pen } }, calls };
 }
 
 describe('drawBackdrop', () => {
@@ -24,8 +34,8 @@ describe('drawBackdrop', () => {
     const school = recordingScene();
     const city = recordingScene();
 
-    drawBackdrop(school.scene as Parameters<typeof drawBackdrop>[0], 0);
-    drawBackdrop(city.scene as Parameters<typeof drawBackdrop>[0], 4);
+    drawBackdrop(school.scene, 0);
+    drawBackdrop(city.scene, 4);
 
     expect(city.calls).not.toEqual(school.calls);
   });
@@ -34,8 +44,8 @@ describe('drawBackdrop', () => {
     const first = recordingScene();
     const second = recordingScene();
 
-    drawBackdrop(first.scene as Parameters<typeof drawBackdrop>[0], 4);
-    drawBackdrop(second.scene as Parameters<typeof drawBackdrop>[0], 4);
+    drawBackdrop(first.scene, 4);
+    drawBackdrop(second.scene, 4);
 
     expect(second.calls).toEqual(first.calls);
   });
@@ -44,7 +54,7 @@ describe('drawBackdrop', () => {
     for (let stage = 0; stage < STAGE_NAMES.length; stage++) {
       const { scene, calls } = recordingScene();
 
-      drawBackdrop(scene as Parameters<typeof drawBackdrop>[0], stage);
+      drawBackdrop(scene, stage);
 
       expect(calls.length).toBeGreaterThan(0);
     }
