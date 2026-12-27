@@ -1,6 +1,5 @@
+import { buyPrice } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { buyPrice } from '../core/life/cards';
 import { type HandItem, handView } from '../ui/life/panels/handView';
 import { player, stateOf } from './support/lifeBuilders';
 

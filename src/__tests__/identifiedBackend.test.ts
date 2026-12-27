@@ -1,5 +1,5 @@
+import { claimSeat, createRoom } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-import { claimSeat, createRoom } from '../core/life/room';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession } from '../net/roomSession';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';

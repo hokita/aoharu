@@ -1,6 +1,5 @@
+import { STAGE_NAMES, TIERS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { STAGE_NAMES, TIERS } from '../core/life/board';
 import {
   MAX_TEXT_LENGTH,
   parsePending,

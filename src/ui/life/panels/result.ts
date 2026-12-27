@@ -1,6 +1,5 @@
+import { SEAT_COUNT } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { SEAT_COUNT } from '../../../core/life/room';
 import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
 import { addPressEffect, fitFontSize, makeButton } from '../../lifeChrome';

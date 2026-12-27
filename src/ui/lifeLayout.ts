@@ -1,4 +1,4 @@
-import { STAGE_LENGTH } from '../core/life/board';
+import { STAGE_LENGTH } from '@aoharu/life-core';
 import { WIDTH } from '../gameConfig';
 
 export interface Point {

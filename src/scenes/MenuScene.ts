@@ -1,7 +1,6 @@
+import { type Entry, glyphsOf } from '@aoharu/life-core';
 import Phaser from 'phaser';
-
 import { isDebug } from '../core/debug';
-import { type Entry, glyphsOf } from '../core/leaderboard';
 import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { GAMES, type GameEntry, visibleGames } from '../games';

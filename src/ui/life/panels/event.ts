@@ -1,7 +1,6 @@
+import type { LifeEvent, Tier } from '@aoharu/life-core';
+import { isGain, STAT_KEYS, STAT_LABELS, type Stats, statLines } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import type { LifeEvent, Tier } from '../../../core/life/board';
-import { isGain, STAT_KEYS, STAT_LABELS, type Stats, statLines } from '../../../core/life/stats';
 import { WIDTH } from '../../../gameConfig';
 import { type Repaintable, repaintText } from '../../fontReady';
 import { addPressEffect, DAY_INK_CSS, makeButton, type OverlayTweens } from '../../lifeChrome';

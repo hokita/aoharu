@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   applyEffects,
   MAX_STAT_MAGNITUDE,
@@ -9,7 +7,8 @@ import {
   type Stats,
   score,
   statLines,
-} from '../core/life/stats';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 describe('STAT_KEYS', () => {
   it('is the six stats a run is scored on', () => {

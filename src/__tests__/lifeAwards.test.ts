@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   AWARD_BADGE_CAP,
   AWARD_BONUS,
@@ -8,8 +6,10 @@ import {
   awardBadge,
   awardsOf,
   MORE_AWARDS,
-} from '../core/life/awards';
-import { START_STATS, type Stats } from '../core/life/stats';
+  START_STATS,
+  type Stats,
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 interface Contender {
   stats: Stats;

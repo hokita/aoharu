@@ -1,7 +1,5 @@
+import type { LifeState, Room } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import type { Room } from '../core/life/room';
-import type { LifeState } from '../core/life/state';
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
@@ -23,7 +21,7 @@ vi.mock('../ui/lifeTextures', () => ({
 }));
 
 const { LifeLobbyScene } = await import('../scenes/LifeLobbyScene');
-const { claimSeat, createRoom, startMatch } = await import('../core/life/room');
+const { claimSeat, createRoom, startMatch } = await import('@aoharu/life-core');
 
 function fakeScene() {
   return {

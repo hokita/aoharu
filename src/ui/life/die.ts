@@ -1,6 +1,6 @@
+import { rollRoulette } from '@aoharu/life-core';
 import { DIE_LAND, THROW, TICK } from '../../audio/lifeSfx';
 import type { ToneSpec } from '../../audio/sfx';
-import { rollRoulette } from '../../core/life/state';
 import { type ThrowPose, TUMBLE_FLOOR_MS, throwPose } from '../lifeDice';
 import { dieIcon } from '../lifeTheme';
 import type { FxShape, FxSprite, FxTime, FxTweens, Removable } from './fxScene';

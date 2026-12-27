@@ -1,8 +1,14 @@
+import type { LifeEvent, Square } from '@aoharu/life-core';
+import {
+  createLife,
+  type LifeState,
+  parseEvent,
+  parseTurnLog,
+  reduce,
+  type TurnLog,
+} from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
-import type { LifeEvent, Square } from '../core/life/board';
-import { parseEvent, parseTurnLog } from '../core/life/parse';
-import { createLife, type LifeState, reduce, type TurnLog } from '../core/life/state';
 import {
   boardButtons,
   dealtTier,

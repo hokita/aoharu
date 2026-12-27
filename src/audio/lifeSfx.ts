@@ -1,4 +1,4 @@
-import type { Tier } from '../core/life/board';
+import type { Tier } from '@aoharu/life-core';
 import type { ToneSpec } from './sfx';
 
 export const TICK: ToneSpec[] = [

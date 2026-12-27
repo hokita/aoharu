@@ -1,6 +1,5 @@
+import { SEAT_COUNT } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { SEAT_COUNT } from '../core/life/room';
 import { CARD_STRESS_WARN, CARD_STRESS_WARN_HEX } from '../ui/life/layout';
 import { ACCENT_TEXT_CSS, DIM_COLOR, GAIN, LOSS, PANEL_ALPHA } from '../ui/life/panelStyle';
 import {

@@ -1,10 +1,6 @@
+import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-
 import { isDebug } from './core/debug';
-import { LIFE_GLYPHS } from './core/life/board';
-import { EXAM_GLYPHS } from './core/life/exam';
-import { JOB_GLYPHS } from './core/life/jobs';
-import { ROMANCE_GLYPHS } from './core/life/romance';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
 import {

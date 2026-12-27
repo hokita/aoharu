@@ -1,8 +1,7 @@
+import { canUseCards, isRenderable, mustChoose, mustExam, revealStep } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
 import { HARNESS_CLIENT_ID, scenarioRoom } from '../../tools/harness/scenarios';
-import { canUseCards, isRenderable } from '../core/life/room';
-import { mustChoose, mustExam, revealStep } from '../core/life/state';
 
 describe('scenarioRoom', () => {
   it('seats three players in the lobby', () => {

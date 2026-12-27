@@ -1,4 +1,4 @@
-import type { Tier } from '../core/life/board';
+import type { Tier } from '@aoharu/life-core';
 
 export interface Draft {
   text: string;

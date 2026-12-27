@@ -14,9 +14,11 @@
     "test": "vitest run",
     "test:emulator": "vitest run --config vitest.emulator.config.ts",
     "harness": "vite --config tools/harness/vite.config.ts",
-    "shots": "node tools/harness/shots.ts"
+    "shots": "node tools/harness/shots.ts",
+    "check:functions-bundle": "bash scripts/check-functions-bundle.sh"
   },
   "dependencies": {
+    "@aoharu/life-core": "workspace:*",
     "firebase": "^12.18.0",
     "phaser": "^3.80.0"
   },

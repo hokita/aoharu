@@ -1,5 +1,5 @@
-import { createRoom, playerIndexOf, type Room, seatOfPlayer } from '../../../core/life/room';
-import type { LifeState, Player } from '../../../core/life/state';
+import type { LifeState, Player } from '@aoharu/life-core';
+import { createRoom, playerIndexOf, type Room, seatOfPlayer } from '@aoharu/life-core';
 
 export interface Seating {
   readonly room: Room;

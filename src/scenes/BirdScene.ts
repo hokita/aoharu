@@ -1,9 +1,3 @@
-import Phaser from 'phaser';
-import { playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
-import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-import { intersects, type Rect } from '../core/collision';
-import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
-import { saveBest } from '../core/highScore';
 import {
   BIRD_GAME_KEY,
   type Entry,
@@ -11,7 +5,13 @@ import {
   highlightIndexOf,
   type Submission,
   submissionFor,
-} from '../core/leaderboard';
+} from '@aoharu/life-core';
+import Phaser from 'phaser';
+import { playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
+import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
+import { intersects, type Rect } from '../core/collision';
+import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
+import { saveBest } from '../core/highScore';
 import {
   createPipes,
   type PipesState,

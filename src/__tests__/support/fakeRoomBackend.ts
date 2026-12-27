@@ -1,6 +1,5 @@
+import type { Room } from '@aoharu/life-core';
 import { vi } from 'vitest';
-
-import type { Room } from '../../core/life/room';
 import type { RoomBackend, SessionClock } from '../../net/roomSession';
 
 export function fakeClock(start = 0) {

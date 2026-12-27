@@ -1,8 +1,14 @@
+import {
+  cardById,
+  GOAL_INDEX,
+  type LifeState,
+  revealStep,
+  STAGE_NAMES,
+  STAGES,
+  STAT_LABELS,
+  type TurnLog,
+} from '@aoharu/life-core';
 import { CARD, GOAL_FANFARE, HOP, LAND, PAYDAY, SHIELD } from '../../../audio/lifeSfx';
-import { GOAL_INDEX, STAGE_NAMES, STAGES } from '../../../core/life/board';
-import { cardById } from '../../../core/life/cards';
-import { type LifeState, revealStep, type TurnLog } from '../../../core/life/state';
-import { STAT_LABELS } from '../../../core/life/stats';
 import { dealtTier, eventCue, signed } from '../../lifeEvent';
 import { tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
 import type { FxTweens } from '../fxScene';

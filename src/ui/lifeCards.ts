@@ -1,5 +1,12 @@
-import { buyPrice, type CardKind, cardById, handOf } from '../core/life/cards';
-import { canBuy, cardPlayable, type LifeState } from '../core/life/state';
+import {
+  buyPrice,
+  type CardKind,
+  canBuy,
+  cardById,
+  cardPlayable,
+  handOf,
+  type LifeState,
+} from '@aoharu/life-core';
 
 export interface HandRow {
   id: string;

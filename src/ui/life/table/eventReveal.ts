@@ -1,5 +1,4 @@
-import { STAGES } from '../../../core/life/board';
-import { type LifeState, revealStep, type TurnLog } from '../../../core/life/state';
+import { type LifeState, revealStep, STAGES, type TurnLog } from '@aoharu/life-core';
 import { dealtTier, eventPanel, luckDowngraded, type TapPhase } from '../../lifeEvent';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import type { EventPanel } from '../panels/event';

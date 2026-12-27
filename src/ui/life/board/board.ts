@@ -1,8 +1,6 @@
+import type { LifeState } from '@aoharu/life-core';
+import { GOAL_INDEX, SEAT_COUNT, type Square, STAGE_LENGTH, STAGES } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { GOAL_INDEX, type Square, STAGE_LENGTH, STAGES } from '../../../core/life/board';
-import { SEAT_COUNT } from '../../../core/life/room';
-import type { LifeState } from '../../../core/life/state';
 import { ACCENT, drawBackdrop } from '../../lifeChrome';
 import { PAWN_ORIGIN_X, PAWN_ORIGIN_Y, tileAngle, tileCenter, tokenCenter } from '../../lifeLayout';
 import { PAWN_TEXTURES, YOU_RING_ENDPOINT_SCALE, YOU_RING_TEXTURES } from '../../lifeTextures';

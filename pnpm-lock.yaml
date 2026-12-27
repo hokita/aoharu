@@ -11,6 +11,9 @@ importers:
 
   .:
     dependencies:
+      '@aoharu/life-core':
+        specifier: workspace:*
+        version: link:packages/life-core
       firebase:
         specifier: ^12.18.0
         version: 12.18.0
@@ -52,9 +55,14 @@ importers:
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+
+  packages/life-core: {}
 
 packages:
 

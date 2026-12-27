@@ -1,6 +1,5 @@
+import { createRoom, type Room } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { createRoom, type Room } from '../core/life/room';
 import { COMMIT_STALLED_MS, createRoomSession } from '../net/roomSession';
 import { tableStalled } from '../ui/lifeStall';
 import { fakeBackend, fakeClock, settle } from './support/fakeRoomBackend';

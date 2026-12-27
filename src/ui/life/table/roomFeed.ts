@@ -1,5 +1,5 @@
-import { isRenderable, type Room } from '../../../core/life/room';
-import type { LifeState } from '../../../core/life/state';
+import type { LifeState } from '@aoharu/life-core';
+import { isRenderable, type Room } from '@aoharu/life-core';
 import { ensureGlyphs } from '../../fontReady';
 import type { Header } from '../hud/header';
 import type { EventReveal } from './eventReveal';

@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   clampFieldValue,
   type Entry,
@@ -9,7 +7,8 @@ import {
   qualifies,
   sanitizeName,
   trimToCodePoints,
-} from '../core/leaderboard';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 const e = (name: string, score: number): Entry => ({ name, score, at: 0 });
 

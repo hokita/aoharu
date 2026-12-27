@@ -1,8 +1,15 @@
-import { STAGE_NAMES, STALLED_SUFFIX, STRESS_LIMIT } from '../../../core/life/board';
-import { EXAM_SUFFIX, UNIVERSITY_STAGE } from '../../../core/life/exam';
-import { CHOOSING_SUFFIX, jobById } from '../../../core/life/jobs';
-import { type LifeState, mustChoose } from '../../../core/life/state';
-import type { Stats } from '../../../core/life/stats';
+import type { Stats } from '@aoharu/life-core';
+import {
+  CHOOSING_SUFFIX,
+  EXAM_SUFFIX,
+  jobById,
+  type LifeState,
+  mustChoose,
+  STAGE_NAMES,
+  STALLED_SUFFIX,
+  STRESS_LIMIT,
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
 
 const LARGE = 20;
 const SMALL = 14;

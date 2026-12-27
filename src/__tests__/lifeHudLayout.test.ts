@@ -1,6 +1,5 @@
+import { GOAL_INDEX } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { GOAL_INDEX } from '../core/life/board';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { DIE_SHADOW_DROP, DIE_SIZE, DIE_X, DIE_Y } from '../ui/life/die';
 import { CARD_HEIGHT, CARD_Y, SPIN_BUTTON_Y, TURN_BUTTON_HEIGHT } from '../ui/life/layout';

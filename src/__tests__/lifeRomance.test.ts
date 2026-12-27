@@ -1,20 +1,22 @@
-import { describe, expect, it } from 'vitest';
-
-import { STAGES, TIERS } from '../core/life/board';
-import { JOBS } from '../core/life/jobs';
 import {
+  applyEffects,
   CHILD_BONUS,
   childrenOf,
   familyBadge,
   heartPool,
+  JOBS,
   partnerOf,
   ROMANCE_GLYPHS,
   ROMANCE_STAGES,
   type RomanceEvent,
   romanceMoment,
   romancePool,
-} from '../core/life/romance';
-import { applyEffects, START_STATS, score } from '../core/life/stats';
+  STAGES,
+  START_STATS,
+  score,
+  TIERS,
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 
 const allEvents: RomanceEvent[] = ROMANCE_STAGES.flatMap((stage) =>
   TIERS.flatMap((tier) => stage[tier]),

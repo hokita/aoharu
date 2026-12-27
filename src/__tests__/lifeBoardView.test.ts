@@ -1,7 +1,5 @@
+import { GOAL_INDEX, JOB_STAGE, STAGES } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { GOAL_INDEX, STAGES } from '../core/life/board';
-import { JOB_STAGE } from '../core/life/jobs';
 import { Board } from '../ui/life/board/board';
 import { tileAngle, tileCenter, tokenCenter } from '../ui/lifeLayout';
 import {

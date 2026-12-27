@@ -1,16 +1,19 @@
-import { UNIVERSITY_STAGE } from '../../core/life/exam';
-import { JOB_STAGE } from '../../core/life/jobs';
-import { parseLifeState, parsePlayer, parseRoom, parseTurnLog } from '../../core/life/parse';
+import type { LifeState, Player, TurnLog } from '@aoharu/life-core';
 import {
   applySpin,
   claimSeat,
   createRoom,
+  JOB_STAGE,
+  parseLifeState,
+  parsePlayer,
+  parseRoom,
+  parseTurnLog,
   type Room,
   SEAT_LABELS,
+  START_STATS,
   startMatch,
-} from '../../core/life/room';
-import type { LifeState, Player, TurnLog } from '../../core/life/state';
-import { START_STATS } from '../../core/life/stats';
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
 
 export function player(name: string, stats = START_STATS): Player {
   return {

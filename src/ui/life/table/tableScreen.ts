@@ -1,4 +1,4 @@
-import { type LifeState, revealStep } from '../../../core/life/state';
+import { type LifeState, revealStep } from '@aoharu/life-core';
 import { tableStalled } from '../../lifeStall';
 import type { Header } from '../hud/header';
 import { stageTitle, statCardView, turnBanner } from '../hud/hudView';

@@ -1,34 +1,44 @@
-import { describe, expect, it } from 'vitest';
-import { downgradeTier, drawEvent, GOAL_INDEX, STAGES, STRESS_LIMIT } from '../core/life/board';
 import {
+  applyEffects,
   billAmount,
   buyPrice,
   CARDS,
-  cardById,
-  drawCard,
-  HAND_CAP,
-  MAX_ROLL_DELTA,
-  stressAmount,
-} from '../core/life/cards';
-import { examRequiredRoll, UNIVERSITY_STAGE } from '../core/life/exam';
-import { drawJobEvent, JOB_STAGE, type Job, jobById } from '../core/life/jobs';
-import { heartPool, romancePool } from '../core/life/romance';
-import { isRenderable, type Room } from '../core/life/room';
-import {
   canBuy,
   canPlay,
+  cardById,
   createLife,
+  downgradeTier,
+  drawCard,
+  drawEvent,
+  drawJobEvent,
+  examRequiredRoll,
+  GOAL_INDEX,
+  HAND_CAP,
+  heartPool,
+  isRenderable,
+  JOB_STAGE,
+  type Job,
+  jobById,
   type LifeState,
+  MAX_ROLL_DELTA,
+  MAX_STAT_MAGNITUDE,
   mustChoose,
   mustExam,
   type Player,
   ROULETTE_MAX,
+  type Room,
   reduce,
   revealStep,
   rollRoulette,
+  romancePool,
   SEQ_CEILING,
-} from '../core/life/state';
-import { applyEffects, MAX_STAT_MAGNITUDE, START_STATS } from '../core/life/stats';
+  STAGES,
+  START_STATS,
+  STRESS_LIMIT,
+  stressAmount,
+  UNIVERSITY_STAGE,
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 import { parsedLog, parsedPlayer, parsedState } from './support/roomFixtures';
 
 function roomFor(state: LifeState): Room {

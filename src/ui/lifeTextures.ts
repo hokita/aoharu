@@ -1,6 +1,5 @@
+import { TIERS, type Tier } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { TIERS, type Tier } from '../core/life/board';
 import {
   FEET_UNITS,
   HEAD_CENTER_UNITS,

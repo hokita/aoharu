@@ -1,5 +1,5 @@
-import { clampFieldValue } from '../core/leaderboard';
-import type { Tier } from '../core/life/board';
+import type { Tier } from '@aoharu/life-core';
+import { clampFieldValue } from '@aoharu/life-core';
 import {
   MAX_TEXT_LENGTH,
   type PendingSubmission,

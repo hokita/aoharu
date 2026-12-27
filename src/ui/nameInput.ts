@@ -1,4 +1,4 @@
-import { clampFieldValue, sanitizeName } from '../core/leaderboard';
+import { clampFieldValue, sanitizeName } from '@aoharu/life-core';
 
 const FONT = '"Zen Maru Gothic", sans-serif';
 

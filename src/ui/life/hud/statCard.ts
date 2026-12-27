@@ -1,6 +1,5 @@
+import { STAT_KEYS, STAT_LABELS, type StatKey } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { STAT_KEYS, STAT_LABELS, type StatKey } from '../../../core/life/stats';
 import { DAY_INK, DAY_INK_CSS } from '../../lifeChrome';
 import { ensureRoundedRect } from '../../lifeTextures';
 import { STAT_ICONS } from '../../lifeTheme';

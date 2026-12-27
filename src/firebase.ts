@@ -1,3 +1,5 @@
+import type { Room } from '@aoharu/life-core';
+import { type Entry, parseEntries, parseRoom } from '@aoharu/life-core';
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
@@ -13,11 +15,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
-
 import { uidSource } from './auth';
-import { type Entry, parseEntries } from './core/leaderboard';
-import { parseRoom } from './core/life/parse';
-import type { Room } from './core/life/room';
 import type { Suggestion } from './core/suggestion';
 import type { RoomBackend } from './net/roomSession';
 

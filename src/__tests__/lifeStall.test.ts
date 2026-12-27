@@ -22,7 +22,7 @@ vi.mock('../ui/fontReady', () => ({
   repaintText: vi.fn(),
 }));
 
-const { createLife } = await import('../core/life/state');
+const { createLife } = await import('@aoharu/life-core');
 
 function stalled(over: Partial<TableState> = {}): TableState {
   return {

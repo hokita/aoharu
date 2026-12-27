@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import {
+  applyEffects,
+  CARDS,
   downgradeTier,
   drawEvent,
   GOAL_INDEX,
@@ -7,12 +8,15 @@ import {
   STAGE_LENGTH,
   STAGE_NAMES,
   STAGES,
+  START_STATS,
+  STAT_KEYS,
+  STAT_LABELS,
   type Stage,
+  score,
   TIERS,
   type Tier,
-} from '../core/life/board';
-import { CARDS } from '../core/life/cards';
-import { applyEffects, START_STATS, STAT_KEYS, STAT_LABELS, score } from '../core/life/stats';
+} from '@aoharu/life-core';
+import { describe, expect, it } from 'vitest';
 import { GAMES } from '../games';
 import { spinControl } from '../ui/lifeDice';
 import { STRESS_NOTE } from '../ui/lifeEvent';

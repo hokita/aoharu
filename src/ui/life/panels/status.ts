@@ -1,10 +1,16 @@
+import type { LifeState } from '@aoharu/life-core';
+import {
+  childrenOf,
+  familyBadge,
+  jobById,
+  partnerOf,
+  type Room,
+  SEAT_COUNT,
+  STAT_KEYS,
+  STAT_LABELS,
+  seatOfPlayer,
+} from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { jobById } from '../../../core/life/jobs';
-import { childrenOf, familyBadge, partnerOf } from '../../../core/life/romance';
-import { type Room, SEAT_COUNT, seatOfPlayer } from '../../../core/life/room';
-import type { LifeState } from '../../../core/life/state';
-import { STAT_KEYS, STAT_LABELS } from '../../../core/life/stats';
 import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
 import { addPressEffect, makeButton } from '../../lifeChrome';

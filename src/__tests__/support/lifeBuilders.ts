@@ -1,7 +1,6 @@
+import type { LifeState, Player, Room } from '@aoharu/life-core';
+import { START_STATS } from '@aoharu/life-core';
 import { vi } from 'vitest';
-import type { Room } from '../../core/life/room';
-import type { LifeState, Player } from '../../core/life/state';
-import { START_STATS } from '../../core/life/stats';
 import { SideButton } from '../../ui/life/controls/turnControls';
 import { FakeSprite } from './fakeFxScene';
 

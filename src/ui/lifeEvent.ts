@@ -1,9 +1,7 @@
+import type { LifeEvent, RevealStep, Square, Tier, TurnLog } from '@aoharu/life-core';
+import { romanceMoment, STAT_KEYS, STAT_LABELS } from '@aoharu/life-core';
 import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
 import type { ToneSpec } from '../audio/sfx';
-import type { LifeEvent, Square, Tier } from '../core/life/board';
-import { romanceMoment } from '../core/life/romance';
-import type { RevealStep, TurnLog } from '../core/life/state';
-import { STAT_KEYS, STAT_LABELS } from '../core/life/stats';
 
 export function signed(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta);

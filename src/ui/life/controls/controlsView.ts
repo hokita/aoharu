@@ -1,6 +1,5 @@
-import { REST_STRESS_MIN } from '../../../core/life/board';
-import { handOf } from '../../../core/life/cards';
-import type { Player } from '../../../core/life/state';
+import type { Player } from '@aoharu/life-core';
+import { handOf, REST_STRESS_MIN } from '@aoharu/life-core';
 import type { SpinMode } from '../../lifeDice';
 
 export interface TableGate {

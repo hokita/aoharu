@@ -1,6 +1,5 @@
+import { applyEffects, START_STATS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-
-import { applyEffects, START_STATS } from '../core/life/stats';
 import { OverlayPanel } from '../ui/life/overlay';
 import { GAIN, LOSS } from '../ui/life/panelStyle';
 import { EventPanel } from '../ui/life/panels/event';

@@ -1,7 +1,6 @@
+import type { Room } from '@aoharu/life-core';
+import { createLife, type LifeState } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { Room } from '../core/life/room';
-import { createLife, type LifeState } from '../core/life/state';
 import { createTable } from '../ui/life/table/lifeTable';
 import { RoomFeed } from '../ui/life/table/roomFeed';
 import { idleFeed } from './support/fakeTable';

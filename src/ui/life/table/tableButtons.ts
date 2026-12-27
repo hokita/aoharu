@@ -1,4 +1,4 @@
-import { canRestNow, canUseCards, isMyTurn } from '../../../core/life/room';
+import { canRestNow, canUseCards, isMyTurn } from '@aoharu/life-core';
 import type { SpinMode } from '../../lifeDice';
 import {
   cardsButtonView,

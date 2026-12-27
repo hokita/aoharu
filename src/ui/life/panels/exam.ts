@@ -1,6 +1,5 @@
+import { EXAM_THROW_LABEL, EXAM_TITLE } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-
-import { EXAM_THROW_LABEL, EXAM_TITLE } from '../../../core/life/exam';
 import { WIDTH } from '../../../gameConfig';
 import { type Repaintable, repaintText } from '../../fontReady';
 import { addPressEffect, makeButton } from '../../lifeChrome';

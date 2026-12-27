@@ -1,5 +1,3 @@
-import Phaser from 'phaser';
-
 import {
   canStart,
   claimSeat,
@@ -13,7 +11,8 @@ import {
   SEAT_LABELS,
   seatOf,
   startMatch,
-} from '../core/life/room';
+} from '@aoharu/life-core';
+import Phaser from 'phaser';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { currentUid, roomBackend } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';

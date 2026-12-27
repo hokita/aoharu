@@ -1,6 +1,5 @@
+import { STAGE_NAMES } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { STAGE_NAMES } from '../core/life/board';
 import { DIM_ALPHA, drawBackdrop, fitFontSize, popIn, restOverlay } from '../ui/lifeChrome';
 
 function fakeOverlayPiece() {

@@ -1,5 +1,4 @@
-import type { Entry } from '../../src/core/leaderboard';
-import type { Room } from '../../src/core/life/room';
+import type { Entry, Room } from '@aoharu/life-core';
 import type * as Real from '../../src/firebase';
 import { parseScenarioName } from './scenarioNames';
 import { HARNESS_CLIENT_ID, scenarioRoom } from './scenarios';

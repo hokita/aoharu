@@ -1,7 +1,5 @@
+import { REST_STRESS_MIN, START_STATS } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
-import { REST_STRESS_MIN } from '../core/life/board';
-import { START_STATS } from '../core/life/stats';
 import {
   cardsButtonView,
   restButtonView,

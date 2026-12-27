@@ -1,15 +1,19 @@
-import { canChoose, JOBS } from '../../src/core/life/jobs';
 import {
   applyAdvance,
   applyChoose,
   applyExam,
   applySpin,
+  canChoose,
   claimSeat,
   createRoom,
+  JOBS,
+  type LifeState,
+  mustChoose,
+  mustExam,
   type Room,
+  revealStep,
   startMatch,
-} from '../../src/core/life/room';
-import { type LifeState, mustChoose, mustExam, revealStep } from '../../src/core/life/state';
+} from '@aoharu/life-core';
 
 import type { ScenarioName } from './scenarioNames';
 
