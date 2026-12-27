@@ -162,7 +162,7 @@ describe('advanceEvent, when the write never lands', () => {
 
     scene.tumble.start();
     scene.actions.spinPressed();
-    expect(scene.spin.mode).toBe('disabled');
+    expect(scene.spin.mode).toBe('waiting');
     await settle();
 
     expect(scene.spin.mode).toBe('throw');

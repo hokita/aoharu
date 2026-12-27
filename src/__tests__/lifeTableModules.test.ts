@@ -95,6 +95,16 @@ describe('TurnActions', () => {
     expect(parts.session.commitOrRestore).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the throw as on its way until the server answers', () => {
+    const { parts, actions } = actionsAt(tableAt(twoPlayers()));
+
+    actions.spinPressed();
+    actions.spinPressed();
+
+    expect(parts.buttons.setSpinMode).toHaveBeenLastCalledWith('waiting');
+    expect(parts.session.commitOrRestore).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the カード panel only on a board that is not halted', () => {
     const live = actionsAt(tableAt(tired()));
     const halted = actionsAt({ ...tableAt(tired()), halted: true });

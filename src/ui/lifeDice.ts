@@ -1,4 +1,4 @@
-export type SpinMode = 'disabled' | 'roll' | 'throw';
+export type SpinMode = 'disabled' | 'roll' | 'throw' | 'waiting';
 
 export interface SpinControl {
   label: string;
@@ -14,6 +14,8 @@ export function spinControl(mode: SpinMode): SpinControl {
       return { label: 'サイコロを振る', style: 'primary', enabled: true };
     case 'throw':
       return { label: 'なげる！', style: 'primary', enabled: true };
+    case 'waiting':
+      return { label: 'なげています…', style: 'disabled', enabled: false };
   }
 }
 
