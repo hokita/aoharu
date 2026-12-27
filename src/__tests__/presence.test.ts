@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type PresencePort, type StatusChange, trackPresence } from '../net/presence';
 
-function fakePort(hold: Partial<Record<'bump' | 'arm', Promise<void>>> = {}) {
+function fakePort(hold: Partial<Record<'bump' | 'arm' | 'write', Promise<void>>> = {}) {
   const log: string[] = [];
   let listener: ((up: boolean) => void) | null = null;
   let made = 0;
@@ -32,6 +32,7 @@ function fakePort(hold: Partial<Record<'bump' | 'arm', Promise<void>>> = {}) {
     },
     write: async (change) => {
       log.push(`write ${show(change)}`);
+      if (change.present) await hold.write;
     },
   };
   return {
@@ -43,6 +44,17 @@ function fakePort(hold: Partial<Record<'bump' | 'arm', Promise<void>>> = {}) {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function onlineAfter(log: string[]): string[] {
+  const online = new Set<string>();
+  for (const line of log) {
+    if (!line.startsWith('write ')) continue;
+    const change: StatusChange = JSON.parse(line.slice('write '.length));
+    if (change.present) online.add(change.connection);
+    else online.delete(change.connection);
+  }
+  return [...online];
+}
 
 function gate() {
   let open = () => {};
@@ -82,6 +94,7 @@ describe('trackPresence', () => {
     trackPresence(fake.port);
 
     fake.connected(true);
+    await settle();
     fake.connected(false);
     fake.connected(true);
     await settle();
@@ -137,6 +150,41 @@ describe('trackPresence', () => {
       'cancel',
       'write {"connection":"conn1","present":false}',
     ]);
+  });
+
+  it('leaves nothing online when the transport dropped during the seq bump and came back', async () => {
+    const bump = gate();
+    const fake = fakePort({ bump: bump.opened });
+    const stop = trackPresence(fake.port);
+    fake.connected(true);
+    fake.connected(false);
+    fake.connected(true);
+    bump.open();
+    await settle();
+    expect(onlineAfter(fake.log)).toEqual(['conn2']);
+
+    stop();
+    await settle();
+
+    expect(onlineAfter(fake.log)).toEqual([]);
+  });
+
+  it('takes back a connection announced by a transport session that has since ended', async () => {
+    const write = gate();
+    const fake = fakePort({ write: write.opened });
+    const stop = trackPresence(fake.port);
+    fake.connected(true);
+    await settle();
+    fake.connected(false);
+    fake.connected(true);
+    write.open();
+    await settle();
+    expect(onlineAfter(fake.log)).toEqual(['conn2']);
+
+    stop();
+    await settle();
+
+    expect(onlineAfter(fake.log)).toEqual([]);
   });
 
   it('writes nothing on stop when it never connected', async () => {

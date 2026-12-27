@@ -16,37 +16,54 @@ export function statusUpdate(change: StatusChange, bump: object): Record<string,
   return { [`connections/${change.connection}`]: change.present ? true : null, seq: bump };
 }
 
-async function connect(
-  port: PresencePort,
-  connection: string,
-  stopped: () => boolean,
-): Promise<string | null> {
-  await port.bumpSeq();
-  if (stopped()) return null;
-  await port.armDisconnect({ connection, present: false });
-  if (stopped()) return connection;
-  await port.write({ connection, present: true });
-  return connection;
+interface Tracker {
+  port: PresencePort;
+  held: Set<string>;
+  stopped: boolean;
 }
 
-async function disconnect(port: PresencePort, setup: Promise<string | null>): Promise<void> {
-  const connection = await setup;
-  if (connection === null) return;
-  await port.cancelDisconnect();
+async function connect(tracker: Tracker, connection: string, live: () => boolean): Promise<void> {
+  const { port, held } = tracker;
+  await port.bumpSeq();
+  if (!live()) return;
+  held.add(connection);
+  await port.armDisconnect({ connection, present: false });
+  if (live()) await port.write({ connection, present: true });
+  if (live() || tracker.stopped) return;
+  held.delete(connection);
   await port.write({ connection, present: false });
 }
 
+async function releaseAll(tracker: Tracker, setups: Promise<void>[]): Promise<void> {
+  await Promise.allSettled(setups);
+  if (tracker.held.size === 0) return;
+  await tracker.port.cancelDisconnect();
+  for (const connection of tracker.held) {
+    await tracker.port.write({ connection, present: false });
+  }
+  tracker.held.clear();
+}
+
 export function trackPresence(port: PresencePort): () => void {
-  let stopped = false;
-  let setup: Promise<string | null> = Promise.resolve(null);
+  const tracker: Tracker = { port, held: new Set(), stopped: false };
+  const setups = new Set<Promise<void>>();
+  let session = 0;
   const unwatch = port.watchConnected((up) => {
-    if (!up || stopped) return;
-    setup = connect(port, port.newConnectionId(), () => stopped);
+    session += 1;
+    if (!up || tracker.stopped) return;
+    const mine = session;
+    const setup = connect(
+      tracker,
+      port.newConnectionId(),
+      () => !tracker.stopped && session === mine,
+    );
+    setups.add(setup);
+    void setup.finally(() => setups.delete(setup));
   });
   return () => {
-    stopped = true;
+    tracker.stopped = true;
     unwatch();
-    void disconnect(port, setup);
+    void releaseAll(tracker, [...setups]);
   };
 }
 
