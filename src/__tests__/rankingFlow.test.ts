@@ -1,10 +1,13 @@
 import type { Entry } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StartedRun } from '../firebase';
+import { RankingFlow } from '../ui/birdRanking';
 
 const submitScoreOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
 const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
+const ensureGlyphs = vi.hoisted(() => vi.fn());
 
 vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
@@ -12,124 +15,161 @@ vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
   savePlayerName: (name: string) => playerName.saved.push(name),
 }));
-vi.mock('../ui/fontReady', () => ({ ensureGlyphs: () => Promise.resolve() }));
-vi.mock('phaser', () => ({ default: { Scene: class {} } }));
-
-const { BirdScene } = await import('../scenes/BirdScene');
+vi.mock('../ui/fontReady', () => ({ ensureGlyphs }));
 
 const entry = (name: string, score: number): Entry => ({ name, score, at: 0 });
+const token = { uid: 'me', runId: 'run-1' };
+const always = () => true;
 
-function fakeScene(board: Entry[]) {
-  return {
-    phase: 'gameOver',
-    runId: 1,
-    topPromise: Promise.resolve(board),
-    runs: { current: () => Promise.resolve({ uid: 'me', runId: 'run-1' }) },
-    sys: { isActive: () => true },
-    panel: { render: vi.fn(), status: vi.fn() },
-    stillCurrent: BirdScene.prototype['stillCurrent'],
-    runRankingFlow: BirdScene.prototype['runRankingFlow'],
-    armBoardFetch: BirdScene.prototype['armBoardFetch'],
-  };
+function rejected(): Promise<Entry[]> {
+  const failed = Promise.reject(new Error('offline'));
+  failed.catch(() => {});
+  return failed;
+}
+
+function flowOver(board: Promise<Entry[]>, current: () => Promise<StartedRun> = async () => token) {
+  fetchTop.mockReturnValueOnce(board);
+  const view = { render: vi.fn(), status: vi.fn() };
+  return { flow: new RankingFlow(view, { current }), view };
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  ensureGlyphs.mockResolvedValue(undefined);
   playerName.stored = '';
   playerName.saved = [];
 });
 
-describe('runRankingFlow submit caching', () => {
-  it('caches the submitted board when the run is still current', async () => {
-    const scene = fakeScene([]);
+describe('RankingFlow submit caching', () => {
+  it('shows the submitted board, and opens the next run on it without fetching again', async () => {
+    const { flow, view } = flowOver(Promise.resolve([]));
     promptName.mockResolvedValue('とり');
     submitScoreOnline.mockResolvedValue({ qualified: true, entries: [entry('とり', 5)] });
 
-    await scene.runRankingFlow(5);
+    await flow.run(5, always);
 
-    expect(await scene.topPromise).toEqual([entry('とり', 5)]);
-    expect(scene.panel.render).toHaveBeenCalledWith([entry('とり', 5)], {
-      name: 'とり',
-      score: 5,
-    });
+    expect(view.render).toHaveBeenLastCalledWith([entry('とり', 5)], { name: 'とり', score: 5 });
+
+    playerName.stored = 'とり';
+    await flow.run(1, () => false);
+    await flow.run(1, always);
+
+    expect(view.render).toHaveBeenCalledWith([entry('とり', 5)]);
+    expect(fetchTop).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves a newer run’s board alone when the submitting run went stale', async () => {
-    const scene = fakeScene([]);
-    const fresh = [entry('ハヤブサ', 99)];
+  it('keeps the old board when the submitting run went stale', async () => {
+    const board = [entry('ハヤブサ', 99)];
+    const { flow, view } = flowOver(Promise.resolve(board));
+    let live = true;
     promptName.mockResolvedValue('とり');
-    submitScoreOnline.mockImplementation(async () => {
-      scene.runId = 2;
-      scene.topPromise = Promise.resolve(fresh);
+    submitScoreOnline.mockImplementationOnce(async () => {
+      live = false;
       return { qualified: true, entries: [entry('とり', 5)] };
     });
 
-    await scene.runRankingFlow(5);
+    await flow.run(5, () => live);
 
-    expect(await scene.topPromise).toEqual(fresh);
-    expect(scene.panel.render).not.toHaveBeenCalledWith([entry('とり', 5)], expect.anything());
+    expect(view.render).not.toHaveBeenCalledWith([entry('とり', 5)], expect.anything());
+
+    view.render.mockClear();
+    submitScoreOnline.mockResolvedValue({ qualified: false, entries: board });
+    await flow.run(1, always);
+    expect(view.render).toHaveBeenNthCalledWith(1, board);
   });
 });
 
-describe('runRankingFlow fetch recovery', () => {
+describe('RankingFlow fetch recovery', () => {
   it('arms a fresh fetch after a failure, so もう一度 can recover', async () => {
-    const scene = fakeScene([]);
-    const rejected = Promise.reject(new Error('offline'));
-    rejected.catch(() => {});
-    scene.topPromise = rejected;
     const recovered = [entry('とり', 5)];
-    fetchTop.mockReturnValue(Promise.resolve(recovered));
+    const { flow, view } = flowOver(rejected());
+    fetchTop.mockReturnValueOnce(Promise.resolve(recovered));
 
-    await scene.runRankingFlow(3);
+    await flow.run(3, always);
 
-    expect(scene.panel.status).toHaveBeenCalledWith('ランキングを取得できませんでした');
-    expect(fetchTop).toHaveBeenCalled();
-    await expect(scene.topPromise).resolves.toEqual(recovered);
+    expect(view.status).toHaveBeenCalledWith('ランキングを取得できませんでした');
+    expect(fetchTop).toHaveBeenCalledTimes(2);
+
+    await flow.run(0, always);
+    expect(view.render).toHaveBeenCalledWith(recovered);
+  });
+
+  it('says nothing about a failure once the run is no longer on screen', async () => {
+    const { flow, view } = flowOver(rejected());
+    fetchTop.mockReturnValueOnce(Promise.resolve([]));
+
+    await flow.run(3, () => false);
+
+    expect(view.status).not.toHaveBeenCalled();
+  });
+
+  it('re-arms once when two runs fail on the same request', async () => {
+    const { flow } = flowOver(rejected());
+    fetchTop.mockReturnValue(Promise.resolve([]));
+
+    await Promise.all([flow.run(3, () => false), flow.run(4, always)]);
+
+    expect(fetchTop).toHaveBeenCalledTimes(2);
   });
 });
 
-describe('runRankingFlow stale fetch re-arm', () => {
-  it('does not replace a newer fetch when an old run’s request fails late', async () => {
-    const scene = fakeScene([]);
-    const failing = new Promise<Entry[]>((_, reject) => {
-      setTimeout(() => reject(new Error('offline')), 5);
+describe('RankingFlow on a run that leaves the screen', () => {
+  it('loads no glyphs and draws nothing once the board arrives too late', async () => {
+    const { flow, view } = flowOver(Promise.resolve([entry('とり', 5)]));
+
+    await flow.run(5, () => false);
+
+    expect(ensureGlyphs).not.toHaveBeenCalled();
+    expect(view.render).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing when the run leaves while the glyphs load', async () => {
+    const { flow, view } = flowOver(Promise.resolve([entry('とり', 5)]));
+    let live = true;
+    ensureGlyphs.mockImplementation(async () => {
+      live = false;
     });
-    failing.catch(() => {});
-    scene.topPromise = failing;
 
-    const flow = scene.runRankingFlow(3);
+    await flow.run(5, () => live);
 
-    const fresh = Promise.resolve([entry('とり', 5)]);
-    scene.runId = 2;
-    scene.topPromise = fresh;
+    expect(view.render).not.toHaveBeenCalled();
+  });
 
-    await flow;
+  it('neither saves nor submits a name typed after the run left', async () => {
+    const { flow } = flowOver(Promise.resolve([]));
+    let live = true;
+    promptName.mockImplementation(async () => {
+      live = false;
+      return 'とり';
+    });
 
-    expect(scene.topPromise).toBe(fresh);
-    expect(fetchTop).not.toHaveBeenCalled();
+    await flow.run(5, () => live);
+
+    expect(playerName.saved).toEqual([]);
+    expect(submitScoreOnline).not.toHaveBeenCalled();
   });
 });
 
-describe('runRankingFlow records every valid run', () => {
+describe('RankingFlow records every valid run', () => {
   const full = [80, 70, 60, 50, 40].map((score, i) => entry(`p${i}`, score));
 
   it('submits a run below the top five under the stored name without prompting', async () => {
-    const scene = fakeScene(full);
+    const { flow } = flowOver(Promise.resolve(full));
     playerName.stored = 'とり';
     submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
 
-    await scene.runRankingFlow(25);
+    await flow.run(25, always);
 
     expect(promptName).not.toHaveBeenCalled();
     expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり', 'run-1');
   });
 
   it('prompts on the first run when no name is stored, then saves it', async () => {
-    const scene = fakeScene(full);
+    const { flow } = flowOver(Promise.resolve(full));
     promptName.mockResolvedValue('あお');
     submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
 
-    await scene.runRankingFlow(25);
+    await flow.run(25, always);
 
     expect(promptName).toHaveBeenCalledWith({ label: 'なまえを入力', value: '' });
     expect(playerName.saved).toEqual(['あお']);
@@ -137,67 +177,67 @@ describe('runRankingFlow records every valid run', () => {
   });
 
   it('offers the stored name in the prompt for a top-five run', async () => {
-    const scene = fakeScene(full);
+    const { flow } = flowOver(Promise.resolve(full));
     playerName.stored = 'とり';
     promptName.mockResolvedValue('とり');
     submitScoreOnline.mockResolvedValue({ qualified: true, entries: full, best: 90 });
 
-    await scene.runRankingFlow(90);
+    await flow.run(90, always);
 
     expect(promptName).toHaveBeenCalledWith({ value: 'とり' });
   });
 
   it('keeps quiet when a background save fails, but reports a failed prompted one', async () => {
-    const quiet = fakeScene(full);
     playerName.stored = 'とり';
     submitScoreOnline.mockRejectedValue(new Error('offline'));
 
-    await quiet.runRankingFlow(25);
-    expect(quiet.panel.status).not.toHaveBeenCalled();
+    const quiet = flowOver(Promise.resolve(full));
+    await quiet.flow.run(25, always);
+    expect(quiet.view.status).not.toHaveBeenCalled();
 
-    const prompted = fakeScene(full);
+    const prompted = flowOver(Promise.resolve(full));
     promptName.mockResolvedValue('とり');
-    await prompted.runRankingFlow(90);
-    expect(prompted.panel.status).toHaveBeenCalledWith('とうろくに失敗しました');
+    await prompted.flow.run(90, always);
+    expect(prompted.view.status).toHaveBeenCalledWith('とうろくに失敗しました');
   });
 
   it('saves quietly a run below my own best on a board with fewer than five players', async () => {
     const small = [{ ...entry('とり', 30), uid: 'me' }, entry('p1', 20)];
-    const scene = fakeScene(small);
+    const { flow } = flowOver(Promise.resolve(small));
     playerName.stored = 'とり';
     submitScoreOnline.mockResolvedValue({ qualified: false, entries: small, best: 30 });
 
-    await scene.runRankingFlow(12);
+    await flow.run(12, always);
 
     expect(promptName).not.toHaveBeenCalled();
     expect(submitScoreOnline).toHaveBeenCalledWith('bird', 12, 'とり', 'run-1');
   });
 
   it('records nothing when the run never got a token', async () => {
-    const scene = {
-      ...fakeScene([]),
-      runs: { current: () => Promise.reject(new Error('offline')) },
-    };
+    const { flow } = flowOver(Promise.resolve([]), () => Promise.reject(new Error('offline')));
+    fetchTop.mockReturnValue(Promise.resolve([]));
     playerName.stored = 'とり';
 
-    await scene.runRankingFlow(5);
+    await flow.run(5, always);
 
     expect(promptName).not.toHaveBeenCalled();
     expect(submitScoreOnline).not.toHaveBeenCalled();
   });
 
   it('submits once a slow token arrives after the run has already ended', async () => {
-    let arrive: (run: { uid: string; runId: string }) => void = () => {};
-    const late = new Promise<{ uid: string; runId: string }>((resolve) => (arrive = resolve));
-    const scene = { ...fakeScene(full), runs: { current: () => late } };
+    let arrive: (run: StartedRun) => void = () => {};
+    const late = new Promise<StartedRun>((resolve) => {
+      arrive = resolve;
+    });
+    const { flow } = flowOver(Promise.resolve(full), () => late);
     playerName.stored = 'とり';
     submitScoreOnline.mockResolvedValue({ qualified: false, entries: full, best: 25 });
 
-    const flow = scene.runRankingFlow(25);
+    const running = flow.run(25, always);
     await Promise.resolve();
     expect(submitScoreOnline).not.toHaveBeenCalled();
     arrive({ uid: 'me', runId: 'run-late' });
-    await flow;
+    await running;
 
     expect(submitScoreOnline).toHaveBeenCalledWith('bird', 25, 'とり', 'run-late');
   });

@@ -1,10 +1,3 @@
-import {
-  BIRD_GAME_KEY,
-  type Entry,
-  glyphsOf,
-  type Submission,
-  submissionFor,
-} from '@aoharu/life-core';
 import Phaser from 'phaser';
 import { playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
@@ -18,7 +11,6 @@ import {
   step as pipesStep,
   rectsOf,
 } from '../core/pipes';
-import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { runTicket } from '../core/runTicket';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
@@ -29,7 +21,7 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
-import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '../firebase';
+import { startRunOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
   BIRD_TEXT_STYLE,
@@ -40,17 +32,10 @@ import {
   type RewardOverlay,
   revealGameOver,
 } from '../ui/birdOverlays';
+import { RankingFlow } from '../ui/birdRanking';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
-import { ensureGlyphs } from '../ui/fontReady';
-import { type NamePromptOptions, promptName } from '../ui/nameInput';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
-
-const NAME_LABEL = 'なまえを入力';
-
-function promptFor(submission: Submission, stored: string): NamePromptOptions {
-  return submission === 'name' ? { label: NAME_LABEL, value: stored } : { value: stored };
-}
 
 export class BirdScene extends Phaser.Scene {
   private phase: Phase = 'ready';
@@ -64,7 +49,7 @@ export class BirdScene extends Phaser.Scene {
   private hint!: Phaser.GameObjects.Text;
   private panel!: GameOverPanel;
   private reward!: RewardOverlay;
-  private topPromise!: Promise<Entry[]>;
+  private ranking!: RankingFlow;
   private readonly runs = runTicket(startRunOnline);
   private runId = 0;
 
@@ -125,12 +110,7 @@ export class BirdScene extends Phaser.Scene {
 
     this.resetRun();
 
-    this.armBoardFetch();
-  }
-
-  private armBoardFetch(): void {
-    this.topPromise = fetchTop(BIRD_GAME_KEY);
-    this.topPromise.catch(() => {});
+    this.ranking = new RankingFlow(this.panel, this.runs);
   }
 
   update(time: number, delta: number): void {
@@ -181,55 +161,14 @@ export class BirdScene extends Phaser.Scene {
     const score = this.scoreState.value;
     const showPanel = () => {
       this.panel.setActive(true);
-      void this.runRankingFlow(score);
+      const myRun = this.runId;
+      void this.ranking.run(score, () => this.stillCurrent(myRun));
     };
     revealGameOver(score, this.reward, showPanel);
   }
 
   private stillCurrent(myRun: number): boolean {
     return this.sys.isActive() && this.phase === 'gameOver' && this.runId === myRun;
-  }
-
-  private async runRankingFlow(score: number): Promise<void> {
-    const myRun = this.runId;
-    const pending = this.topPromise;
-    let entries: Entry[];
-    let started: StartedRun;
-    try {
-      [entries, started] = await Promise.all([pending, this.runs.current()]);
-    } catch {
-      if (this.stillCurrent(myRun)) {
-        this.panel.status('ランキングを取得できませんでした');
-      }
-      if (this.topPromise === pending) this.armBoardFetch();
-      return;
-    }
-    if (!this.stillCurrent(myRun)) return;
-
-    await ensureGlyphs(glyphsOf(entries));
-    if (!this.stillCurrent(myRun)) return;
-
-    this.panel.render(entries);
-    const stored = loadPlayerName();
-    const submission = submissionFor(entries, started.uid, score, stored);
-    if (submission === 'skip') return;
-
-    const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
-    if (name === null || !this.stillCurrent(myRun)) return;
-
-    savePlayerName(name);
-    try {
-      const result = await submitScoreOnline(BIRD_GAME_KEY, score, name, started.runId);
-      if (!this.stillCurrent(myRun)) return;
-      this.topPromise = Promise.resolve(result.entries);
-      await ensureGlyphs(glyphsOf(result.entries));
-      if (!this.stillCurrent(myRun)) return;
-      this.panel.render(result.entries, result.qualified ? { name, score } : undefined);
-    } catch {
-      if (submission !== 'silent' && this.stillCurrent(myRun)) {
-        this.panel.status('とうろくに失敗しました');
-      }
-    }
   }
 
   private resetRun(): void {
