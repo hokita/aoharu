@@ -1,0 +1,117 @@
+import {
+  createRoom,
+  type HostedRoom,
+  isMatchLive,
+  type Room,
+  type RoomAction,
+} from '@aoharu/life-core';
+import { loadPlayerName, savePlayerName } from '../../core/playerName';
+import { ensureGlyphs } from '../fontReady';
+import { promptName } from '../nameInput';
+import { joinAction, seatTapAction } from './lobbyActions';
+
+export interface LobbyHooks {
+  commit(action: RoomAction, version: number): void;
+  render(): void;
+  openBoard(): void;
+  seen(room: HostedRoom | null, clientId: string): void;
+}
+
+export interface LobbySnapshot {
+  room: Room;
+  hosted: HostedRoom | null;
+  clientId: string;
+  offline: boolean;
+}
+
+export class LobbyController {
+  private room: Room = createRoom();
+  private hosted: HostedRoom | null = null;
+  private clientId = '';
+  private offline = false;
+  private leavingNow = false;
+  private closed = false;
+  private promptAbort: AbortController | null = null;
+
+  constructor(private readonly hooks: LobbyHooks) {}
+
+  get leaving(): boolean {
+    return this.leavingNow;
+  }
+
+  snapshot(): LobbySnapshot {
+    return { room: this.room, hosted: this.hosted, clientId: this.clientId, offline: this.offline };
+  }
+
+  identify(uid: string): void {
+    this.clientId = uid;
+  }
+
+  leave(): void {
+    this.leavingNow = true;
+  }
+
+  setOffline(offline: boolean): void {
+    this.offline = offline;
+    this.hooks.render();
+  }
+
+  onRoom(room: HostedRoom | null): void {
+    if (this.leavingNow) return;
+
+    this.offline = false;
+    this.hosted = room;
+    this.room = room ?? createRoom();
+    this.hooks.seen(room, this.clientId);
+
+    void ensureGlyphs(this.room.names?.join('') ?? '').then(() => {
+      if (this.closed || this.leavingNow) return;
+      this.hooks.render();
+    });
+
+    if (isMatchLive(this.room)) {
+      this.leavingNow = true;
+      this.hooks.openBoard();
+      return;
+    }
+    this.hooks.render();
+  }
+
+  onError(): void {
+    this.setOffline(true);
+  }
+
+  async toggleSeat(seat: number): Promise<void> {
+    const tap = seatTapAction(this.hosted, this.clientId, seat);
+    if (tap !== 'prompt') {
+      this.commit(tap);
+      return;
+    }
+
+    const controller = new AbortController();
+    this.promptAbort = controller;
+    const name = await promptName({
+      label: 'なまえを入力',
+      value: loadPlayerName(),
+      signal: controller.signal,
+      theme: 'day',
+    });
+    if (this.promptAbort === controller) this.promptAbort = null;
+    if (name === null) return;
+    if (this.closed || this.leavingNow) return;
+
+    savePlayerName(name);
+    const join = joinAction(this.hosted, seat, name);
+    if (join !== null) this.commit(join);
+  }
+
+  commit(action: RoomAction): void {
+    this.hooks.commit(action, this.room.version);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.promptAbort?.abort();
+    this.promptAbort = null;
+  }
+}
