@@ -1,17 +1,22 @@
 const keyFor = (gameKey: string) => `aoharu:best:${gameKey}`;
 
-export function loadBest(gameKey: string): number {
+function parseScore(raw: string | null): number | null {
+  if (raw === null || raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.floor(n) : null;
+}
+
+export function loadBest(gameKey: string): number | null {
   try {
-    const raw = localStorage.getItem(keyFor(gameKey));
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    return parseScore(localStorage.getItem(keyFor(gameKey)));
   } catch {
-    return 0;
+    return null;
   }
 }
 
 export function saveBest(gameKey: string, score: number): number {
-  const best = Math.max(loadBest(gameKey), score);
+  const stored = loadBest(gameKey);
+  const best = stored === null ? score : Math.max(stored, score);
   try {
     localStorage.setItem(keyFor(gameKey), String(best));
   } catch {}
