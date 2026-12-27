@@ -1,10 +1,11 @@
-import { advance } from './actions/advance';
+import { advance, revealStep } from './actions/advance';
 import { buyCard } from './actions/buy';
 import { playCard } from './actions/card';
 import { chooseJob } from './actions/choose';
 import { takeExam } from './actions/exam';
 import { restTurn } from './actions/rest';
 import { ROULETTE_MAX } from './actions/shared';
+import { skipTurn } from './actions/skip';
 import { spinTurn } from './actions/spin';
 import type { LifeEvent, Tier } from './board';
 import type { Partner } from './romance';
@@ -63,6 +64,7 @@ export interface LifeState {
   last: TurnLog | null;
   finished: boolean;
   seq: number;
+  turnCount: number;
 }
 
 export type LifeAction =
@@ -72,7 +74,8 @@ export type LifeAction =
   | { type: 'choose'; job: string }
   | { type: 'exam'; roll: number }
   | { type: 'buy'; draw: number }
-  | { type: 'play'; card: string; target?: number; face?: number };
+  | { type: 'play'; card: string; target?: number; face?: number }
+  | { type: 'skip' };
 
 export function createLife(names: string[]): LifeState {
   return {
@@ -96,6 +99,7 @@ export function createLife(names: string[]): LifeState {
     last: null,
     finished: false,
     seq: 0,
+    turnCount: 0,
   };
 }
 
@@ -103,12 +107,28 @@ export function rollRoulette(random: () => number): number {
   return Math.min(ROULETTE_MAX, Math.floor(random() * ROULETTE_MAX) + 1);
 }
 
-export function reduce(state: LifeState, action: LifeAction): LifeState {
+function applied(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'advance') return advance(state);
   if (action.type === 'rest') return restTurn(state);
   if (action.type === 'choose') return chooseJob(state, action.job);
   if (action.type === 'exam') return takeExam(state, action.roll);
   if (action.type === 'buy') return buyCard(state, action.draw);
   if (action.type === 'play') return playCard(state, action);
+  if (action.type === 'skip') return skipTurn(state);
   return spinTurn(state, action.roll, action.draw);
+}
+
+const revealDone = (state: LifeState) => state.last === null || revealStep(state.last) >= 2;
+
+function endsTurn(before: LifeState, action: LifeAction, after: LifeState): boolean {
+  if (action.type === 'buy' || action.type === 'play') return false;
+  if (action.type === 'spin') return revealDone(after);
+  if (action.type === 'advance') return !revealDone(before) && revealDone(after);
+  return true;
+}
+
+export function reduce(state: LifeState, action: LifeAction): LifeState {
+  const after = applied(state, action);
+  if (after === state) return state;
+  return { ...after, turnCount: state.turnCount + (endsTurn(state, action, after) ? 1 : 0) };
 }

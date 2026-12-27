@@ -204,5 +204,6 @@ export function spinTurn(state: LifeState, rolled: number, draw: number): LifeSt
     seq,
     last: spinLog(move, arrived ? state.stage : null, seq),
     finished: landed.every((p) => p.goal) && state.stage === STAGES.length - 1,
+    turnCount: state.turnCount,
   };
 }

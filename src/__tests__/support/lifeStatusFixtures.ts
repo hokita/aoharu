@@ -55,6 +55,7 @@ export function stateAt(step: RevealStep): LifeState {
     last: turnAt(step),
     finished: false,
     seq: 0,
+    turnCount: 0,
   };
 }
 
