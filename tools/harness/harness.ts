@@ -23,6 +23,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   exam: 'Life',
   hand: 'Life',
   'hand-target': 'Life',
+  status: 'Life',
 };
 
 const TAP_SETTLE_MS = 300;

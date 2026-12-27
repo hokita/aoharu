@@ -8,38 +8,38 @@ export interface AwardPlayer {
   children?: unknown;
 }
 
+export type AwardId = 'money' | 'smart' | 'beauty' | 'art' | 'sport' | 'calm' | 'family';
+
 export interface Award {
-  id: string;
-  icon: string;
+  id: AwardId;
   label: string;
   value: (player: AwardPlayer) => number;
   min: number;
 }
 
-const statAward = (id: keyof Stats, icon: string, label: string): Award => ({
+type StatAwardId = Extract<AwardId, keyof Stats>;
+
+const statAward = (id: StatAwardId, label: string): Award => ({
   id,
-  icon,
   label,
   value: (player) => player.stats[id],
   min: 0,
 });
 
 export const AWARDS: Award[] = [
-  statAward('money', '💰', 'お金持ち'),
-  statAward('smart', '🧠', 'ものしり'),
-  statAward('beauty', '✨', 'おしゃれ'),
-  statAward('art', '🎨', 'げいじゅつか'),
-  statAward('sport', '🏃', 'スポーツまん'),
+  statAward('money', 'お金持ち'),
+  statAward('smart', 'ものしり'),
+  statAward('beauty', 'おしゃれ'),
+  statAward('art', 'げいじゅつか'),
+  statAward('sport', 'スポーツまん'),
   {
     id: 'calm',
-    icon: '😌',
     label: 'のんびり',
     value: (player) => -player.stats.stress,
     min: Number.NEGATIVE_INFINITY,
   },
   {
     id: 'family',
-    icon: '👪',
     label: 'にぎやかな家族',
     value: (player) => childrenOf(player),
     min: 0,
@@ -61,14 +61,4 @@ export function awardsOf(players: AwardPlayer[]): Award[][] {
     if (winner >= 0) taken[winner].push(award);
   }
   return taken;
-}
-
-export const AWARD_BADGE_CAP = 4;
-
-export const MORE_AWARDS = '…';
-
-export function awardBadge(awards: Award[]): string {
-  const icons = AWARDS.filter((award) => awards.includes(award)).map((award) => award.icon);
-  const drawn = icons.slice(0, AWARD_BADGE_CAP).join('');
-  return icons.length > AWARD_BADGE_CAP ? drawn + MORE_AWARDS : drawn;
 }

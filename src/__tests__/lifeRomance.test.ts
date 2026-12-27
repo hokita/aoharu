@@ -2,7 +2,6 @@ import {
   applyEffects,
   CHILD_BONUS,
   childrenOf,
-  familyBadge,
   heartPool,
   JOBS,
   partnerOf,
@@ -158,25 +157,6 @@ describe('childrenOf', () => {
     expect(childrenOf({ children: -1 })).toBe(0);
     expect(childrenOf({ children: 1.5 })).toBe(0);
     expect(childrenOf({ children: 'twins' })).toBe(0);
-  });
-});
-
-describe('familyBadge', () => {
-  it('shows nothing for a single, childless life', () => {
-    expect(familyBadge('none', 0)).toBe('');
-  });
-
-  it('shows the heart while dating and the ring once married', () => {
-    expect(familyBadge('dating', 0)).toBe('💕');
-    expect(familyBadge('married', 0)).toBe('💍');
-  });
-
-  it('adds one baby per child', () => {
-    expect(familyBadge('married', 2)).toBe('💍👶👶');
-  });
-
-  it('caps the line a runaway count could draw', () => {
-    expect(familyBadge('married', 9999).length).toBeLessThan(30);
   });
 });
 

@@ -1,11 +1,8 @@
 import {
-  AWARD_BADGE_CAP,
   AWARD_BONUS,
   AWARDS,
   type Award,
-  awardBadge,
   awardsOf,
-  MORE_AWARDS,
   START_STATS,
   type Stats,
 } from '@aoharu/life-core';
@@ -25,9 +22,8 @@ const idsAt = (taken: Award[][], index: number): string[] =>
   (taken[index] ?? []).map((award) => award.id);
 
 describe('AWARDS', () => {
-  it('gives every award a distinct id and a distinct icon', () => {
+  it('gives every award a distinct id', () => {
     expect(new Set(AWARDS.map((award) => award.id)).size).toBe(AWARDS.length);
-    expect(new Set(AWARDS.map((award) => award.icon)).size).toBe(AWARDS.length);
   });
 
   it('labels every award', () => {
@@ -100,37 +96,6 @@ describe('awardsOf', () => {
 
   it('has nothing to hand out at an empty table', () => {
     expect(awardsOf([])).toEqual([]);
-  });
-});
-
-describe('awardBadge', () => {
-  it('strings the icons together in AWARDS order', () => {
-    const [first, second] = AWARDS;
-
-    expect(awardBadge([second, first])).toBe(first.icon + second.icon);
-  });
-
-  it('is empty for a player who took nothing', () => {
-    expect(awardBadge([])).toBe('');
-  });
-
-  it('caps the icons drawn, and marks that it dropped some', () => {
-    const badge = awardBadge(AWARDS);
-
-    expect([...badge]).toHaveLength(AWARD_BADGE_CAP + 1);
-    expect(badge.endsWith(MORE_AWARDS)).toBe(true);
-    expect(badge.startsWith(AWARDS[0].icon)).toBe(true);
-  });
-
-  it('draws a full cap of icons with no marker', () => {
-    const badge = awardBadge(AWARDS.slice(0, AWARD_BADGE_CAP));
-
-    expect([...badge]).toHaveLength(AWARD_BADGE_CAP);
-    expect(badge).not.toContain(MORE_AWARDS);
-  });
-
-  it('keeps every icon to a single code point', () => {
-    for (const award of AWARDS) expect([...award.icon]).toHaveLength(1);
   });
 });
 

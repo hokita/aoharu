@@ -1,7 +1,8 @@
 import type { LifeState } from '@aoharu/life-core';
-import { awardBadge, childrenOf, familyBadge, partnerOf, rankPlayers } from '@aoharu/life-core';
+import { childrenOf, partnerOf, rankPlayers } from '@aoharu/life-core';
 import type { ResultRow } from '../../lifeResult';
 import { RANK_MEDAL_TINTS } from '../../lifeTheme';
+import { awardBadges, familyBadges } from '../badges';
 
 export interface ResultLine {
   row: number;
@@ -17,13 +18,15 @@ export function resultLines(
 ): ResultLine[] {
   return rankPlayers(state).map((standing, row) => {
     const ranked = state.players[standing.index];
-    const family = familyBadge(partnerOf(ranked), childrenOf(ranked));
     return {
       row,
       entry: {
         rank: row + 1,
         name: standing.name,
-        badges: `${family}${awardBadge(standing.awards)}`,
+        badges: [
+          ...familyBadges(partnerOf(ranked), childrenOf(ranked)),
+          ...awardBadges(standing.awards),
+        ],
         total: standing.total,
         mine: standing.index === mine,
       },

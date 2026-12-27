@@ -7,6 +7,8 @@ import { resultRowText } from '../../lifeResult';
 import { MEDAL_ICON, TIER_GLOW } from '../../lifeTheme';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import { px, TYPE } from '../../typeScale';
+import { buildBadgeStrip } from '../badgeStrip';
+import type { Badge } from '../badges';
 import { type CeremonyCue, ceremonyPlan } from '../fxPlan';
 import type { FxTime, FxTweens } from '../fxScene';
 import { glowHalo, type Halo } from '../halo';
@@ -16,8 +18,9 @@ import { type Celebration, confettiEmitter, createCelebration } from '../particl
 import { type CeremonySkip, type Fanfare, ResultCeremony } from './ceremony';
 import type { ResultLine } from './resultView';
 
-const ROW_TOP = -100;
-const ROW_STEP = 34;
+const ROW_TOP = -128;
+const ROW_STEP = 50;
+const BADGE_LINE = 22;
 const ROW_SIZE = TYPE.label;
 const ROW_MIN_SIZE = TYPE.caption;
 const MEDAL_X = -150;
@@ -37,6 +40,16 @@ interface RowText {
   setVisible(visible: boolean): RowText;
 }
 
+interface Fadeable {
+  setAlpha(alpha: number): unknown;
+}
+
+interface RowBadges {
+  show(badges: Badge[]): number;
+  setX(x: number): unknown;
+  setVisible(visible: boolean): unknown;
+}
+
 interface Medal {
   setTint(tint: number): Medal;
   setAlpha(alpha: number): Medal;
@@ -46,6 +59,8 @@ interface Medal {
 export interface ResultParts {
   rows: RowText[];
   medals: Medal[];
+  badges: RowBadges[];
+  badgeLayers: Fadeable[];
   best: { setText(value: string): unknown };
   skip: CeremonySkip;
   crowns: Halo[];
@@ -67,7 +82,10 @@ export class ResultPanel {
     private readonly celebration: Celebration,
     private readonly cues: ResultCues,
   ) {
-    const rows = parts.rows.map((text, row) => ({ text, medal: parts.medals[row] }));
+    const rows = parts.rows.map((text, row) => ({
+      text,
+      marks: [parts.medals[row], parts.badgeLayers[row]],
+    }));
     this.ceremony = new ResultCeremony(scene, rows, parts.skip, this.fanfare(), (winner) =>
       cues.cue(winner),
     );
@@ -79,15 +97,21 @@ export class ResultPanel {
     this.parts.rows.forEach((text, row) => {
       const line = lines[row];
       const medal = this.parts.medals[row];
+      const badges = this.parts.badges[row];
       if (line === undefined) {
         text.setText('').setVisible(false);
         medal.setVisible(false);
+        badges.setVisible(false);
         return;
       }
       this.paintRow(text, medal, line);
+      const stripWidth = badges.show(line.entry.badges);
+      badges.setX(-stripWidth / 2);
+      badges.setVisible(stripWidth > 0);
       if (midCeremony) return;
       text.setAlpha(1);
       medal.setAlpha(1);
+      this.parts.badgeLayers[row].setAlpha(1);
     });
     if (midCeremony) this.ceremony.refresh(lines);
     this.parts.best.setText(best);
@@ -156,6 +180,9 @@ function buildRows(scene: Phaser.Scene) {
     rows: Array.from({ length: SEAT_COUNT }, (_, row) =>
       scene.add.text(0, y(row), '', { ...TEXT_STYLE, fontSize: `${ROW_SIZE}px` }).setOrigin(0.5),
     ),
+    strips: Array.from({ length: SEAT_COUNT }, (_, row) =>
+      buildBadgeStrip(scene, 0, y(row) + BADGE_LINE),
+    ),
     medals: Array.from({ length: SEAT_COUNT }, (_, row) =>
       scene.add
         .image(MEDAL_X, y(row), MEDAL_ICON)
@@ -186,9 +213,10 @@ export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): R
       color: ACCENT_TEXT_CSS,
     })
     .setOrigin(0.5);
-  const { rows, medals } = buildRows(scene);
+  const { rows, medals, strips } = buildRows(scene);
+  const badgeLayers = strips.map((strip) => strip.container);
   const best = scene.add
-    .text(0, 56, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), color: DIM })
+    .text(0, 72, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), color: DIM })
     .setOrigin(0.5);
   const reset = buildButton(scene, 116, 'リセット', 'primary', actions.reset);
   const toMenu = buildButton(scene, 182, 'メニューへ', 'ghost', actions.menu);
@@ -202,6 +230,7 @@ export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): R
       title,
       ...rows,
       ...medals,
+      ...badgeLayers,
       best,
       reset.image,
       reset.label,
@@ -211,6 +240,14 @@ export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): R
     ],
   );
   const panel = new OverlayPanel(scene, overlay, [reset.image, toMenu.image]);
-  const parts = { rows, medals, best, skip: overlay.dim, crowns: rows.map((row) => glowHalo(row)) };
+  const parts = {
+    rows,
+    medals,
+    badges: strips.map((strip) => strip.strip),
+    badgeLayers,
+    best,
+    skip: overlay.dim,
+    crowns: rows.map((row) => glowHalo(row)),
+  };
   return new ResultPanel(panel, parts, scene, celebration, actions);
 }

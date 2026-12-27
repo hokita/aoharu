@@ -122,6 +122,21 @@ function holdingCards(): Room {
   return { ...room, state: { ...state, players } };
 }
 
+const FAMILIES = [
+  { partner: 'married', children: 2 },
+  { partner: 'dating', children: 0 },
+  { partner: 'married', children: 0 },
+  { partner: 'none', children: 0 },
+] as const;
+
+function withFamilies(): Room {
+  const room = midGame();
+  const state = room.state;
+  if (state === null) throw new Error('the mid-game room has no match');
+  const players = state.players.map((player, index) => ({ ...player, ...FAMILIES[index] }));
+  return { ...room, state: { ...state, players } };
+}
+
 const BUILDERS: Record<ScenarioName, () => Room> = {
   lobby: () => seated(3),
   'lobby-next': () => seated(3),
@@ -133,6 +148,7 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   exam: () => untilMyTurnTo(mustExam),
   hand: holdingCards,
   'hand-target': holdingCards,
+  status: withFamilies,
 };
 
 export function scenarioRoom(name: ScenarioName): HostedRoom {
