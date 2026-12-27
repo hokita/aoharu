@@ -18,6 +18,8 @@ const SCENE_OF: Record<ScenarioName, string> = {
   game: 'Life',
   event: 'Life',
   result: 'Life',
+  job: 'Life',
+  exam: 'Life',
 };
 
 function startScene(game: Phaser.Game, key: string): void {

@@ -1,4 +1,4 @@
-export const SCENARIO_NAMES = ['lobby', 'game', 'event', 'result'] as const;
+export const SCENARIO_NAMES = ['lobby', 'game', 'event', 'result', 'job', 'exam'] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 

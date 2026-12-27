@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
 import { scenarioRoom } from '../../tools/harness/scenarios';
 import { isRenderable } from '../core/life/room';
-import { revealStep } from '../core/life/state';
+import { mustChoose, mustExam, revealStep } from '../core/life/state';
 
 describe('scenarioRoom', () => {
   it('seats three players in the lobby', () => {
@@ -30,8 +31,20 @@ describe('scenarioRoom', () => {
     expect(room.state?.finished).toBe(true);
   });
 
+  it('stops where the harness player must choose a job', () => {
+    const state = scenarioRoom('job').state;
+    expect(state?.turn).toBe(0);
+    expect(state && mustChoose(state)).toBe(true);
+  });
+
+  it('stops where the harness player must sit the exam', () => {
+    const state = scenarioRoom('exam').state;
+    expect(state?.turn).toBe(0);
+    expect(state && mustExam(state)).toBe(true);
+  });
+
   it('gives every scenario a positive version so the scene treats it as live', () => {
-    for (const name of ['lobby', 'game', 'event', 'result'] as const) {
+    for (const name of SCENARIO_NAMES) {
       expect(scenarioRoom(name).version).toBeGreaterThan(0);
     }
   });
