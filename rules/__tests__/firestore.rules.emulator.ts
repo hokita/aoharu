@@ -156,6 +156,21 @@ describe('rooms', () => {
   });
 });
 
+describe('presence', () => {
+  const player = () => env.authenticatedContext('uid-a').firestore();
+
+  it("lets a signed-in player read anyone's presence, and nobody signed out", async () => {
+    await seed('presence/uid-b', { state: 'online', seq: 1 });
+
+    await assertSucceeds(getDoc(doc(player(), 'presence/uid-b')));
+    await assertFails(getDoc(doc(anon, 'presence/uid-b')));
+  });
+
+  it('keeps every client write off presence, so only the mirror writes it', async () => {
+    await assertFails(setDoc(doc(player(), 'presence/uid-a'), { state: 'online', seq: 99 }));
+  });
+});
+
 describe('suggestions', () => {
   const suggest = (fields: Record<string, unknown>) =>
     addDoc(collection(anon, 'suggestions'), {

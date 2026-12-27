@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
+import { onValueWritten } from 'firebase-functions/v2/database';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { isValidScore, sanitizeName } from './core';
@@ -13,10 +14,12 @@ import {
 } from './friends';
 import { createRoom, recordAction } from './lifeAction';
 import { parseRoomAction } from './parseRoomAction';
+import { mirrorPresence } from './presenceMirror';
 import { recordRun } from './scores';
 
 const GAME_KEYS = new Set(['bird']);
 const REGION = 'asia-northeast1';
+const DATABASE_REGION = 'us-central1';
 const RUN_ID = /^[A-Za-z0-9-]{1,40}$/;
 const ROOM_ID = /^[A-Za-z0-9-]{1,40}$/;
 
@@ -108,3 +111,12 @@ export const lifeAction = onCall(callable, async (request) => {
   }
   return recordAction(db, { roomId, uid, expectedSeq, action, now: Date.now() });
 });
+
+export const presenceMirror = onValueWritten(
+  { ref: '/status/{uid}/connections/{connection}', region: DATABASE_REGION, maxInstances: 1 },
+  async (event) => {
+    const uid = event.params.uid;
+    const status = await event.data.after.ref.root.child(`status/${uid}`).get();
+    await mirrorPresence(db, uid, status.val());
+  },
+);
