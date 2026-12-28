@@ -1,15 +1,15 @@
 import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import type { LobbyView, RoomSummary } from '../core/lobbyView';
+import type { RoomSummary } from '../core/lobbyView';
 import {
   CREATING_TEXT,
   lobbyControls,
   lobbyListStatus,
-  lobbyRows,
   OFFLINE_TEXT,
   parseRoomCode,
   RECONNECTING_TEXT,
   RETRY_TEXT,
+  roomDetail,
 } from '../ui/life/lobbyRows';
 import { SIGNING_IN_TEXT } from '../ui/life/lobbySeat';
 
@@ -22,37 +22,12 @@ const room = (id: string, over: Partial<RoomSummary> = {}): RoomSummary => ({
   ...over,
 });
 
-const view = (over: Partial<LobbyView> = {}): LobbyView => ({
-  myRooms: [],
-  friendRooms: [],
-  openRooms: [],
-  ...over,
-});
-
-describe('lobbyRows', () => {
-  it('heads each section that has rooms, in the order mine, friends, open', () => {
-    const rows = lobbyRows(view({ myRooms: [room('MINE22')], openRooms: [room('OPEN33')] }));
-
-    expect(rows.map((row) => (row.kind === 'header' ? row.text : row.roomId))).toEqual([
-      'あなたのへや',
-      'MINE22',
-      'あいているへや',
-      'OPEN33',
-    ]);
-  });
-
+describe('roomDetail', () => {
   it('says how full a room is, and that a match is under way', () => {
-    const rows = lobbyRows(
-      view({
-        myRooms: [room('MINE22', { phase: 'playing', freeSeats: 1 })],
-        friendRooms: [room('PALS44')],
-      }),
-    );
-
-    expect(rows.filter((row) => row.kind === 'room').map((row) => row.detail)).toEqual([
+    expect(roomDetail(room('MINE22', { phase: 'playing', freeSeats: 1 }))).toBe(
       '3/4にん あそびちゅう',
-      '1/4にん',
-    ]);
+    );
+    expect(roomDetail(room('PALS44'))).toBe('1/4にん');
   });
 });
 
@@ -69,7 +44,8 @@ describe('parseRoomCode', () => {
 });
 
 describe('lobbyListStatus', () => {
-  const quiet = { loaded: true, offline: false, empty: false, notice: null, creating: false };
+  const quiet = { loaded: true, offline: false, empty: null, notice: null, creating: false };
+  const EMPTY = 'ともだちのへやはありません';
 
   it('says it is connecting until the first list arrives', () => {
     expect(lobbyListStatus({ ...quiet, loaded: false })).toBe(SIGNING_IN_TEXT);
@@ -80,14 +56,14 @@ describe('lobbyListStatus', () => {
   });
 
   it('says a room is being made while the create is pending', () => {
-    expect(lobbyListStatus({ ...quiet, creating: true, empty: true })).toBe(CREATING_TEXT);
+    expect(lobbyListStatus({ ...quiet, creating: true, empty: EMPTY })).toBe(CREATING_TEXT);
   });
 
-  it('shows the latest notice, then an empty list, then nothing', () => {
-    expect(lobbyListStatus({ ...quiet, notice: 'コードがちがいます', empty: true })).toBe(
+  it('shows the latest notice, then what the empty tab would hold, then nothing', () => {
+    expect(lobbyListStatus({ ...quiet, notice: 'コードがちがいます', empty: EMPTY })).toBe(
       'コードがちがいます',
     );
-    expect(lobbyListStatus({ ...quiet, empty: true })).toBe('あいているへやはまだありません');
+    expect(lobbyListStatus({ ...quiet, empty: EMPTY })).toBe(EMPTY);
     expect(lobbyListStatus(quiet)).toBe('');
   });
 });

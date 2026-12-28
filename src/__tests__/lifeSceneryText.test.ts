@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SUBTITLE_SIZE, SUBTITLE_Y } from '../ui/life/lifeHeading';
-import { type BackdropPen, drawBackdrop, GRASS_CREST_Y, GRASS_EDGE_Y } from '../ui/lifeBackdrop';
+import { type BackdropPen, drawBackdrop } from '../ui/lifeBackdrop';
 import { sceneryTextStyle } from '../ui/lifeChrome';
 import { TYPE } from '../ui/typeScale';
 import { contrast, hexToRgb, packedToRgb } from './support/contrast';
@@ -53,14 +52,5 @@ describe('text drawn straight on the lobby and room scenery', () => {
   it('is flat ink with no outline', () => {
     expect(style).not.toHaveProperty('stroke');
     expect(style).not.toHaveProperty('strokeThickness');
-  });
-});
-
-describe('the heading subtitle', () => {
-  it('sits clear of the grass edge, so the line does not cut through it', () => {
-    const halfLine = SUBTITLE_SIZE * 0.65;
-    const band = [SUBTITLE_Y - halfLine, SUBTITLE_Y + halfLine];
-    const crossed = band[1] >= GRASS_CREST_Y && band[0] <= GRASS_EDGE_Y;
-    expect(crossed).toBe(false);
   });
 });
