@@ -1,6 +1,10 @@
 import { canUseCards, isRenderable, mustChoose, mustExam, revealStep } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { SCENARIO_NAMES } from '../../tools/harness/scenarioNames';
+import {
+  isRoomScenario,
+  parseScenarioName,
+  ROOM_SCENARIOS,
+} from '../../tools/harness/scenarioNames';
 import {
   HARNESS_CLIENT_ID,
   HARNESS_FRIENDS,
@@ -22,7 +26,7 @@ describe('lobbyRooms', () => {
 
 describe('scenarioRoom', () => {
   it('hosts every scenario with the harness player, every seated player a member', () => {
-    for (const name of SCENARIO_NAMES) {
+    for (const name of ROOM_SCENARIOS) {
       const room = scenarioRoom(name);
       expect(room.hostUid).toBe(HARNESS_CLIENT_ID);
       expect(room.members).toEqual(room.seats.filter((uid) => uid !== null));
@@ -90,8 +94,19 @@ describe('scenarioRoom', () => {
   });
 
   it('gives every scenario a positive version so the scene treats it as live', () => {
-    for (const name of SCENARIO_NAMES) {
+    for (const name of ROOM_SCENARIOS) {
       expect(scenarioRoom(name).version).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('screen scenarios', () => {
+  it('parses the sheet kit scenario', () => {
+    expect(parseScenarioName('kit')).toBe('kit');
+  });
+
+  it('builds no room for a screen that has none', () => {
+    expect(isRoomScenario('kit')).toBe(false);
+    expect(isRoomScenario('lobby')).toBe(true);
   });
 });

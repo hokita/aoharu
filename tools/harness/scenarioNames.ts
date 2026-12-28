@@ -1,4 +1,4 @@
-export const SCENARIO_NAMES = [
+export const ROOM_SCENARIOS = [
   'lobby',
   'lobby-next',
   'room',
@@ -13,8 +13,17 @@ export const SCENARIO_NAMES = [
   'stressed',
 ] as const;
 
+const SCREEN_SCENARIOS = ['kit', 'kit-paper'] as const;
+
+export const SCENARIO_NAMES = [...ROOM_SCENARIOS, ...SCREEN_SCENARIOS] as const;
+
+export type RoomScenario = (typeof ROOM_SCENARIOS)[number];
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 export function parseScenarioName(value: string | null): ScenarioName | null {
   return SCENARIO_NAMES.find((name) => name === value) ?? null;
+}
+
+export function isRoomScenario(name: ScenarioName): name is RoomScenario {
+  return ROOM_SCENARIOS.some((room) => room === name);
 }
