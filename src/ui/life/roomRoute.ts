@@ -11,5 +11,5 @@ export function roomRouteOf(data: unknown): RoomRoute {
 }
 
 export function roomCodeLabel(roomId: string): string {
-  return `へやのコード  ${roomId}`;
+  return `へや ${roomId}`;
 }

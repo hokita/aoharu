@@ -14,6 +14,6 @@ describe('roomRouteOf', () => {
 
 describe('roomCodeLabel', () => {
   it('shows the code so players can pass it on', () => {
-    expect(roomCodeLabel('ABC234')).toBe('へやのコード  ABC234');
+    expect(roomCodeLabel('ABC234')).toBe('へや ABC234');
   });
 });
