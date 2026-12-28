@@ -47,3 +47,11 @@ describe('the primary button', () => {
     expect(contrast(hexToRgb(PRIMARY.ink), packedToRgb(PRIMARY.fill))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('muted ink on the divider colour, as on a greyed-out button or an unpicked tab', () => {
+  it('stays at 4.5:1 on paper', () => {
+    const { fill, line, lineAlpha, mute } = SURFACES.paper;
+    const ground = over(packedToRgb(line), lineAlpha, packedToRgb(fill));
+    expect(contrast(hexToRgb(mute), ground)).toBeGreaterThanOrEqual(4.5);
+  });
+});

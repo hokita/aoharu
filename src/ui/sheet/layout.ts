@@ -37,10 +37,28 @@ export interface ButtonLook {
   outline: boolean;
 }
 
-export function buttonLook(kind: ButtonKind, surface: SurfaceName): ButtonLook {
-  const { ink, mute } = SURFACES[surface];
+export function buttonLook(kind: ButtonKind, surface: SurfaceName, live = true): ButtonLook {
+  const { ink, mute, line, lineAlpha } = SURFACES[surface];
+  if (!live && kind === 'primary')
+    return { fill: line, fillAlpha: lineAlpha, ink: mute, outline: false };
+  if (!live) return { ...buttonLook(kind, surface), ink: mute };
   if (kind === 'primary')
     return { fill: PRIMARY.fill, fillAlpha: 1, ink: PRIMARY.ink, outline: false };
   if (kind === 'secondary') return { fill: null, fillAlpha: 0, ink, outline: true };
   return { fill: null, fillAlpha: 0, ink: mute, outline: false };
+}
+
+export const TAB_INSET = 4;
+
+export function tabRects(
+  track: { left: number; right: number; y: number; height: number },
+  count: number,
+): Rect[] {
+  const width = (track.right - track.left - 2 * TAB_INSET) / count;
+  return Array.from({ length: count }, (_, i) => ({
+    x: track.left + TAB_INSET + i * width,
+    y: track.y + TAB_INSET,
+    width,
+    height: track.height - 2 * TAB_INSET,
+  }));
 }

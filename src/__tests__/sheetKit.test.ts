@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { setHitLive } from '../ui/sheet/hit';
-import { buttonLook, rowDividers, SHEET_INSET, sheetFrame } from '../ui/sheet/layout';
+import {
+  buttonLook,
+  rowDividers,
+  SHEET_INSET,
+  sheetFrame,
+  TAB_INSET,
+  tabRects,
+} from '../ui/sheet/layout';
 import { CHEVRON_SIZE, drawChevron, drawDivider, drawSurface } from '../ui/sheet/shapes';
 import { PRIMARY, RADIUS, SURFACES } from '../ui/sheet/surface';
 
@@ -132,6 +139,41 @@ describe('buttonLook', () => {
       fillAlpha: 0,
       ink: SURFACES.glass.mute,
       outline: false,
+    });
+  });
+});
+
+describe('buttonLook for a button that cannot be pressed now', () => {
+  it('greys a primary button out with the divider colour and muted ink', () => {
+    expect(buttonLook('primary', 'paper', false)).toEqual({
+      fill: SURFACES.paper.line,
+      fillAlpha: SURFACES.paper.lineAlpha,
+      ink: SURFACES.paper.mute,
+      outline: false,
+    });
+  });
+
+  it('keeps the outline of a secondary button and mutes its label', () => {
+    expect(buttonLook('secondary', 'paper', false)).toEqual({
+      fill: null,
+      fillAlpha: 0,
+      ink: SURFACES.paper.mute,
+      outline: true,
+    });
+  });
+});
+
+describe('tabRects', () => {
+  it('splits the track into equal tabs inset from its edge', () => {
+    const rects = tabRects({ left: 24, right: 396, y: 200, height: 40 }, 3);
+    const width = (396 - 24 - 2 * TAB_INSET) / 3;
+
+    expect(rects).toHaveLength(3);
+    rects.forEach((rect, i) => {
+      expect(rect.x).toBeCloseTo(24 + TAB_INSET + i * width);
+      expect(rect.width).toBeCloseTo(width);
+      expect(rect.y).toBe(200 + TAB_INSET);
+      expect(rect.height).toBe(40 - 2 * TAB_INSET);
     });
   });
 });
