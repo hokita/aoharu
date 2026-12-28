@@ -19,10 +19,13 @@ export function sheetFrame(top: number): SheetFrame {
 }
 
 export function rowDividers(top: number, heights: number[]): number[] {
-  return heights.slice(0, -1).reduce<number[]>((ys, height) => {
-    const previous = ys.length === 0 ? top : ys[ys.length - 1];
-    return [...ys, previous + height];
-  }, []);
+  const ys: number[] = [];
+  let y = top;
+  for (const height of heights.slice(0, -1)) {
+    y += height;
+    ys.push(y);
+  }
+  return ys;
 }
 
 export type ButtonKind = 'primary' | 'secondary' | 'text';
@@ -35,8 +38,9 @@ export interface ButtonLook {
 }
 
 export function buttonLook(kind: ButtonKind, surface: SurfaceName): ButtonLook {
-  const { fill, alpha, ink, mute } = SURFACES[surface];
-  if (kind === 'primary') return { fill: PRIMARY.fill, fillAlpha: 1, ink: PRIMARY.ink, outline: false };
-  if (kind === 'secondary') return { fill, fillAlpha: alpha, ink, outline: true };
+  const { ink, mute } = SURFACES[surface];
+  if (kind === 'primary')
+    return { fill: PRIMARY.fill, fillAlpha: 1, ink: PRIMARY.ink, outline: false };
+  if (kind === 'secondary') return { fill: null, fillAlpha: 0, ink, outline: true };
   return { fill: null, fillAlpha: 0, ink: mute, outline: false };
 }

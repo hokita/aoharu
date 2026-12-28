@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { setHitLive } from '../ui/sheet/hit';
 import { buttonLook, rowDividers, SHEET_INSET, sheetFrame } from '../ui/sheet/layout';
 import { CHEVRON_SIZE, drawChevron, drawDivider, drawSurface } from '../ui/sheet/shapes';
 import { PRIMARY, RADIUS, SURFACES } from '../ui/sheet/surface';
-import { setHitLive } from '../ui/sheet/hit';
 
 function fakePen() {
   return { fillStyle: vi.fn(), fillRoundedRect: vi.fn(), fillRect: vi.fn() };
@@ -51,7 +51,13 @@ describe('drawDivider', () => {
 
 describe('drawChevron', () => {
   function fakeStroke() {
-    return { lineStyle: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), strokePath: vi.fn() };
+    return {
+      lineStyle: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      strokePath: vi.fn(),
+    };
   }
 
   it('points right for a row that opens something', () => {
@@ -111,11 +117,11 @@ describe('buttonLook', () => {
     });
   });
 
-  it('outlines a secondary button and labels it in surface ink', () => {
-    expect(buttonLook('secondary', 'paper')).toEqual({
-      fill: SURFACES.paper.fill,
-      fillAlpha: SURFACES.paper.alpha,
-      ink: SURFACES.paper.ink,
+  it('outlines a secondary button over the sheet, labelled in surface ink', () => {
+    expect(buttonLook('secondary', 'glass')).toEqual({
+      fill: null,
+      fillAlpha: 0,
+      ink: SURFACES.glass.ink,
       outline: true,
     });
   });

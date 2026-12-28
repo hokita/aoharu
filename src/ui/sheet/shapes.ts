@@ -18,11 +18,22 @@ interface CornerRadii {
 
 export interface SurfacePen {
   fillStyle(color: number, alpha: number): unknown;
-  fillRoundedRect(x: number, y: number, width: number, height: number, radius: CornerRadii): unknown;
+  fillRoundedRect(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    radius: CornerRadii,
+  ): unknown;
   fillRect(x: number, y: number, width: number, height: number): unknown;
 }
 
-export function drawSurface(pen: SurfacePen, rect: Rect, name: SurfaceName, corners: Corners): void {
+export function drawSurface(
+  pen: SurfacePen,
+  rect: Rect,
+  name: SurfaceName,
+  corners: Corners,
+): void {
   const { fill, alpha } = SURFACES[name];
   const bottom = corners === 'all' ? RADIUS : 0;
   pen.fillStyle(fill, alpha);

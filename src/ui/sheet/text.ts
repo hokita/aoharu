@@ -14,7 +14,10 @@ export function sheetText(
   return scene.add.text(x, y, text, { fontFamily: MENU_FONT, fontSize: px(size), color });
 }
 
-export function repaintWhenLoaded(texts: Phaser.GameObjects.Text[], isCurrent: () => boolean): void {
+export function repaintWhenLoaded(
+  texts: Phaser.GameObjects.Text[],
+  isCurrent: () => boolean,
+): void {
   void ensureGlyphs(texts.map((text) => text.text).join('')).then(() => {
     if (!isCurrent()) return;
     for (const text of texts) if (text.active) repaintText(text, text.text);

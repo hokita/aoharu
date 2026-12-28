@@ -9,9 +9,10 @@ import { sheetText } from './text';
 
 export const BUTTON_HEIGHT = 52;
 const BACK_LINK_HEIGHT = 44;
+const CHEVRON_GAP = 6;
 const OUTLINE_WIDTH = 1;
 
-export interface Live {
+interface Live {
   setLive(live: boolean): void;
 }
 
@@ -41,7 +42,14 @@ export function addBackLink(
   const middle = y + BACK_LINK_HEIGHT / 2;
   const chevron = scene.add.graphics();
   drawChevron(chevron, { x: sheet.frame.left + CHEVRON_SIZE / 4, y: middle }, 'left', mute);
-  const text = sheetText(scene, sheet.frame.left + CHEVRON_SIZE, middle, label, TYPE.body, mute);
+  const text = sheetText(
+    scene,
+    sheet.frame.left + CHEVRON_SIZE / 2 + CHEVRON_GAP,
+    middle,
+    label,
+    TYPE.body,
+    mute,
+  );
   text.setOrigin(0, 0.5);
   sheet.container.add([chevron, text]);
   tapArea(scene, sheet, y, BACK_LINK_HEIGHT, onTap);
@@ -54,7 +62,14 @@ export function addHeading(
   y: number,
   label: string,
 ): Phaser.GameObjects.Text {
-  const text = sheetText(scene, sheet.frame.left, y, label, TYPE.title, SURFACES[sheet.surface].ink);
+  const text = sheetText(
+    scene,
+    sheet.frame.left,
+    y,
+    label,
+    TYPE.title,
+    SURFACES[sheet.surface].ink,
+  );
   sheet.container.add(text);
   return text;
 }
@@ -74,11 +89,20 @@ export function addRow(scene: Phaser.Scene, sheet: Sheet, row: RowSpec): Phaser.
   const { left, right } = sheet.frame;
   const middle = row.y + row.height / 2;
   const valueRight = row.onTap ? right - CHEVRON_SIZE - 8 : right;
-  const label = sheetText(scene, left, row.detail ? middle - 10 : middle, row.label, TYPE.body, ink);
+  const label = sheetText(
+    scene,
+    left,
+    row.detail ? middle - 10 : middle,
+    row.label,
+    TYPE.body,
+    ink,
+  );
   label.setOrigin(0, 0.5);
   const texts = [label];
   if (row.detail) {
-    texts.push(sheetText(scene, left, middle + 12, row.detail, TYPE.caption, mute).setOrigin(0, 0.5));
+    texts.push(
+      sheetText(scene, left, middle + 12, row.detail, TYPE.caption, mute).setOrigin(0, 0.5),
+    );
   }
   if (row.value) {
     texts.push(sheetText(scene, valueRight, middle, row.value, TYPE.body, mute).setOrigin(1, 0.5));

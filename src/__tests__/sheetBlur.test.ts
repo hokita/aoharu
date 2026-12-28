@@ -1,26 +1,39 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { addBackdropBlur } from '../ui/sheet/blur';
-import { RADIUS } from '../ui/sheet/surface';
 
-function fakeBlurScene(artLoaded = true) {
-  const internal = { addBlur: vi.fn(), addMask: vi.fn() };
+const ART_SIZE = { width: 860, height: 1864 };
+
+function fakeImage() {
+  const internal = { addBlur: vi.fn() };
   const image = {
+    ...ART_SIZE,
+    internal,
     filters: null as { internal: typeof internal } | null,
     setOrigin: vi.fn(() => image),
     setDisplaySize: vi.fn(() => image),
+    setCrop: vi.fn(() => image),
     enableFilters: vi.fn(() => {
       image.filters = { internal };
       return image;
     }),
   };
-  const mask = { fillStyle: vi.fn(), fillRoundedRect: vi.fn(), fillRect: vi.fn() };
+  return image;
+}
+
+function fakeBlurScene(artLoaded = true) {
+  const images: ReturnType<typeof fakeImage>[] = [];
   const scene = {
     textures: { exists: vi.fn(() => artLoaded) },
-    add: { image: vi.fn(() => image) },
-    make: { graphics: vi.fn(() => mask) },
+    add: {
+      image: vi.fn(() => {
+        const image = fakeImage();
+        images.push(image);
+        return image;
+      }),
+    },
   };
-  return { scene, image, internal, mask };
+  return { scene, images };
 }
 
 const PLATE = { x: 20, y: 600, width: 380, height: 80 };
@@ -29,50 +42,53 @@ describe('addBackdropBlur', () => {
   it('draws nothing on a renderer without filters', () => {
     const { scene } = fakeBlurScene();
 
-    expect(addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: false })).toBeNull();
+    expect(addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: false })).toEqual(
+      [],
+    );
     expect(scene.add.image).not.toHaveBeenCalled();
   });
 
   it('draws nothing before the art has loaded', () => {
     const { scene } = fakeBlurScene(false);
 
-    expect(addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: true })).toBeNull();
+    expect(addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: true })).toEqual([]);
   });
 
-  it('lays a blurred copy of the art over the whole canvas', () => {
-    const { scene, image, internal } = fakeBlurScene();
+  it('lays one copy of the art per shape, at canvas size, aligned with the art below', () => {
+    const { scene, images } = fakeBlurScene();
 
-    addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: true });
-
-    expect(scene.add.image).toHaveBeenCalledWith(0, 0, 'menu-bg');
-    expect(image.setOrigin).toHaveBeenCalledWith(0, 0);
-    expect(image.setDisplaySize).toHaveBeenCalledWith(WIDTH, HEIGHT);
-    expect(internal.addBlur).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the blur only inside the rounded shapes, blurring before it masks', () => {
-    const { scene, internal, mask } = fakeBlurScene();
-
-    addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE, { ...PLATE, y: 700 }], webgl: true });
-
-    expect(mask.fillRoundedRect).toHaveBeenCalledTimes(2);
-    expect(mask.fillRoundedRect).toHaveBeenCalledWith(20, 700, 380, 80, {
-      tl: RADIUS,
-      tr: RADIUS,
-      bl: RADIUS,
-      br: RADIUS,
+    addBackdropBlur(scene, {
+      artKey: 'menu-bg',
+      shapes: [PLATE, { ...PLATE, y: 700 }],
+      webgl: true,
     });
-    expect(internal.addMask).toHaveBeenCalledWith(mask);
-    const blurOrder = internal.addBlur.mock.invocationCallOrder[0];
-    const maskOrder = internal.addMask.mock.invocationCallOrder[0];
-    expect(blurOrder).toBeLessThan(maskOrder);
+
+    expect(images).toHaveLength(2);
+    expect(scene.add.image).toHaveBeenCalledWith(0, 0, 'menu-bg');
+    expect(images[0].setOrigin).toHaveBeenCalledWith(0, 0);
+    expect(images[0].setDisplaySize).toHaveBeenCalledWith(WIDTH, HEIGHT);
   });
 
-  it('keeps the mask shape off the display list', () => {
-    const { scene } = fakeBlurScene();
+  it('crops each copy to its shape in the art’s own pixels', () => {
+    const { scene, images } = fakeBlurScene();
+    const sx = ART_SIZE.width / WIDTH;
+    const sy = ART_SIZE.height / HEIGHT;
 
     addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: true });
 
-    expect(scene.make.graphics).toHaveBeenCalledWith({}, false);
+    expect(images[0].setCrop).toHaveBeenCalledWith(
+      PLATE.x * sx,
+      PLATE.y * sy,
+      PLATE.width * sx,
+      PLATE.height * sy,
+    );
+  });
+
+  it('blurs each copy once', () => {
+    const { scene, images } = fakeBlurScene();
+
+    addBackdropBlur(scene, { artKey: 'menu-bg', shapes: [PLATE], webgl: true });
+
+    expect(images[0].internal.addBlur).toHaveBeenCalledTimes(1);
   });
 });

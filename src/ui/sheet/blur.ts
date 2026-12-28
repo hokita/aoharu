@@ -1,44 +1,41 @@
 import { HEIGHT, WIDTH } from '../../gameConfig';
-import type { Rect, SurfacePen } from './shapes';
-import { RADIUS } from './surface';
+import type { Rect } from './shapes';
 
 const BLUR_QUALITY = 0;
 const BLUR_OFFSET = 2;
 const BLUR_STRENGTH = 1;
 
-interface BlurFilters<Mask> {
-  addBlur(quality: number, x: number, y: number, strength: number): unknown;
-  addMask(mask: Mask): unknown;
+interface BlurImage {
+  width: number;
+  height: number;
+  filters: {
+    internal: { addBlur(quality: number, x: number, y: number, strength: number): unknown };
+  } | null;
+  setOrigin(x: number, y: number): BlurImage;
+  setDisplaySize(width: number, height: number): BlurImage;
+  setCrop(x: number, y: number, width: number, height: number): BlurImage;
+  enableFilters(): BlurImage;
 }
 
-interface BlurImage<Mask> {
-  filters: { internal: BlurFilters<Mask> } | null;
-  setOrigin(x: number, y: number): BlurImage<Mask>;
-  setDisplaySize(width: number, height: number): BlurImage<Mask>;
-  enableFilters(): BlurImage<Mask>;
-}
-
-interface BlurScene<Mask extends SurfacePen, Image extends BlurImage<Mask>> {
+interface BlurScene<Image extends BlurImage> {
   textures: { exists(key: string): boolean };
   add: { image(x: number, y: number, key: string): Image };
-  make: { graphics(config: object, addToScene: boolean): Mask };
 }
 
-export function addBackdropBlur<Mask extends SurfacePen, Image extends BlurImage<Mask>>(
-  scene: BlurScene<Mask, Image>,
+export function addBackdropBlur<Image extends BlurImage>(
+  scene: BlurScene<Image>,
   { artKey, shapes, webgl }: { artKey: string; shapes: Rect[]; webgl: boolean },
-): Image | null {
-  if (!webgl || !scene.textures.exists(artKey)) return null;
-  const image = scene.add.image(0, 0, artKey);
-  image.setOrigin(0, 0).setDisplaySize(WIDTH, HEIGHT);
-  const filters = image.enableFilters().filters;
-  if (filters === null) return null;
-  const mask = scene.make.graphics({}, false);
-  mask.fillStyle(0xffffff, 1);
-  for (const { x, y, width, height } of shapes) {
-    mask.fillRoundedRect(x, y, width, height, { tl: RADIUS, tr: RADIUS, bl: RADIUS, br: RADIUS });
-  }
-  filters.internal.addBlur(BLUR_QUALITY, BLUR_OFFSET, BLUR_OFFSET, BLUR_STRENGTH);
-  filters.internal.addMask(mask);
-  return image;
+): Image[] {
+  if (!webgl || !scene.textures.exists(artKey)) return [];
+  return shapes.map((rect) => {
+    const image = scene.add.image(0, 0, artKey);
+    const sx = image.width / WIDTH;
+    const sy = image.height / HEIGHT;
+    image.setOrigin(0, 0).setDisplaySize(WIDTH, HEIGHT);
+    image.setCrop(rect.x * sx, rect.y * sy, rect.width * sx, rect.height * sy);
+    image
+      .enableFilters()
+      .filters?.internal.addBlur(BLUR_QUALITY, BLUR_OFFSET, BLUR_OFFSET, BLUR_STRENGTH);
+    return image;
+  });
 }
