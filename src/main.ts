@@ -8,6 +8,7 @@ import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeRoomScene } from './scenes/LifeRoomScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
+import { RankingScene } from './scenes/RankingScene';
 import { REWARD_DISMISS_LABEL, REWARD_MESSAGE, REWARD_PROMPT_LABEL } from './ui/birdOverlays';
 import { showCrashNotice } from './ui/crashNotice';
 import { BOLD_FACE, FACE } from './ui/fontReady';
@@ -40,7 +41,7 @@ function boot(): void {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.NO_CENTER,
     },
-    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene],
+    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene, RankingScene],
   });
 
   watchLoop(game);
