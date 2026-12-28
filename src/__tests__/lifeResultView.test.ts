@@ -47,6 +47,36 @@ describe('resultLines', () => {
   });
 });
 
+describe('resultLines with a tie', () => {
+  const withStats = (name: string, stats: Partial<ReturnType<typeof player>['stats']>) => ({
+    ...player(name),
+    stats: { ...player(name).stats, ...stats },
+  });
+  const tiedForFirst = () =>
+    stateOf(
+      withStats('ひろ', { money: 101, smart: 100, stress: 0 }),
+      withStats('さくら', { money: 100, smart: 101, stress: 0 }),
+      withStats('ゆう', { money: 0, stress: -1 }),
+    );
+
+  it('gives tied players the same rank and skips the places they share', () => {
+    const lines = resultLines(tiedForFirst(), 0, seatOf);
+
+    expect(lines[0].entry.total).toBe(lines[1].entry.total);
+    expect(lines.map((line) => line.entry.rank)).toEqual([1, 1, 3]);
+  });
+
+  it('gives tied players the same medal', () => {
+    const lines = resultLines(tiedForFirst(), 0, seatOf);
+
+    expect(lines.map((line) => line.tint)).toEqual([
+      RANK_MEDAL_TINTS[0],
+      RANK_MEDAL_TINTS[0],
+      RANK_MEDAL_TINTS[2],
+    ]);
+  });
+});
+
 describe('resultHeading', () => {
   it('names the winner', () => {
     const lines = resultLines(stateOf(rich('ひろ', 100), rich('さくら', 900)), 0, seatOf);

@@ -18,12 +18,14 @@ export function resultLines(
   mine: number | null,
   seatOf: (player: number) => number,
 ): ResultLine[] {
-  return rankPlayers(state).map((standing, row) => {
+  const standings = rankPlayers(state);
+  return standings.map((standing, row) => {
     const ranked = state.players[standing.index];
+    const rank = 1 + standings.filter((other) => other.total > standing.total).length;
     return {
       row,
       entry: {
-        rank: row + 1,
+        rank,
         name: standing.name,
         badges: [
           ...familyBadges(partnerOf(ranked), childrenOf(ranked)),
@@ -32,7 +34,7 @@ export function resultLines(
         total: standing.total,
         mine: standing.index === mine,
       },
-      tint: RANK_MEDAL_TINTS[row] ?? null,
+      tint: RANK_MEDAL_TINTS[rank - 1] ?? null,
       seat: seatOf(standing.index),
       job: jobById(ranked.job)?.label ?? null,
     };
