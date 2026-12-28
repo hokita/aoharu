@@ -1,8 +1,8 @@
+import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
-
 import type { Badge } from '../ui/life/badges';
 import { OverlayPanel } from '../ui/life/overlay';
-import { ResultPanel } from '../ui/life/panels/result';
+import { RESULT_COPY, RESULT_ROW_LEFT, ResultPanel } from '../ui/life/panels/result';
 import { resultLines } from '../ui/life/panels/resultView';
 import { createCelebration } from '../ui/life/particles';
 import { TIER_GLOW } from '../ui/lifeTheme';
@@ -64,12 +64,14 @@ function setup(...names: string[]) {
   const badges = Array.from({ length: 4 }, fakeStrip);
   const badgeLayers = Array.from({ length: 4 }, fakeMedal);
   const best = fakeText();
+  const heading = fakeRowText();
+  const caption = fakeRowText();
   const confetti = { start: vi.fn(), stop: vi.fn(), explode: vi.fn() };
   const celebration = createCelebration(fx.scene.time, confetti);
   const cue = vi.fn();
   const result = new ResultPanel(
     new OverlayPanel(fx.scene, overlay, [fakeButton(), fakeButton()]),
-    { rows, medals, badges, badgeLayers, best, skip: dim, crowns },
+    { rows, medals, badges, badgeLayers, best, heading, caption, skip: dim, crowns },
     fx.scene,
     celebration,
     { cue, reducedMotion: () => motion.reduced },
@@ -85,6 +87,8 @@ function setup(...names: string[]) {
     badges,
     badgeLayers,
     best,
+    heading,
+    caption,
     confetti,
     cue,
     result,
@@ -121,9 +125,18 @@ describe('ResultPanel.render', () => {
     expect(best.text).toBe('ベスト 100');
   });
 
+  it('heads the sheet with the winner and their finish', () => {
+    const { heading, caption, result, lines } = setup('ひろ', 'さくら');
+
+    result.render(lines(), '');
+
+    expect(heading.text).toBe('ひろ が 1位');
+    expect(caption.text).toBe('ゴール');
+  });
+
   it('shrinks a row that would overflow the panel', () => {
     const { rows, result, state, lines } = setup('ひろ');
-    state.players[0].name = 'ながいながいながいながいながいなまえ';
+    state.players[0].name = 'な'.repeat(30);
 
     result.render(lines(), '');
 
@@ -132,7 +145,7 @@ describe('ResultPanel.render', () => {
 
   it('gives every row the same size, so a long 1st-place line never sits smaller than the rest', () => {
     const { rows, result, state, lines } = setup('ひろ', 'さくら', 'かい');
-    state.players[0].name = 'ながいながいながいながいなまえ';
+    state.players[0].name = 'な'.repeat(30);
 
     result.render(lines(), '');
 
@@ -143,14 +156,14 @@ describe('ResultPanel.render', () => {
 
   it('never shrinks a row below the caption size', () => {
     const { rows, result, state, lines } = setup('ひろ');
-    state.players[0].name = 'ながいながいながいながいながいながいながいながいなまえ';
+    state.players[0].name = 'な'.repeat(60);
 
     result.render(lines(), '');
 
     expect(rows[0].fontSize).toBe(TYPE.caption);
   });
 
-  it('draws each row’s badges centred under it, and none for an empty row', () => {
+  it('draws each row’s badges under it from its left edge, and none for an empty row', () => {
     const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
     const rig = setup();
     const state = stateOf(married, player('ひろ'));
@@ -160,7 +173,7 @@ describe('ResultPanel.render', () => {
 
     expect(rig.badges[0]).toMatchObject({
       shown: lines[0].entry.badges,
-      x: -STRIP_WIDTH / 2,
+      x: RESULT_ROW_LEFT,
       visible: true,
     });
     expect([rig.badges[2].visible, rig.badges[3].visible]).toEqual([false, false]);
@@ -184,6 +197,30 @@ describe('the result ceremony', () => {
     runClock(fx);
 
     expect(badgeLayers.slice(0, 2).map((layer) => layer.alpha)).toEqual([1, 1]);
+  });
+
+  it('keeps the heading that names the winner back until 1位 is revealed', () => {
+    const { fx, heading, caption, rows } = opened('ひろ', 'さくら', 'かい');
+    expect([heading.alpha, caption.alpha]).toEqual([0, 0]);
+
+    while (rows[0].alpha === 0 && fx.timers.some((timer) => !timer.removed)) {
+      expect(heading.alpha).toBe(0);
+      const next = Math.min(...fx.timers.filter((timer) => !timer.removed).map((t) => t.at));
+      fx.advance(next - fx.scene.time.now);
+      fx.finishTweens();
+    }
+    expect(rows[1].alpha).toBe(1);
+
+    runClock(fx);
+    expect([heading.alpha, caption.alpha]).toEqual([1, 1]);
+  });
+
+  it('shows the heading at once when the ceremony is skipped', () => {
+    const { dim, heading } = opened('ひろ', 'さくら');
+
+    dim.handler?.();
+
+    expect(heading.alpha).toBe(1);
   });
 
   it('reveals the ranking from last place up to first', () => {
@@ -349,5 +386,14 @@ describe('the result ceremony', () => {
 
     expect(rows[0].visible).toBe(true);
     expect(confetti.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the result sheet copy', () => {
+  it('has every glyph preloaded', () => {
+    const missing = [...RESULT_COPY.join('')].filter(
+      (char) => char !== ' ' && !LIFE_GLYPHS.includes(char),
+    );
+    expect(missing).toEqual([]);
   });
 });

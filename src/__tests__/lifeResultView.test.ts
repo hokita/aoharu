@@ -1,6 +1,7 @@
+import { JOBS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { AWARD_ICONS } from '../ui/life/badges';
-import { resultLines, totalOf } from '../ui/life/panels/resultView';
+import { resultCaption, resultHeading, resultLines, totalOf } from '../ui/life/panels/resultView';
 import { RANK_MEDAL_TINTS } from '../ui/lifeTheme';
 import { player, stateOf } from './support/lifeBuilders';
 
@@ -36,6 +37,36 @@ describe('resultLines', () => {
 
     expect(textures.slice(0, 2)).toEqual(['life-icon-ring', 'life-icon-baby']);
     expect(textures).toContain(AWARD_ICONS.money);
+  });
+});
+
+describe('resultHeading', () => {
+  it('names the winner', () => {
+    const lines = resultLines(stateOf(rich('ひろ', 100), rich('さくら', 900)), 0, seatOf);
+
+    expect(resultHeading(lines)).toBe('さくら が 1位');
+  });
+
+  it('names every player tied for first', () => {
+    const [first, second] = resultLines(stateOf(rich('ひろ', 100), rich('さくら', 900)), 0, seatOf);
+    const tied = { ...second, entry: { ...second.entry, total: first.entry.total } };
+    const third = { ...second, entry: { ...second.entry, name: 'ゆう', total: -50 } };
+
+    expect(resultHeading([first, tied, third])).toBe('さくら と ひろ が 1位');
+  });
+});
+
+describe('resultCaption', () => {
+  it("says the game is over and gives the winner's job", () => {
+    const winner = { ...rich('さくら', 900), job: JOBS[0].id };
+
+    const lines = resultLines(stateOf(rich('ひろ', 100), winner), 0, seatOf);
+
+    expect(resultCaption(lines)).toBe(`ゴール · ${JOBS[0].label}`);
+  });
+
+  it('says only ゴール when the winner has no job', () => {
+    expect(resultCaption(resultLines(stateOf(rich('ひろ', 100)), 0, seatOf))).toBe('ゴール');
   });
 });
 
