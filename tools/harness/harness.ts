@@ -7,6 +7,7 @@ import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
 import { FACE } from '../../src/ui/fontReady';
+import { KitScene } from './KitScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
@@ -25,6 +26,8 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'hand-target': 'Life',
   status: 'Life',
   stressed: 'Life',
+  kit: 'Kit',
+  'kit-paper': 'Kit',
 };
 
 const TAP_SETTLE_MS = 300;
@@ -37,8 +40,16 @@ function tap(scene: Phaser.Scene, { x, y }: Tap): void {
   top?.emit('pointerdown', pointer);
 }
 
+const SCENES = {
+  Menu: MenuScene,
+  Bird: BirdScene,
+  Life: LifeScene,
+  LifeLobby: LifeLobbyScene,
+  LifeRoom: LifeRoomScene,
+  Kit: KitScene,
+};
+
 function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
-  game.scene.stop('Menu');
   game.scene.start(key, { roomId: HARNESS_ROOM_ID });
   const pending = [...taps];
   let nextTapAt = 0;
@@ -64,10 +75,10 @@ function boot(): void {
     height: HEIGHT,
     backgroundColor: '#8ed0ff',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
-    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene],
   });
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {
+    for (const [key, scene] of Object.entries(SCENES)) game.scene.add(key, scene, false);
     if (scenario === null) startScene(game, 'Menu', []);
     else startScene(game, SCENE_OF[scenario], SCENARIO_TAPS[scenario] ?? []);
   });

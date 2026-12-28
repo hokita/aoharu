@@ -2,7 +2,7 @@ import { actOnRoom, type Entry, type HostedRoom } from '@aoharu/life-core';
 import type * as Real from '../../src/firebase';
 import { presenceSession } from '../../src/net/presence';
 import type { RoomBackend } from '../../src/net/roomSession';
-import { parseScenarioName } from './scenarioNames';
+import { isRoomScenario, parseScenarioName } from './scenarioNames';
 import {
   HARNESS_CLIENT_ID,
   HARNESS_FRIENDS,
@@ -23,7 +23,8 @@ const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
 const lobbyOffline = params.get('lobby') === 'offline';
-let room: HostedRoom | null = scenario === null ? null : scenarioRoom(scenario);
+let room: HostedRoom | null =
+  scenario !== null && isRoomScenario(scenario) ? scenarioRoom(scenario) : null;
 const listeners = new Set<(room: HostedRoom | null) => void>();
 
 export const currentUid: typeof Real.currentUid = () => {

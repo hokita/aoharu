@@ -17,7 +17,7 @@ import {
 } from '@aoharu/life-core';
 import { type RoomSummary, roomSummary } from '../../src/core/lobbyView';
 
-import type { ScenarioName } from './scenarioNames';
+import type { RoomScenario } from './scenarioNames';
 
 export const HARNESS_CLIENT_ID = 'me';
 export const HARNESS_NAME = 'あおい';
@@ -150,7 +150,7 @@ function stressedOnMyTurn(): Room {
   return { ...room, state: { ...state, players } };
 }
 
-const BUILDERS: Record<ScenarioName, () => Room> = {
+const BUILDERS: Record<RoomScenario, () => Room> = {
   lobby: () => seated(3),
   'lobby-next': () => seated(3),
   room: () => seated(3),
@@ -165,7 +165,7 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   stressed: stressedOnMyTurn,
 };
 
-export function scenarioRoom(name: ScenarioName): HostedRoom {
+export function scenarioRoom(name: RoomScenario): HostedRoom {
   const room = BUILDERS[name]();
   return {
     ...room,
