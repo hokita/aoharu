@@ -19,7 +19,7 @@ const SMALL = TYPE.caption;
 export interface TurnBanner {
   text: string;
   size: TypeStep;
-  portrait: number;
+  player: number;
 }
 
 export interface TurnInput {
@@ -40,14 +40,14 @@ function bannerPlayer(state: LifeState): number {
   return revealingPlayer(state) ?? state.turn;
 }
 
-function upLine(state: LifeState, me: number, up: number): Omit<TurnBanner, 'portrait'> {
+function upLine(state: LifeState, me: number, up: number): Omit<TurnBanner, 'player'> {
   return {
     text: me === up ? 'あなたのばん' : `${state.players[up]?.name ?? ''} のばん`,
     size: LARGE,
   };
 }
 
-function turnLine({ state, me, stalled, waitingOn }: TurnInput): Omit<TurnBanner, 'portrait'> {
+function turnLine({ state, me, stalled, waitingOn }: TurnInput): Omit<TurnBanner, 'player'> {
   if (stalled) {
     return { text: `${state.players[waitingOn]?.name ?? ''}${STALLED_SUFFIX}`, size: SMALL };
   }
@@ -66,7 +66,7 @@ function turnLine({ state, me, stalled, waitingOn }: TurnInput): Omit<TurnBanner
 export function turnBanner(input: TurnInput): TurnBanner {
   return {
     ...turnLine(input),
-    portrait: input.stalled ? input.waitingOn : bannerPlayer(input.state),
+    player: input.stalled ? input.waitingOn : bannerPlayer(input.state),
   };
 }
 
@@ -80,7 +80,7 @@ export function stageTitle(state: LifeState, me: number | null): string {
   return job ? `${name}・${job.label}` : name;
 }
 
-export const STATUS_HINT = 'タップでみんなのステータス';
+export const STATUS_HINT = 'みんなのステータスをみる';
 export const STRESS_HINT = 'ストレスで運がさがる。やすむでへらそう';
 
 export interface StatCardView {

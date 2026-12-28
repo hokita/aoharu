@@ -27,8 +27,10 @@ export function spinState(
 export interface SideButtonView {
   visible: boolean;
   live: boolean;
-  count?: string;
+  label?: string;
 }
+
+const CARDS_LABEL = 'カード';
 
 export function cardsButtonView(
   gate: TableGate,
@@ -36,7 +38,7 @@ export function cardsButtonView(
 ): Required<SideButtonView> {
   return {
     visible: seat.seated,
-    count: seat.player === null ? '' : `${handOf(seat.player).length}まい`,
+    label: seat.player === null ? CARDS_LABEL : `${CARDS_LABEL} ${handOf(seat.player).length}まい`,
     live: seat.seated && !held(gate) && seat.canUse(),
   };
 }

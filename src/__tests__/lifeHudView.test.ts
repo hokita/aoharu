@@ -35,12 +35,12 @@ describe('turnBanner', () => {
     expect(banner({ state: revealing(0), me: 0 })).toEqual({
       text: 'あなたのばん',
       size: TYPE.label,
-      portrait: 0,
+      player: 0,
     });
     expect(banner({ state: revealing(0), me: 1 })).toEqual({
       text: 'ひろ のばん',
       size: TYPE.label,
-      portrait: 0,
+      player: 0,
     });
   });
 
@@ -48,24 +48,24 @@ describe('turnBanner', () => {
     expect(banner({ state: revealing(2), me: 1 })).toEqual({
       text: 'あなたのばん',
       size: TYPE.label,
-      portrait: 1,
+      player: 1,
     });
   });
 
   it('tells you it is your turn, in the large size', () => {
-    expect(banner()).toEqual({ text: 'あなたのばん', size: TYPE.label, portrait: 0 });
+    expect(banner()).toEqual({ text: 'あなたのばん', size: TYPE.label, player: 0 });
   });
 
   it('names whoever else is up', () => {
-    expect(banner({ me: 1 })).toEqual({ text: 'ひろ のばん', size: TYPE.label, portrait: 0 });
+    expect(banner({ me: 1 })).toEqual({ text: 'ひろ のばん', size: TYPE.label, player: 0 });
   });
 
   it('labels a spectator’s view かんせん中', () => {
-    expect(banner({ me: null })).toEqual({ text: 'かんせん中', size: TYPE.label, portrait: 0 });
+    expect(banner({ me: null })).toEqual({ text: 'かんせん中', size: TYPE.label, player: 0 });
   });
 
-  it('names the player the table is stalled on, with their portrait, for players and spectators', () => {
-    const stalled = { text: `さくら${STALLED_SUFFIX}`, size: TYPE.caption, portrait: 1 };
+  it('names the player the table is stalled on, in their colour, for players and spectators', () => {
+    const stalled = { text: `さくら${STALLED_SUFFIX}`, size: TYPE.caption, player: 1 };
 
     expect(banner({ stalled: true, waitingOn: 1 })).toEqual(stalled);
     expect(banner({ me: null, stalled: true, waitingOn: 1 })).toEqual(stalled);
@@ -77,7 +77,7 @@ describe('turnBanner', () => {
     expect(banner({ state, me: 1 })).toEqual({
       text: `ひろ${EXAM_SUFFIX}`,
       size: TYPE.caption,
-      portrait: 0,
+      player: 0,
     });
     expect(banner({ state, me: 0 }).text).toBe('あなたのばん');
   });
@@ -88,7 +88,7 @@ describe('turnBanner', () => {
     expect(banner({ state, me: 1 })).toEqual({
       text: `ひろ${CHOOSING_SUFFIX}`,
       size: TYPE.caption,
-      portrait: 0,
+      player: 0,
     });
   });
 
@@ -137,6 +137,10 @@ describe('statCardView', () => {
       overLimit: true,
     });
     expect(statCardView(stressed(-5), 1).stressRatio).toBe(0);
+  });
+
+  it('offers everyone’s status in words that name the action', () => {
+    expect(statCardView(stressed(0), 1).hint).toBe('みんなのステータスをみる');
   });
 
   it('tells you why to rest on your turn once your stress reaches the limit', () => {
