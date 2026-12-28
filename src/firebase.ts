@@ -4,6 +4,15 @@ import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
+  connectDatabaseEmulator,
+  getDatabase,
+  increment,
+  onDisconnect,
+  onValue,
+  ref,
+  update,
+} from 'firebase/database';
+import {
   collection,
   connectFirestoreEmulator,
   doc,
@@ -20,6 +29,13 @@ import { uidSource } from './auth';
 import { type RoomSummary, roomSummary } from './core/lobbyView';
 import type { Suggestion } from './core/suggestion';
 import { lobbyQuery } from './net/lobbyQuery';
+import {
+  type PresencePort,
+  presenceSession,
+  type StatusChange,
+  statusUpdate,
+  trackPresence,
+} from './net/presence';
 import type { RoomBackend } from './net/roomSession';
 
 const app = initializeApp({
@@ -46,11 +62,13 @@ try {
 const auth = getAuth(app);
 const db = getFirestore(app);
 const fns = getFunctions(app, 'asia-northeast1');
+const rtdb = getDatabase(app, 'https://aoharu-34d5b0-default-rtdb.firebaseio.com');
 
 if (import.meta.env.VITE_EMULATORS === '1') {
   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, 'localhost', 8080);
   connectFunctionsEmulator(fns, 'localhost', 5001);
+  connectDatabaseEmulator(rtdb, 'localhost', 9000);
 }
 
 export const currentUid = uidSource(async () => (await signInAnonymously(auth)).user.uid);
@@ -211,6 +229,24 @@ export async function fetchFriendUids(): Promise<Set<string>> {
   const snap = await getDocs(collection(db, 'users', uid, 'friends'));
   return new Set(snap.docs.map((entry) => entry.id));
 }
+
+function presencePortFor(uid: string): PresencePort {
+  const status = ref(rtdb, `status/${uid}`);
+  const cleanup = onDisconnect(status);
+  const asUpdate = (change: StatusChange) => statusUpdate(change, increment(1));
+  return {
+    watchConnected: (onChange) =>
+      onValue(ref(rtdb, '.info/connected'), (snapshot) => onChange(snapshot.val() === true)),
+    newConnectionId: () => crypto.randomUUID(),
+    bumpSeq: () => update(status, { seq: increment(1) }),
+    armDisconnect: (change) => cleanup.update(asUpdate(change)),
+    write: (change) => update(status, asUpdate(change)),
+  };
+}
+
+export const lifePresence = presenceSession(async () =>
+  trackPresence(presencePortFor(await currentUid())),
+);
 
 export function newSuggestionId(): string {
   return doc(collection(db, 'suggestions')).id;

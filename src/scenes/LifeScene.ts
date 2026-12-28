@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { LAND, RESULT_FANFARE } from '../audio/lifeSfx';
 import { stopBgm, stopSfx } from '../audio/player';
 import { saveBest } from '../core/highScore';
-import { currentUid, roomBackendFor } from '../firebase';
+import { currentUid, lifePresence, roomBackendFor } from '../firebase';
 import { identifiedBackend } from '../net/identifiedBackend';
 import { createRoomSession, type RoomSession } from '../net/roomSession';
 import { buildBoard } from '../ui/life/board/board';
@@ -141,6 +141,7 @@ export class LifeScene extends Phaser.Scene {
   }
 
   create(): void {
+    lifePresence.enter();
     const table = createTable();
     this.table = table;
     this.hosted = null;
@@ -236,6 +237,9 @@ export class LifeScene extends Phaser.Scene {
   }
 
   private leaveTo(scene: string): void {
-    leaveBoard(this.table, this.hosted, this.session, () => this.scene.start(scene));
+    leaveBoard(this.table, this.hosted, this.session, () => {
+      lifePresence.leave();
+      this.scene.start(scene);
+    });
   }
 }

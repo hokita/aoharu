@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
 import { lobbyView, type RoomSummary } from '../core/lobbyView';
-import { createRoomOnline, currentUid, fetchFriendUids, watchLobby } from '../firebase';
+import {
+  createRoomOnline,
+  currentUid,
+  fetchFriendUids,
+  lifePresence,
+  watchLobby,
+} from '../firebase';
 import { WIDTH } from '../gameConfig';
 import { addLifeHeading } from '../ui/life/lifeHeading';
 import { LobbyConnection, type LobbyPhase } from '../ui/life/lobbyConnection';
@@ -102,6 +108,7 @@ export class LifeLobbyScene extends Phaser.Scene {
   }
 
   create(): void {
+    lifePresence.enter();
     this.rooms = null;
     this.friends = new Set();
     this.uid = '';
@@ -129,7 +136,7 @@ export class LifeLobbyScene extends Phaser.Scene {
     this.codeButton = this.button(CODE_Y, 'コードではいる', CODE_SHAPE, () => {
       void this.flow.enterCode();
     });
-    this.button(MENU_Y, 'メニューへ', MENU_SHAPE, () => this.go('Menu', {}));
+    this.button(MENU_Y, 'メニューへ', MENU_SHAPE, () => this.toMenu());
     this.offlineNotice = this.buildOfflineNotice();
     this.pager = new LobbyPager(this, sceneryTextStyle(TYPE.body), (delta) => {
       this.page += delta;
@@ -239,6 +246,12 @@ export class LifeLobbyScene extends Phaser.Scene {
       })
       .setOrigin(1, 0.5);
     this.rowObjects.push(plate, code, detail);
+  }
+
+  private toMenu(): void {
+    if (this.leaving) return;
+    lifePresence.leave();
+    this.go('Menu', {});
   }
 
   private go(scene: string, data: object): void {

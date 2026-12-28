@@ -16,6 +16,7 @@ on:
       - 'tsconfig.json'
       - 'firebase.json'
       - 'firestore.rules'
+      - 'database.rules.json'
       - '.firebaserc'
       - '.github/workflows/deploy.yml'
       - 'functions/**'
@@ -84,7 +85,7 @@ jobs:
 
       - name: Deploy to Firebase
         if: ${{ !inputs.rebuild_submit_score }}
-        run: npx firebase-tools@15.28.2 deploy --only hosting,functions,firestore:rules --project aoharu-34d5b0 --non-interactive --force
+        run: npx firebase-tools@15.28.2 deploy --only hosting,functions,firestore:rules,database --project aoharu-34d5b0 --non-interactive --force
 
       - name: Rebuild submitScore
         if: ${{ inputs.rebuild_submit_score }}

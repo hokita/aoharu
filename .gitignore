@@ -5,6 +5,7 @@ dist
 .worktrees/
 firebase-debug.log
 firestore-debug.log
+database-debug.log
 ui-debug.log
 .venv-pins/
 __pycache__/
