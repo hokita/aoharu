@@ -19,4 +19,5 @@ export const SCENARIO_TAPS: Partial<Record<ScenarioName, Tap[]>> = {
   'hand-target': [CARDS_BUTTON, SECOND_CARD_USE],
   'lobby-next': [LOBBY_OPEN_TAB, LOBBY_SCROLL_DOWN, LOBBY_SCROLL_DOWN, LOBBY_SCROLL_DOWN],
   status: [STAT_CARD],
+  'status-long': [STAT_CARD],
 };

@@ -27,6 +27,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   hand: 'Life',
   'hand-target': 'Life',
   status: 'Life',
+  'status-long': 'Life',
   stressed: 'Life',
   menu: 'Menu',
   ranking: 'Ranking',

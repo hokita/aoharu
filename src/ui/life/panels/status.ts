@@ -20,7 +20,7 @@ import { drawDivider } from '../../sheet/shapes';
 import { SURFACES } from '../../sheet/surface';
 import { sheetText } from '../../sheet/text';
 import { TYPE, type TypeStep } from '../../typeScale';
-import { afterText, buildBadgeStrip } from '../badgeStrip';
+import { afterText, buildBadgeStrip, NAME_GAP } from '../badgeStrip';
 import { type Badge, familyBadges } from '../badges';
 import { buildSheetOverlay, liveHittable, OverlayPanel } from '../overlay';
 import { STAT_COLUMNS } from '../panelStyle';
@@ -32,9 +32,17 @@ const ROWS_TOP = SHEET_TOP + 112;
 const ROW_HEIGHT = 104;
 const PAWN_X = SHEET_INSET + 16;
 const TEXT_LEFT = SHEET_INSET + 48;
+const NAME_RIGHT = WIDTH - SHEET_INSET;
+
+export interface StatusName {
+  lead: string;
+  player: string;
+  tail: string;
+}
 
 export interface StatusRowView {
   name: string;
+  nameParts: StatusName;
   seat: number;
   job: string;
   lines: string[];
@@ -47,6 +55,7 @@ export function statusRows(state: LifeState, room: Room, mine: number | null): S
     const you = index === mine ? '（あなた）' : '';
     return {
       name: `${turn}${player.name}${you}`,
+      nameParts: { lead: turn, player: player.name, tail: you },
       badges: familyBadges(partnerOf(player), childrenOf(player)),
       seat: seatOfPlayer(room, index) ?? index,
       job: jobById(player.job)?.label ?? '',
@@ -57,6 +66,27 @@ export function statusRows(state: LifeState, room: Room, mine: number | null): S
       ),
     };
   });
+}
+
+const NAME_SIZES: TypeStep[] = [TYPE.label, TYPE.body];
+const ELLIPSIS = '…';
+
+export function fitStatusName(
+  name: StatusName,
+  measure: (text: string, size: TypeStep) => number,
+  maxWidth: number,
+): { text: string; size: TypeStep } {
+  const whole = `${name.lead}${name.player}${name.tail}`;
+  for (const size of NAME_SIZES) {
+    if (measure(whole, size) <= maxWidth) return { text: whole, size };
+  }
+  const size = NAME_SIZES[NAME_SIZES.length - 1];
+  const chars = [...name.player];
+  for (let kept = chars.length - 1; kept > 1; kept--) {
+    const text = `${name.lead}${chars.slice(0, kept).join('')}${ELLIPSIS}${name.tail}`;
+    if (measure(text, size) <= maxWidth) return { text, size };
+  }
+  return { text: `${name.lead}${chars[0] ?? ''}${ELLIPSIS}${name.tail}`, size };
 }
 
 interface Label {
@@ -71,7 +101,7 @@ interface StatusRowObjects {
     setTexture(key: string): { setVisible(visible: boolean): unknown };
     setVisible(visible: boolean): unknown;
   };
-  name: Label & { readonly width: number; readonly x: number };
+  name: Label & { readonly width: number; readonly x: number; setFontSize(size: number): unknown };
   job: Label;
   lines: Label[];
   badges: {
@@ -90,9 +120,17 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
     for (const line of row.lines) line.setText('').setVisible(false);
     return;
   }
-  repaintText(row.name, view.name);
-  row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
   const stripWidth = row.badges.show(view.badges);
+  const reserved = stripWidth === 0 ? 0 : NAME_GAP + stripWidth;
+  const measure = (text: string, size: TypeStep) => {
+    row.name.setFontSize(size);
+    repaintText(row.name, text);
+    return row.name.width;
+  };
+  const fitted = fitStatusName(view.nameParts, measure, NAME_RIGHT - row.name.x - reserved);
+  row.name.setFontSize(fitted.size);
+  repaintText(row.name, fitted.text);
+  row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
   row.badges.setX(afterText(row.name.x, row.name.width));
   row.badges.setVisible(stripWidth > 0);
   row.pawn.setTexture(PAWN_TEXTURES[view.seat]).setVisible(true);

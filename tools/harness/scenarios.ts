@@ -191,6 +191,7 @@ function tiedAtTheTop(room: Room): Room {
 const BUILDERS: Record<RoomScenario, () => Room> = {
   'result-long': () =>
     tiedAtTheTop(withLongestNames(playToEnd(startMatch(seated(PLAYERS.length))))),
+  'status-long': () => withLongestNames(withFamilies()),
   lobby: () => seated(3),
   'lobby-next': () => seated(3),
   room: () => seated(3),

@@ -11,6 +11,7 @@ export const ROOM_SCENARIOS = [
   'hand',
   'hand-target',
   'status',
+  'status-long',
   'stressed',
 ] as const;
 
