@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HEIGHT } from '../gameConfig';
 import {
-  DRAG_SLOP,
   LIST_ROWS,
   LOBBY_LAYOUT,
   listWindow,
@@ -10,6 +9,7 @@ import {
   scrollWithin,
 } from '../ui/life/lobbyLayout';
 import { BUTTON_HEIGHT } from '../ui/sheet/controls';
+import { DRAG_SLOP } from '../ui/sheet/listWindow';
 
 const { listTop, listBottom, rowHeight, hintY, createY, codeY, tabsY, tabsHeight } = LOBBY_LAYOUT;
 

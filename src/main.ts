@@ -4,6 +4,7 @@ import { isDebug } from './core/debug';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { HEIGHT, WIDTH } from './gameConfig';
 import { BirdScene } from './scenes/BirdScene';
+import { FriendsScene } from './scenes/FriendsScene';
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
 import { LifeRoomScene } from './scenes/LifeRoomScene';
 import { LifeScene } from './scenes/LifeScene';
@@ -41,7 +42,15 @@ function boot(): void {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.NO_CENTER,
     },
-    scene: [MenuScene, BirdScene, LifeScene, LifeLobbyScene, LifeRoomScene, RankingScene],
+    scene: [
+      MenuScene,
+      BirdScene,
+      LifeScene,
+      LifeLobbyScene,
+      LifeRoomScene,
+      RankingScene,
+      FriendsScene,
+    ],
   });
 
   watchLoop(game);

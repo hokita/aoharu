@@ -3,6 +3,7 @@ export * from './board';
 export * from './cards';
 export * from './deadline';
 export * from './exam';
+export * from './friendCode';
 export * from './glyphs';
 export * from './hosted';
 export * from './hostedActions';

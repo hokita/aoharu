@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => vi.stubGlobal('self', {}));
 
 const order = vi.hoisted(() => [] as string[]);
+const snapshots = vi.hoisted(() => [] as unknown[]);
 const responses: Record<string, unknown> = {
   submitScore: { qualified: false, entries: [], best: 12 },
   startRun: { runId: 'run-1' },
@@ -37,7 +38,11 @@ vi.mock('firebase/firestore', () => ({
   doc: () => ({}),
   getDoc: async () => ({ data: () => undefined }),
   getFirestore: () => ({}),
-  onSnapshot: () => () => {},
+  onSnapshot: (_target: unknown, onNext: unknown) => {
+    order.push('subscribe');
+    snapshots.push(onNext);
+    return () => {};
+  },
   runTransaction: async () => true,
   serverTimestamp: () => ({}),
   setDoc: async () => {},
@@ -57,6 +62,7 @@ const freshModule = () => import('../firebase');
 beforeEach(() => {
   vi.resetModules();
   order.length = 0;
+  snapshots.length = 0;
   callable.mockClear();
 });
 
@@ -110,5 +116,33 @@ describe('callables for a visitor who only plays Bird', () => {
     await ensureProfileOnline('あお', null);
 
     expect(callable).toHaveBeenCalledWith('ensureProfile', { name: 'あお' });
+  });
+});
+
+describe('watchFriends', () => {
+  it('signs in before it subscribes to the friend list and the requests', async () => {
+    const { watchFriends } = await freshModule();
+
+    watchFriends(
+      () => {},
+      () => {},
+    );
+    await vi.waitFor(() => expect(order).toContain('subscribe'));
+
+    expect(order[0]).toBe('signIn');
+    expect(order.filter((step) => step === 'subscribe')).toHaveLength(2);
+  });
+
+  it('subscribes to nothing once stopped before sign-in finishes', async () => {
+    const { watchFriends } = await freshModule();
+
+    const stop = watchFriends(
+      () => {},
+      () => {},
+    );
+    stop();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(order).not.toContain('subscribe');
   });
 });

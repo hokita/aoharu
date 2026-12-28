@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { RoomSummary } from '../../core/lobbyView';
 import { addRow } from '../sheet/controls';
+import { listenListScroll } from '../sheet/listScroll';
 import type { Sheet } from '../sheet/sheet';
 import { SURFACES } from '../sheet/surface';
 import { sheetText } from '../sheet/text';
@@ -13,7 +14,6 @@ const LIST_STATUS_Y = listTop + 40;
 
 export class LobbyList {
   private scroll = 0;
-  private drag: { scroll: number; fromY: number } | null = null;
   private rooms: readonly RoomSummary[] = [];
   private status = '';
   private readonly rows: Sheet;
@@ -74,20 +74,11 @@ export class LobbyList {
   }
 
   private listen(): void {
-    const input = this.scene.input;
-    input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const inList = pointer.y >= listTop && pointer.y < listBottom;
-      this.drag = inList ? { scroll: this.scroll, fromY: pointer.y } : null;
-    });
-    input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (this.drag === null || !pointer.isDown) return;
-      this.scrollTo(scrollAfterDrag(this.drag, pointer.y));
-    });
-    input.on('pointerup', () => {
-      this.drag = null;
-    });
-    input.on('wheel', (_pointer: unknown, _over: unknown, _dx: number, dy: number) => {
-      this.scrollTo(this.scroll + Math.sign(dy));
-    });
+    listenListScroll(
+      this.scene.input,
+      { top: listTop, bottom: listBottom },
+      { scroll: () => this.scroll, scrollTo: (scroll) => this.scrollTo(scroll) },
+      scrollAfterDrag,
+    );
   }
 }

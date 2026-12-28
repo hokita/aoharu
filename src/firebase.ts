@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { uidSource } from './auth';
+import type { FriendEntry, FriendStatus } from './core/friendsView';
 import { type RoomSummary, roomSummary } from './core/lobbyView';
 import type { Suggestion } from './core/suggestion';
 import { lobbyQuery } from './net/lobbyQuery';
@@ -114,8 +115,6 @@ export async function startRunOnline(): Promise<StartedRun> {
   const { runId } = await callAuthed<Record<string, never>, { runId: string }>('startRun', {});
   return { uid: await currentUid(), runId };
 }
-
-type FriendStatus = 'requested' | 'friends' | 'declined' | 'removed';
 
 interface ProfileRequest {
   name: string;
@@ -228,6 +227,72 @@ export async function fetchFriendUids(): Promise<Set<string>> {
   const uid = await currentUid();
   const snap = await getDocs(collection(db, 'users', uid, 'friends'));
   return new Set(snap.docs.map((entry) => entry.id));
+}
+
+export interface FriendLists {
+  friends: FriendEntry[];
+  requests: FriendEntry[];
+}
+
+const nameIn = (data: unknown): string =>
+  typeof data === 'object' && data !== null && 'name' in data && typeof data.name === 'string'
+    ? data.name
+    : '';
+
+async function friendEntries(uids: string[]): Promise<FriendEntry[]> {
+  const profiles = await Promise.all(uids.map((uid) => getDoc(doc(db, 'users', uid))));
+  return profiles.map((profile, i) => ({ uid: uids[i], name: nameIn(profile.data()) }));
+}
+
+export function watchFriends(
+  onChange: (lists: FriendLists) => void,
+  onError: (error: Error) => void,
+): () => void {
+  let stopped = false;
+  let lookup = 0;
+  const stops: (() => void)[] = [];
+  const lists: { friends: FriendEntry[] | null; requests: FriendEntry[] | null } = {
+    friends: null,
+    requests: null,
+  };
+  const emit = () => {
+    const { friends, requests } = lists;
+    if (!stopped && friends !== null && requests !== null) onChange({ friends, requests });
+  };
+  const subscribe = (uid: string) => {
+    stops.push(
+      onSnapshot(
+        collection(db, 'users', uid, 'requests'),
+        (snap) => {
+          lists.requests = snap.docs.map((entry) => ({
+            uid: entry.id,
+            name: nameIn(entry.data()),
+          }));
+          emit();
+        },
+        onError,
+      ),
+      onSnapshot(
+        collection(db, 'users', uid, 'friends'),
+        (snap) => {
+          const mine = ++lookup;
+          friendEntries(snap.docs.map((entry) => entry.id)).then((friends) => {
+            if (mine !== lookup) return;
+            lists.friends = friends;
+            emit();
+          }, onError);
+        },
+        onError,
+      ),
+    );
+  };
+  currentUid().then((uid) => {
+    if (!stopped) subscribe(uid);
+  }, onError);
+  return () => {
+    stopped = true;
+    for (const stop of stops) stop();
+  };
 }
 
 function presencePortFor(uid: string): PresencePort {

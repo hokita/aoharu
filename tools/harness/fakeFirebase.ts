@@ -82,3 +82,43 @@ export const watchLobby: typeof Real.watchLobby = (onRooms, onError, now) => {
 export const fetchFriendUids: typeof Real.fetchFriendUids = async () => new Set(HARNESS_FRIENDS);
 
 export const lifePresence: typeof Real.lifePresence = presenceSession(async () => () => undefined);
+
+const HARNESS_FRIEND_CODE = 'K7QM2XPA';
+const friendsMode = params.get('friends');
+const longest = (seed: string) => seed.repeat(10).slice(0, 10);
+const FRIEND_LISTS: Record<string, Real.FriendLists> = {
+  some: {
+    requests: [{ uid: 'f-kai', name: 'かい' }],
+    friends: [
+      { uid: 'f-haruto', name: 'はると' },
+      { uid: 'f-sakura', name: 'さくら' },
+    ],
+  },
+  many: {
+    requests: [{ uid: 'f-long', name: longest('Ｗ') }],
+    friends: Array.from({ length: 12 }, (_, i) => ({ uid: `f-${i}`, name: longest('ともだち') })),
+  },
+  empty: { requests: [], friends: [] },
+};
+
+const profileMode = params.get('profile');
+
+export const ensureProfileOnline: typeof Real.ensureProfileOnline = () => {
+  if (profileMode === 'pending') return new Promise<string>(() => {});
+  if (profileMode === 'failed') return Promise.reject(new Error('harness offline'));
+  return Promise.resolve(HARNESS_FRIEND_CODE);
+};
+
+export const watchFriends: typeof Real.watchFriends = (onChange, onError) => {
+  queueMicrotask(() =>
+    friendsMode === 'failed'
+      ? onError(new Error('harness offline'))
+      : onChange(FRIEND_LISTS[friendsMode ?? 'some'] ?? FRIEND_LISTS.some),
+  );
+  return () => {};
+};
+
+export const addFriendOnline: typeof Real.addFriendOnline = async () => 'requested';
+
+export const respondFriendOnline: typeof Real.respondFriendOnline = async (_from, accept) =>
+  accept ? 'friends' : 'declined';

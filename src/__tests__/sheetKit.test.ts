@@ -145,13 +145,15 @@ describe('buttonLook', () => {
 });
 
 describe('buttonLook for a button that cannot be pressed now', () => {
-  it('greys a primary button out with the divider colour and muted ink', () => {
-    expect(buttonLook('primary', 'paper', false)).toEqual({
-      fill: SURFACES.paper.line,
-      fillAlpha: SURFACES.paper.lineAlpha,
-      ink: SURFACES.paper.mute,
-      outline: false,
-    });
+  it('greys a primary button out with the divider colour, keeping its label in the surface ink', () => {
+    for (const surface of ['paper', 'glass'] as const) {
+      expect(buttonLook('primary', surface, false)).toEqual({
+        fill: SURFACES[surface].line,
+        fillAlpha: SURFACES[surface].lineAlpha,
+        ink: SURFACES[surface].ink,
+        outline: false,
+      });
+    }
   });
 
   it('keeps the outline of a secondary button and mutes its label', () => {
