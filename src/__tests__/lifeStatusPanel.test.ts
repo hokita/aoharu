@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideText } from '../ui/life/badgeStrip';
+import { afterText } from '../ui/life/badgeStrip';
 import { type Badge, familyBadges } from '../ui/life/badges';
 import { paintStatusRow, statusRows } from '../ui/life/panels/status';
 import { fakePawn, fakeText, player, room, stateOf } from './support/lifeBuilders';
@@ -115,24 +115,26 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
-  it('sets the family badges right after the name, the pair centred', () => {
+  it('sets the family badges right after the name', () => {
     const objects = rowObjects();
     const [view] = statusRows(stateOf(married), seated, null);
 
     paintStatusRow(objects, view);
 
-    const { textX, stripX } = besideText(NAME_WIDTH, STRIP_WIDTH);
-    expect(objects.badges).toMatchObject({ shown: view.badges, x: stripX, visible: true });
-    expect(objects.name.x).toBe(textX);
+    expect(objects.badges).toMatchObject({
+      shown: view.badges,
+      x: afterText(objects.name.x, NAME_WIDTH),
+      visible: true,
+    });
   });
 
-  it('centres a name with no badges on its own', () => {
+  it('hides the badges of a name that has none', () => {
     const objects = rowObjects();
     paintStatusRow(objects, statusRows(stateOf(married), seated, null)[0]);
 
     paintStatusRow(objects, statusRows(stateOf(player('ひろ')), seated, null)[0]);
 
-    expect([objects.name.x, objects.badges.visible]).toEqual([0, false]);
+    expect(objects.badges.visible).toBe(false);
   });
 
   it('blanks and hides a row with no player', () => {
