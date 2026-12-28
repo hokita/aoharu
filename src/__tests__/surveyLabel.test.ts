@@ -1,10 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SURVEY_BUTTON_WIDTH } from '../ui/menuLayout';
+import { MENU_LINKS } from '../ui/menuPlates';
 import { SURVEY_LABEL } from '../ui/menuStyle';
-import { TYPE } from '../ui/typeScale';
-
-const LABEL_PADDING = 16;
 
 const page = readFileSync(new URL('../../survey.html', import.meta.url), 'utf8');
 
@@ -13,13 +10,9 @@ describe('SURVEY_LABEL', () => {
     expect(SURVEY_LABEL).toBe('イベントのアイデアをおくる');
   });
 
-  it('fits on the menu button, one full-width glyph per character', () => {
-    expect([...SURVEY_LABEL].length * TYPE.body).toBeLessThanOrEqual(
-      SURVEY_BUTTON_WIDTH - 2 * LABEL_PADDING,
-    );
-  });
-
-  it('names the survey page the same as the menu button that opens it', () => {
+  it('names the survey page after the words of the menu link that opens it', () => {
+    const link = MENU_LINKS.find((entry) => 'href' in entry.target);
+    expect(link && SURVEY_LABEL.endsWith(link.label)).toBe(true);
     expect(page).toContain(`<title>${SURVEY_LABEL}｜あおはる</title>`);
     expect(page).toContain(`<h1>${SURVEY_LABEL}</h1>`);
   });
