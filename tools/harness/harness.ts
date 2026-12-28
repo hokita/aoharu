@@ -24,6 +24,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   hand: 'Life',
   'hand-target': 'Life',
   status: 'Life',
+  stressed: 'Life',
 };
 
 const TAP_SETTLE_MS = 300;

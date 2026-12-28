@@ -10,6 +10,7 @@ export const SCENARIO_NAMES = [
   'hand',
   'hand-target',
   'status',
+  'stressed',
 ] as const;
 
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
