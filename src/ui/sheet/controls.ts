@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { TYPE } from '../typeScale';
-import { setHitLive } from './hit';
+import { bindTap, setHitLive } from './hit';
 import { type ButtonKind, buttonLook } from './layout';
 import { CHEVRON_SIZE, drawChevron, drawDivider } from './shapes';
 import type { Sheet } from './sheet';
@@ -25,7 +25,7 @@ function tapArea(
 ): Live {
   const { left, right } = sheet.frame;
   const hit = scene.add.rectangle(left, y, right - left, height, 0x000000, 0).setOrigin(0, 0);
-  hit.on('pointerup', onTap);
+  bindTap(hit, onTap);
   setHitLive(hit, true);
   sheet.container.add(hit);
   return { setLive: (live) => setHitLive(hit, live) };

@@ -22,6 +22,7 @@ import { ensureLifeTextures, ensureRoundedRect, PAWN_TEXTURES } from '../ui/life
 import { PLAYER_TEXT_CSS } from '../ui/playerColors';
 import { sceneClock } from '../ui/sceneClock';
 import { addBackLink, addHeading, BUTTON_HEIGHT } from '../ui/sheet/controls';
+import { bindTap } from '../ui/sheet/hit';
 import { buttonLook } from '../ui/sheet/layout';
 import { drawDivider } from '../ui/sheet/shapes';
 import { buildSheet, type Sheet } from '../ui/sheet/sheet';
@@ -115,9 +116,12 @@ export class LifeRoomScene extends Phaser.Scene {
   }
 
   private buildStart(lobby: RoomController) {
-    const startButton = this.add
-      .image(this.middle(), START_Y + BUTTON_HEIGHT / 2, this.startTexture(false))
-      .on('pointerup', () => lobby.commit({ type: 'start' }));
+    const startButton = this.add.image(
+      this.middle(),
+      START_Y + BUTTON_HEIGHT / 2,
+      this.startTexture(false),
+    );
+    bindTap(startButton, () => lobby.commit({ type: 'start' }));
     this.sheet.container.add(startButton);
     const startLabel = this.text(this.middle(), START_Y + BUTTON_HEIGHT / 2, TYPE.body, ink);
     startLabel.setOrigin(0.5);
@@ -128,8 +132,8 @@ export class LifeRoomScene extends Phaser.Scene {
     const { left, right } = this.sheet.frame;
     const image = this.add
       .rectangle(left, RESET_Y, right - left, BUTTON_HEIGHT, 0x000000, 0)
-      .setOrigin(0, 0)
-      .on('pointerup', () => lobby.commit({ type: 'reset' }));
+      .setOrigin(0, 0);
+    bindTap(image, () => lobby.commit({ type: 'reset' }));
     const label = this.text(this.middle(), RESET_Y + BUTTON_HEIGHT / 2, TYPE.body, mute);
     label.setText('へやをリセット').setOrigin(0.5);
     this.sheet.container.add(image);
@@ -147,9 +151,8 @@ export class LifeRoomScene extends Phaser.Scene {
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       const top = SEAT_TOP + seat * SEAT_HEIGHT;
       const middle = top + SEAT_HEIGHT / 2;
-      const button = this.add
-        .image(this.middle(), middle, this.seatTexture(false))
-        .on('pointerup', () => void this.lobby.toggleSeat(seat));
+      const button = this.add.image(this.middle(), middle, this.seatTexture(false));
+      bindTap(button, () => void this.lobby.toggleSeat(seat));
       const pawn = this.add.image(left + PAWN_X, middle, PAWN_TEXTURES[seat]).setScale(0.7);
       this.sheet.container.add([button, pawn]);
       const label = this.text(left + SEAT_LABEL_X, middle, TYPE.body, PLAYER_TEXT_CSS[seat]);

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { TYPE } from '../typeScale';
-import { setHitLive } from './hit';
+import { bindTap, setHitLive } from './hit';
 import { tabRects } from './layout';
 import type { Sheet } from './sheet';
 import { RADIUS, SURFACES } from './surface';
@@ -36,7 +36,7 @@ export function addTabs(
     const hit = scene.add
       .rectangle(rect.x, rect.y, rect.width, rect.height, 0x000000, 0)
       .setOrigin(0, 0);
-    hit.on('pointerup', () => spec.onPick(index));
+    bindTap(hit, () => spec.onPick(index));
     setHitLive(hit, true);
     sheet.container.add([text.setOrigin(0.5), hit]);
     return text;

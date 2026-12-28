@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { setHitLive } from './hit';
+import { bindTap, setHitLive } from './hit';
 import { drawSurface, type Rect } from './shapes';
 import type { SurfaceName } from './surface';
 
@@ -22,10 +22,8 @@ export function buildPlate(
   const container = scene.add.container(rect.x, rect.y, [shape, hit]);
   hit.on('pointerdown', () => container.setAlpha(PRESSED_ALPHA));
   hit.on('pointerout', () => container.setAlpha(1));
-  hit.on('pointerup', () => {
-    container.setAlpha(1);
-    onTap();
-  });
+  hit.on('pointerup', () => container.setAlpha(1));
+  bindTap(hit, onTap);
   setHitLive(hit, true);
   return { container, setLive: (live) => setHitLive(hit, live) };
 }

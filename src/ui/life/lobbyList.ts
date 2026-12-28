@@ -14,7 +14,6 @@ const LIST_STATUS_Y = listTop + 40;
 export class LobbyList {
   private scroll = 0;
   private drag: { scroll: number; fromY: number } | null = null;
-  private dragged = false;
   private rooms: readonly RoomSummary[] = [];
   private status = '';
   private readonly rows: Sheet;
@@ -58,9 +57,7 @@ export class LobbyList {
         label: room.id,
         value: roomDetail(room),
         divider: index < this.rooms.length - 1 && top + rowHeight < listBottom,
-        onTap: () => {
-          if (!this.dragged) this.open(room.id);
-        },
+        onTap: () => this.open(room.id),
       });
     });
     const lines = lobbyLines(this.status, window);
@@ -79,15 +76,12 @@ export class LobbyList {
   private listen(): void {
     const input = this.scene.input;
     input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      this.dragged = false;
       const inList = pointer.y >= listTop && pointer.y < listBottom;
       this.drag = inList ? { scroll: this.scroll, fromY: pointer.y } : null;
     });
     input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       if (this.drag === null || !pointer.isDown) return;
-      const scroll = scrollAfterDrag(this.drag, pointer.y);
-      if (scroll !== this.drag.scroll) this.dragged = true;
-      this.scrollTo(scroll);
+      this.scrollTo(scrollAfterDrag(this.drag, pointer.y));
     });
     input.on('pointerup', () => {
       this.drag = null;
