@@ -39,8 +39,7 @@ export interface ButtonLook {
 
 export function buttonLook(kind: ButtonKind, surface: SurfaceName, live = true): ButtonLook {
   const { ink, mute, line, lineAlpha } = SURFACES[surface];
-  if (!live && kind === 'primary')
-    return { fill: line, fillAlpha: lineAlpha, ink: mute, outline: false };
+  if (!live && kind === 'primary') return { fill: line, fillAlpha: lineAlpha, ink, outline: false };
   if (!live) return { ...buttonLook(kind, surface), ink: mute };
   if (kind === 'primary')
     return { fill: PRIMARY.fill, fillAlpha: 1, ink: PRIMARY.ink, outline: false };
