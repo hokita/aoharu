@@ -1,79 +1,67 @@
 import { HEIGHT } from '../../gameConfig';
-import type { LobbyRow } from './lobbyRows';
+import { BUTTON_HEIGHT } from '../sheet/controls';
+
+export const LOBBY_SHEET_TOP = 96;
+export const LIST_ROWS = 8;
+export const DRAG_SLOP = 8;
+
+const FOOT_GAP = 24;
+const BUTTON_GAP = 12;
+const ROW_HEIGHT = 56;
+const LIST_TOP = 256;
+const CODE_Y = HEIGHT - FOOT_GAP - BUTTON_HEIGHT;
+const CREATE_Y = CODE_Y - BUTTON_GAP - BUTTON_HEIGHT;
 
 export const LOBBY_LAYOUT = {
-  listTop: 384,
-  headerHeight: 34,
-  rowHeight: 58,
-  rowGap: 8,
-  pagerHeight: 44,
-  pagerGap: 10,
-  statusY: HEIGHT - 150,
-  menuY: HEIGHT - 92,
-  menuHeight: 52,
+  backY: LOBBY_SHEET_TOP + 12,
+  headingY: LOBBY_SHEET_TOP + 60,
+  tabsY: LOBBY_SHEET_TOP + 104,
+  tabsHeight: 44,
+  listTop: LIST_TOP,
+  rowHeight: ROW_HEIGHT,
+  listBottom: LIST_TOP + LIST_ROWS * ROW_HEIGHT,
+  hintY: LIST_TOP + LIST_ROWS * ROW_HEIGHT + 16,
+  createY: CREATE_Y,
+  codeY: CODE_Y,
 };
 
-const { listTop, headerHeight, rowHeight, rowGap, pagerHeight, pagerGap, statusY } = LOBBY_LAYOUT;
-
-export const PAGER_Y = statusY - pagerGap - pagerHeight;
-export const FOOTER_TOP = PAGER_Y - pagerHeight / 2 - pagerGap;
-export const MENU_BOUNDS = {
-  top: LOBBY_LAYOUT.menuY - LOBBY_LAYOUT.menuHeight / 2,
-  bottom: LOBBY_LAYOUT.menuY + LOBBY_LAYOUT.menuHeight / 2,
-};
-
-export interface PlacedRow {
-  row: LobbyRow;
+interface PlacedRow {
+  index: number;
   top: number;
-  height: number;
 }
 
-type Header = Extract<LobbyRow, { kind: 'header' }>;
-
-const slotOf = (row: LobbyRow) => (row.kind === 'header' ? headerHeight : rowHeight + rowGap);
-const heightOf = (row: LobbyRow) => (row.kind === 'header' ? headerHeight : rowHeight);
-
-class Pager {
-  readonly pages: PlacedRow[][] = [];
-  private page: PlacedRow[] = [];
-  private y = listTop;
-
-  fits(height: number): boolean {
-    return this.y + height <= FOOTER_TOP;
-  }
-
-  place(row: LobbyRow): void {
-    this.page.push({ row, top: this.y, height: heightOf(row) });
-    this.y += slotOf(row);
-  }
-
-  turn(): void {
-    if (this.page.length > 0) this.pages.push(this.page);
-    this.page = [];
-    this.y = listTop;
-  }
+export interface ListWindow {
+  rows: PlacedRow[];
+  above: number;
+  below: number;
 }
 
-export function lobbyPages(rows: readonly LobbyRow[]): PlacedRow[][] {
-  const pager = new Pager();
-  let section: Header | null = null;
-  for (const row of rows) {
-    if (row.kind === 'header') {
-      section = row;
-      if (!pager.fits(headerHeight + rowHeight)) pager.turn();
-      pager.place(row);
-      continue;
-    }
-    if (!pager.fits(rowHeight)) {
-      pager.turn();
-      if (section !== null) pager.place(section);
-    }
-    pager.place(row);
-  }
-  pager.turn();
-  return pager.pages;
+export function scrollWithin(scroll: number, count: number): number {
+  return Math.max(0, Math.min(scroll, count - LIST_ROWS));
 }
 
-export function pageWithin(page: number, count: number): number {
-  return Math.max(0, Math.min(page, count - 1));
+export function listWindow(count: number, scroll: number): ListWindow {
+  const first = scrollWithin(scroll, count);
+  const shown = Math.min(LIST_ROWS, count - first);
+  const rows = Array.from({ length: shown }, (_, i) => ({
+    index: first + i,
+    top: LIST_TOP + i * ROW_HEIGHT,
+  }));
+  return { rows, above: first, below: count - first - shown };
+}
+
+export function scrollAfterDrag(drag: { scroll: number; fromY: number }, y: number): number {
+  const moved = drag.fromY - y;
+  if (Math.abs(moved) < DRAG_SLOP) return drag.scroll;
+  return drag.scroll + Math.round(moved / ROW_HEIGHT);
+}
+
+function scrollHint({ above, below }: ListWindow): string {
+  if (below > 0) return `したに あと ${below}へや`;
+  return above > 0 ? `うえに ${above}へや` : '';
+}
+
+export function lobbyLines(status: string, window: ListWindow): { list: string; foot: string } {
+  if (window.rows.length === 0) return { list: status, foot: '' };
+  return { list: '', foot: status === '' ? scrollHint(window) : status };
 }

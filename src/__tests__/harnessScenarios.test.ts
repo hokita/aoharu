@@ -12,15 +12,23 @@ import {
   scenarioRoom,
 } from '../../tools/harness/scenarios';
 import { lobbyView } from '../core/lobbyView';
+import { LIST_ROWS } from '../ui/life/lobbyLayout';
 
 describe('lobbyRooms', () => {
   it("fills every lobby section: the harness player's room, a friend's and an open one", () => {
     const now = 5_000_000;
-    const view = lobbyView(lobbyRooms(now), HARNESS_FRIENDS, HARNESS_CLIENT_ID, now);
+    const view = lobbyView(lobbyRooms(now, false), HARNESS_FRIENDS, HARNESS_CLIENT_ID, now);
 
     expect(view.myRooms.map((room) => room.id)).toEqual(['HARNES']);
     expect(view.friendRooms).toHaveLength(1);
     expect(view.openRooms.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('crowds the open tab past one screen for the scroll scenario', () => {
+    const now = 5_000_000;
+    const view = lobbyView(lobbyRooms(now, true), HARNESS_FRIENDS, HARNESS_CLIENT_ID, now);
+
+    expect(view.openRooms.length).toBeGreaterThan(LIST_ROWS);
   });
 });
 

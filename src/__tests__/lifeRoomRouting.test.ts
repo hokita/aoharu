@@ -152,6 +152,7 @@ function fakeRenderScene(room: HostedRoom | null, clientId = 'cid-a') {
     startButton: fakeImage(),
     startLabel: fakeText(),
     statusText: fakeText(),
+    countText: fakeText(),
   };
   const view = new RoomView(parts, {
     seat: (mine) => (mine ? 'seat-mine' : 'seat-idle'),
@@ -281,6 +282,32 @@ describe('lobby controls follow the server rules', () => {
     expect(scene.resetButton.image.visible).toBe(false);
   });
 
+  it('names how many will play on スタート', () => {
+    const duo = fakeRenderScene(
+      hostedRoom(claimSeat(claimSeat(createRoom(), 0, 'cid-a', 'あか'), 2, 'cid-b', 'あお')),
+    );
+    const empty = fakeRenderScene(hostedRoom(createRoom()));
+
+    duo.render();
+    empty.render();
+
+    expect(duo.startLabel.text).toBe('2にんで スタート');
+    expect(empty.startLabel.text).toBe('スタート');
+  });
+
+  it('says how many are in and how many more can join', () => {
+    const solo = fakeRenderScene(seated());
+    let full = createRoom();
+    for (const seat of [0, 1, 2, 3]) full = claimSeat(full, seat, `cid-${seat}`, `p${seat}`);
+    const packed = fakeRenderScene(hostedRoom(full));
+
+    solo.render();
+    packed.render();
+
+    expect(solo.countText.text).toBe('1/4にん · あと 3にん はいれます');
+    expect(packed.countText.text).toBe('4/4にん · まんいん');
+  });
+
   it('leaves every seat inert until the table exists', () => {
     const scene = fakeRenderScene(null);
 
@@ -304,7 +331,7 @@ describe('RoomController while the room is read again', () => {
   });
 });
 
-describe('RoomController.leave on もどる', () => {
+describe('RoomController.leave on へやをでる', () => {
   it('gives up the seat so the room can empty', () => {
     const { lobby, commit } = fakeLobby();
     const room = hostedRoom(claimSeat(createRoom(), 0, 'cid-a', 'あお'), { version: 4 });

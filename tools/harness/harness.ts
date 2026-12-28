@@ -35,12 +35,17 @@ const SCENE_OF: Record<ScenarioName, string> = {
 
 const TAP_SETTLE_MS = 300;
 
-function tap(scene: Phaser.Scene, { x, y }: Tap): void {
+function tap(scene: Phaser.Scene, { x, y, wheel }: Tap): void {
   const pointer = scene.input.activePointer;
   pointer.x = x;
   pointer.y = y;
+  if (wheel !== undefined) {
+    scene.input.emit('wheel', pointer, [], 0, wheel, 0);
+    return;
+  }
   const [top] = scene.input.sortGameObjects(scene.input.hitTestPointer(pointer), pointer);
   top?.emit('pointerdown', pointer);
+  top?.emit('pointerup', pointer);
 }
 
 const SCENES = {

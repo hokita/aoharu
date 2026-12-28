@@ -72,7 +72,9 @@ export const createRoomOnline: typeof Real.createRoomOnline = async () => HARNES
 
 export const watchLobby: typeof Real.watchLobby = (onRooms, onError, now) => {
   queueMicrotask(() =>
-    lobbyOffline ? onError(new Error('harness offline')) : onRooms(lobbyRooms(now)),
+    lobbyOffline
+      ? onError(new Error('harness offline'))
+      : onRooms(lobbyRooms(now, scenario === 'lobby-next')),
   );
   return () => {};
 };

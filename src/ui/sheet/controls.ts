@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { TYPE } from '../typeScale';
-import { setHitLive } from './hit';
+import { bindTap, setHitLive } from './hit';
 import { type ButtonKind, buttonLook } from './layout';
 import { CHEVRON_SIZE, drawChevron, drawDivider } from './shapes';
 import type { Sheet } from './sheet';
@@ -25,7 +25,7 @@ function tapArea(
 ): Live {
   const { left, right } = sheet.frame;
   const hit = scene.add.rectangle(left, y, right - left, height, 0x000000, 0).setOrigin(0, 0);
-  hit.on('pointerup', onTap);
+  bindTap(hit, onTap);
   setHitLive(hit, true);
   sheet.container.add(hit);
   return { setLive: (live) => setHitLive(hit, live) };
@@ -125,20 +125,32 @@ export function addButton(
   spec: { y: number; label: string; kind: ButtonKind; onTap: () => void },
 ): SheetButton {
   const { left, right } = sheet.frame;
-  const look = buttonLook(spec.kind, sheet.surface);
   const shape = scene.add.graphics();
-  if (look.fill !== null) {
-    shape.fillStyle(look.fill, look.fillAlpha);
-    shape.fillRoundedRect(left, spec.y, right - left, BUTTON_HEIGHT, RADIUS);
-  }
-  if (look.outline) {
-    const { line, lineAlpha } = SURFACES[sheet.surface];
-    shape.lineStyle(OUTLINE_WIDTH, line, lineAlpha);
-    shape.strokeRoundedRect(left, spec.y, right - left, BUTTON_HEIGHT, RADIUS);
-  }
   const middle = spec.y + BUTTON_HEIGHT / 2;
-  const label = sheetText(scene, (left + right) / 2, middle, spec.label, TYPE.body, look.ink);
+  const label = sheetText(scene, (left + right) / 2, middle, spec.label, TYPE.body, '#000000');
   label.setOrigin(0.5);
   sheet.container.add([shape, label]);
-  return { label, ...tapArea(scene, sheet, spec.y, BUTTON_HEIGHT, spec.onTap) };
+  const area = tapArea(scene, sheet, spec.y, BUTTON_HEIGHT, spec.onTap);
+  const paint = (live: boolean) => {
+    const look = buttonLook(spec.kind, sheet.surface, live);
+    shape.clear();
+    if (look.fill !== null) {
+      shape.fillStyle(look.fill, look.fillAlpha);
+      shape.fillRoundedRect(left, spec.y, right - left, BUTTON_HEIGHT, RADIUS);
+    }
+    if (look.outline) {
+      const { line, lineAlpha } = SURFACES[sheet.surface];
+      shape.lineStyle(OUTLINE_WIDTH, line, lineAlpha);
+      shape.strokeRoundedRect(left, spec.y, right - left, BUTTON_HEIGHT, RADIUS);
+    }
+    label.setColor(look.ink);
+  };
+  paint(true);
+  return {
+    label,
+    setLive: (live) => {
+      paint(live);
+      area.setLive(live);
+    },
+  };
 }

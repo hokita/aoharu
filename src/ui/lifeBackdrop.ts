@@ -1,8 +1,8 @@
 import { HEIGHT, WIDTH } from '../gameConfig';
 
 const HORIZON = 205;
-export const GRASS_CREST_Y = HORIZON - 20;
-export const GRASS_EDGE_Y = HORIZON - 12;
+const GRASS_CREST_Y = HORIZON - 20;
+const GRASS_EDGE_Y = HORIZON - 12;
 
 export interface BackdropPen {
   beginPath(): unknown;

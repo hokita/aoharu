@@ -1,77 +1,98 @@
 import { describe, expect, it } from 'vitest';
+import { HEIGHT } from '../gameConfig';
 import {
-  FOOTER_TOP,
+  DRAG_SLOP,
+  LIST_ROWS,
   LOBBY_LAYOUT,
-  lobbyPages,
-  MENU_BOUNDS,
-  pageWithin,
+  listWindow,
+  lobbyLines,
+  scrollAfterDrag,
+  scrollWithin,
 } from '../ui/life/lobbyLayout';
-import type { LobbyRow } from '../ui/life/lobbyRows';
+import { BUTTON_HEIGHT } from '../ui/sheet/controls';
 
-const header = (text: string): LobbyRow => ({ kind: 'header', text });
-const room = (roomId: string): LobbyRow => ({ kind: 'room', roomId, detail: '1/4にん' });
+const { listTop, listBottom, rowHeight, hintY, createY, codeY, tabsY, tabsHeight } = LOBBY_LAYOUT;
 
-function sections(...counts: number[]): LobbyRow[] {
-  return counts.flatMap((count, section) => [
-    header(`section-${section}`),
-    ...Array.from({ length: count }, (_, i) => room(`S${section}R${i}`)),
-  ]);
-}
-
-const roomsOf = (page: ReturnType<typeof lobbyPages>[number]) =>
-  page.flatMap((placed) => (placed.row.kind === 'room' ? [placed.row.roomId] : []));
-
-describe('lobbyPages', () => {
-  it('keeps every row of six rooms in three sections clear of the footer and the menu', () => {
-    const pages = lobbyPages(sections(1, 1, 4));
-
-    for (const placed of pages.flat()) {
-      const bottom = placed.top + placed.height;
-      expect(placed.top).toBeGreaterThanOrEqual(LOBBY_LAYOUT.listTop);
-      expect(bottom).toBeLessThanOrEqual(FOOTER_TOP);
-      expect(bottom <= MENU_BOUNDS.top || placed.top >= MENU_BOUNDS.bottom).toBe(true);
-    }
+describe('lobby layout', () => {
+  it('keeps the list between the tabs and the pinned buttons', () => {
+    expect(listTop).toBeGreaterThanOrEqual(tabsY + tabsHeight);
+    expect(listBottom).toBe(listTop + LIST_ROWS * rowHeight);
+    expect(hintY).toBeGreaterThan(listBottom);
+    expect(hintY).toBeLessThan(createY);
   });
 
-  it('puts the footer above the menu, so the pager never covers it', () => {
-    expect(FOOTER_TOP).toBeLessThan(MENU_BOUNDS.top);
+  it('pins へやをつくる above コードではいる, clear of the bottom edge', () => {
+    expect(createY + BUTTON_HEIGHT).toBeLessThan(codeY);
+    expect(codeY + BUTTON_HEIGHT).toBeLessThanOrEqual(HEIGHT - 24);
   });
 
-  it('shows every room exactly once, in order, across the pages', () => {
-    const rows = sections(1, 1, 4);
-
-    const shown = lobbyPages(rows).flatMap(roomsOf);
-
-    expect(shown).toEqual(rows.flatMap((row) => (row.kind === 'room' ? [row.roomId] : [])));
-  });
-
-  it('repeats a section header on the page where the section continues', () => {
-    const pages = lobbyPages(sections(1, 1, 4));
-
-    expect(pages.length).toBeGreaterThan(1);
-    for (const page of pages) expect(page[0]?.row.kind).toBe('header');
-  });
-
-  it('never leaves a header alone at the bottom of a page', () => {
-    for (const page of lobbyPages(sections(3, 3, 3))) {
-      expect(page.at(-1)?.row.kind).toBe('room');
-    }
-  });
-
-  it('fits a short list on one page', () => {
-    expect(lobbyPages(sections(1, 1))).toHaveLength(1);
-  });
-
-  it('has no pages for an empty list', () => {
-    expect(lobbyPages([])).toEqual([]);
+  it('shows at least six rooms at once', () => {
+    expect(LIST_ROWS).toBeGreaterThanOrEqual(6);
   });
 });
 
-describe('pageWithin', () => {
-  it('keeps the page in range when the list shrinks or grows', () => {
-    expect(pageWithin(3, 2)).toBe(1);
-    expect(pageWithin(-1, 2)).toBe(0);
-    expect(pageWithin(1, 3)).toBe(1);
-    expect(pageWithin(2, 0)).toBe(0);
+describe('listWindow', () => {
+  it('places every room when they all fit', () => {
+    const window = listWindow(3, 0);
+
+    expect(window.rows).toEqual([
+      { index: 0, top: listTop },
+      { index: 1, top: listTop + rowHeight },
+      { index: 2, top: listTop + 2 * rowHeight },
+    ]);
+    expect([window.above, window.below]).toEqual([0, 0]);
+  });
+
+  it('draws only the rooms inside the list, so scrolled-out rows take no taps', () => {
+    const window = listWindow(LIST_ROWS + 4, 3);
+
+    expect(window.rows).toHaveLength(LIST_ROWS);
+    expect(window.rows[0]).toEqual({ index: 3, top: listTop });
+    expect(window.rows.at(-1)?.top).toBe(listBottom - rowHeight);
+    expect([window.above, window.below]).toEqual([3, 1]);
+  });
+});
+
+describe('scrollWithin', () => {
+  it('stops at the first room and at the last full page', () => {
+    expect(scrollWithin(-2, LIST_ROWS + 4)).toBe(0);
+    expect(scrollWithin(9, LIST_ROWS + 4)).toBe(4);
+    expect(scrollWithin(2, 3)).toBe(0);
+  });
+});
+
+describe('scrollAfterDrag', () => {
+  it('moves one room per row height dragged, upward drags going down the list', () => {
+    expect(scrollAfterDrag({ scroll: 1, fromY: 500 }, 500 - 2 * rowHeight)).toBe(3);
+    expect(scrollAfterDrag({ scroll: 3, fromY: 500 }, 500 + rowHeight)).toBe(2);
+  });
+
+  it('ignores a wobble smaller than the slop, so a tap stays a tap', () => {
+    expect(scrollAfterDrag({ scroll: 2, fromY: 500 }, 500 - DRAG_SLOP + 1)).toBe(2);
+  });
+});
+
+describe('lobbyLines', () => {
+  const none = { rows: [], above: 0, below: 0 };
+  const scrolled = { rows: [{ index: 2, top: listTop }], above: 2, below: 3 };
+
+  it('puts the status in the empty list', () => {
+    expect(lobbyLines('ともだちのへやはありません', none)).toEqual({
+      list: 'ともだちのへやはありません',
+      foot: '',
+    });
+  });
+
+  it('says how many rooms are scrolled out below the list, then above it', () => {
+    expect(lobbyLines('', scrolled)).toEqual({ list: '', foot: 'したに あと 3へや' });
+    expect(lobbyLines('', { ...scrolled, below: 0 })).toEqual({ list: '', foot: 'うえに 2へや' });
+    expect(lobbyLines('', { ...scrolled, above: 0, below: 0 })).toEqual({ list: '', foot: '' });
+  });
+
+  it('lets a notice take the line under a full list', () => {
+    expect(lobbyLines('コードがちがいます', scrolled)).toEqual({
+      list: '',
+      foot: 'コードがちがいます',
+    });
   });
 });
