@@ -180,7 +180,19 @@ export function scenarioRoom(name: RoomScenario): HostedRoom {
 
 export const HARNESS_FRIENDS: ReadonlySet<string> = new Set(['pal-uid']);
 
-export function lobbyRooms(now: number): RoomSummary[] {
+const MORE_OPEN_ROOMS = 8;
+
+function moreOpenRooms(now: number): RoomSummary[] {
+  return Array.from({ length: MORE_OPEN_ROOMS }, (_, i) => ({
+    id: `MORE${i + 2}${i + 2}`,
+    phase: 'lobby',
+    members: [`m${i}`],
+    freeSeats: 3,
+    updatedAt: now - 1_500_000 - i * 60_000,
+  }));
+}
+
+export function lobbyRooms(now: number, crowded: boolean): RoomSummary[] {
   return [
     roomSummary(HARNESS_ROOM_ID, { ...scenarioRoom('lobby'), updatedAt: now - 30_000 }),
     { id: 'PALS23', phase: 'lobby', members: ['pal-uid'], freeSeats: 3, updatedAt: now - 60_000 },
@@ -195,5 +207,6 @@ export function lobbyRooms(now: number): RoomSummary[] {
     },
     { id: 'QUIET2', phase: 'lobby', members: ['g'], freeSeats: 3, updatedAt: now - 900_000 },
     { id: 'QUIET3', phase: 'lobby', members: ['h', 'i'], freeSeats: 2, updatedAt: now - 1_200_000 },
+    ...(crowded ? moreOpenRooms(now) : []),
   ];
 }
