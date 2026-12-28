@@ -37,7 +37,7 @@ export function addBackLink(
   y: number,
   label: string,
   onTap: () => void,
-): Phaser.GameObjects.Text {
+): SheetButton {
   const { mute } = SURFACES[sheet.surface];
   const middle = y + BACK_LINK_HEIGHT / 2;
   const chevron = scene.add.graphics();
@@ -52,8 +52,7 @@ export function addBackLink(
   );
   text.setOrigin(0, 0.5);
   sheet.container.add([chevron, text]);
-  tapArea(scene, sheet, y, BACK_LINK_HEIGHT, onTap);
-  return text;
+  return { label: text, ...tapArea(scene, sheet, y, BACK_LINK_HEIGHT, onTap) };
 }
 
 export function addHeading(

@@ -4,13 +4,16 @@ import { OverlayPanel } from '../ui/life/overlay';
 import { FakeSprite, fakeFxScene } from './support/fakeFxScene';
 import { fakeButton } from './support/lifeBuilders';
 
-function setup(dimCatchesTaps = false) {
+function setup(dimCatchesTaps = false, entrance: 'pop' | 'fade' = 'pop') {
   const fx = fakeFxScene();
   const ui = new FakeSprite().setVisible(false);
   const dim = Object.assign(new FakeSprite(), fakeButton());
   const inner = new FakeSprite();
   const buttons = [fakeButton(), fakeButton()];
-  const panel = new OverlayPanel(fx.scene, { ui, dim, inner }, buttons, { dimCatchesTaps });
+  const panel = new OverlayPanel(fx.scene, { ui, dim, inner }, buttons, {
+    dimCatchesTaps,
+    entrance,
+  });
   return { fx, ui, dim, inner, buttons, panel };
 }
 
@@ -31,6 +34,16 @@ describe('OverlayPanel', () => {
       [true, true],
       [true, true],
     ]);
+    fx.finishTweens();
+    expect(inner).toMatchObject({ alpha: 1, scale: 1 });
+  });
+
+  it('fades a full sheet in without scaling it, so the board never shows round its edges', () => {
+    const { fx, inner, panel } = setup(false, 'fade');
+
+    panel.setActive(true);
+
+    expect(inner).toMatchObject({ alpha: 0, scale: 1 });
     fx.finishTweens();
     expect(inner).toMatchObject({ alpha: 1, scale: 1 });
   });

@@ -109,7 +109,7 @@ export class LifeLobbyScene extends Phaser.Scene {
   private buildChrome(): void {
     const sheet = this.sheet;
     this.repaint([
-      addBackLink(this, sheet, backY, 'メニュー', () => this.toMenu()),
+      addBackLink(this, sheet, backY, 'メニュー', () => this.toMenu()).label,
       addHeading(this, sheet, headingY, '人生ゲーム：へやをえらぶ'),
     ]);
     this.tabs = addTabs(this, sheet, {
