@@ -13,6 +13,7 @@ import {
   mustExam,
   type Room,
   revealStep,
+  START_STATS,
   startMatch,
 } from '@aoharu/life-core';
 import { type RoomSummary, roomSummary } from '../../src/core/lobbyView';
@@ -150,7 +151,46 @@ function stressedOnMyTurn(): Room {
   return { ...room, state: { ...state, players } };
 }
 
+const LONGEST_NAMES = [
+  'ながいなまえのあおい',
+  'ながいなまえのはると',
+  'ながいなまえのさくら',
+  'ながいなまえのゆうき',
+];
+
+function withLongestNames(room: Room): Room {
+  const state = room.state;
+  if (state === null) throw new Error('the room has no match to rename');
+  const players = state.players.map((player, index) => ({ ...player, name: LONGEST_NAMES[index] }));
+  return {
+    ...room,
+    names: room.names.map((name, seat) => (name === null ? null : LONGEST_NAMES[seat])),
+    state: { ...state, players },
+  };
+}
+
+function tiedAtTheTop(room: Room): Room {
+  const state = room.state;
+  if (state === null) throw new Error('the room has no match to tie');
+  const even = { ...START_STATS, money: 100, smart: 100, stress: 0 };
+  const shapes = [
+    { ...even, money: 101 },
+    { ...even, smart: 101 },
+    { ...START_STATS, money: 0, stress: -1 },
+    { ...START_STATS, money: 0 },
+  ];
+  const players = state.players.map((player, index) => ({
+    ...player,
+    stats: shapes[index],
+    partner: 'none' as const,
+    children: 0,
+  }));
+  return { ...room, state: { ...state, players } };
+}
+
 const BUILDERS: Record<RoomScenario, () => Room> = {
+  'result-long': () =>
+    tiedAtTheTop(withLongestNames(playToEnd(startMatch(seated(PLAYERS.length))))),
   lobby: () => seated(3),
   'lobby-next': () => seated(3),
   room: () => seated(3),

@@ -5,6 +5,7 @@ export const ROOM_SCENARIOS = [
   'game',
   'event',
   'result',
+  'result-long',
   'job',
   'exam',
   'hand',

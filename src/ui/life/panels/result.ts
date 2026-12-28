@@ -20,7 +20,12 @@ import { glowHalo, type Halo } from '../halo';
 import { buildSheetOverlay, liveHittable, OverlayPanel } from '../overlay';
 import { type Celebration, confettiEmitter, createCelebration } from '../particles';
 import { type CeremonySkip, type Fanfare, ResultCeremony } from './ceremony';
-import { RESULT_VIEW_COPY, type ResultLine, resultCaption, resultHeading } from './resultView';
+import {
+  RESULT_VIEW_COPY,
+  type ResultLine,
+  resultCaption,
+  resultHeadingLayout,
+} from './resultView';
 
 const AGAIN_LABEL = 'もういちど あそぶ';
 const MENU_LABEL = 'メニューへ';
@@ -28,7 +33,11 @@ export const RESULT_COPY = [AGAIN_LABEL, MENU_LABEL, ...RESULT_VIEW_COPY];
 const SHEET_TOP = 96;
 const CAPTION_Y = SHEET_TOP + 28;
 const HEADING_Y = SHEET_TOP + 48;
-const ROW_TOP = SHEET_TOP + 110;
+const ROW_TOP = SHEET_TOP + 120;
+export const RESULT_ROWS_TOP = ROW_TOP;
+export const RESULT_HEADING_WIDTH = WIDTH - 2 * SHEET_INSET;
+const HEADING_LINE = TYPE.label * 1.5;
+export const RESULT_HEADING_BOTTOM = HEADING_Y + 2 * HEADING_LINE;
 const ROW_STEP = 64;
 const NAME_LINE = 22;
 const BADGE_LINE = 46;
@@ -77,7 +86,12 @@ export interface ResultParts {
   badges: RowBadges[];
   badgeLayers: Fadeable[];
   best: { setText(value: string): unknown };
-  heading: Fadeable & { readonly text: string; setText(value: string): unknown };
+  heading: Fadeable & {
+    readonly text: string;
+    readonly width: number;
+    setText(value: string): unknown;
+    setFontSize(size: number): unknown;
+  };
   caption: Fadeable & { readonly text: string; setText(value: string): unknown };
   skip: CeremonySkip;
   crowns: Halo[];
@@ -137,7 +151,7 @@ export class ResultPanel {
       this.parts.caption.setAlpha(1);
     }
     this.parts.best.setText(best);
-    repaintText(this.parts.heading, resultHeading(lines));
+    this.paintHeading(lines);
     repaintText(this.parts.caption, resultCaption(lines));
   }
 
@@ -171,6 +185,18 @@ export class ResultPanel {
       if (row !== null) this.parts.crowns[row]?.show(CROWN_COLOR);
     } else if (cue.kind === 'confetti') this.celebration.celebrate();
     else this.celebration.pop(RUNNER_UP_POP);
+  }
+
+  private paintHeading(lines: ResultLine[]): void {
+    const { heading } = this.parts;
+    const measure = (text: string, size: number) => {
+      heading.setFontSize(size);
+      repaintText(heading, text);
+      return heading.width;
+    };
+    const layout = resultHeadingLayout(lines, measure, RESULT_HEADING_WIDTH);
+    heading.setFontSize(layout.size);
+    repaintText(heading, layout.text);
   }
 
   private paintRow(text: RowText, medal: Medal, line: ResultLine): void {

@@ -21,6 +21,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   game: 'Life',
   event: 'Life',
   result: 'Life',
+  'result-long': 'Life',
   job: 'Life',
   exam: 'Life',
   hand: 'Life',

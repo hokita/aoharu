@@ -1,8 +1,15 @@
 import { JOBS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { AWARD_ICONS } from '../ui/life/badges';
-import { resultCaption, resultHeading, resultLines, totalOf } from '../ui/life/panels/resultView';
+import {
+  resultCaption,
+  resultHeading,
+  resultHeadingLayout,
+  resultLines,
+  totalOf,
+} from '../ui/life/panels/resultView';
 import { RANK_MEDAL_TINTS } from '../ui/lifeTheme';
+import { TYPE } from '../ui/typeScale';
 import { player, stateOf } from './support/lifeBuilders';
 
 const seatOf = (index: number) => index + 10;
@@ -53,6 +60,49 @@ describe('resultHeading', () => {
     const third = { ...second, entry: { ...second.entry, name: 'ゆう', total: -50 } };
 
     expect(resultHeading([first, tied, third])).toBe('さくら と ひろ が 1位');
+  });
+});
+
+describe('resultHeadingLayout', () => {
+  const LONGEST = 'Ｗ'.repeat(10);
+  const HEADING_WIDTH = 372;
+  const fullWidth = (text: string, size: number) =>
+    Math.max(...text.split('\n').map((line) => line.length)) * size;
+  const tiedAt = (total: number, ...names: string[]) => {
+    const [line] = resultLines(stateOf(rich('ひろ', 100)), 0, seatOf);
+    return names.map((name) => ({ ...line, entry: { ...line.entry, name, total } }));
+  };
+
+  it('keeps a short heading on one line at the title size', () => {
+    expect(resultHeadingLayout(tiedAt(10, 'ひろ'), fullWidth, HEADING_WIDTH)).toEqual({
+      text: 'ひろ が 1位',
+      size: TYPE.title,
+    });
+  });
+
+  it('shrinks the longest single name to the label size, still one line', () => {
+    const layout = resultHeadingLayout(tiedAt(10, LONGEST), fullWidth, HEADING_WIDTH);
+
+    expect(layout).toEqual({ text: `${LONGEST} が 1位`, size: TYPE.label });
+    expect(fullWidth(layout.text, layout.size)).toBeLessThanOrEqual(HEADING_WIDTH);
+  });
+
+  it('breaks a tie of two longest names over two lines', () => {
+    const layout = resultHeadingLayout(tiedAt(10, LONGEST, LONGEST), fullWidth, HEADING_WIDTH);
+
+    expect(layout).toEqual({ text: `${LONGEST} と\n${LONGEST} が 1位`, size: TYPE.label });
+    expect(fullWidth(layout.text, layout.size)).toBeLessThanOrEqual(HEADING_WIDTH);
+  });
+
+  it('names the first of a wider tie and counts the rest', () => {
+    const layout = resultHeadingLayout(
+      tiedAt(10, LONGEST, LONGEST, LONGEST, LONGEST),
+      fullWidth,
+      HEADING_WIDTH,
+    );
+
+    expect(layout).toEqual({ text: `${LONGEST}\n他3人 が 1位`, size: TYPE.label });
+    expect(fullWidth(layout.text, layout.size)).toBeLessThanOrEqual(HEADING_WIDTH);
   });
 });
 
