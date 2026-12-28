@@ -105,6 +105,7 @@ export interface ResultCues {
 export class ResultPanel {
   private rowSize: number = ROW_SIZE;
   private readonly ceremony: ResultCeremony;
+  private winnerRows: number[] = [];
 
   constructor(
     readonly panel: OverlayPanel,
@@ -156,6 +157,7 @@ export class ResultPanel {
   }
 
   celebrate(lines: ResultLine[]): void {
+    this.winnerRows = lines.filter((line) => line.entry.rank === 1).map((line) => line.row);
     this.ceremony.play(lines.map(({ row, entry }) => ({ row, entry })));
   }
 
@@ -169,21 +171,24 @@ export class ResultPanel {
   }
 
   private fanfare(): Fanfare {
-    const play = (cues: CeremonyCue[], row: number | null) => {
-      for (const cue of cues) this.cheer(cue, row);
+    const play = (cues: CeremonyCue[]) => {
+      for (const cue of cues) this.cheer(cue);
     };
     const reducedMotion = () => this.cues.reducedMotion();
     return {
-      winner: (row) => play(ceremonyPlan({ winner: true, reducedMotion: reducedMotion() }), row),
-      runnerUp: () => play(ceremonyPlan({ winner: false, reducedMotion: reducedMotion() }), null),
-      crown: (row) => this.parts.crowns[row]?.show(CROWN_COLOR),
+      winner: () => play(ceremonyPlan({ winner: true, reducedMotion: reducedMotion() })),
+      runnerUp: () => play(ceremonyPlan({ winner: false, reducedMotion: reducedMotion() })),
+      crown: () => this.crownWinners(),
     };
   }
 
-  private cheer(cue: CeremonyCue, row: number | null): void {
-    if (cue.kind === 'podium') {
-      if (row !== null) this.parts.crowns[row]?.show(CROWN_COLOR);
-    } else if (cue.kind === 'confetti') this.celebration.celebrate();
+  private crownWinners(): void {
+    for (const row of this.winnerRows) this.parts.crowns[row]?.show(CROWN_COLOR);
+  }
+
+  private cheer(cue: CeremonyCue): void {
+    if (cue.kind === 'podium') this.crownWinners();
+    else if (cue.kind === 'confetti') this.celebration.celebrate();
     else this.celebration.pop(RUNNER_UP_POP);
   }
 

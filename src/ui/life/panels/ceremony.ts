@@ -27,9 +27,9 @@ export interface CeremonySkip extends Hittable {
 }
 
 export interface Fanfare {
-  winner(row: number): void;
+  winner(): void;
   runnerUp(): void;
-  crown(row: number): void;
+  crown(): void;
 }
 
 export class ResultCeremony {
@@ -78,7 +78,7 @@ export class ResultCeremony {
 
   finish(): void {
     if (!this.running) return;
-    this.fanfare.crown(this.beats[0].row);
+    this.fanfare.crown();
     for (const item of this.pending) item.remove();
     this.pending = [];
     for (const { row, entry } of this.beats) {
@@ -115,7 +115,7 @@ export class ResultCeremony {
         onComplete: () => text.setText(resultRowText(beat.entry)),
       }),
     );
-    if (winner) this.fanfare.winner(beat.row);
+    if (winner) this.fanfare.winner();
     else this.fanfare.runnerUp();
     this.cue(winner);
   }
