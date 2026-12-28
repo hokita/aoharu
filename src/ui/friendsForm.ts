@@ -27,6 +27,7 @@ const settle = (call: Promise<FriendStatus>): Promise<FriendOutcome> =>
 export class FriendsForm {
   private code = '';
   private sending = false;
+  private profileOk = false;
 
   constructor(
     private readonly parts: FriendsFormParts,
@@ -34,6 +35,11 @@ export class FriendsForm {
   ) {}
 
   start(): void {
+    this.refresh();
+  }
+
+  profileReady(ready: boolean): void {
+    this.profileOk = ready;
     this.refresh();
   }
 
@@ -61,7 +67,7 @@ export class FriendsForm {
   }
 
   private ready(): boolean {
-    return !this.sending && this.code.length === FRIEND_CODE_LENGTH;
+    return this.profileOk && !this.sending && this.code.length === FRIEND_CODE_LENGTH;
   }
 
   private refresh(): void {

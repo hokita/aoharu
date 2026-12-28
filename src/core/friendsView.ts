@@ -21,6 +21,7 @@ export interface FriendsView {
   rows: FriendRow[];
   status: string;
   notice: string;
+  retryCode: boolean;
 }
 
 export type FriendStatus = 'requested' | 'friends' | 'declined' | 'removed';
@@ -53,6 +54,7 @@ export function friendsView(input: FriendsInput): FriendsView {
     rows,
     status: statusLine(input, rows),
     notice: FRIENDS_NOTICE,
+    retryCode: input.code === null && input.codeFailed,
   };
 }
 
@@ -62,16 +64,25 @@ function failureCode(error: unknown): string | null {
   return error.code.replace(/^functions\//, '');
 }
 
+const OWN_CODE_REASON = 'cannot add yourself';
+
+function addFailureKey(error: unknown): string {
+  const code = failureCode(error) ?? '';
+  if (code !== 'failed-precondition') return code;
+  return error instanceof Error && error.message === OWN_CODE_REASON ? 'own-code' : 'no-profile';
+}
+
 const ADD_FAILURES: Record<string, string> = {
   'not-found': 'コードが みつかりません',
-  'failed-precondition': 'じぶんの コードです',
+  'own-code': 'じぶんの コードです',
+  'no-profile': 'じゅんびが できていません。コードを よみこみなおしてね',
 };
 
 export function addFriendMessage(outcome: FriendOutcome): string {
   if ('status' in outcome) {
     return outcome.status === 'friends' ? 'もう ともだちです' : 'しんせいしました';
   }
-  return ADD_FAILURES[failureCode(outcome.error) ?? ''] ?? `しんせいできませんでした。${TRY_AGAIN}`;
+  return ADD_FAILURES[addFailureKey(outcome.error)] ?? `しんせいできませんでした。${TRY_AGAIN}`;
 }
 
 export function respondFriendMessage(outcome: FriendOutcome): string {

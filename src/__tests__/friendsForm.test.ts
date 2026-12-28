@@ -24,10 +24,25 @@ function rig(
     },
     { add, respond },
   );
+  form.profileReady(true);
   return { form, shown, add, respond, shutDown: () => (current = false) };
 }
 
 describe('FriendsForm', () => {
+  it('keeps ともだちにする off and sends nothing until the profile is ready', async () => {
+    const { form, shown, add } = rig();
+    form.profileReady(false);
+    form.typed('K7QM2XPA');
+    const waiting = shown.live;
+
+    await form.submit();
+    form.profileReady(true);
+
+    expect(waiting).toBe(false);
+    expect(add).not.toHaveBeenCalled();
+    expect(shown.live).toBe(true);
+  });
+
   it('starts with ともだちにする off', () => {
     const { form, shown } = rig();
 

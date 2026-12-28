@@ -17,6 +17,8 @@ import { reducedMotionReader } from '../ui/reducedMotion';
 import { addBackdropBlur } from '../ui/sheet/blur';
 import { addBackLink, addButton, addHeading } from '../ui/sheet/controls';
 import { fadeIn } from '../ui/sheet/entrance';
+import { bindTap, setHitLive } from '../ui/sheet/hit';
+import { CHEVRON_SIZE, drawChevron } from '../ui/sheet/shapes';
 import { buildSheet, type Sheet } from '../ui/sheet/sheet';
 import { SURFACES } from '../ui/sheet/surface';
 import { repaintWhenLoaded, sheetText } from '../ui/sheet/text';
@@ -24,6 +26,7 @@ import { drawTitleArt, loadTitleArt, TITLE_ART_KEY } from '../ui/titleArt';
 import { TYPE } from '../ui/typeScale';
 
 const L = FRIENDS_LAYOUT;
+const RETRY_PAD = 8;
 
 interface FriendsState {
   code: string | null;
@@ -36,6 +39,8 @@ interface FriendsState {
 interface FriendsTexts {
   heading: Phaser.GameObjects.Text;
   code: Phaser.GameObjects.Text;
+  codeHint: Phaser.GameObjects.Text;
+  retry: Phaser.GameObjects.Text;
   message: Phaser.GameObjects.Text;
 }
 
@@ -44,6 +49,9 @@ export class FriendsScene extends Phaser.Scene {
   private state: FriendsState = FriendsScene.blank();
   private texts!: FriendsTexts;
   private list!: FriendsList;
+  private form!: FriendsForm;
+  private retryHit!: Phaser.GameObjects.Rectangle;
+  private retryChevron!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('Friends');
@@ -65,6 +73,7 @@ export class FriendsScene extends Phaser.Scene {
     drawTitleArt(this);
     const sheet = this.buildBackdrop();
     const form = this.buildForm(sheet, isCurrent);
+    this.form = form;
     this.list = new FriendsList(
       this,
       sheet,
@@ -73,7 +82,8 @@ export class FriendsScene extends Phaser.Scene {
     );
     form.start();
     this.render(isCurrent);
-    this.fetchFriends(isCurrent);
+    this.fetchCode(isCurrent);
+    this.watchList(isCurrent);
   }
 
   private buildBackdrop(): Sheet {
@@ -98,15 +108,44 @@ export class FriendsScene extends Phaser.Scene {
     this.texts = {
       heading: addHeading(this, sheet, L.headingY, ''),
       code: sheetText(this, left, L.codeY, '', TYPE.label, ink),
+      codeHint: caption(L.codeHintY, 'このコードを ともだちに おしえてね'),
+      retry: sheetText(this, left, L.codeHintY, 'もういちど よみこむ', TYPE.body, ink),
       message: caption(L.messageY, '', ink),
     };
+    const { retry } = this.texts;
+    this.retryChevron = this.add.graphics();
+    const chevronX = left + retry.width + RETRY_PAD + CHEVRON_SIZE / 4;
+    drawChevron(
+      this.retryChevron,
+      { x: chevronX, y: L.codeHintY + retry.height / 2 },
+      'right',
+      ink,
+    );
+    this.retryHit = this.add
+      .rectangle(
+        left,
+        L.codeHintY - RETRY_PAD,
+        retry.width + 2 * RETRY_PAD + CHEVRON_SIZE,
+        retry.height + 2 * RETRY_PAD,
+        0x000000,
+        0,
+      )
+      .setOrigin(0, 0);
+    bindTap(this.retryHit, () => this.retryCode(isCurrent));
     const statics = [
       caption(L.codeLabelY, 'あなたのコード'),
-      caption(L.codeHintY, 'このコードを ともだちに おしえてね'),
       caption(L.addLabelY, 'コードで ともだちをふやす'),
       caption(L.noticeY, friendsView(this.state).notice),
     ];
-    sheet.container.add([this.texts.code, this.texts.message, ...statics]);
+    sheet.container.add([
+      this.texts.code,
+      this.texts.codeHint,
+      retry,
+      this.retryChevron,
+      this.retryHit,
+      this.texts.message,
+      ...statics,
+    ]);
     const submit = addButton(this, sheet, {
       y: L.submitY,
       label: 'ともだちにする',
@@ -126,11 +165,11 @@ export class FriendsScene extends Phaser.Scene {
       },
       { add: addFriendOnline, respond: respondFriendOnline },
     );
-    this.repaint([back.label, submit.label, ...statics], isCurrent);
+    this.repaint([back.label, submit.label, this.texts.codeHint, retry, ...statics], isCurrent);
     return form;
   }
 
-  private fetchFriends(isCurrent: () => boolean): void {
+  private fetchCode(isCurrent: () => boolean): void {
     openFriendCode({
       ensureProfile: ensureProfileOnline,
       name: loadPlayerName(),
@@ -139,6 +178,14 @@ export class FriendsScene extends Phaser.Scene {
       (code) => this.apply({ code }, isCurrent),
       () => this.apply({ codeFailed: true }, isCurrent),
     );
+  }
+
+  private retryCode(isCurrent: () => boolean): void {
+    this.apply({ codeFailed: false }, isCurrent);
+    this.fetchCode(isCurrent);
+  }
+
+  private watchList(isCurrent: () => boolean): void {
     const stop = watchFriends(
       ({ friends, requests }) => this.apply({ friends, requests, listFailed: false }, isCurrent),
       () => this.apply({ listFailed: true }, isCurrent),
@@ -156,6 +203,11 @@ export class FriendsScene extends Phaser.Scene {
     const view = friendsView(this.state);
     this.texts.heading.setText(view.heading);
     this.texts.code.setText(view.code);
+    this.texts.codeHint.setVisible(!view.retryCode);
+    this.texts.retry.setVisible(view.retryCode);
+    this.retryChevron.setVisible(view.retryCode);
+    setHitLive(this.retryHit, view.retryCode);
+    this.form.profileReady(this.state.code !== null);
     this.list.show(view.rows, view.status);
     this.repaint([this.texts.heading, this.texts.code], isCurrent);
   }

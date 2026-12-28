@@ -101,7 +101,13 @@ const FRIEND_LISTS: Record<string, Real.FriendLists> = {
   empty: { requests: [], friends: [] },
 };
 
-export const ensureProfileOnline: typeof Real.ensureProfileOnline = async () => HARNESS_FRIEND_CODE;
+const profileMode = params.get('profile');
+
+export const ensureProfileOnline: typeof Real.ensureProfileOnline = () => {
+  if (profileMode === 'pending') return new Promise<string>(() => {});
+  if (profileMode === 'failed') return Promise.reject(new Error('harness offline'));
+  return Promise.resolve(HARNESS_FRIEND_CODE);
+};
 
 export const watchFriends: typeof Real.watchFriends = (onChange, onError) => {
   queueMicrotask(() =>

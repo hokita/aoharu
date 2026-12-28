@@ -55,13 +55,21 @@ describe('friendsView', () => {
     expect(view.status).toBe('ともだちを よみこめませんでした');
   });
 
+  it('offers a retry only when the code failed to load', () => {
+    expect(friendsView({ ...loaded, friends: [], requests: [] }).retryCode).toBe(false);
+    expect(
+      friendsView({ ...loaded, code: null, codeFailed: true, friends: [], requests: [] }).retryCode,
+    ).toBe(true);
+  });
+
   it('warns that clearing this browser loses the friends', () => {
     expect(friendsView({ ...loaded, friends: [], requests: [] }).notice).toBe(FRIENDS_NOTICE);
     expect(FRIENDS_NOTICE).toBe('このブラウザのデータをけすと ともだちも きえます');
   });
 });
 
-const failure = (code: string) => Object.assign(new Error(code), { code: `functions/${code}` });
+const failure = (code: string, message = code) =>
+  Object.assign(new Error(message), { code: `functions/${code}` });
 
 describe('addFriendMessage', () => {
   it('confirms a request or an existing friendship', () => {
@@ -71,7 +79,15 @@ describe('addFriendMessage', () => {
 
   it('names an unknown code and your own code', () => {
     expect(addFriendMessage({ error: failure('not-found') })).toBe('コードが みつかりません');
-    expect(addFriendMessage({ error: failure('failed-precondition') })).toBe('じぶんの コードです');
+    expect(addFriendMessage({ error: failure('failed-precondition', 'cannot add yourself') })).toBe(
+      'じぶんの コードです',
+    );
+  });
+
+  it('says your profile is not ready, not that the code is yours, when the server has no profile', () => {
+    expect(addFriendMessage({ error: failure('failed-precondition', 'no profile') })).toBe(
+      'じゅんびが できていません。コードを よみこみなおしてね',
+    );
   });
 
   it('asks to try again on anything else', () => {
