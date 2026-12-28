@@ -105,6 +105,13 @@ describe('screen scenarios', () => {
     expect(parseScenarioName('kit')).toBe('kit');
   });
 
+  it('parses the top page and ranking scenarios, which build no room', () => {
+    for (const name of ['menu', 'ranking'] as const) {
+      expect(parseScenarioName(name)).toBe(name);
+      expect(isRoomScenario(name)).toBe(false);
+    }
+  });
+
   it('builds no room for a screen that has none', () => {
     expect(isRoomScenario('kit')).toBe(false);
     expect(isRoomScenario('lobby')).toBe(true);

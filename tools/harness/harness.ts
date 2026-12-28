@@ -6,6 +6,7 @@ import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';
 import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
+import { RankingScene } from '../../src/scenes/RankingScene';
 import { FACE } from '../../src/ui/fontReady';
 import { KitScene } from './KitScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
@@ -26,6 +27,8 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'hand-target': 'Life',
   status: 'Life',
   stressed: 'Life',
+  menu: 'Menu',
+  ranking: 'Ranking',
   kit: 'Kit',
   'kit-paper': 'Kit',
 };
@@ -47,6 +50,7 @@ const SCENES = {
   LifeLobby: LifeLobbyScene,
   LifeRoom: LifeRoomScene,
   Kit: KitScene,
+  Ranking: RankingScene,
 };
 
 function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
@@ -76,6 +80,7 @@ function boot(): void {
     backgroundColor: '#8ed0ff',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
   });
+  Object.assign(window, { game });
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {
     for (const [key, scene] of Object.entries(SCENES)) game.scene.add(key, scene, false);
