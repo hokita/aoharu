@@ -45,7 +45,7 @@ export class RankingScene extends Phaser.Scene {
     });
     const sheet = buildSheet(this, SHEET_TOP, 'glass');
     const texts = [
-      addBackLink(this, sheet, SHEET_TOP + 12, 'メニュー', () => this.scene.start('Menu')),
+      addBackLink(this, sheet, SHEET_TOP + 12, 'メニュー', () => this.scene.start('Menu')).label,
       addHeading(this, sheet, HEADING_Y, '青鳥 トップ5'),
       addButton(this, sheet, {
         y: PLAY_Y,

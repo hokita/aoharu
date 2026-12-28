@@ -12,19 +12,37 @@ import {
 import type Phaser from 'phaser';
 import { WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
-import { addPressEffect, makeButton } from '../../lifeChrome';
 import { PAWN_TEXTURES } from '../../lifeTextures';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
-import { px, TYPE, type TypeStep } from '../../typeScale';
-import { besideText, buildBadgeStrip } from '../badgeStrip';
+import { addBackLink, addHeading } from '../../sheet/controls';
+import { SHEET_INSET } from '../../sheet/layout';
+import { drawDivider } from '../../sheet/shapes';
+import { SURFACES } from '../../sheet/surface';
+import { sheetText } from '../../sheet/text';
+import { TYPE, type TypeStep } from '../../typeScale';
+import { afterText, buildBadgeStrip, NAME_GAP } from '../badgeStrip';
 import { type Badge, familyBadges } from '../badges';
-import { buildOverlay, OverlayPanel } from '../overlay';
-import { DIM, STAT_COLUMNS, TEXT_STYLE } from '../panelStyle';
+import { buildSheetOverlay, liveHittable, OverlayPanel } from '../overlay';
+import { STAT_COLUMNS } from '../panelStyle';
 
-const ROW_HEIGHT = 76;
+const SHEET_TOP = 96;
+const BACK_Y = SHEET_TOP + 12;
+const HEADING_Y = SHEET_TOP + 60;
+const ROWS_TOP = SHEET_TOP + 112;
+const ROW_HEIGHT = 104;
+const PAWN_X = SHEET_INSET + 16;
+const TEXT_LEFT = SHEET_INSET + 48;
+const NAME_RIGHT = WIDTH - SHEET_INSET;
+
+export interface StatusName {
+  lead: string;
+  player: string;
+  tail: string;
+}
 
 export interface StatusRowView {
   name: string;
+  nameParts: StatusName;
   seat: number;
   job: string;
   lines: string[];
@@ -37,6 +55,7 @@ export function statusRows(state: LifeState, room: Room, mine: number | null): S
     const you = index === mine ? '（あなた）' : '';
     return {
       name: `${turn}${player.name}${you}`,
+      nameParts: { lead: turn, player: player.name, tail: you },
       badges: familyBadges(partnerOf(player), childrenOf(player)),
       seat: seatOfPlayer(room, index) ?? index,
       job: jobById(player.job)?.label ?? '',
@@ -47,6 +66,27 @@ export function statusRows(state: LifeState, room: Room, mine: number | null): S
       ),
     };
   });
+}
+
+const NAME_SIZES: TypeStep[] = [TYPE.label, TYPE.body];
+const ELLIPSIS = '…';
+
+export function fitStatusName(
+  name: StatusName,
+  measure: (text: string, size: TypeStep) => number,
+  maxWidth: number,
+): { text: string; size: TypeStep } {
+  const whole = `${name.lead}${name.player}${name.tail}`;
+  for (const size of NAME_SIZES) {
+    if (measure(whole, size) <= maxWidth) return { text: whole, size };
+  }
+  const size = NAME_SIZES[NAME_SIZES.length - 1];
+  const chars = [...name.player];
+  for (let kept = chars.length - 1; kept > 1; kept--) {
+    const text = `${name.lead}${chars.slice(0, kept).join('')}${ELLIPSIS}${name.tail}`;
+    if (measure(text, size) <= maxWidth) return { text, size };
+  }
+  return { text: `${name.lead}${chars[0] ?? ''}${ELLIPSIS}${name.tail}`, size };
 }
 
 interface Label {
@@ -61,7 +101,7 @@ interface StatusRowObjects {
     setTexture(key: string): { setVisible(visible: boolean): unknown };
     setVisible(visible: boolean): unknown;
   };
-  name: Label & { readonly width: number; setX(x: number): unknown };
+  name: Label & { readonly width: number; readonly x: number; setFontSize(size: number): unknown };
   job: Label;
   lines: Label[];
   badges: {
@@ -80,12 +120,18 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
     for (const line of row.lines) line.setText('').setVisible(false);
     return;
   }
-  repaintText(row.name, view.name);
-  row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
   const stripWidth = row.badges.show(view.badges);
-  const { textX, stripX } = besideText(row.name.width, stripWidth);
-  row.name.setX(textX);
-  row.badges.setX(stripX);
+  const reserved = stripWidth === 0 ? 0 : NAME_GAP + stripWidth;
+  const measure = (text: string, size: TypeStep) => {
+    row.name.setFontSize(size);
+    repaintText(row.name, text);
+    return row.name.width;
+  };
+  const fitted = fitStatusName(view.nameParts, measure, NAME_RIGHT - row.name.x - reserved);
+  row.name.setFontSize(fitted.size);
+  repaintText(row.name, fitted.text);
+  row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
+  row.badges.setX(afterText(row.name.x, row.name.width));
   row.badges.setVisible(stripWidth > 0);
   row.pawn.setTexture(PAWN_TEXTURES[view.seat]).setVisible(true);
   row.job.setText(view.job).setVisible(true);
@@ -95,23 +141,31 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
 }
 
 function buildRow(scene: Phaser.Scene, row: number) {
-  const top = -155 + row * ROW_HEIGHT;
-  const badges = buildBadgeStrip(scene, 0, top);
-  const text = (x: number, y: number, size: TypeStep, color?: string) =>
-    scene.add
-      .text(x, y, '', { ...TEXT_STYLE, fontSize: px(size), ...(color ? { color } : {}) })
-      .setOrigin(0.5);
+  const top = ROWS_TOP + row * ROW_HEIGHT;
+  const badges = buildBadgeStrip(scene, 0, top + 16);
+  const { ink, mute } = SURFACES.paper;
+  const text = (y: number, size: TypeStep, color: string) =>
+    sheetText(scene, TEXT_LEFT, y, '', size, color).setOrigin(0, 0.5);
   return {
     pawn: scene.add
-      .image(-150, top + 22, PAWN_TEXTURES[0])
+      .image(PAWN_X, top + 40, PAWN_TEXTURES[0])
       .setScale(0.8)
       .setVisible(false),
-    name: text(0, top, TYPE.label),
+    name: text(top + 16, TYPE.label, ink),
     badges: badges.strip,
     badgeLayer: badges.container,
-    job: text(-150, top + 48, TYPE.caption, DIM).setVisible(false),
-    lines: [0, 1].map((line) => text(0, top + 26 + line * 22, TYPE.body, DIM)),
+    lines: [0, 1].map((line) => text(top + 42 + line * 22, TYPE.body, mute)),
+    job: text(top + 86, TYPE.caption, mute).setVisible(false),
   };
+}
+
+function drawRowRules(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
+  const rules = scene.add.graphics();
+  for (let row = 1; row < SEAT_COUNT; row++) {
+    const y = ROWS_TOP + row * ROW_HEIGHT - 4;
+    drawDivider(rules, { left: SHEET_INSET, right: WIDTH - SHEET_INSET, y }, 'paper');
+  }
+  return rules;
 }
 
 export class StatusPanel {
@@ -119,25 +173,21 @@ export class StatusPanel {
   private readonly rows: ReturnType<typeof buildRow>[];
 
   constructor(scene: Phaser.Scene, onClose: () => void) {
-    const title = scene.add
-      .text(0, -205, 'ステータス', { ...TEXT_STYLE, fontSize: px(TYPE.title) })
-      .setOrigin(0.5);
+    const overlay = buildSheetOverlay(scene, SHEET_TOP);
+    const { sheet } = overlay;
+    const back = addBackLink(scene, sheet, BACK_Y, 'もどる', onClose);
+    addHeading(scene, sheet, HEADING_Y, 'みんなのステータス');
     this.rows = Array.from({ length: SEAT_COUNT }, (_, row) => buildRow(scene, row));
-    const close = makeButton(scene, 0, 190, 220, 52, 'とじる', 'primary', TYPE.label);
-    close.image.on('pointerdown', onClose);
-    addPressEffect(scene, close);
-
-    const parts = buildOverlay(
-      scene,
-      { key: 'life-panel-status', width: WIDTH - 60, height: 470 },
-      [
-        title,
-        ...this.rows.flatMap((row) => [row.pawn, row.name, row.badgeLayer, row.job, ...row.lines]),
-        close.image,
-        close.label,
-      ],
-    );
-    this.panel = new OverlayPanel(scene, parts, [close.image]);
+    sheet.container.add([
+      drawRowRules(scene),
+      ...this.rows.flatMap((row) => [row.pawn, row.name, row.badgeLayer, row.job, ...row.lines]),
+    ]);
+    const close = liveHittable(back);
+    close.disableInteractive();
+    this.panel = new OverlayPanel(scene, overlay, [close], {
+      dimCatchesTaps: false,
+      entrance: 'fade',
+    });
   }
 
   render(views: StatusRowView[]): void {

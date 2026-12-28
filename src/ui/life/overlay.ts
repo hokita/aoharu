@@ -4,12 +4,14 @@ import { HEIGHT, WIDTH } from '../../gameConfig';
 import {
   ACCENT,
   DIM_ALPHA,
+  fadeIn,
   type OverlayTweens,
   popIn,
   restOverlay,
   type Scalable,
 } from '../lifeChrome';
 import { ensureRoundedRect } from '../lifeTextures';
+import { buildSheet, type Sheet } from '../sheet/sheet';
 import { DIM_COLOR, OVERLAY_DEPTH, PANEL_ALPHA, PANEL_FILL } from './panelStyle';
 
 export interface Hittable {
@@ -28,7 +30,9 @@ export class OverlayPanel {
     private readonly scene: { tweens: OverlayTweens },
     private readonly parts: OverlayParts,
     private readonly buttons: Hittable[],
-    private readonly options: { dimCatchesTaps: boolean } = { dimCatchesTaps: false },
+    private readonly options: { dimCatchesTaps: boolean; entrance?: 'pop' | 'fade' } = {
+      dimCatchesTaps: false,
+    },
   ) {}
 
   get visible(): boolean {
@@ -37,7 +41,10 @@ export class OverlayPanel {
 
   setActive(active: boolean): void {
     const { ui, dim, inner } = this.parts;
-    if (active && !ui.visible) popIn(this.scene, dim, inner);
+    if (active && !ui.visible) {
+      if (this.options.entrance === 'fade') fadeIn(this.scene, dim, inner);
+      else popIn(this.scene, dim, inner);
+    }
     if (!active) restOverlay(this.scene, dim, inner);
     ui.setVisible(active);
     if (this.options.dimCatchesTaps) {
@@ -49,6 +56,29 @@ export class OverlayPanel {
       else button.disableInteractive();
     }
   }
+}
+
+export function liveHittable(control: { setLive(live: boolean): void }): Hittable {
+  return {
+    setInteractive: () => control.setLive(true),
+    disableInteractive: () => control.setLive(false),
+  };
+}
+
+export function buildSheetOverlay(
+  scene: Phaser.Scene,
+  top: number,
+): {
+  ui: Phaser.GameObjects.Container;
+  dim: Phaser.GameObjects.Rectangle;
+  inner: Phaser.GameObjects.Container;
+  sheet: Sheet;
+} {
+  const dim = scene.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, DIM_COLOR, DIM_ALPHA);
+  const sheet = buildSheet(scene, top, 'paper');
+  const ui = scene.add.container(0, 0, [dim, sheet.container]).setDepth(OVERLAY_DEPTH);
+  ui.setVisible(false);
+  return { ui, dim, inner: sheet.container, sheet };
 }
 
 export interface OverlayFrame {

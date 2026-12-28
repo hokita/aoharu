@@ -159,6 +159,13 @@ export function popIn(scene: { tweens: OverlayTweens }, dim: object, inner: Scal
   });
 }
 
+export function fadeIn(scene: { tweens: OverlayTweens }, dim: object, inner: Scalable): void {
+  scene.tweens.killTweensOf([dim, inner]);
+  inner.setAlpha(0).setScale(1);
+  scene.tweens.add({ targets: dim, alpha: { from: 0, to: 1 }, duration: 140 });
+  scene.tweens.add({ targets: inner, alpha: 1, duration: 190, ease: 'Sine.easeOut' });
+}
+
 export function restOverlay(
   scene: { tweens: OverlayTweens },
   dim: { setAlpha(alpha: number): unknown },

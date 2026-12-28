@@ -11,6 +11,7 @@ import { gatedHittable } from '../ui/life/resetGate';
 import { fakeSpin, fakeTumble, wireTable } from './support/fakeTable';
 import {
   fakeOverlayParts,
+  fakeRowText,
   fakeSideButton,
   fakeSkipDim,
   fakeText,
@@ -106,6 +107,8 @@ function fakePanelScene() {
         badges: [],
         badgeLayers: [],
         best: fakeText(),
+        heading: fakeRowText(),
+        caption: fakeRowText(),
         skip: resultParts.dim,
         crowns: [],
       },

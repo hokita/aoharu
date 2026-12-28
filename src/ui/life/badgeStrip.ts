@@ -76,13 +76,8 @@ export class BadgeStrip {
   }
 }
 
-export function besideText(
-  textWidth: number,
-  stripWidth: number,
-): { textX: number; stripX: number } {
-  if (stripWidth === 0) return { textX: 0, stripX: 0 };
-  const left = -(textWidth + NAME_GAP + stripWidth) / 2;
-  return { textX: left + textWidth / 2, stripX: left + textWidth + NAME_GAP };
+export function afterText(textLeft: number, textWidth: number): number {
+  return textLeft + textWidth + NAME_GAP;
 }
 
 export function buildBadgeStrip(scene: Phaser.Scene, x: number, y: number) {

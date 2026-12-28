@@ -109,7 +109,7 @@ export class LifeRoomScene extends Phaser.Scene {
     const back = addBackLink(this, this.sheet, BACK_Y, 'へやをでる', () => {
       lobby.leave();
       this.scene.start('LifeLobby');
-    });
+    }).label;
     const heading = addHeading(this, this.sheet, HEADING_Y, roomCodeLabel(this.roomId));
     const count = this.text(this.sheet.frame.left, COUNT_Y, TYPE.caption, mute);
     return { back, heading, count };

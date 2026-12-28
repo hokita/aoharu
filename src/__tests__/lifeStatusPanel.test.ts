@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { besideText } from '../ui/life/badgeStrip';
+import { WIDTH } from '../gameConfig';
+import { afterText } from '../ui/life/badgeStrip';
 import { type Badge, familyBadges } from '../ui/life/badges';
-import { paintStatusRow, statusRows } from '../ui/life/panels/status';
+import { fitStatusName, paintStatusRow, statusRows } from '../ui/life/panels/status';
+import { TYPE } from '../ui/typeScale';
 import { fakePawn, fakeText, player, room, stateOf } from './support/lifeBuilders';
 
 const seated = room([
@@ -103,6 +105,35 @@ function rowObjects() {
 
 const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
 
+describe('fitStatusName', () => {
+  const LONGEST = 'Ｗ'.repeat(10);
+  const fullWidth = (text: string, size: number) => text.length * size;
+
+  it('keeps a name that fits at the label size', () => {
+    expect(fitStatusName({ lead: '', player: 'ひろ', tail: '' }, fullWidth, 200)).toEqual({
+      text: 'ひろ',
+      size: TYPE.label,
+    });
+  });
+
+  it('drops to the body size before cutting anything', () => {
+    const name = { lead: '', player: LONGEST, tail: '' };
+
+    expect(fitStatusName(name, fullWidth, 160)).toEqual({ text: LONGEST, size: TYPE.body });
+  });
+
+  it('cuts the player name with an ellipsis, keeping the turn marker and あなた', () => {
+    const name = { lead: '▶ ', player: LONGEST, tail: '（あなた）' };
+
+    const fitted = fitStatusName(name, fullWidth, 200);
+
+    expect(fitted.size).toBe(TYPE.body);
+    expect(fitted.text.startsWith('▶ Ｗ')).toBe(true);
+    expect(fitted.text.endsWith('…（あなた）')).toBe(true);
+    expect(fullWidth(fitted.text, fitted.size)).toBeLessThanOrEqual(200);
+  });
+});
+
 describe('paintStatusRow', () => {
   it('fills a row in the colour and pawn of its seat', () => {
     const objects = rowObjects();
@@ -115,24 +146,47 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
-  it('sets the family badges right after the name, the pair centred', () => {
+  it('sets the family badges right after the name', () => {
     const objects = rowObjects();
     const [view] = statusRows(stateOf(married), seated, null);
 
     paintStatusRow(objects, view);
 
-    const { textX, stripX } = besideText(NAME_WIDTH, STRIP_WIDTH);
-    expect(objects.badges).toMatchObject({ shown: view.badges, x: stripX, visible: true });
-    expect(objects.name.x).toBe(textX);
+    expect(objects.badges).toMatchObject({
+      shown: view.badges,
+      x: afterText(objects.name.x, NAME_WIDTH),
+      visible: true,
+    });
   });
 
-  it('centres a name with no badges on its own', () => {
+  it('keeps the badges of the longest name, marked as yours and on turn, inside the sheet', () => {
+    const objects = rowObjects();
+    let fontSize: number = TYPE.label;
+    const name = Object.assign(fakeText(), {
+      x: 72,
+      width: 0,
+      setFontSize(size: number) {
+        fontSize = size;
+        return this;
+      },
+    });
+    Object.defineProperty(name, 'width', { get: () => name.text.length * fontSize });
+    const longest = { ...married, name: 'Ｗ'.repeat(10) };
+    const [view] = statusRows(stateOf(longest), seated, 0);
+
+    paintStatusRow({ ...objects, name }, view);
+
+    expect(name.text.endsWith('（あなた）')).toBe(true);
+    expect(objects.badges.x + STRIP_WIDTH).toBeLessThanOrEqual(WIDTH - 24);
+  });
+
+  it('hides the badges of a name that has none', () => {
     const objects = rowObjects();
     paintStatusRow(objects, statusRows(stateOf(married), seated, null)[0]);
 
     paintStatusRow(objects, statusRows(stateOf(player('ひろ')), seated, null)[0]);
 
-    expect([objects.name.x, objects.badges.visible]).toEqual([0, false]);
+    expect(objects.badges.visible).toBe(false);
   });
 
   it('blanks and hides a row with no player', () => {

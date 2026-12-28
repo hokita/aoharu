@@ -1,32 +1,56 @@
 import { SEAT_COUNT } from '@aoharu/life-core';
 import type Phaser from 'phaser';
-import { WIDTH } from '../../../gameConfig';
+import { HEIGHT, WIDTH } from '../../../gameConfig';
 import { repaintText } from '../../fontReady';
-import { addPressEffect, fitFontSize, makeButton } from '../../lifeChrome';
+import { fitFontSize } from '../../lifeChrome';
 import { resultRowText } from '../../lifeResult';
 import { MEDAL_ICON, TIER_GLOW } from '../../lifeTheme';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
-import { px, TYPE } from '../../typeScale';
+import { addButton, addHeading, BUTTON_HEIGHT } from '../../sheet/controls';
+import { SHEET_INSET } from '../../sheet/layout';
+import { drawDivider } from '../../sheet/shapes';
+import { SURFACES } from '../../sheet/surface';
+import { sheetText } from '../../sheet/text';
+import { TYPE } from '../../typeScale';
 import { buildBadgeStrip } from '../badgeStrip';
 import type { Badge } from '../badges';
 import { type CeremonyCue, ceremonyPlan } from '../fxPlan';
 import type { FxTime, FxTweens } from '../fxScene';
 import { glowHalo, type Halo } from '../halo';
-import { buildOverlay, OverlayPanel } from '../overlay';
-import { ACCENT_TEXT_CSS, DIM, TEXT_STYLE } from '../panelStyle';
+import { buildSheetOverlay, liveHittable, OverlayPanel } from '../overlay';
 import { type Celebration, confettiEmitter, createCelebration } from '../particles';
 import { type CeremonySkip, type Fanfare, ResultCeremony } from './ceremony';
-import type { ResultLine } from './resultView';
+import {
+  RESULT_VIEW_COPY,
+  type ResultLine,
+  resultCaption,
+  resultHeadingLayout,
+} from './resultView';
 
-const ROW_TOP = -128;
-const ROW_STEP = 50;
-const BADGE_LINE = 22;
+const AGAIN_LABEL = 'もういちど あそぶ';
+const MENU_LABEL = 'メニューへ';
+export const RESULT_COPY = [AGAIN_LABEL, MENU_LABEL, ...RESULT_VIEW_COPY];
+const SHEET_TOP = 96;
+const CAPTION_Y = SHEET_TOP + 28;
+const HEADING_Y = SHEET_TOP + 48;
+const ROW_TOP = SHEET_TOP + 120;
+export const RESULT_ROWS_TOP = ROW_TOP;
+export const RESULT_HEADING_WIDTH = WIDTH - 2 * SHEET_INSET;
+const HEADING_LINE = TYPE.label * 1.5;
+export const RESULT_HEADING_BOTTOM = HEADING_Y + 2 * HEADING_LINE;
+const ROW_STEP = 64;
+const NAME_LINE = 22;
+const BADGE_LINE = 46;
 const ROW_SIZE = TYPE.label;
 const ROW_MIN_SIZE = TYPE.caption;
-const MEDAL_X = -150;
 const MEDAL_SIZE = 24;
 const MEDAL_GAP = 8;
-const ROW_WIDTH = 2 * (-(MEDAL_X + MEDAL_SIZE / 2) - MEDAL_GAP);
+const MEDAL_X = SHEET_INSET + MEDAL_SIZE / 2;
+export const RESULT_ROW_LEFT = SHEET_INSET + MEDAL_SIZE + MEDAL_GAP;
+const ROW_WIDTH = WIDTH - SHEET_INSET - RESULT_ROW_LEFT;
+const BEST_Y = ROW_TOP + SEAT_COUNT * ROW_STEP + 16;
+const MENU_Y = HEIGHT - 24 - BUTTON_HEIGHT;
+const AGAIN_Y = MENU_Y - 12 - BUTTON_HEIGHT;
 const RUNNER_UP_POP = 8;
 const CROWN_COLOR = TIER_GLOW.great;
 
@@ -62,6 +86,13 @@ export interface ResultParts {
   badges: RowBadges[];
   badgeLayers: Fadeable[];
   best: { setText(value: string): unknown };
+  heading: Fadeable & {
+    readonly text: string;
+    readonly width: number;
+    setText(value: string): unknown;
+    setFontSize(size: number): unknown;
+  };
+  caption: Fadeable & { readonly text: string; setText(value: string): unknown };
   skip: CeremonySkip;
   crowns: Halo[];
 }
@@ -82,9 +113,10 @@ export class ResultPanel {
     private readonly celebration: Celebration,
     private readonly cues: ResultCues,
   ) {
+    const winnerMarks = [parts.heading, parts.caption];
     const rows = parts.rows.map((text, row) => ({
       text,
-      marks: [parts.medals[row], parts.badgeLayers[row]],
+      marks: [parts.medals[row], parts.badgeLayers[row], ...(row === 0 ? winnerMarks : [])],
     }));
     this.ceremony = new ResultCeremony(scene, rows, parts.skip, this.fanfare(), (winner) =>
       cues.cue(winner),
@@ -106,7 +138,7 @@ export class ResultPanel {
       }
       this.paintRow(text, medal, line);
       const stripWidth = badges.show(line.entry.badges);
-      badges.setX(-stripWidth / 2);
+      badges.setX(RESULT_ROW_LEFT);
       badges.setVisible(stripWidth > 0);
       if (midCeremony) return;
       text.setAlpha(1);
@@ -114,7 +146,13 @@ export class ResultPanel {
       this.parts.badgeLayers[row].setAlpha(1);
     });
     if (midCeremony) this.ceremony.refresh(lines);
+    else {
+      this.parts.heading.setAlpha(1);
+      this.parts.caption.setAlpha(1);
+    }
     this.parts.best.setText(best);
+    this.paintHeading(lines);
+    repaintText(this.parts.caption, resultCaption(lines));
   }
 
   celebrate(lines: ResultLine[]): void {
@@ -149,6 +187,18 @@ export class ResultPanel {
     else this.celebration.pop(RUNNER_UP_POP);
   }
 
+  private paintHeading(lines: ResultLine[]): void {
+    const { heading } = this.parts;
+    const measure = (text: string, size: number) => {
+      heading.setFontSize(size);
+      repaintText(heading, text);
+      return heading.width;
+    };
+    const layout = resultHeadingLayout(lines, measure, RESULT_HEADING_WIDTH);
+    heading.setFontSize(layout.size);
+    repaintText(heading, layout.text);
+  }
+
   private paintRow(text: RowText, medal: Medal, line: ResultLine): void {
     if (line.tint === null) medal.setVisible(false);
     else medal.setTint(line.tint).setVisible(true);
@@ -178,74 +228,86 @@ function buildRows(scene: Phaser.Scene) {
   const y = (row: number) => ROW_TOP + row * ROW_STEP;
   return {
     rows: Array.from({ length: SEAT_COUNT }, (_, row) =>
-      scene.add.text(0, y(row), '', { ...TEXT_STYLE, fontSize: px(ROW_SIZE) }).setOrigin(0.5),
+      sheetText(
+        scene,
+        RESULT_ROW_LEFT,
+        y(row) + NAME_LINE,
+        '',
+        ROW_SIZE,
+        SURFACES.paper.ink,
+      ).setOrigin(0, 0.5),
     ),
     strips: Array.from({ length: SEAT_COUNT }, (_, row) =>
       buildBadgeStrip(scene, 0, y(row) + BADGE_LINE),
     ),
     medals: Array.from({ length: SEAT_COUNT }, (_, row) =>
       scene.add
-        .image(MEDAL_X, y(row), MEDAL_ICON)
+        .image(MEDAL_X, y(row) + NAME_LINE, MEDAL_ICON)
         .setDisplaySize(MEDAL_SIZE, MEDAL_SIZE)
         .setVisible(false),
     ),
   };
 }
 
-function buildButton(
-  scene: Phaser.Scene,
-  y: number,
-  text: string,
-  variant: 'primary' | 'ghost',
-  onPress: () => void,
-) {
-  const button = makeButton(scene, 0, y, 220, 56, text, variant, TYPE.label);
-  button.image.on('pointerdown', onPress);
-  addPressEffect(scene, button);
-  return button;
+function drawRowRules(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
+  const rules = scene.add.graphics();
+  for (let row = 1; row < SEAT_COUNT; row++) {
+    drawDivider(
+      rules,
+      { left: SHEET_INSET, right: WIDTH - SHEET_INSET, y: ROW_TOP + row * ROW_STEP },
+      'paper',
+    );
+  }
+  return rules;
 }
 
 export function buildResultPanel(scene: Phaser.Scene, actions: ResultActions): ResultPanel {
-  const title = scene.add
-    .text(0, -170, 'ゴール！', {
-      ...TEXT_STYLE,
-      fontSize: px(TYPE.display),
-      color: ACCENT_TEXT_CSS,
-    })
-    .setOrigin(0.5);
+  const overlay = buildSheetOverlay(scene, SHEET_TOP);
+  const { sheet } = overlay;
+  const { ink, mute } = SURFACES.paper;
+  const caption = sheetText(scene, SHEET_INSET, CAPTION_Y, '', TYPE.caption, mute);
+  const heading = addHeading(scene, sheet, HEADING_Y, '');
   const { rows, medals, strips } = buildRows(scene);
   const badgeLayers = strips.map((strip) => strip.container);
-  const best = scene.add
-    .text(0, 72, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), color: DIM })
-    .setOrigin(0.5);
-  const reset = buildButton(scene, 116, 'リセット', 'primary', actions.reset);
-  const toMenu = buildButton(scene, 182, 'メニューへ', 'ghost', actions.menu);
-  const confetti = confettiEmitter(scene, 0, -240);
+  const best = sheetText(scene, SHEET_INSET, BEST_Y, '', TYPE.caption, mute);
+  const confetti = confettiEmitter(scene, WIDTH / 2, SHEET_TOP);
+  sheet.container.add([
+    caption,
+    drawRowRules(scene),
+    ...rows,
+    ...medals,
+    ...badgeLayers,
+    best,
+    confetti,
+  ]);
+  const again = addButton(scene, sheet, {
+    y: AGAIN_Y,
+    label: AGAIN_LABEL,
+    kind: 'primary',
+    onTap: actions.reset,
+  });
+  const toMenu = addButton(scene, sheet, {
+    y: MENU_Y,
+    label: MENU_LABEL,
+    kind: 'secondary',
+    onTap: actions.menu,
+  });
+  const buttons = [again, toMenu].map(liveHittable);
+  for (const button of buttons) button.disableInteractive();
+  heading.setColor(ink);
   const celebration = createCelebration(scene.time, confetti);
-
-  const overlay = buildOverlay(
-    scene,
-    { key: 'life-panel-result', width: WIDTH - 80, height: 420 },
-    [
-      title,
-      ...rows,
-      ...medals,
-      ...badgeLayers,
-      best,
-      reset.image,
-      reset.label,
-      toMenu.image,
-      toMenu.label,
-      confetti,
-    ],
-  );
-  const panel = new OverlayPanel(scene, overlay, [reset.image, toMenu.image]);
+  const panel = new OverlayPanel(scene, overlay, buttons, {
+    dimCatchesTaps: false,
+    entrance: 'fade',
+  });
   const parts = {
     rows,
     medals,
     badges: strips.map((strip) => strip.strip),
     badgeLayers,
     best,
+    heading,
+    caption,
     skip: overlay.dim,
     crowns: rows.map((row) => glowHalo(row)),
   };

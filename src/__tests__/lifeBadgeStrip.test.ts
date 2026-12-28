@@ -1,10 +1,10 @@
 import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import {
+  afterText,
   BADGE_GAP,
   BADGE_SIZE,
   BadgeStrip,
-  besideText,
   countLabel,
   NAME_GAP,
 } from '../ui/life/badgeStrip';
@@ -121,18 +121,9 @@ describe('BadgeStrip', () => {
   });
 });
 
-describe('besideText', () => {
-  it('centres the text alone when there are no badges', () => {
-    expect(besideText(120, 0)).toEqual({ textX: 0, stripX: 0 });
-  });
-
-  it('centres the text and the badges together, badges after the text', () => {
-    const { textX, stripX } = besideText(120, 40);
-    const left = textX - 60;
-    const right = stripX + 40;
-
-    expect(left + right).toBe(0);
-    expect(stripX - (textX + 60)).toBe(NAME_GAP);
+describe('afterText', () => {
+  it('starts the badges one gap after left-aligned text', () => {
+    expect(afterText(24, 120)).toBe(24 + 120 + NAME_GAP);
   });
 });
 
