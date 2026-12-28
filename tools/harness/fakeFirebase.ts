@@ -23,6 +23,7 @@ const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
 const lobbyOffline = params.get('lobby') === 'offline';
+const board = params.get('board');
 let room: HostedRoom | null =
   scenario !== null && isRoomScenario(scenario) ? scenarioRoom(scenario) : null;
 const listeners = new Set<(room: HostedRoom | null) => void>();
@@ -32,7 +33,10 @@ export const currentUid: typeof Real.currentUid = () => {
   return signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
 };
 
-export const fetchTop: typeof Real.fetchTop = async () => BOARD;
+export const fetchTop: typeof Real.fetchTop = async () => {
+  if (board === 'failed') throw new Error('harness offline');
+  return board === 'empty' ? [] : BOARD;
+};
 
 export const startRunOnline: typeof Real.startRunOnline = async () => ({
   uid: await currentUid(),
