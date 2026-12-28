@@ -7,7 +7,7 @@ const EMPTY = 'まだ だれも とうろくしていません';
 
 export type BoardState = 'loading' | 'failed' | Entry[];
 
-export interface RankingRow {
+interface RankingRow {
   rank: string;
   name: string;
   score: string;
