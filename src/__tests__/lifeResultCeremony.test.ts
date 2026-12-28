@@ -183,6 +183,48 @@ describe('the result ceremony', () => {
     expect(confetti.start).not.toHaveBeenCalled();
   });
 
+  function openedTied() {
+    const rig = setup('ひろ', 'さくら', 'かい');
+    const [first, second, third] = rig.lines();
+    const tied = [
+      first,
+      { ...second, entry: { ...second.entry, rank: 1, total: first.entry.total } },
+      third,
+    ];
+    rig.result.render(tied, '');
+    rig.result.setActive(true);
+    rig.result.celebrate(tied);
+    return { ...rig, tied };
+  }
+
+  it('crowns every row that shares 1位, with one drum roll and one confetti', () => {
+    const { fx, crowns, confetti, cue, tied } = openedTied();
+
+    runClock(fx);
+
+    expect(crowns.map((crown) => crown.color)).toEqual([
+      TIER_GLOW.great,
+      TIER_GLOW.great,
+      null,
+      null,
+    ]);
+    expect(tied.map((line) => line.row)).toEqual([0, 1, 2]);
+    expect(confetti.start).toHaveBeenCalledTimes(1);
+    expect(cue.mock.calls.filter(([winner]) => winner)).toHaveLength(1);
+  });
+
+  it('crowns every row that shares 1位 when the ceremony is skipped', () => {
+    const { dim, crowns } = openedTied();
+
+    dim.handler?.();
+
+    expect(crowns.slice(0, 3).map((crown) => crown.color)).toEqual([
+      TIER_GLOW.great,
+      TIER_GLOW.great,
+      null,
+    ]);
+  });
+
   it('takes the crown off when the panel closes', () => {
     const { fx, crowns, result } = opened('ひろ', 'さくら');
     runClock(fx);
