@@ -109,7 +109,7 @@ describe('cardsButtonView', () => {
   it('counts your hand and arms the button when cards can be used', () => {
     expect(cardsButtonView(open, { seated: true, player: holding, canUse: () => true })).toEqual({
       visible: true,
-      count: '2まい',
+      label: 'カード 2まい',
       live: true,
     });
   });
@@ -141,7 +141,7 @@ describe('cardsButtonView', () => {
   it('keeps it off a spectator’s screen', () => {
     expect(cardsButtonView(open, { seated: false, player: null, canUse: () => true })).toEqual({
       visible: false,
-      count: '',
+      label: 'カード',
       live: false,
     });
   });

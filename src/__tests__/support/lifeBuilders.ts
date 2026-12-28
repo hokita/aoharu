@@ -244,7 +244,9 @@ export function fakeSkipDim() {
 
 export function fakeSideButton() {
   const button = Object.assign(new FakeSprite(), fakeButton());
-  return { button, side: new SideButton({ button, label: new FakeSprite() }) };
+  const label = Object.assign(new FakeSprite(), fakeRowText());
+  const look = (live: boolean) => ({ texture: live ? 'live' : 'dead', ink: live ? 'ink' : 'mute' });
+  return { button, side: new SideButton({ button, label }, look) };
 }
 
 export function knownJob(id: string): Job {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { buttonChip } from '../ui/sheet/buttonChip';
 import { setHitLive } from '../ui/sheet/hit';
 import {
   buttonLook,
@@ -198,5 +199,27 @@ describe('setHitLive', () => {
     setHitLive(hit, true);
 
     expect(hit.setInteractive).toHaveBeenCalledWith({ useHandCursor: true });
+  });
+});
+
+describe('buttonChip', () => {
+  it('fills a primary chip with the primary colour, unstroked', () => {
+    expect(buttonChip('primary', 'paper')).toEqual({ fill: PRIMARY.fill, shadow: false });
+  });
+
+  it('fills a dead primary chip with the line colour', () => {
+    expect(buttonChip('primary', 'paper', false)).toEqual({
+      fill: SURFACES.paper.line,
+      shadow: false,
+    });
+  });
+
+  it('draws a secondary chip as the surface with the line as its outline', () => {
+    expect(buttonChip('secondary', 'paper')).toEqual({
+      fill: SURFACES.paper.fill,
+      stroke: SURFACES.paper.line,
+      strokeWidth: 1,
+      shadow: false,
+    });
   });
 });

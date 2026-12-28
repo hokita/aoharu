@@ -1,43 +1,46 @@
-import { START_STATS, type Stats } from '@aoharu/life-core';
+import { MAX_NAME_LENGTH, START_STATS, type Stats } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { Header } from '../ui/life/hud/header';
 import { STATUS_HINT, STRESS_HINT } from '../ui/life/hud/hudView';
 import { StatCard } from '../ui/life/hud/statCard';
-import { CARD_STRESS_WARN } from '../ui/life/layout';
-import { PAWN_TEXTURES } from '../ui/lifeTextures';
+import { CARD_STRESS_WARN, TURN_TEXT_WIDTH } from '../ui/life/layout';
 import { PLAYER_COLORS } from '../ui/playerColors';
 import { TYPE } from '../ui/typeScale';
 import { fakeRowText, fakeText } from './support/lifeBuilders';
 
 function headerRig() {
   const turn = fakeRowText();
+  Object.defineProperty(turn, 'width', { get: () => turn.text.length * turn.fontSize });
   const stage = fakeText();
-  const portrait = {
-    texture: '',
-    setTexture(key: string) {
-      this.texture = key;
+  const dot = {
+    fill: 0,
+    setFillStyle(color: number) {
+      this.fill = color;
       return this;
     },
   };
-  const ring = {
-    stroke: [0, 0],
-    setStrokeStyle(width: number, color: number) {
-      this.stroke = [width, color];
-      return this;
-    },
-  };
-  return { turn, stage, portrait, ring, header: new Header({ turn, stage, portrait, ring }) };
+  return { turn, stage, dot, header: new Header({ turn, stage, dot }) };
 }
 
 describe('Header', () => {
-  it('shows the turn line in its size, with the portrait and ring of the player’s seat', () => {
-    const { turn, portrait, ring, header } = headerRig();
+  it('shows the turn line in its size, marked in the colour of the player’s seat', () => {
+    const { turn, dot, header } = headerRig();
 
-    header.showTurn({ text: 'ひろ のばん', size: TYPE.caption, portrait: 0 }, 2);
+    header.showTurn({ text: 'ひろ のばん', size: TYPE.caption, player: 0 }, 2);
 
     expect([turn.text, turn.fontSize]).toEqual(['ひろ のばん', TYPE.caption]);
-    expect(portrait.texture).toBe(PAWN_TEXTURES[2]);
-    expect(ring.stroke[1]).toBe(PLAYER_COLORS[2]);
+    expect(dot.fill).toBe(PLAYER_COLORS[2]);
+  });
+
+  it('shrinks the turn line of the longest name until it fits beside the pause button', () => {
+    const { turn, header } = headerRig();
+    const longest = `${'Ｗ'.repeat(MAX_NAME_LENGTH)} のばん`;
+
+    header.showTurn({ text: longest, size: TYPE.label, player: 0 }, 0);
+
+    expect(turn.text).toBe(longest);
+    expect(turn.fontSize).toBeLessThan(TYPE.label);
+    expect(turn.width).toBeLessThanOrEqual(TURN_TEXT_WIDTH);
   });
 
   it('shows a notice in the large size', () => {
@@ -49,12 +52,12 @@ describe('Header', () => {
     expect([turn.text, turn.fontSize]).toEqual(['エラー', TYPE.label]);
   });
 
-  it('titles the stage', () => {
+  it('titles the stage under the game’s name', () => {
     const { stage, header } = headerRig();
 
     header.showStage('大学');
 
-    expect(stage.text).toBe('大学');
+    expect(stage.text).toBe('青春 · 大学');
   });
 });
 

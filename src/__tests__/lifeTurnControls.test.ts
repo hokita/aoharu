@@ -15,7 +15,10 @@ function spinRig() {
       return this;
     },
   });
-  const spin = new SpinButton({ button, label }, fx.scene.tweens, (style) => `texture-${style}`);
+  const spin = new SpinButton({ button, label }, fx.scene.tweens, (live) => ({
+    texture: live ? 'texture-live' : 'texture-dead',
+    ink: live ? 'ink-live' : 'ink-dead',
+  }));
   return { fx, button, label, spin };
 }
 
@@ -26,7 +29,7 @@ describe('SpinButton', () => {
     spin.setMode('roll');
 
     expect([button.interactive, button.cursor]).toEqual([true, true]);
-    expect(button.texture).toBe('texture-primary');
+    expect([button.texture, label.color]).toEqual(['texture-live', 'ink-live']);
     expect(label.text).toBe('サイコロを振る');
     expect(fx.liveTweens()).toBe(1);
   });
@@ -41,7 +44,7 @@ describe('SpinButton', () => {
     expect(button.interactive).toBe(false);
     expect(fx.liveTweens()).toBe(0);
     expect([button.scale, label.scale]).toEqual([1, 1]);
-    expect(button.texture).toBe('texture-disabled');
+    expect([button.texture, label.color]).toEqual(['texture-dead', 'ink-dead']);
   });
 
   it('keeps a single pulse when re-armed', () => {
@@ -54,52 +57,57 @@ describe('SpinButton', () => {
   });
 });
 
+const sideLook = (live: boolean) => ({
+  texture: live ? 'texture-live' : 'texture-dead',
+  ink: live ? 'ink-live' : 'ink-dead',
+});
+
 function sideRig() {
-  const piece = () => Object.assign(new FakeSprite(), fakeButton());
-  const parts = { button: piece(), label: piece(), count: Object.assign(piece(), fakeRowText()) };
-  return { ...parts, side: new SideButton(parts) };
+  const button = Object.assign(new FakeSprite(), fakeButton());
+  const label = Object.assign(new FakeSprite(), fakeRowText());
+  return { button, label, side: new SideButton({ button, label }, sideLook) };
 }
 
 describe('SideButton', () => {
-  it('shows a live button at full strength, armed, with its count', () => {
-    const { button, label, count, side } = sideRig();
+  it('shows a live button armed, in the live look, with its label', () => {
+    const { button, label, side } = sideRig();
 
-    side.show({ visible: true, live: true, count: '2まい' });
+    side.show({ visible: true, live: true, label: 'カード 2まい' });
 
-    expect([button.visible, label.visible, count.visible]).toEqual([true, true, true]);
-    expect([button.alpha, label.alpha, count.alpha]).toEqual([1, 1, 1]);
+    expect([button.visible, label.visible]).toEqual([true, true]);
+    expect([button.texture, label.color]).toEqual(['texture-live', 'ink-live']);
     expect(button.interactive).toBe(true);
-    expect(count.text).toBe('2まい');
+    expect(label.text).toBe('カード 2まい');
   });
 
-  it('dims and disarms a dead button', () => {
-    const { button, label, count, side } = sideRig();
-    side.show({ visible: true, live: true, count: '' });
+  it('disarms a dead button and draws it in the dead look', () => {
+    const { button, label, side } = sideRig();
+    side.show({ visible: true, live: true });
 
-    side.show({ visible: true, live: false, count: '' });
+    side.show({ visible: true, live: false });
 
-    expect([button.alpha, label.alpha, count.alpha]).toEqual([0.4, 0.5, 0.5]);
+    expect([button.texture, label.color]).toEqual(['texture-dead', 'ink-dead']);
     expect(button.interactive).toBe(false);
   });
 
-  it('hides every part, and works without a count', () => {
-    const button = Object.assign(new FakeSprite(), fakeButton());
-    const label = Object.assign(new FakeSprite(), fakeButton());
-    const side = new SideButton({ button, label });
+  it('hides every part and keeps its label when given none', () => {
+    const { button, label, side } = sideRig();
+    label.setText('やすむ');
 
     side.show({ visible: false, live: false });
 
     expect([button.visible, label.visible]).toEqual([false, false]);
+    expect(label.text).toBe('やすむ');
   });
 
   it('disarms on demand and looks dead while it is', () => {
-    const { button, label, count, side } = sideRig();
-    side.show({ visible: true, live: true, count: '' });
+    const { button, label, side } = sideRig();
+    side.show({ visible: true, live: true });
 
     side.disarm();
 
     expect(button.interactive).toBe(false);
-    expect([button.alpha, label.alpha, count.alpha]).toEqual([0.4, 0.5, 0.5]);
+    expect([button.texture, label.color]).toEqual(['texture-dead', 'ink-dead']);
   });
 });
 

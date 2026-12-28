@@ -56,7 +56,7 @@ const CHIP_RADIUS = 13;
 export const CHIP_SIZE = TILE_SIZE - 10;
 export const ENDPOINT_CHIP_SIZE = CHIP_SIZE + 14;
 
-interface RoundedRectStyle {
+export interface RoundedRectStyle {
   fill: number;
   stroke?: number;
   strokeWidth?: number;

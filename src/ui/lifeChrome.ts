@@ -52,7 +52,7 @@ export const BUTTON_LABEL_CSS: Record<ButtonVariant, string> = {
   disabled: '#596678',
 };
 
-export function buttonTexture(
+function buttonTexture(
   scene: ChipTextures,
   variant: ButtonVariant,
   width: number,

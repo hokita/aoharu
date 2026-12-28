@@ -1,4 +1,9 @@
-import { CARD_X, CARD_Y } from '../../src/ui/life/layout';
+import {
+  BUTTON_ROW_Y,
+  CARDS_BUTTON_X,
+  HUD_SHEET_TOP,
+  STATUS_AREA_BOTTOM,
+} from '../../src/ui/life/layout';
 import { LOBBY_LAYOUT } from '../../src/ui/life/lobbyLayout';
 import type { ScenarioName } from './scenarioNames';
 
@@ -8,9 +13,9 @@ export interface Tap {
   wheel?: number;
 }
 
-const CARDS_BUTTON: Tap = { x: 270, y: 824 };
+const CARDS_BUTTON: Tap = { x: CARDS_BUTTON_X, y: BUTTON_ROW_Y };
 const SECOND_CARD_USE: Tap = { x: 315, y: 416 };
-const STAT_CARD: Tap = { x: CARD_X, y: CARD_Y };
+const STAT_CARD: Tap = { x: 210, y: (HUD_SHEET_TOP + STATUS_AREA_BOTTOM) / 2 };
 const LOBBY_OPEN_TAB: Tap = { x: 330, y: LOBBY_LAYOUT.tabsY + LOBBY_LAYOUT.tabsHeight / 2 };
 const LOBBY_SCROLL_DOWN: Tap = { x: 210, y: LOBBY_LAYOUT.listTop + 100, wheel: 1 };
 

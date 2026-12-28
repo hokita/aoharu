@@ -100,7 +100,7 @@ export class TableScreen {
       stalled: this.table.stalled,
       waitingOn: this.waitingOn(state),
     });
-    this.parts.header.showTurn(banner, seatOf(this.table, banner.portrait));
+    this.parts.header.showTurn(banner, seatOf(this.table, banner.player));
   }
 
   refreshStall(): void {
