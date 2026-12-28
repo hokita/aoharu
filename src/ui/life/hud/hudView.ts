@@ -80,10 +80,19 @@ export function stageTitle(state: LifeState, me: number | null): string {
   return job ? `${name}・${job.label}` : name;
 }
 
+export const STATUS_HINT = 'タップでみんなのステータス';
+export const STRESS_HINT = 'ストレスで運がさがる。やすむでへらそう';
+
 export interface StatCardView {
   stats: Stats;
   stressRatio: number;
   overLimit: boolean;
+  hint: string;
+}
+
+function strainedOnTurn(state: LifeState, me: number | null): boolean {
+  if (!seated(state, me) || state.finished || state.turn !== me) return false;
+  return state.players[me].stats.stress >= STRESS_LIMIT;
 }
 
 export function statCardView(state: LifeState, me: number | null): StatCardView {
@@ -93,5 +102,6 @@ export function statCardView(state: LifeState, me: number | null): StatCardView 
     stats,
     stressRatio: Math.max(0, Math.min(1, stats.stress / STRESS_LIMIT)),
     overLimit: stats.stress >= STRESS_LIMIT,
+    hint: strainedOnTurn(state, me) ? STRESS_HINT : STATUS_HINT,
   };
 }

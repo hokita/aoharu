@@ -13,7 +13,7 @@ import {
   CARD_Y,
 } from '../layout';
 import { DIM, STAT_COLUMNS, TEXT_STYLE } from '../panelStyle';
-import type { StatCardView } from './hudView';
+import { STATUS_HINT, type StatCardView } from './hudView';
 
 const CARD_RADIUS = 20;
 const CARD_HINT_Y = 764;
@@ -40,6 +40,8 @@ interface StatText {
 
 export interface StatCardParts {
   texts: Record<StatKey, StatText>;
+  stressLabel: StatText;
+  hint: StatText;
   stressBar: {
     setSize(width: number, height: number): { setFillStyle(fill: number): unknown };
   };
@@ -48,9 +50,12 @@ export interface StatCardParts {
 export class StatCard {
   constructor(private readonly parts: StatCardParts) {}
 
-  render({ stats, stressRatio, overLimit }: StatCardView): void {
+  render({ stats, stressRatio, overLimit, hint }: StatCardView): void {
     for (const key of STAT_KEYS) this.parts.texts[key].setText(`${stats[key]}`);
     this.parts.texts.stress.setColor(overLimit ? CARD_STRESS_WARN : DAY_INK_CSS);
+    this.parts.stressLabel.setColor(overLimit ? CARD_STRESS_WARN : DIM);
+    this.parts.hint.setText(hint);
+    this.parts.hint.setColor(hint === STATUS_HINT ? DIM : CARD_STRESS_WARN);
     this.parts.stressBar
       .setSize(STRESS_BAR_WIDTH * stressRatio, STRESS_BAR_HEIGHT)
       .setFillStyle(overLimit ? CARD_STRESS_WARN_HEX : DAY_INK);
@@ -87,7 +92,12 @@ export function statSpot(key: StatKey) {
   };
 }
 
-function buildStat(scene: Phaser.Scene, key: StatKey, discKey: string): Phaser.GameObjects.Text {
+interface BuiltStat {
+  label: Phaser.GameObjects.Text;
+  value: Phaser.GameObjects.Text;
+}
+
+function buildStat(scene: Phaser.Scene, key: StatKey, discKey: string): BuiltStat {
   const { x, y } = statSpot(key);
   const tint = STAT_DISC_TINTS[key];
   scene.add
@@ -98,16 +108,17 @@ function buildStat(scene: Phaser.Scene, key: StatKey, discKey: string): Phaser.G
     .image(x - 40, y, STAT_ICONS[key])
     .setDisplaySize(ICON_SIZE, ICON_SIZE)
     .setTint(tint);
-  scene.add
+  const label = scene.add
     .text(x - 16, y - 12, STAT_LABELS[key], {
       ...TEXT_STYLE,
       fontSize: px(TYPE.caption),
       color: DIM,
     })
     .setOrigin(0, 0.5);
-  return scene.add
+  const value = scene.add
     .text(x - 16, y + 9, '', { ...TEXT_STYLE, fontSize: px(TYPE.body), color: DAY_INK_CSS })
     .setOrigin(0, 0.5);
+  return { label, value };
 }
 
 function buildStressBar(scene: Phaser.Scene): Phaser.GameObjects.Rectangle {
@@ -124,23 +135,25 @@ export function buildStatCard(scene: Phaser.Scene, onTap: () => void) {
     fill: 0xffffff,
     shadow: false,
   });
-  const stat = (key: StatKey) => buildStat(scene, key, discKey);
+  const stat = (key: StatKey) => buildStat(scene, key, discKey).value;
+  const stress = buildStat(scene, 'stress', discKey);
   const texts = {
     money: stat('money'),
     smart: stat('smart'),
     beauty: stat('beauty'),
     art: stat('art'),
     sport: stat('sport'),
-    stress: stat('stress'),
+    stress: stress.value,
   };
   const stressBar = buildStressBar(scene);
   const statusButton = card.setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
-  scene.add
-    .text(CARD_X, CARD_HINT_Y, 'タップでみんなのステータス', {
+  const hint = scene.add
+    .text(CARD_X, CARD_HINT_Y, STATUS_HINT, {
       ...TEXT_STYLE,
       fontSize: px(TYPE.caption),
       color: DIM,
     })
     .setOrigin(0.5);
-  return { statCard: new StatCard({ texts, stressBar }), statusButton };
+  const parts = { texts, stressBar, stressLabel: stress.label, hint };
+  return { statCard: new StatCard(parts), statusButton };
 }

@@ -137,6 +137,19 @@ function withFamilies(): Room {
   return { ...room, state: { ...state, players } };
 }
 
+const STRESSED = 120;
+
+function stressedOnMyTurn(): Room {
+  const room = midGame();
+  const state = room.state;
+  if (state === null || state.turn !== 0)
+    throw new Error('the mid-game room is not on the harness turn');
+  const players = state.players.map((player, index) =>
+    index === 0 ? { ...player, stats: { ...player.stats, stress: STRESSED } } : player,
+  );
+  return { ...room, state: { ...state, players } };
+}
+
 const BUILDERS: Record<ScenarioName, () => Room> = {
   lobby: () => seated(3),
   'lobby-next': () => seated(3),
@@ -149,6 +162,7 @@ const BUILDERS: Record<ScenarioName, () => Room> = {
   hand: holdingCards,
   'hand-target': holdingCards,
   status: withFamilies,
+  stressed: stressedOnMyTurn,
 };
 
 export function scenarioRoom(name: ScenarioName): HostedRoom {

@@ -10,7 +10,13 @@ import {
   UNIVERSITY_STAGE,
 } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { stageTitle, statCardView, turnBanner } from '../ui/life/hud/hudView';
+import {
+  STATUS_HINT,
+  STRESS_HINT,
+  stageTitle,
+  statCardView,
+  turnBanner,
+} from '../ui/life/hud/hudView';
 import { TYPE } from '../ui/typeScale';
 import { player, stateOf } from './support/lifeBuilders';
 
@@ -131,5 +137,15 @@ describe('statCardView', () => {
       overLimit: true,
     });
     expect(statCardView(stressed(-5), 1).stressRatio).toBe(0);
+  });
+
+  it('tells you why to rest on your turn once your stress reaches the limit', () => {
+    const mine = { ...stressed(STRESS_LIMIT), turn: 1 };
+
+    expect(statCardView(mine, 1).hint).toBe(STRESS_HINT);
+    expect(statCardView({ ...mine, turn: 0 }, 1).hint).toBe(STATUS_HINT);
+    expect(statCardView({ ...mine, finished: true }, 1).hint).toBe(STATUS_HINT);
+    expect(statCardView(mine, null).hint).toBe(STATUS_HINT);
+    expect(statCardView({ ...stressed(STRESS_LIMIT - 1), turn: 1 }, 1).hint).toBe(STATUS_HINT);
   });
 });

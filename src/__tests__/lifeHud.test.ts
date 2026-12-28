@@ -1,7 +1,9 @@
 import { START_STATS, type Stats } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { Header } from '../ui/life/hud/header';
+import { STATUS_HINT, STRESS_HINT } from '../ui/life/hud/hudView';
 import { StatCard } from '../ui/life/hud/statCard';
+import { CARD_STRESS_WARN } from '../ui/life/layout';
 import { PAWN_TEXTURES } from '../ui/lifeTextures';
 import { PLAYER_COLORS } from '../ui/playerColors';
 import { TYPE } from '../ui/typeScale';
@@ -65,6 +67,8 @@ function statRig() {
     sport: fakeRowText(),
     stress: fakeRowText(),
   };
+  const stressLabel = fakeRowText();
+  const hint = fakeRowText();
   const bar = {
     width: 0,
     fill: 0,
@@ -77,16 +81,24 @@ function statRig() {
       return this;
     },
   };
-  return { texts, bar, card: new StatCard({ texts, stressBar: bar }) };
+  return {
+    texts,
+    bar,
+    stressLabel,
+    hint,
+    card: new StatCard({ texts, stressBar: bar, stressLabel, hint }),
+  };
 }
 
 describe('StatCard', () => {
   const stats: Stats = { ...START_STATS, money: 120, stress: 50 };
+  const calm = { stats, stressRatio: 0.5, overLimit: false, hint: STATUS_HINT };
+  const strained = { stats, stressRatio: 1, overLimit: true, hint: STRESS_HINT };
 
   it('writes every stat and fills the stress bar in proportion', () => {
     const { texts, bar, card } = statRig();
 
-    card.render({ stats, stressRatio: 0.5, overLimit: false });
+    card.render(calm);
 
     expect(texts.money.text).toBe('120');
     expect(texts.stress.text).toBe('50');
@@ -96,10 +108,33 @@ describe('StatCard', () => {
   it('turns the stress figure and bar red at the limit, and back', () => {
     const { texts, bar, card } = statRig();
 
-    card.render({ stats, stressRatio: 1, overLimit: true });
+    card.render(strained);
     const warned = [texts.stress.color, bar.fill];
-    card.render({ stats, stressRatio: 0.5, overLimit: false });
+    card.render(calm);
 
     expect(warned).not.toEqual([texts.stress.color, bar.fill]);
+  });
+
+  it('labels the stress stat in the warning colour at the limit, and back', () => {
+    const { stressLabel, card } = statRig();
+
+    card.render(strained);
+    const warned = stressLabel.color;
+    card.render(calm);
+
+    expect(warned).toBe(CARD_STRESS_WARN);
+    expect(stressLabel.color).not.toBe(CARD_STRESS_WARN);
+  });
+
+  it('swaps the caption for the stress hint in the warning colour, and back', () => {
+    const { hint, card } = statRig();
+
+    card.render(strained);
+    const warned = [hint.text, hint.color];
+    card.render(calm);
+
+    expect(warned).toEqual([STRESS_HINT, CARD_STRESS_WARN]);
+    expect(hint.text).toBe(STATUS_HINT);
+    expect(hint.color).not.toBe(CARD_STRESS_WARN);
   });
 });
