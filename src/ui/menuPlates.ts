@@ -15,6 +15,7 @@ export interface MenuLink {
 
 export const MENU_LINKS: MenuLink[] = [
   { label: 'ランキング', icon: 'award', target: { scene: 'Ranking' } },
+  { label: 'ともだち', icon: 'heart', target: { scene: 'Friends' } },
   { label: 'アイデアをおくる', icon: 'card-pickup', target: { href: '/survey.html' } },
 ];
 

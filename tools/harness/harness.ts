@@ -2,6 +2,7 @@ import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/li
 import Phaser from 'phaser';
 import { HEIGHT, WIDTH } from '../../src/gameConfig';
 import { BirdScene } from '../../src/scenes/BirdScene';
+import { FriendsScene } from '../../src/scenes/FriendsScene';
 import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';
 import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
@@ -31,6 +32,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   stressed: 'Life',
   menu: 'Menu',
   ranking: 'Ranking',
+  friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',
 };
@@ -58,6 +60,7 @@ const SCENES = {
   LifeRoom: LifeRoomScene,
   Kit: KitScene,
   Ranking: RankingScene,
+  Friends: FriendsScene,
 };
 
 function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {

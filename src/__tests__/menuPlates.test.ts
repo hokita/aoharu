@@ -57,10 +57,17 @@ describe('menuPlateLayout', () => {
 });
 
 describe('MENU_LINKS', () => {
-  it('opens the ranking scene and the idea page, in that order', () => {
-    expect(MENU_LINKS.map((link) => link.label)).toEqual(['ランキング', 'アイデアをおくる']);
-    expect(MENU_LINKS[0].target).toEqual({ scene: 'Ranking' });
-    expect(MENU_LINKS[1].target).toEqual({ href: '/survey.html' });
+  it('opens the ranking, the friends sheet and the idea page, in that order', () => {
+    expect(MENU_LINKS.map((link) => link.label)).toEqual([
+      'ランキング',
+      'ともだち',
+      'アイデアをおくる',
+    ]);
+    expect(MENU_LINKS.map((link) => link.target)).toEqual([
+      { scene: 'Ranking' },
+      { scene: 'Friends' },
+      { href: '/survey.html' },
+    ]);
   });
 
   it('fits every label in a third of the row, one full-width glyph per character', () => {
