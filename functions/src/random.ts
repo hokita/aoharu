@@ -1,8 +1,7 @@
 import { getRandomValues, randomInt } from 'node:crypto';
+import { CODE_ALPHABET } from '@aoharu/life-core';
 
 const UINT32_RANGE = 2 ** 32;
-
-export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function randomFraction(): number {
   return getRandomValues(new Uint32Array(1))[0] / UINT32_RANGE;

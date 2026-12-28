@@ -1,11 +1,11 @@
+import { CODE_ALPHABET, FRIEND_CODE_LENGTH } from '@aoharu/life-core';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { CODE_ALPHABET, drawCode } from './random';
+import { drawCode } from './random';
 
 export const FRIEND_CODE_ALPHABET = CODE_ALPHABET;
 export const MAX_FRIENDS = 50;
-const FRIEND_CODE_LENGTH = 8;
 const CODE_ATTEMPTS = 5;
 
 type Status = 'requested' | 'friends' | 'declined' | 'removed';
