@@ -14,6 +14,7 @@ import {
 import {
   halfTurns,
   landsClean,
+  MAX_HALF_TURNS,
   READOUT_SECONDS,
   stepSpin,
   trickBonus,
@@ -56,10 +57,10 @@ const aboutToLand = (spin: number): Ride => ({
 });
 
 describe('stepSpin', () => {
-  it('spins 540 degrees a second toward the held side once armed', () => {
-    expect(SPIN_RATE).toBeCloseTo(deg(540));
-    expect(hold(armed(), 1, 0.5).spin).toBeCloseTo(deg(-270), 1);
-    expect(hold(armed(), -1, 0.5).spin).toBeCloseTo(deg(270), 1);
+  it('spins 612 degrees a second toward the held side once armed', () => {
+    expect(SPIN_RATE).toBeCloseTo(deg(612));
+    expect(hold(armed(), 1, 0.5).spin).toBeCloseTo(deg(-306), 1);
+    expect(hold(armed(), -1, 0.5).spin).toBeCloseTo(deg(306), 1);
   });
 
   it('does not spin on a hold carried over the lip', () => {
@@ -185,6 +186,43 @@ describe('a jump with a spin', () => {
     expect(scoreOf(ride)).toBe(434);
     expect(distanceOf(ride)).toBe(414);
     expect(initialRide(1)).toMatchObject({ bonus: 0, landed: null });
+  });
+});
+
+describe('the 720 at top speed', () => {
+  const TOP_SPEED_T = 200;
+  const lip: Ride = {
+    ...beforeLip,
+    t: TOP_SPEED_T,
+    y: rampHeightAt(ramp, ramp.x, ramp.z - 0.05),
+  };
+
+  function heldFrom(lateMs: number): Ride {
+    let ride = stepRide(lip, 0, STEP_MS);
+    let airborneMs = 0;
+    while (ride.air !== null) {
+      ride = stepRide(ride, airborneMs >= lateMs ? 1 : 0, STEP_MS);
+      airborneMs += STEP_MS;
+    }
+    return ride;
+  }
+
+  it('lands with the press on the first airborne step and with one up to 150 ms late', () => {
+    for (const lateMs of [0, 50, 100, 150]) {
+      const landed = heldFrom(lateMs);
+      expect(landed.crashed, `${lateMs} ms late`).toBe(false);
+      expect(landed.landed, `${lateMs} ms late`).toMatchObject({ turns: 4, bonus: 80 });
+    }
+  });
+
+  it('is out of reach for a press 250 ms late', () => {
+    expect(heldFrom(250).bonus).toBeLessThan(80);
+  });
+
+  it('stops the board at 720 however long the side is held', () => {
+    expect(hold(armed(), 1, 3).spin).toBeCloseTo(deg(-720));
+    expect(hold(armed(), -1, 3).spin).toBeCloseTo(deg(720));
+    expect(MAX_HALF_TURNS).toBe(TRICK_BONUS.length - 1);
   });
 });
 

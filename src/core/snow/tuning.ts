@@ -36,6 +36,6 @@ export const LAUNCH_BASE = 2.6;
 export const LAUNCH_PER_SPEED = 0.24;
 export const CORRIDOR_HALF = 3.2;
 export const PAD_SECONDS = 0.6;
-export const SPIN_RATE = Math.PI * 3;
+export const SPIN_RATE = Math.PI * 3.4;
 export const LAND_TOLERANCE = Math.PI / 6;
 export const TRICK_BONUS: readonly number[] = [0, 10, 20, 40, 80];
