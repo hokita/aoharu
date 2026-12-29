@@ -24,6 +24,8 @@ import { SCENARIO_TAPS, type Tap } from './taps';
 const RANKING_SCENE_DATA: Partial<Record<ScenarioName, RankingSceneData>> = {
   'ranking-tabs': { debug: true, lastPlayed: 'bird' },
   'ranking-snow': { debug: true, lastPlayed: 'snow' },
+  'ranking-tap-snow': { debug: true, lastPlayed: 'bird' },
+  'ranking-tap-bird': { debug: true, lastPlayed: 'snow' },
 };
 
 const SCENE_OF: Record<ScenarioName, string> = {
@@ -50,6 +52,8 @@ const SCENE_OF: Record<ScenarioName, string> = {
   bird: 'Bird',
   'ranking-tabs': 'Ranking',
   'ranking-snow': 'Ranking',
+  'ranking-tap-snow': 'Ranking',
+  'ranking-tap-bird': 'Ranking',
   friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',
