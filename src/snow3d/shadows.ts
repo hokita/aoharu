@@ -1,6 +1,8 @@
 import { DirectionalLight, Vector3 } from 'three';
 import type { Ride } from '../core/snow/ride';
 import { HALF_WIDTH } from '../core/snow/tuning';
+import type { MaterialSwitch } from './materials';
+import type { RenderTier } from './quality';
 
 const SUN_FROM_TARGET = new Vector3(-10, 16, -6);
 const SUN_AIM_AHEAD = 14;
@@ -15,6 +17,7 @@ const COURSE_AHEAD = new Vector3(0, 0, -1);
 
 export function createSun(): DirectionalLight {
   const sun = new DirectionalLight(0xffffff, 1.4);
+  sun.castShadow = true;
   sun.shadow.camera.up.copy(COURSE_AHEAD);
   return sun;
 }
@@ -47,4 +50,27 @@ export function placeSun(sun: DirectionalLight, ride: Ride): void {
   camera.near = Math.max(0.1, -Math.max(...span('z')) - DEPTH_MARGIN);
   camera.far = -Math.min(...span('z')) + DEPTH_MARGIN;
   camera.updateProjectionMatrix();
+}
+
+export function blobShown(ride: Ride, tier: RenderTier): boolean {
+  return ride.air !== null || tier.shadowMap === 0;
+}
+
+export interface ShadowRig {
+  sun: DirectionalLight;
+  shadowMap: { autoUpdate: boolean };
+  materials: MaterialSwitch;
+}
+
+export function applyTier(rig: ShadowRig, tier: RenderTier): void {
+  const { shadow } = rig.sun;
+  const casting = tier.shadowMap > 0;
+  shadow.intensity = casting ? 1 : 0;
+  rig.shadowMap.autoUpdate = casting;
+  if (casting && shadow.mapSize.x !== tier.shadowMap) {
+    shadow.mapSize.set(tier.shadowMap, tier.shadowMap);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+  rig.materials.use(tier.standard);
 }

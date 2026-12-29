@@ -1,9 +1,22 @@
-import { type DirectionalLight, Frustum, Matrix4, Vector3 } from 'three';
+import {
+  BoxGeometry,
+  type DirectionalLight,
+  Frustum,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { initialRide, type Ride } from '../core/snow/ride';
 import { HALF_WIDTH } from '../core/snow/tuning';
-import { createSun, placeSun } from '../snow3d/shadows';
+import { materialSwitch } from '../snow3d/materials';
+import { renderTier } from '../snow3d/quality';
+import { applyTier, blobShown, createSun, placeSun } from '../snow3d/shadows';
+import { chaseCamera } from '../snow3d/slopeLayout';
 
 const airborne = (ride: Ride, y: number): Ride => ({
   ...ride,
@@ -48,5 +61,77 @@ describe('placeSun', () => {
     const { left, right, top, bottom } = sun.shadow.camera;
     expect(sun.shadow.camera.up.toArray()).toEqual([0, 0, -1]);
     expect((right - left) * (top - bottom)).toBeLessThanOrEqual(24 * 48);
+  });
+});
+
+describe('blobShown', () => {
+  const riding: Ride = { ...initialRide(1), z: 500 };
+  const tiers = [
+    renderTier(2, false),
+    renderTier(1.5, false),
+    renderTier(2, true),
+    renderTier(1, false),
+  ];
+
+  it('marks the landing spot in the air on every tier', () => {
+    for (const tier of tiers) expect(blobShown(airborne(riding, 2), tier)).toBe(true);
+  });
+
+  it('leaves the ground to the cast shadow when there is one', () => {
+    expect(blobShown(riding, renderTier(2, false))).toBe(false);
+    expect(blobShown(riding, renderTier(1.5, false))).toBe(false);
+    expect(blobShown(riding, renderTier(2, true))).toBe(true);
+    expect(blobShown(riding, renderTier(1, false))).toBe(true);
+  });
+
+  it('keeps the blob on screen under a rider up to 3 m in the air', () => {
+    for (const y of [1, 2, 3]) {
+      const ride = airborne(riding, y);
+      const view = chaseCamera(ride);
+      const camera = new PerspectiveCamera(view.fov, 393 / 852, 0.1, 400);
+      camera.position.set(...view.position);
+      camera.lookAt(new Vector3(...view.target));
+      camera.updateMatrixWorld();
+      const blob = new Vector3(ride.x, 0, -ride.z).project(camera);
+      expect(Math.abs(blob.y)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('applyTier', () => {
+  const rig = () => {
+    const sun = createSun();
+    const shadowMap = { autoUpdate: true, needsUpdate: false };
+    const mesh = new Mesh(new BoxGeometry(), new MeshLambertMaterial());
+    return { sun, shadowMap, mesh, materials: materialSwitch([mesh]) };
+  };
+
+  it('casts 1024 px shadows on Standard at ratio 2', () => {
+    const r = rig();
+    applyTier(r, renderTier(2, false));
+    expect([r.sun.shadow.intensity, r.shadowMap.autoUpdate, r.sun.shadow.mapSize.x]).toEqual([
+      1,
+      true,
+      1024,
+    ]);
+    expect(r.mesh.material).toBeInstanceOf(MeshStandardMaterial);
+  });
+
+  it('halves the shadow map at ratio 1.5', () => {
+    const r = rig();
+    applyTier(r, renderTier(1.5, false));
+    expect(r.sun.shadow.mapSize.x).toBe(512);
+  });
+
+  it('skips the shadow pass and hides shadows without changing shaders when shadows go off', () => {
+    const r = rig();
+    applyTier(r, renderTier(2, false));
+    applyTier(r, renderTier(1, false));
+    expect([r.sun.castShadow, r.sun.shadow.intensity, r.shadowMap.autoUpdate]).toEqual([
+      true,
+      0,
+      false,
+    ]);
+    expect(r.mesh.material).toBeInstanceOf(MeshLambertMaterial);
   });
 });
