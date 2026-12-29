@@ -16,7 +16,8 @@
     "rider:build": "bash tools/buildGenerated.sh",
     "rider:fixture": "bash tools/buildFixture.sh",
     "meshy:prep": "bash tools/prepMeshy.sh",
-    "meshy:step": "node tools/meshyStep.ts"
+    "meshy:step": "node tools/meshyStep.ts",
+    "meshy:build": "bash tools/buildMeshy.sh"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

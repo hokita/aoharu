@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AssetStats, budgetProblems, RIDER_BUDGET } from '../assetBudget.ts';
+import { type AssetStats, budgetFor, budgetProblems, RIDER_BUDGET } from '../assetBudget.ts';
 
 const withinBudget: AssetStats = {
   bytes: 900_000,
@@ -38,5 +38,31 @@ describe('budgetProblems', () => {
     expect(budgetProblems({ ...withinBudget, animations: [] }, RIDER_BUDGET)).toEqual([
       'animation stance_idle is missing',
     ]);
+  });
+});
+
+describe('budgetFor', () => {
+  it('asks the Meshy rider for the six clips', () => {
+    expect(budgetFor('meshy-rider').requiredAnimations).toEqual([
+      'stance',
+      'carve_left',
+      'carve_right',
+      'jump',
+      'landing',
+      'fall',
+    ]);
+    expect(budgetFor('meshy-rider').maxTriangles).toBe(RIDER_BUDGET.maxTriangles);
+  });
+
+  it('keeps the board small and unrigged', () => {
+    expect(budgetFor('board')).toMatchObject({
+      maxTriangles: 4000,
+      maxJoints: 0,
+      requiredAnimations: [],
+    });
+  });
+
+  it('refuses an unknown budget name', () => {
+    expect(() => budgetFor('car')).toThrow('budget must be one of rider, meshy-rider, board');
   });
 });

@@ -27,6 +27,28 @@ export const RIDER_BUDGET: Budget = {
   requiredAnimations: ['stance_idle'],
 };
 
+const BUDGETS: Record<string, Budget> = {
+  rider: RIDER_BUDGET,
+  'meshy-rider': {
+    ...RIDER_BUDGET,
+    requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
+  },
+  board: {
+    maxBytes: 300_000,
+    maxTriangles: 4000,
+    maxMaterials: 1,
+    maxJoints: 0,
+    maxTextureSide: 1024,
+    requiredAnimations: [],
+  },
+};
+
+export function budgetFor(name: string): Budget {
+  const budget = BUDGETS[name];
+  if (!budget) throw new Error(`budget must be one of ${Object.keys(BUDGETS).join(', ')}`);
+  return budget;
+}
+
 export function budgetProblems(stats: AssetStats, budget: Budget): string[] {
   const problems: string[] = [];
   if (stats.bytes > budget.maxBytes) {
