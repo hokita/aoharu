@@ -1,46 +1,45 @@
-import {
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  PerspectiveCamera,
-  Scene,
-  WebGLRenderer,
-} from 'three';
+import { PerspectiveCamera, WebGLRenderer } from 'three';
 import type { Obstacle } from '../core/snow/course';
-import type { Ride } from '../core/snow/ride';
-import { CARVE_SPEED, VIEW_AHEAD } from '../core/snow/tuning';
-import { SKY_COLOR } from '../gameConfig';
+import type { SnowPhase } from '../core/snow/flow';
+import type { Ride, Steer } from '../core/snow/ride';
+import { RIDER_CLOCK_START, tickRiderClock } from '../core/snow/riderClock';
+import { approachPose, CRASH_TUMBLE_MS, type PoseTarget, riderPose } from '../core/snow/riderPose';
+import { VIEW_AHEAD } from '../core/snow/tuning';
 import { mountLayer } from './layer';
-import { chaseCamera, wallTrees } from './slopeLayout';
+import { boardTexture } from './rider/boardGraphic';
+import { buildRider } from './rider/buildRider';
+import { faceTexture } from './rider/faceTexture';
+import { RIDER_PALETTE } from './rider/parts';
+import {
+  approachView,
+  type CameraView,
+  RIDER_SCALE,
+  shownObstacles,
+  viewFor,
+  wallTrees,
+} from './slopeLayout';
 import {
   createForest,
   createGround,
-  createPlaceholderRider,
+  createSlopeScene,
   disposeMeshes,
   placeForest,
 } from './slopeProps';
 
+export interface SlopeFrame {
+  phase: SnowPhase;
+  ride: Ride;
+  steer: Steer;
+  dtMs: number;
+  still: boolean;
+}
+
 export interface SlopeView {
-  render(ride: Ride, chunks: readonly Obstacle[][]): void;
+  render(frame: SlopeFrame, chunks: readonly Obstacle[][]): void;
   dispose(): void;
 }
 
 const MAX_PIXEL_RATIO = 2;
-const FOV = 55;
-const FOG_NEAR = 35;
-const MAX_LEAN = 0.38;
-const MAX_BOARD_YAW = 0.5;
-
-function createScene(): Scene {
-  const scene = new Scene();
-  scene.background = new Color(SKY_COLOR);
-  scene.fog = new Fog(SKY_COLOR, FOG_NEAR, VIEW_AHEAD);
-  const sun = new DirectionalLight(0xffffff, 1.4);
-  sun.position.set(-4, 10, 6);
-  scene.add(new HemisphereLight(0xffffff, 0xb4c8dc, 2.2), sun);
-  return scene;
-}
 
 export function createSlopeView(
   host: HTMLElement,
@@ -51,29 +50,49 @@ export function createSlopeView(
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   const layer = mountLayer(host, canvas, phaserCanvas, hooks);
-  const scene = createScene();
-  const camera = new PerspectiveCamera(FOV, 1, 0.1, VIEW_AHEAD + 20);
+  const scene = createSlopeScene();
+  const camera = new PerspectiveCamera(1, 1, 0.1, VIEW_AHEAD + 20);
   const ground = createGround();
   const forest = createForest();
-  const rider = createPlaceholderRider();
-  scene.add(ground, forest.foliage, forest.trunks, forest.rocks, rider);
+  const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
+  rider.group.scale.setScalar(RIDER_SCALE);
+  scene.add(ground, forest.foliage, forest.trunks, forest.rocks, rider.group);
+  let clock = RIDER_CLOCK_START;
+  let pose: PoseTarget | null = null;
+  let view: CameraView | null = null;
+  let tMs = 0;
+
+  const fitToCanvas = () => {
+    const size = layer.sync();
+    if (size === null) return;
+    renderer.setSize(size.width, size.height, false);
+    camera.aspect = size.width / size.height;
+  };
+
+  const aim = (next: CameraView) => {
+    camera.fov = next.fov;
+    camera.position.set(...next.position);
+    camera.lookAt(...next.target);
+    camera.updateProjectionMatrix();
+  };
 
   return {
-    render(ride, chunks) {
-      const size = layer.sync();
-      if (size !== null) {
-        renderer.setSize(size.width, size.height, false);
-        camera.aspect = size.width / size.height;
-        camera.updateProjectionMatrix();
-      }
-      const carve = ride.vx / CARVE_SPEED;
-      rider.position.set(ride.x, 0, -ride.z);
-      rider.rotation.set(0, -carve * MAX_BOARD_YAW, -carve * MAX_LEAN);
+    render(frame, chunks) {
+      fitToCanvas();
+      const { phase, ride, dtMs, still } = frame;
+      tMs += dtMs;
+      clock = tickRiderClock(clock, frame, dtMs);
+      const crashMs = still ? Math.max(clock.crashMs ?? 0, CRASH_TUMBLE_MS) : (clock.crashMs ?? 0);
+      const target = riderPose({ phase, ride, steerIdleMs: clock.steerIdleMs, crashMs });
+      pose = pose === null || still ? target : approachPose(pose, target, dtMs);
+      rider.apply(pose, { tMs, dtMs, still });
+      rider.group.position.set(ride.x, 0, -ride.z);
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
-      placeForest(forest, [...chunks.flat(), ...wallTrees(ride.z)]);
-      const view = chaseCamera(ride);
-      camera.position.set(...view.position);
-      camera.lookAt(...view.target);
+      const viewInput = { phase, ride, crashMs: clock.crashMs };
+      placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], viewInput));
+      const wanted = viewFor(viewInput);
+      view = view === null ? wanted : approachView(view, wanted, dtMs);
+      aim(view);
       renderer.render(scene, camera);
     },
     dispose() {

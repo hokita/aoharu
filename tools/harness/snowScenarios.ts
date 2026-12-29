@@ -1,4 +1,5 @@
 import { flow, initialFlow } from '../../src/core/snow/flow';
+import { RESULT_AFTER_CRASH_MS } from '../../src/core/snow/riderPose';
 import { screenFor } from '../../src/core/snow/screens';
 import type { SnowSceneData } from '../../src/scenes/SnowScene';
 import { BUTTON_HEIGHT } from '../../src/ui/sheet/controls';
@@ -8,12 +9,17 @@ import type { ScenarioName } from './scenarioNames';
 const SURVIVES_STRAIGHT_SEED = 42;
 const CRASHES_AT_31_M_SEED = 17;
 const SLOPE_LOAD_MS = 2500;
+const CAMERA_TURN_MS = 600;
 
 const titleScreen = screenFor(flow(initialFlow(null), { type: 'loaded' }));
 const startY = titleScreen === null ? null : snowSheetLayout(titleScreen).primaryY;
 if (startY === null) throw new Error('the snow title has no start button');
 
 export const SNOW_START_TAP = { x: 210, y: startY + BUTTON_HEIGHT / 2, afterMs: SLOPE_LOAD_MS };
+
+export const SNOW_HOLD_MS: Partial<Record<ScenarioName, number>> = {
+  'snow-result': RESULT_AFTER_CRASH_MS + CAMERA_TURN_MS,
+};
 
 export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
   'snow-title': { seed: SURVIVES_STRAIGHT_SEED },
