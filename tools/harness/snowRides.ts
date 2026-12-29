@@ -8,6 +8,10 @@ const ON_LINE = 0.15;
 
 export const RAMP_SHOT_MS = -1200;
 export const AIR_SHOT_MS = 450;
+export const SPIN_HOLD_MS = 550;
+export const SPIN_SHOT_MS = 540;
+export const SPIN_SAFE_SHOT_MS = 750;
+export const LANDED_SHOT_MS = 1150;
 
 function nextKicker(ride: Ride): Ramp | null {
   const index = chunkIndexAt(ride.z);
@@ -24,7 +28,7 @@ function towardKicker(ride: Ride): Steer {
   return ramp.x > ride.x ? 1 : -1;
 }
 
-export function kickerRide(seed: number, sinceTakeoffMs: number): Ride {
+export function kickerRide(seed: number, sinceTakeoffMs: number, spinHoldMs = 0): Ride {
   const path: Ride[] = [initialRide(seed)];
   let takeoff = -1;
   const wanted = () => takeoff + Math.round(sinceTakeoffMs / STEP_MS);
@@ -33,7 +37,9 @@ export function kickerRide(seed: number, sinceTakeoffMs: number): Ride {
     if (last.crashed || last.t * 1000 > GIVE_UP_MS) {
       throw new Error(`seed ${seed} does not reach ${sinceTakeoffMs} ms from its first takeoff`);
     }
-    const next = stepRide(last, towardKicker(last), STEP_MS);
+    const spinning = takeoff >= 0 && (path.length - takeoff) * STEP_MS < spinHoldMs;
+    const steer = takeoff < 0 ? towardKicker(last) : spinning ? 1 : 0;
+    const next = stepRide(last, steer, STEP_MS);
     if (takeoff < 0 && next.air !== null) takeoff = path.length;
     path.push(next);
   }

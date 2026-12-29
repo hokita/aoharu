@@ -23,6 +23,8 @@ describe('initialRide', () => {
       seed: 4,
       y: 0,
       air: null,
+      bonus: 0,
+      landed: null,
     });
   });
 });

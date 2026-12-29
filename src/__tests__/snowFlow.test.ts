@@ -61,7 +61,13 @@ describe('flow while riding', () => {
   });
 
   it('pauses in mid-air and resumes the same jump', () => {
-    const airborne = { ...riding().ride, t: 10, z: 190, y: 1.4, air: { vy: 2.5 } };
+    const airborne = {
+      ...riding().ride,
+      t: 10,
+      z: 190,
+      y: 1.4,
+      air: { vy: 2.5, spin: 1, armed: true },
+    };
     const paused = flow({ ...riding(), ride: airborne }, { type: 'hidden' });
     expect(flow(paused, { type: 'tick', steer: 0, dtMs: 5000 }).ride).toEqual(airborne);
     const resumed = flow(paused, { type: 'resume' });

@@ -18,6 +18,8 @@ const result: Screen = {
   text: { label: 'メニューへ', action: 'menu' },
   back: false,
 };
+const titleWithBest: Screen = { ...title, lines: ['a', 'b', 'c', 'd'] };
+const resultWithTricks: Screen = { ...result, lines: ['a', 'b'] };
 const loading: Screen = { heading: 'よみこみ中…', lines: [], back: true };
 
 describe('snowSheetLayout', () => {
@@ -44,7 +46,7 @@ describe('snowSheetLayout', () => {
   });
 
   it('keeps the upper half of the screen for the slope', () => {
-    for (const screen of [title, result, loading]) {
+    for (const screen of [title, titleWithBest, result, resultWithTricks, loading]) {
       expect(snowSheetLayout(screen).top).toBeGreaterThanOrEqual(HEIGHT / 2);
     }
   });
