@@ -1,5 +1,5 @@
 import { flow, initialFlow, type SnowFlow } from '../../src/core/snow/flow';
-import { type Ride, scoreOf } from '../../src/core/snow/ride';
+import { initialRide, type Ride, scoreOf } from '../../src/core/snow/ride';
 import { RESULT_AFTER_CRASH_MS } from '../../src/core/snow/riderPose';
 import { screenFor } from '../../src/core/snow/screens';
 import type { SnowSceneData } from '../../src/scenes/SnowScene';
@@ -24,7 +24,8 @@ import { SNOW_SEEDS, straightCrashMs } from './snowSeeds';
 const SLOPE_LOAD_MS = 2500;
 const CAMERA_TURN_MS = 600;
 
-const titleScreen = screenFor(flow(initialFlow(null), { type: 'loaded' }));
+const titleFlow = flow(initialFlow(null), { type: 'loaded' });
+const titleScreen = screenFor(titleFlow);
 const startY = titleScreen === null ? null : snowSheetLayout(titleScreen).primaryY;
 if (startY === null) throw new Error('the snow title has no start button');
 
@@ -51,6 +52,14 @@ const spun = (ms: number) => kickerRide(SNOW_SEEDS.jumps, ms, SPIN_HOLD_MS);
 const endedAfterTrick = { ...spun(LANDED_SHOT_MS), crashed: true };
 const PREVIOUS_BEST = 1580;
 const missedLanding = missedLandingRide(SNOW_SEEDS.jumps);
+const HELD_METRES = 860;
+const HELD_AIR_METRES = 2;
+const heldRun = { ...initialRide(SNOW_SEEDS.survivesStraight), z: HELD_METRES };
+const heldAir = {
+  ...heldRun,
+  y: HELD_AIR_METRES,
+  air: { vy: 0, spin: 0, armed: true, launched: true },
+};
 
 const UNRANKED: SheetBoard = { entries: HARNESS_SNOW_BOARD };
 
@@ -59,6 +68,10 @@ function resultOf(ride: Ride): SnowFlow {
 }
 
 export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
+  'snow-held-run': { ride: heldRun },
+  'snow-held-air': { ride: heldAir },
+  'snow-held-ratio1': { ride: heldRun, pixelRatio: 1 },
+  'snow-held-title': { ride: titleFlow.ride, sheet: titleFlow },
   'snow-ramp': { ride: kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS) },
   'snow-air': { ride: kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS) },
   'snow-spin': { ride: spun(SPIN_SHOT_MS) },

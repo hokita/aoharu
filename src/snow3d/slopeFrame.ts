@@ -34,16 +34,17 @@ export interface SlopeFrame {
   chips: readonly Chip[];
   view: CameraView;
   pixelRatio: number;
+  shadowsOff: boolean;
 }
 
-export function slopeFrameStart(pixelRatio: number): SlopeFrameState {
+export function slopeFrameStart(pixelRatio: number, { shadows = false } = {}): SlopeFrameState {
   return {
     motion: RIDER_MOTION_START,
     chase: null,
     tMs: 0,
     spray: SPRAY_START,
     rand: seeded(SPRAY_SEED),
-    quality: qualityStart(pixelRatio),
+    quality: qualityStart(pixelRatio, { shadows }),
   };
 }
 
@@ -63,5 +64,6 @@ export function stepSlopeFrame(state: SlopeFrameState, frame: SlopeFrameInput): 
     chips: spray.chips,
     view: shakeView(shot.view, motion.clock.crashMs, still),
     pixelRatio: quality.ratio,
+    shadowsOff: quality.shadowsOff,
   };
 }

@@ -80,3 +80,20 @@ describe('stepSlopeFrame', () => {
     expect(frame.view).toEqual(chaseCamera(crashed));
   });
 });
+
+describe('slope frame quality with shadows', () => {
+  it('reports the shadows-off step from the quality trial', () => {
+    const shadowed = slopeFrameStart(2, { shadows: true });
+    expect(shadowed.quality.canDropShadows).toBe(true);
+    expect(slopeFrameStart(2).quality.canDropShadows).toBe(false);
+    const frame = stepSlopeFrame(shadowed, {
+      phase: 'riding',
+      ride: initialRide(1),
+      dtMs: 16,
+      frameMs: 16,
+      still: false,
+      steer: 0,
+    });
+    expect(frame.shadowsOff).toBe(false);
+  });
+});

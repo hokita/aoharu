@@ -15,10 +15,16 @@ import { VIEW_AHEAD } from '../core/snow/tuning';
 import { SKY_COLOR } from '../gameConfig';
 import type { Look } from './look';
 import { farTree, nearTree, plainRock, plainTree, snowyRock } from './propGeometry';
+import { createSun } from './shadows';
 import { bankHeight } from './snowGround';
 
 const OBSTACLE_CAPACITY = 400;
 const FOG_NEAR = 35;
+const STAGE1_SUN = 0xfff3e0;
+const STAGE1_SUN_INTENSITY = 2.8;
+const STAGE1_SKY_INTENSITY = 0.6;
+const STAGE1_ENVIRONMENT_INTENSITY = 0.6;
+const STAGE1_SKY_LIGHT = 0xcfe2ff;
 
 export const NEAR_TREES_M = 35;
 
@@ -133,12 +139,33 @@ export function disposeMeshes(root: Object3D): void {
   });
 }
 
-export function createSlopeScene(): Scene {
+export interface SlopeScene {
+  scene: Scene;
+  sun: DirectionalLight;
+}
+
+const SNOW_BOUNCE = 0xb4c8dc;
+
+const SLOPE_LIGHTS: Record<Look, () => { sky: HemisphereLight; sun: DirectionalLight }> = {
+  current: () => {
+    const sun = new DirectionalLight(0xffffff, 1.4);
+    sun.position.set(-4, 10, 6);
+    return { sky: new HemisphereLight(0xffffff, SNOW_BOUNCE, 2.2), sun };
+  },
+  stage1: () => {
+    const sun = createSun();
+    sun.color.set(STAGE1_SUN);
+    sun.intensity = STAGE1_SUN_INTENSITY;
+    return { sky: new HemisphereLight(STAGE1_SKY_LIGHT, SNOW_BOUNCE, STAGE1_SKY_INTENSITY), sun };
+  },
+};
+
+export function createSlopeScene(look: Look): SlopeScene {
   const scene = new Scene();
   scene.background = new Color(SKY_COLOR);
   scene.fog = new Fog(SKY_COLOR, FOG_NEAR, VIEW_AHEAD);
-  const sun = new DirectionalLight(0xffffff, 1.4);
-  sun.position.set(-4, 10, 6);
-  scene.add(new HemisphereLight(0xffffff, 0xb4c8dc, 2.2), sun);
-  return scene;
+  const { sky, sun } = SLOPE_LIGHTS[look]();
+  scene.add(sky, sun, sun.target);
+  if (look === 'stage1') scene.environmentIntensity = STAGE1_ENVIRONMENT_INTENSITY;
+  return { scene, sun };
 }
