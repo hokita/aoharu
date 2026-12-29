@@ -75,14 +75,14 @@ A hold that started on the ground does not spin: the spin arms when the core see
 | Forward speed | Same formula as on the ground, so `z(t)` does not depend on input | — |
 | Spin | 540°/s while armed and held; released, toward the nearest half-turn at 540°/s | `SPIN_RATE` |
 | Clean landing | Spin within 30° of a half-turn at touchdown | `LAND_TOLERANCE` |
-| Bad landing | `crashed = true`, no bonus for that jump | — |
+| Bad landing | `crashed = true`, no bonus for that jump. The ride keeps the landing angle in `missed`; the board stays at that angle through the 1.4 s crash tumble and the result sheet's first line is `スピンの とちゅうで ちゃくち` (PR #176 review, finding 1) | — |
 | Bonus | 0 half-turns +0, 180 +10 m, 360 +20 m, 540 +40 m, 720 and above +80 m | `TRICK_BONUS` |
 | Collisions in the air | Course edge only. Obstacles are checked again from the first step on the ground | — |
 | Cleared zone | Within 3.2 m (plus the obstacle radius) of the kicker's `x`: trees from 11 m before the lip to the landing point plus 0.6 s of travel; rocks on the approach (to 1.5 m past the lip) and from 4 m before the landing point to the end of the pad. The pad end is measured to the obstacle's near edge plus the rider's radius, so nothing can be touched inside the 0.6 s (PR #174 review, finding 2). The pad end itself is conservative: the top speed the rider can reach by then, times airtime plus one 1/60 s substep plus 0.6 s, because the rider keeps accelerating in the air and touches down on a substep (PR #174, Codex). Rocks under the flight stay | `CORRIDOR_HALF`, `PAD_SECONDS`, `RIDER_R` |
 | Kicker sides | The rider's height never jumps. Entering from the side climbs to the surface at 0.5 m per metre travelled (the surface's steepest slope is 0.36). Leaving the side at height becomes a fall from that height with vertical speed 0, through the air step. Crossing the lip inside the width while still climbing launches at full speed from the current height (PR #174 review, finding 1) | `RAMP_CLIMB_PER_SPEED` |
 | Carve spray | None while airborne; chips already out fade (PR #174 review, finding 3) | — |
 
-Reachable tricks follow from airtime × 540°/s minus the 30° tolerance: 360 from the first kicker, 540 from about 500 m, 720 only at top speed (1.28 s × 540 = 691° ≥ 690°).
+Reachable tricks follow from airtime × 540°/s minus the 30° tolerance, measured on PR #176: a 360 fits every jump; a 540 fits from 13.3 m/s (about 320 m) with a press on the first airborne step, and tolerates a 150 ms late press from about 1,000 m; a 720 fits only at top speed (lip past about 2,020 m) with the press on the first airborne step at 60 Hz, and one step later the landing fails. Whether to keep the +80 tier that tight is an open tuning question for the user (PR #176 review, finding 2); nothing is changed for it yet.
 
 Because `z(t)` is independent of input, the generator knows the speed at each lip (`v = min(√(100 + 0.24·z), 24)`) and so the landing point, without simulating.
 
@@ -114,7 +114,7 @@ The prototype draws the kicker body and lip as two instanced meshes; Task 1 merg
 | 200 ms bot, median run | 64.1 s | 66.0 s | 60–90 s |
 | Kickers taken / passed (instant) | — | 261 / 573, 0 bad landings | — |
 
-The bands hold, with the instant median 112 m under its ceiling. If Task 1 lands above 1,500 m, lower `CORRIDOR_HALF` first, then `PAD_SECONDS`. Task 2 makes the bot's look-ahead run to touchdown while airborne, so a choice that would land mid-rotation counts as a crash.
+The bands hold, with the instant median 112 m under its ceiling. If Task 1 lands above 1,500 m, lower `CORRIDOR_HALF` first, then `PAD_SECONDS`. Task 2 leaves the bot's look-ahead as it is (see Task 2 Step 3): over seeds 1–150 the bot lands no jump mid-rotation and earns no bonus.
 
 **Headroom on top of quality stage 1.** Stage 1 (snow-capped trees, real shadows, standard materials, sky, tracks) lands before Task 3 and sets the new baseline; its budget is the other worker's to state. What this plan adds on top, with kickers casting and receiving shadows:
 
@@ -243,11 +243,11 @@ it('rides up the kicker surface: y is 0.9 * k² at fraction k of its length', ..
 
 **Interfaces:**
 - Consumes: `Ride`, `Air`, `airStep`, `takeoff` from Task 1.
-- Produces: `Air` becomes `{ vy: number; spin: number; armed: boolean; launched: boolean }` (`spin` in radians, negative for a right spin; `launched` is false for a fall off a kicker's side, which never spins). `Ride` gains `bonus: number` and `landed: Landing | null` with `interface Landing { turns: number; bonus: number; t: number }`.
+- Produces: `Air` becomes `{ vy: number; spin: number; armed: boolean; launched: boolean }` (`spin` in radians, negative for a right spin; `launched` is false for a fall off a kicker's side, which never spins). `Ride` gains `bonus: number`, `missed: number | null` (the spin of a landing that failed) and `landed: Landing | null` with `interface Landing { turns: number; bonus: number; t: number }`.
 - `stepSpin(air: Air, steer: Steer, dt: number): Air`, `halfTurns(spin: number): number`, `landsClean(spin: number): boolean`, `trickBonus(turns: number): number`
 - `distanceOf(ride: Ride): number`; `scoreOf(ride)` returns `distanceOf(ride) + ride.bonus`
 - `type TrickTone = 'turning' | 'safe' | 'landed'`, `trickReadout(ride: Ride): { text: string; tone: TrickTone } | null`
-- `addTrickHud(scene: Phaser.Scene): Phaser.GameObjects.Text`, `showTrick(text: Phaser.GameObjects.Text, readout: ReturnType<typeof trickReadout>): void`
+- `addTrickHud(scene: Phaser.Scene): Phaser.GameObjects.Text`, `trickHudPainter(text): (readout: TrickReadout | null) => void`, which restyles the text only when the readout's text or tone changes (Phaser's `setColor` redraws and re-uploads the texture on every call)
 - `BotRun` gains `distance: number`
 - Harness scenarios `snow-spin`, `snow-spin-safe`, `snow-landed`, `snow-result-tricks`
 
@@ -270,7 +270,9 @@ it('adds the bonus to the score and leaves the distance alone', () => {
 });
 it('a bad landing sets crashed, adds no bonus and keeps the earlier bonus', ...);
 it('landing with the side still held carves on the next step', ...);
-it('reads "360" turning at 300°, "360" safe at 345°, nothing at 0°, and "360 +20 m" landed for 1.4 s', ...);
+it('reads "360" turning at 300°, "360" safe at 345°, nothing below 30°, "180" turning from 30° to 90°, and "360 +20 m" landed for 1.4 s', ...);
+it('remembers the angle of a landing caught mid-rotation and names the cause on the result sheet', ...);
+it('styles the readout text once while the same readout stays up', ...);
 it('the bot never lands mid-rotation over seeds 1-50', ...);    // count bad landings === 0
 it('keeps both bot bands, measured on distance', ...);
 it('shows the spin hint on the title and the breakdown on the result only when bonus > 0', ...);
@@ -278,7 +280,7 @@ it('fits four title lines and three result lines inside the sheet', ...);
 ```
 
 - [ ] **Step 2:** Run them → FAIL.
-- [ ] **Step 3: Implement.** `airStep` calls `stepSpin`; touchdown uses `landsClean` and `trickBonus`, sets `landed`, and resets the rider's yaw (no switch stance). `bot.ts` needs no longer look-ahead: steering does nothing sideways in the air, so whenever the 750 ms horizon ends in the air all three choices tie and the bot picks 0 (no spin); the seeds 1–50 test counts bad landings and stays at 0. `flow.finish` uses `scoreOf`. Copy: `spinHint: 'ジャンプ中は おして スピン'`, `distance: 'きょり'`, `tricks: 'トリック'`; `SNOW_GLYPHS` gains `＋+`. HUD: readout at y 140 (34 px under the debug line), `TYPE.title` in `#f5c242` for `safe` and `landed`, `TYPE.label` in opaque white for `turning` (0.55 alpha was tried and was too faint on the sky) (size and colour both change, so the state is not colour-only). `slopeView` adds `ride.air.spin` to the pose yaw directly, not through `approachPose`.
+- [ ] **Step 3: Implement.** `airStep` calls `stepSpin`; touchdown uses `landsClean` and `trickBonus`, sets `landed`, and resets the rider's yaw (no switch stance). `bot.ts` gets no longer look-ahead. The bot does press in the air on a few seeds when a choice looks better after touchdown (instant bot, seeds 1–150: 37 pressed steps, the board turned 9° on 6 seeds, against a 30° window), and over those seeds it lands no jump mid-rotation and earns no bonus; the seeds 1–50 test counts bad landings and stays at 0. `flow.finish` uses `scoreOf`. Copy: `spinHint: 'ジャンプ中は おして スピン'`, `distance: 'きょり'`, `tricks: 'トリック'`; `SNOW_GLYPHS` gains `＋+`. HUD: readout at y 140 (34 px under the debug line), `TYPE.title` in `#f5c242` for `safe` and `landed`, `TYPE.label` in opaque white for `turning` (0.55 alpha was tried and was too faint on the sky) (size and colour both change, so the state is not colour-only). `slopeView` adds `ride.air.spin` to the pose yaw directly, not through `approachPose`.
 - [ ] **Step 4:** All checks green as in Task 1 Step 7. `unslop-ui` audit on `snow-title`, `snow-spin`, `snow-spin-safe`, `snow-landed`, `snow-result-tricks`: contrast of the readout on sky ≥ 4.5:1 through its stroke, ≤ 4 font sizes, no layout shift when the readout appears.
 - [ ] **Step 5:** Commit `feat(snow): spin tricks, landing check and bonus metres`. PR with before/after shots of the title and result sheets and the new HUD states, plus the bot table.
 
@@ -297,6 +299,7 @@ it('fits four title lines and three result lines inside the sheet', ...);
 - [ ] **Step 2:** Run → FAIL.
 - [ ] **Step 3: Implement.** Pose values start from the prototype (`air`: spine `[0, 0, −0.3]`, shoulders `[±1.5, 0, 0.5]`; `spin`: chest `[0, 0.75, −0.1]`, elbows `[0, 0, 1.3]`). Reduced motion keeps the spin and the height and drops the burst, the dip and the hair spring, as today.
 - [ ] **Step 3b: Pitch at touchdown (PR #174 review, finding 4).** `riderPitch` is added after pose smoothing, so the rider goes from 0.346 rad nose-down to level in one frame on landing. Add a failing test that the pitch change between the last airborne frame and the first grounded frame is under 0.1 rad, then ease it inside the landing dip.
+- [ ] **Step 3c: Ground cue on high jumps (note from the quality stage 1 worker, 2026-12-29).** With the chase camera from Task 1 the point under the rider leaves the screen from about 3.3 m up, and the highest jump peaks at about 3.4 m (top speed: 0.9 m lip + 8.36² ÷ (2 × 14)). Add a failing test that the point under the rider projects inside the frame at every height up to the peak, then pull the camera back or tilt it down with height. Agree the camera change with the stage 1 worker first, because the shadow camera follows the same view.
 - [ ] **Step 4:** All checks green. `unslop-ui` on the three close-ups against the plan page images.
 - [ ] **Step 5:** Commit `feat(snow): air and spin poses, landing burst and jump sounds`. PR with the close-ups.
 
