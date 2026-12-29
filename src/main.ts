@@ -2,7 +2,7 @@ import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/li
 import Phaser from 'phaser';
 import { isDebug } from './core/debug';
 import { createLoopWatchdog } from './core/loopWatchdog';
-import { HEIGHT, WIDTH } from './gameConfig';
+import { CANVAS_OPTIONS, HEIGHT, WIDTH } from './gameConfig';
 import { BirdScene } from './scenes/BirdScene';
 import { FriendsScene } from './scenes/FriendsScene';
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
@@ -37,7 +37,7 @@ function boot(): void {
     parent: 'app',
     width: WIDTH,
     height: HEIGHT,
-    backgroundColor: '#8ed0ff',
+    ...CANVAS_OPTIONS,
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.NO_CENTER,
