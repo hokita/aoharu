@@ -80,10 +80,32 @@ function ridingFor(ms: number, v: number) {
   return { ride, view: camera.view };
 }
 
+const PHONE_ASPECT = 420 / 912;
+
 describe('chaseCamera', () => {
   it('sits 5.6 m up and 8.2 m behind the rider, looking 11 m ahead', () => {
     const ride = { ...initialRide(1), x: 2, z: 100 };
-    expect(chaseCamera(ride)).toEqual({ position: [0, 5.6, -91.8], target: [0, 0, -111], fov: 55 });
+    expect(chaseCamera(ride)).toEqual({ position: [2, 5.6, -91.8], target: [2, 0, -111], fov: 55 });
+  });
+
+  it('keeps the rider and her board on a phone screen anywhere across the course', () => {
+    for (const x of [-HALF_WIDTH, -3, 0, 3, HALF_WIDTH]) {
+      const ride = { ...initialRide(1), x, z: 100 };
+      const view = chaseCamera(ride);
+      const camera = new PerspectiveCamera(view.fov, PHONE_ASPECT, 0.1, 200);
+      camera.position.set(...view.position);
+      camera.lookAt(...view.target);
+      camera.updateMatrixWorld(true);
+      for (const [dx, dy] of [
+        [-0.6, 0],
+        [0.6, 0],
+        [0, RIDER_HEIGHT * RIDER_SCALE],
+      ]) {
+        const ndc = new Vector3(x + dx, dy, -ride.z).project(camera);
+        expect(Math.abs(ndc.x)).toBeLessThan(0.9);
+        expect(Math.abs(ndc.y)).toBeLessThan(0.9);
+      }
+    }
   });
 });
 
