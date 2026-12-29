@@ -23,14 +23,14 @@ const CAP_HEIGHT = 0.42;
 const CAP_LIFT = 0.01;
 const TIER_SEGMENTS = 7;
 
-interface Tier {
+export interface Tier {
   radius: number;
   height: number;
   base: number;
 }
 
 const TOP_TIER: Tier = { radius: 0.52, height: 0.95, base: 2.1 };
-const TIERS: readonly Tier[] = [
+export const NEAR_TREE_TIERS: readonly Tier[] = [
   { radius: 1.0, height: 1.2, base: 0.75 },
   { radius: 0.78, height: 1.05, base: 1.45 },
   TOP_TIER,
@@ -69,10 +69,10 @@ function trunk(radialSegments: number): BufferGeometry {
 export function nearTree(): BufferGeometry {
   return mergeGeometries([
     trunk(5),
-    ...TIERS.flatMap((tier) => [
+    ...NEAR_TREE_TIERS.map((tier) =>
       painted(openCone(tier.radius, tier.height, TIER_SEGMENTS, tier.base), PINE),
-      snowCap(tier, TIER_SEGMENTS),
-    ]),
+    ),
+    snowCap(TOP_TIER, TIER_SEGMENTS),
   ]);
 }
 

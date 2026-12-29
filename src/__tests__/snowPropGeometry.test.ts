@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { farTree, nearTree, snowyRock } from '../snow3d/propGeometry';
+import { farTree, NEAR_TREE_TIERS, nearTree, snowyRock } from '../snow3d/propGeometry';
 
 const SNOW_WHITE = new Color(0xffffff);
 
@@ -41,17 +41,27 @@ function topCap(geometry: BufferGeometry): { bottom: number; top: number } {
 }
 
 describe('nearTree', () => {
-  it('stays within 52 triangles', () => {
-    expect(faces(nearTree()).length).toBeLessThanOrEqual(52);
+  it('stays within 38 triangles', () => {
+    expect(faces(nearTree()).length).toBeLessThanOrEqual(38);
   });
 
-  it('wears a snow cap on top of each of its three tiers', () => {
-    const capTops = new Set(
-      faces(nearTree())
-        .filter((face) => face.snowy)
-        .map((face) => face.top.toFixed(1)),
-    );
-    expect(capTops.size).toBe(3);
+  it('keeps every bit of snow outside the tiers, where the camera can see it', () => {
+    const position = nearTree().getAttribute('position');
+    const color = nearTree().getAttribute('color');
+    for (let i = 0; i < position.count; i++) {
+      if (!new Color(color.getX(i), color.getY(i), color.getZ(i)).equals(SNOW_WHITE)) continue;
+      const point = new Vector3().fromBufferAttribute(position, i);
+      const reach = Math.hypot(point.x, point.z);
+      for (const { radius, height, base } of NEAR_TREE_TIERS) {
+        const along = (point.y - base) / height;
+        if (along <= 0 || along >= 1) continue;
+        expect(reach).toBeGreaterThanOrEqual(radius * (1 - along) - 1e-6);
+      }
+    }
+  });
+
+  it('wears its snow cap on the top tier', () => {
+    expect(topCap(nearTree()).bottom).toBeGreaterThan(NEAR_TREE_TIERS[2].base);
   });
 });
 
