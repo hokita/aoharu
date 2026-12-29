@@ -5,9 +5,8 @@ import type { SnowSceneData } from '../../src/scenes/SnowScene';
 import { BUTTON_HEIGHT } from '../../src/ui/sheet/controls';
 import { snowSheetLayout } from '../../src/ui/snowSheetLayout';
 import type { ScenarioName } from './scenarioNames';
+import { SNOW_SEEDS, straightCrashMs } from './snowSeeds';
 
-const SURVIVES_STRAIGHT_SEED = 42;
-const CRASHES_AT_31_M_SEED = 17;
 const SLOPE_LOAD_MS = 2500;
 const CAMERA_TURN_MS = 600;
 
@@ -18,12 +17,12 @@ if (startY === null) throw new Error('the snow title has no start button');
 export const SNOW_START_TAP = { x: 210, y: startY + BUTTON_HEIGHT / 2, afterMs: SLOPE_LOAD_MS };
 
 export const SNOW_HOLD_MS: Partial<Record<ScenarioName, number>> = {
-  'snow-result': RESULT_AFTER_CRASH_MS + CAMERA_TURN_MS,
+  'snow-result': straightCrashMs(SNOW_SEEDS.crashesEarly) + RESULT_AFTER_CRASH_MS + CAMERA_TURN_MS,
 };
 
 export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
-  'snow-title': { seed: SURVIVES_STRAIGHT_SEED },
-  'snow-run': { seed: SURVIVES_STRAIGHT_SEED },
-  'snow-result': { seed: CRASHES_AT_31_M_SEED },
+  'snow-title': { seed: SNOW_SEEDS.survivesStraight },
+  'snow-run': { seed: SNOW_SEEDS.survivesStraight },
+  'snow-result': { seed: SNOW_SEEDS.crashesEarly },
   'snow-failed': { loadSlope: () => Promise.reject(new Error('harness: the slope chunk 404s')) },
 };
