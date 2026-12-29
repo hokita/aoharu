@@ -42,10 +42,12 @@
 
 | Decision | Why | Given up |
 |---|---|---|
-| MeshStandardMaterial on the snow ground, rocks and rider at pixel ratio 2 and 1.5; Lambert at ratio 1. **Decided by the user on 2026-12-29**, superseding my recommendation to stay on Lambert | Without an environment map, Standard measured +0.3 to 0.5 ms per frame with no visible gain: the frame differed from Lambert by a mean of 0.34/255 (plan review). So task 4 adds a small environment map built once from the sky colours (PMREM, no image file). Trees, tracks and sky stay Lambert/Basic | Fragment cost on the two higher tiers, measured in PR 4. Triangles don't change |
+| MeshStandardMaterial on the snow ground, rocks and rider at pixel ratio 2 and 1.5; Lambert at ratio 1. **Decided by the user on 2026-12-29**, superseding my recommendation to stay on Lambert | Without an environment map, Standard measured +0.3 to 0.5 ms per frame with no visible gain: the frame differed from Lambert by a mean of 0.34/255 (plan review). So task 4 adds a small environment map built once from the sky colours (PMREM, no image file). Trees, tracks and sky stay Lambert/Basic | Fragment cost on the two higher tiers: about +1.1 ms at ratio 2 on a Mac. **Open, for the user (#183 review):** on these flat-shaded, vertex-coloured meshes Standard barely differs from Lambert (0.4 % of pixels by more than 24 levels). Lower roughness washes colours out with grey sky reflection and lets the sky reflection fill the shadows on snow; a stronger environment turns shadows cyan. Options: keep Standard as is, or Lambert on every tier until the PS2-era re-plan brings textured, smooth meshes where Standard pays |
 | Near trees (≤ 35 m ahead): 3 tiers plus a snow cap on the top tier, 38 tris, cast shadows. Far trees: 20 tris, the same top cap and apex, no shadows | The lower tiers' caps sat inside the tier above (#175 review), so they were dropped. A matching far cap keeps the 35 m swap quiet: pixels changing by more than 48/255 at a one-pair swap fell from 2,792 to 340 | Snow on the lower tiers. Rim bands would cost about +1.6k at the 8,000 m peak, shadow pass included, out of the kicker headroom |
 | Rocks: displaced dodecahedron, 36 tris. Snow only on the top face (normal y > 0.8), colour #d5e1ee | Ground-white snow on every upward face erased the top half of a rock (#175 review); rocks end the run, so their outline matters most | A fuller snow cover |
-| Shadows tied to pixel-ratio tiers: 2 → 1024², 1.5 → 512², 1 → off; a failed 2 → 1.5 trial first tries shadows off at ratio 2 | The tiers already drop when frames are slow, and the shadow pass can be the cost that 1.5 doesn't remove | Shadows on slow devices |
+| Shadow maps by pixel ratio: 2 → 1024², 1.5 and 1 → 512². Shadows come off only in the quality trial's shadows-off step: after a failed 2 → 1.5 trial, or when frames stay slow at ratio 1 | The tiers already drop when frames are slow, and the shadow pass can be the cost a lower ratio doesn't remove. Tying "off" to ratio 1 left 1× screens without shadows they could afford (#183 review) | Shadows on slow devices |
+| Shadow box edges snap to whole texels in light space, and the box keeps one size (always tall enough for a rider 5 m up) | A box sliding with the rider rasterised casters at a new sub-texel offset each frame, so shadow edges crawled: 15k–19k pixels changed for a 1–40 cm shift at 1024² (#183 review). Snapped, the same shifts change about 200 | The box is about 0.1 m bigger to leave room for the snap |
+| Soft edges: `shadow.radius` 2 at 1024² and 1 at 512² (the same width in metres), `normalBias` 0.03 | Steps about 8 px wide at 1024², dashes under the kicker lip (#183 review). Radius is a uniform in r188's PCF, so no shader changes; radius 3 showed grain from the five-sample disk | Slight screen-fixed grain at the edge |
 | Tier switches never compile: every material variant compiles while the slope loads, and shadows go off by zeroing `shadow.intensity` and skipping the shadow pass (`shadowMap.autoUpdate = false`) | `compileAsync` mid-ride would still stall the frame that first uses a program; none of the switches here change a shader | The shadow-receiving shader code still runs at intensity 0 on the shadows-off step |
 | Stage 1 light: sun 2.8, sky light 0.6, environment 0.6 | Main's sky light (2.2) on top of the environment map burnt the snow out and pushed the jacket to 64,124,238; these levels keep lit snow at 244,255,255 and the jacket and trees within a few levels of main (held 860 m frame) | Brighter fill in the shade |
 | The #174 blob shadow stays visible while airborne on every tier | From 3 m up the cast shadow leaves the phone screen (plan review), so the blob is the landing marker and the cast shadow is decoration | A double cue (blob and cast shadow) in the air on shadow tiers |
@@ -73,7 +75,8 @@ Sources and method:
 | **Stage 1, ratio 2 (PR 4, measured)** | **13** | **11.8k at 860 m** (scene 6.9k + shadow pass 4.9k), **14.9k worst case** | included | 3.05 ms Standard, 1.94 ms Lambert |
 | Stage 1, ratio 1.5 (PR 4, measured) | 13 | 11.8k | 512² | 1.95 ms Standard, 1.38 ms Lambert |
 | Stage 1, ratio 2, shadows off (PR 4, measured) | 9 | 6.9k | none | 2.51 ms |
-| Stage 1, ratio 1 (PR 4, measured) | 9 | 6.9k | none | 0.91 ms |
+| Stage 1, ratio 1 (PR 4, measured) | 13 | 11.8k | 512² | 1.15 ms |
+| Stage 1, ratio 1, shadows off (PR 4, measured) | 9 | 6.9k | none | 0.91 ms |
 
 PR 4 numbers: held `snow-held-run` frame, render time is the middle of three 200-frame runs, each frame synced with a 1-pixel readback, in Chrome on a Mac. Main measures 8 calls, 8.4k triangles and 1.47 ms on the same frame. The times rank the tiers; they are not iPhone times.
 
@@ -90,11 +93,12 @@ The PR 4 measurements include t5n's kickers, which cast and receive shadows.
 |---|---|---|---|
 | 2 (start on 3× phones) | 1024², box aligned to the course, fitted to the casters (19 m × 41 m at 860 m) | Standard + environment map | blob shadow under the rider (#174 `dropShadow`) |
 | 1.5 (first drop) | 512², same box | Standard + environment map | blob shadow |
-| 1 (second drop) | off | Lambert | blob shadow |
+| 1 (second drop, or a 1× screen's start) | 512², same box | Lambert | blob shadow |
+| Shadows-off step (last) | off | as the ratio | blob shadow |
 
-On the ground the blob shows only where shadows are off (ratio 1, or the shadows-off step); with shadows on, the cast shadow takes its place.
+On the ground the blob shows only after the shadows-off step; with shadows on, the cast shadow takes its place.
 
-No tier switch compiles a shader: both material variants compile while the slope loads, and shadows go off through `shadow.intensity = 0` and `shadowMap.autoUpdate = false`. If a 2 → 1.5 trial fails, the next step tries shadows off at the original ratio before settling, because the shadow pass can be the cost that 1.5 doesn't remove (plan review finding 7).
+No tier switch compiles a shader: both material variants compile while the slope loads, and shadows go off through `shadow.intensity = 0` and `shadowMap.autoUpdate = false`. If a 2 → 1.5 trial fails, the next step tries shadows off at the original ratio before settling, because the shadow pass can be the cost that 1.5 doesn't remove (plan review finding 7). At ratio 1, sustained slow frames try shadows off directly, and shadows come back if that gains nothing.
 
 ## Global constraints
 
@@ -188,11 +192,15 @@ No tier switch compiles a shader: both material variants compile while the slope
 - Casters: near trees (`shadowSide` DoubleSide), rocks, kickers, rider body and board. Receivers: ground and kickers.
 
 - [x] Tests:
-  - `renderTier`: 2 → 1024 + Standard, 1.5 → 512 + Standard, 1 → off + Lambert, shadows off → 0
+  - `renderTier`: 2 → 1024 + Standard, 1.5 → 512 + Standard, 1 → 512 + Lambert, shadows off → 0
+  - a slow 1× screen turns shadows off, and gets them back and settles if that gains nothing
+  - a slope point lands on the same sub-texel spot of the shadow map wherever the rider is, at 1024 and 512 px; the box is one size on the ground and in the air
+  - edge blur 2 at 1024 px and the same width in metres at 512; a positive normal bias
+  - wiring, through `slopeViewOn` and a fake stage: no lighting, shadow map, compile or sky light without the flag; shadow map on before compiling; one compile per material variant; sky light set and freed; every tier change applied; blob per `blobShown`; sun follows the ride; kickers cast and receive; a tier drop halves the map, and the box fits the new map on that frame. Each of the 9 wiring mutations in the #183 review, and 5 more, now fails a test
   - `materialSwitch` reuses the same two materials and refuses a mesh with no Lambert material
   - the shadow camera's `up` follows the course and its box covers every caster from 3 m behind the rider to 35 m ahead across the course and walls, a rider 5 m up included; area ≤ 24 m × 48 m (plan review finding 2)
   - while `ride.air` is set, the blob is visible on every tier, and it projects on screen through the chase camera at 1, 2 and 3 m (plan review finding 1)
-  - tier switches change no shader; `stepQuality` ignores the first frame after a change
+  - `stepQuality` ignores the first frame after a change; a tier switch only swaps prebuilt materials and changes uniforms
   - a failed 2 → 1.5 trial tries shadows off at ratio 2 before settling
   - without the flag, main's lights and no casters
 - [x] Light: hemisphere sky tinted blue (0xcfe2ff) and a warm sun (0xfff3e0), sun 2.8 / sky 0.6 / environment 0.6.
