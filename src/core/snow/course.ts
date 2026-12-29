@@ -52,8 +52,26 @@ function obstacleX(lane: number, r: number, u: number): number {
   return pick < left ? -HALF_WIDTH + pick : rightStart + (pick - left);
 }
 
-export function chunkAt(seed: number, index: number): Obstacle[] {
-  if (index < 0) return [];
+const CACHED_CHUNKS = 16;
+const cache = new Map<number, readonly Obstacle[]>();
+let cachedSeed: number | null = null;
+const NO_CHUNK: readonly Obstacle[] = Object.freeze([]);
+
+export function chunkAt(seed: number, index: number): readonly Obstacle[] {
+  if (index < 0) return NO_CHUNK;
+  if (seed !== cachedSeed) {
+    cache.clear();
+    cachedSeed = seed;
+  }
+  const hit = cache.get(index);
+  if (hit !== undefined) return hit;
+  const chunk = Object.freeze(buildChunk(seed, index));
+  cache.set(index, chunk);
+  if (cache.size > CACHED_CHUNKS) cache.delete(cache.keys().next().value ?? index);
+  return chunk;
+}
+
+function buildChunk(seed: number, index: number): Obstacle[] {
   const next = seeded(mixSeed(seed, index));
   const lane = laneCentre(seed, index);
   const start = chunkStart(index);
@@ -65,7 +83,7 @@ export function chunkAt(seed: number, index: number): Obstacle[] {
   });
 }
 
-export function visibleChunks(seed: number, z: number): Obstacle[][] {
+export function visibleChunks(seed: number, z: number): (readonly Obstacle[])[] {
   const first = chunkIndexAt(z) - 1;
   const last = chunkIndexAt(z + VIEW_AHEAD) + 1;
   return Array.from({ length: last - first + 1 }, (_, i) => chunkAt(seed, first + i));

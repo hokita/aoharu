@@ -12,7 +12,7 @@ import { HALF_WIDTH, LANE_WIDTH, RIDER_R } from '../core/snow/tuning';
 
 type Interval = [number, number];
 
-function freeIntervals(obstacles: Obstacle[]): Interval[] {
+function freeIntervals(obstacles: readonly Obstacle[]): Interval[] {
   const blocked = obstacles
     .map((o): Interval => [o.x - o.r, o.x + o.r])
     .sort((a, b) => a[0] - b[0]);
@@ -56,12 +56,20 @@ describe('seeded', () => {
 });
 
 describe('chunkAt', () => {
+  it('hands back the same chunk when asked again, without rebuilding it', () => {
+    expect(chunkAt(7, 30)).toBe(chunkAt(7, 30));
+  });
+
+  it('cannot be changed by a caller', () => {
+    expect(Object.isFrozen(chunkAt(7, 30))).toBe(true);
+  });
+
   it('is deterministic for a seed and index', () => {
-    expect(chunkAt(7, 3)).toEqual(chunkAt(7, 3));
+    expect(chunkAt(7, 30)).toEqual(chunkAt(7, 30));
   });
 
   it('differs between seeds', () => {
-    expect(chunkAt(7, 3)).not.toEqual(chunkAt(8, 3));
+    expect(chunkAt(7, 30)).not.toEqual(chunkAt(8, 30));
   });
 
   it('holds 3 obstacles at the start and 9 from 1,200 m on', () => {
