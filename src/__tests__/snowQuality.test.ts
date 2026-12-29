@@ -24,6 +24,11 @@ describe('nextPixelRatio', () => {
     expect(nextPixelRatio(frames(25), 1.75)).toBe(1.5);
     expect(nextPixelRatio(frames(25), 1.25)).toBe(1);
   });
+
+  it('never raises a screen that already starts below 1', () => {
+    expect(nextPixelRatio(frames(25), 0.5)).toBe(0.5);
+    expect(nextPixelRatio(frames(25), 0.8)).toBe(0.8);
+  });
 });
 
 describe('stepQuality', () => {

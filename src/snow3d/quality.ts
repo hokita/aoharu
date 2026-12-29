@@ -18,7 +18,7 @@ export function nextPixelRatio(frameTimes: readonly number[], current: number): 
   const recent = frameTimes.slice(-QUALITY_WINDOW);
   const mean = recent.reduce((sum, ms) => sum + ms, 0) / recent.length;
   if (mean <= SLOW_MEAN_MS) return current;
-  return current > MID_RATIO ? MID_RATIO : LOW_RATIO;
+  return Math.min(current, current > MID_RATIO ? MID_RATIO : LOW_RATIO);
 }
 
 export function stepQuality(quality: Quality, dtMs: number): Quality {
