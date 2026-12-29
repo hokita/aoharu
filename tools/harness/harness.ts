@@ -1,6 +1,6 @@
 import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/life-core';
 import Phaser from 'phaser';
-import { HEIGHT, WIDTH } from '../../src/gameConfig';
+import { CANVAS_OPTIONS, HEIGHT, WIDTH } from '../../src/gameConfig';
 import { BirdScene } from '../../src/scenes/BirdScene';
 import { FriendsScene } from '../../src/scenes/FriendsScene';
 import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';
@@ -11,6 +11,7 @@ import { RankingScene } from '../../src/scenes/RankingScene';
 import { FACE } from '../../src/ui/fontReady';
 import { KitScene } from './KitScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
+import { SlopeScene } from './SlopeScene';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
@@ -35,6 +36,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',
+  slope: 'Slope',
 };
 
 const TAP_SETTLE_MS = 300;
@@ -61,6 +63,7 @@ const SCENES = {
   Kit: KitScene,
   Ranking: RankingScene,
   Friends: FriendsScene,
+  Slope: SlopeScene,
 };
 
 function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
@@ -87,7 +90,7 @@ function boot(): void {
     parent: 'app',
     width: WIDTH,
     height: HEIGHT,
-    backgroundColor: '#8ed0ff',
+    ...CANVAS_OPTIONS,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
   });
   Object.assign(window, { game });

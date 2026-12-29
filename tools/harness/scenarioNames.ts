@@ -15,7 +15,7 @@ export const ROOM_SCENARIOS = [
   'stressed',
 ] as const;
 
-const SCREEN_SCENARIOS = ['menu', 'ranking', 'friends', 'kit', 'kit-paper'] as const;
+const SCREEN_SCENARIOS = ['menu', 'ranking', 'friends', 'kit', 'kit-paper', 'slope'] as const;
 
 export const SCENARIO_NAMES = [...ROOM_SCENARIOS, ...SCREEN_SCENARIOS] as const;
 

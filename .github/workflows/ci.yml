@@ -52,6 +52,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Three.js stays out of the main chunk
+        run: pnpm check:chunks
+
       - name: Typecheck and bundle functions
         run: pnpm --dir functions run build
 
