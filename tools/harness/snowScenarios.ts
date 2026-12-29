@@ -23,6 +23,7 @@ export const SNOW_HOLD_MS: Partial<Record<ScenarioName, number>> = {
 export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
   'snow-title': { seed: SNOW_SEEDS.survivesStraight },
   'snow-run': { seed: SNOW_SEEDS.survivesStraight },
+  'snow-run-ratio1': { seed: SNOW_SEEDS.survivesStraight, pixelRatio: 1 },
   'snow-result': { seed: SNOW_SEEDS.crashesEarly },
   'snow-failed': { loadSlope: () => Promise.reject(new Error('harness: the slope chunk 404s')) },
 };

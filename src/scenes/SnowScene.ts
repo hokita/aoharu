@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { PLAYER_PORT, SnowAudio } from '../audio/snowAudio';
+import { isDebug } from '../core/debug';
 import { loadBest, saveBest } from '../core/highScore';
 import { visibleChunks } from '../core/snow/course';
+import { debugLine, FPS_START, stepFps } from '../core/snow/debugStats';
 import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
 import { formatMetres } from '../core/snow/metres';
 import { scoreOf } from '../core/snow/ride';
@@ -9,7 +11,7 @@ import { type ScreenAction, screenFor } from '../core/snow/screens';
 import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
-import { addDistanceHud } from '../ui/snowHud';
+import { addDebugHud, addDistanceHud } from '../ui/snowHud';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
 import { bindSnowKeys } from './snowKeys';
 import { trackTouches } from './snowTouches';
@@ -19,6 +21,7 @@ export type SlopeLoader = () => Promise<{ createSlopeView: typeof createSlopeVie
 export interface SnowSceneData {
   seed?: number;
   loadSlope?: SlopeLoader;
+  pixelRatio?: number;
 }
 
 const SNOW_KEY = 'snow';
@@ -34,6 +37,9 @@ export class SnowScene extends Phaser.Scene {
   private heldKeys: () => { left: boolean; right: boolean } = () => ({ left: false, right: false });
   private seed: number | undefined;
   private loadSlope: SlopeLoader = importSlope;
+  private pixelRatio: number | undefined;
+  private debugHud: Phaser.GameObjects.Text | null = null;
+  private fps = FPS_START;
   private readonly audio = new SnowAudio(PLAYER_PORT);
   private generation = 0;
   private readonly reducedMotion = reducedMotionReader(window);
@@ -45,6 +51,7 @@ export class SnowScene extends Phaser.Scene {
   init(data: SnowSceneData): void {
     this.seed = data.seed;
     this.loadSlope = data.loadSlope ?? importSlope;
+    this.pixelRatio = data.pixelRatio;
   }
 
   create(): void {
@@ -53,6 +60,8 @@ export class SnowScene extends Phaser.Scene {
     this.view = null;
     this.sheet = null;
     this.hud = addDistanceHud(this);
+    this.fps = FPS_START;
+    this.debugHud = isDebug(window.location.search) ? addDebugHud(this) : null;
     const touches = trackTouches(this.game.canvas, (pageX) => this.scale.transformX(pageX));
     this.touchPoints = touches.points;
     this.bindKeys();
@@ -84,6 +93,14 @@ export class SnowScene extends Phaser.Scene {
       { phase, ride, steer, dtMs: delta, still: this.reducedMotion() },
       visibleChunks(ride.seed, ride.z),
     );
+    this.showStats(delta);
+  }
+
+  private showStats(delta: number): void {
+    this.fps = stepFps(this.fps, delta);
+    if (this.debugHud !== null && this.view !== null) {
+      this.debugHud.setText(debugLine(this.fps.fps, this.view.stats()));
+    }
   }
 
   private async mountSlope(generation: number): Promise<void> {
@@ -98,9 +115,14 @@ export class SnowScene extends Phaser.Scene {
     if (!this.isCurrent(generation)) return;
     try {
       if (host === null) throw new Error('the game canvas has no parent element');
-      this.view = slope.createSlopeView(host, this.game.canvas, {
-        onLost: () => this.dispatch({ type: 'lost' }),
-      });
+      this.view = slope.createSlopeView(
+        host,
+        this.game.canvas,
+        {
+          onLost: () => this.dispatch({ type: 'lost' }),
+        },
+        this.pixelRatio,
+      );
     } catch {
       this.dispatch({ type: 'unsupported' });
       return;

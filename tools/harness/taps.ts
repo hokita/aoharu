@@ -28,5 +28,6 @@ export const SCENARIO_TAPS: Partial<Record<ScenarioName, Tap[]>> = {
   status: [STAT_CARD],
   'status-long': [STAT_CARD],
   'snow-run': [SNOW_START_TAP],
+  'snow-run-ratio1': [SNOW_START_TAP],
   'snow-result': [SNOW_START_TAP],
 };

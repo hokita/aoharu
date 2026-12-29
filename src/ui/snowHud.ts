@@ -12,3 +12,12 @@ export function addDistanceHud(scene: Phaser.Scene): Phaser.GameObjects.Text {
     .setDepth(10)
     .setVisible(false);
 }
+
+const DEBUG_Y = HUD_Y + 36;
+
+export function addDebugHud(scene: Phaser.Scene): Phaser.GameObjects.Text {
+  return scene.add
+    .text(WIDTH / 2, DEBUG_Y, '', birdHudStyle(TYPE.caption))
+    .setOrigin(0.5)
+    .setDepth(10);
+}
