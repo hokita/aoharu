@@ -145,6 +145,14 @@ describe('a jump with a spin', () => {
     expect(landed.landed).toEqual({ turns: 2, bonus: 20, t: 4 });
   });
 
+  it('remembers the angle of a landing caught mid-rotation, and nothing after a clean one', () => {
+    const missed = stepRide(aboutToLand(deg(100)), 0, STEP_MS);
+    expect(missed.crashed).toBe(true);
+    expect(missed.missed).toBeCloseTo(deg(100) + SPIN_RATE * (STEP_MS / 1000), 5);
+    expect(stepRide(aboutToLand(deg(-360)), 0, STEP_MS).missed).toBeNull();
+    expect(initialRide(1).missed).toBeNull();
+  });
+
   it('carves on the next step when the side is still held at touchdown', () => {
     const landed = stepRide(aboutToLand(deg(-175)), 1, STEP_MS);
     expect(landed).toMatchObject({ crashed: false, bonus: 10 });

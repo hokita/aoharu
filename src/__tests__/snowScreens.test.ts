@@ -66,6 +66,16 @@ describe('screenFor', () => {
     expect(screenFor(state)?.lines).toEqual(['ベスト 1,580 m']);
   });
 
+  it('names a landing caught mid-spin as the cause, above the breakdown and best', () => {
+    const state = result(434, 1580, false);
+    const missed = { ...state, ride: { ...state.ride, z: 414.9, bonus: 20, missed: 1.75 } };
+    expect(screenFor(missed)?.lines).toEqual([
+      'スピンの とちゅうで ちゃくち',
+      'きょり 414 m ＋ トリック 20 m',
+      'ベスト 1,580 m',
+    ]);
+  });
+
   it('has every glyph the trick readout and breakdown use', () => {
     for (const glyph of '360 +20 m＋きょりトリック') expect(SNOW_GLYPHS).toContain(glyph);
   });

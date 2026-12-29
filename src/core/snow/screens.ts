@@ -24,6 +24,7 @@ const COPY = {
   spinHint: 'ジャンプ中は おして スピン',
   distance: 'きょり',
   tricks: 'トリック',
+  missed: 'スピンの とちゅうで ちゃくち',
   plus: '＋',
   best: 'ベスト',
   start: 'すべる',
@@ -61,11 +62,15 @@ function breakdown(ride: Ride): string[] {
   return [`${distance} ${COPY.plus} ${COPY.tricks} ${formatMetres(ride.bonus)}`];
 }
 
+function cause(ride: Ride): string[] {
+  return ride.missed === null ? [] : [COPY.missed];
+}
+
 function resultScreen(state: SnowFlow): Screen {
   const best = state.newBest || state.best === null ? COPY.newBest : bestLine(state.best);
   return {
     heading: `${formatMetres(state.score)} ${COPY.rode}`,
-    lines: [...breakdown(state.ride), best],
+    lines: [...cause(state.ride), ...breakdown(state.ride), best],
     primary: { label: COPY.again, action: 'start' },
     text: { label: COPY.toMenu, action: 'menu' },
     back: false,

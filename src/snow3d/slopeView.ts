@@ -75,7 +75,7 @@ export function createSlopeView(
         {
           ...next.pose,
           pitch: next.pose.pitch + riderPitch(ride),
-          yaw: next.pose.yaw + riderYaw(ride),
+          yaw: next.pose.yaw + riderYaw(next.viewInput),
         },
         next.clock,
       );

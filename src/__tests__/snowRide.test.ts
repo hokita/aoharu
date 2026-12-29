@@ -25,6 +25,7 @@ describe('initialRide', () => {
       air: null,
       bonus: 0,
       landed: null,
+      missed: null,
     });
   });
 });

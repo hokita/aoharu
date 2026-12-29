@@ -31,6 +31,7 @@ export interface Ride {
   air: Air | null;
   bonus: number;
   landed: Landing | null;
+  missed: number | null;
 }
 
 export function initialRide(seed: number): Ride {
@@ -46,6 +47,7 @@ export function initialRide(seed: number): Ride {
     air: null,
     bonus: 0,
     landed: null,
+    missed: null,
   };
 }
 

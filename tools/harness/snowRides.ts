@@ -28,12 +28,19 @@ function towardKicker(ride: Ride): Steer {
   return ramp.x > ride.x ? 1 : -1;
 }
 
+const HELD_TO_TOUCHDOWN_MS = 5000;
+
+export function missedLandingRide(seed: number): Ride {
+  return kickerRide(seed, HELD_TO_TOUCHDOWN_MS, HELD_TO_TOUCHDOWN_MS);
+}
+
 export function kickerRide(seed: number, sinceTakeoffMs: number, spinHoldMs = 0): Ride {
   const path: Ride[] = [initialRide(seed)];
   let takeoff = -1;
   const wanted = () => takeoff + Math.round(sinceTakeoffMs / STEP_MS);
   while (takeoff < 0 || path.length <= wanted()) {
     const last = path[path.length - 1];
+    if (last.missed !== null) return last;
     if (last.crashed || last.t * 1000 > GIVE_UP_MS) {
       throw new Error(`seed ${seed} does not reach ${sinceTakeoffMs} ms from its first takeoff`);
     }

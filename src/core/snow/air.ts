@@ -24,6 +24,7 @@ interface Flying {
   crashed: boolean;
   bonus: number;
   landed: Landing | null;
+  missed: number | null;
 }
 
 export function leavesLip(ramp: Ramp, fromZ: number, x: number, z: number): boolean {
@@ -40,7 +41,7 @@ export function dropOff<R extends Flying>(ride: R): R {
 
 function touchdown<R extends Flying>(ride: R, spin: number): R {
   const grounded = { ...ride, y: 0, air: null };
-  if (!landsClean(spin)) return { ...grounded, crashed: true };
+  if (!landsClean(spin)) return { ...grounded, crashed: true, missed: spin };
   const turns = halfTurns(spin);
   const bonus = trickBonus(turns);
   return { ...grounded, bonus: ride.bonus + bonus, landed: { turns, bonus, t: ride.t } };

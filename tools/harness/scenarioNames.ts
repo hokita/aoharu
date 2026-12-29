@@ -44,6 +44,8 @@ const SCREEN_SCENARIOS = [
   'snow-spin-safe',
   'snow-landed',
   'snow-result-tricks',
+  'snow-missed',
+  'snow-result-missed',
   'snow-rider-idle',
   'snow-rider-carve-right',
   'snow-rider-carve-left',

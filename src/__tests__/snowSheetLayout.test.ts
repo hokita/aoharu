@@ -19,7 +19,7 @@ const result: Screen = {
   back: false,
 };
 const titleWithBest: Screen = { ...title, lines: ['a', 'b', 'c', 'd'] };
-const resultWithTricks: Screen = { ...result, lines: ['a', 'b'] };
+const resultWithTricks: Screen = { ...result, lines: ['a', 'b', 'c'] };
 const loading: Screen = { heading: 'よみこみ中…', lines: [], back: true };
 
 describe('snowSheetLayout', () => {

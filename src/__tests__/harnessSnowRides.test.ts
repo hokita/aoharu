@@ -3,6 +3,7 @@ import {
   AIR_SHOT_MS,
   kickerRide,
   LANDED_SHOT_MS,
+  missedLandingRide,
   RAMP_SHOT_MS,
   SPIN_HOLD_MS,
   SPIN_SAFE_SHOT_MS,
@@ -47,6 +48,12 @@ describe('harness spin rides', () => {
     expect(trickReadout(spun(SPIN_SHOT_MS))).toEqual({ text: '360', tone: 'turning' });
     expect(trickReadout(spun(SPIN_SAFE_SHOT_MS))).toEqual({ text: '360', tone: 'safe' });
     expect(trickReadout(spun(LANDED_SHOT_MS))).toEqual({ text: '360 +20 m', tone: 'landed' });
+  });
+
+  it('ends the missed-landing shot on a landing caught mid-spin', () => {
+    const ride = missedLandingRide(SNOW_SEEDS.jumps);
+    expect(ride).toMatchObject({ crashed: true, air: null });
+    expect(ride.missed).not.toBeNull();
   });
 
   it('keeps the plain air shot straight', () => {

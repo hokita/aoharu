@@ -45,11 +45,21 @@ describe('shadowUnder', () => {
 });
 
 describe('riderYaw', () => {
+  const missed: Ride = { ...grounded, crashed: true, missed: 1.75 };
+
+  it('keeps the board at the angle of a missed landing through the crash tumble', () => {
+    expect(riderYaw({ phase: 'riding', ride: missed, crashMs: 0 })).toBe(1.75);
+    expect(riderYaw({ phase: 'result', ride: missed, crashMs: 1399 })).toBe(1.75);
+  });
+
+  it('faces the camera in the result portrait after a missed landing', () => {
+    expect(riderYaw({ phase: 'result', ride: missed, crashMs: 1400 })).toBe(0);
+  });
+
   it('turns the rider with the spin and faces downhill on the ground', () => {
-    expect(riderYaw(grounded)).toBe(0);
-    expect(
-      riderYaw({ ...airborne(1, 0), air: { vy: 0, spin: -2, armed: true, launched: true } }),
-    ).toBe(-2);
+    expect(riderYaw({ phase: 'riding', ride: grounded, crashMs: null })).toBe(0);
+    const spinning = { ...airborne(1, 0), air: { vy: 0, spin: -2, armed: true, launched: true } };
+    expect(riderYaw({ phase: 'riding', ride: spinning, crashMs: null })).toBe(-2);
   });
 });
 

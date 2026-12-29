@@ -11,6 +11,7 @@ import {
   AIR_SHOT_MS,
   kickerRide,
   LANDED_SHOT_MS,
+  missedLandingRide,
   RAMP_SHOT_MS,
   SPIN_HOLD_MS,
   SPIN_SAFE_SHOT_MS,
@@ -42,6 +43,7 @@ export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
 const spun = (ms: number) => kickerRide(SNOW_SEEDS.jumps, ms, SPIN_HOLD_MS);
 const endedAfterTrick = { ...spun(LANDED_SHOT_MS), crashed: true };
 const PREVIOUS_BEST = 1580;
+const missedLanding = missedLandingRide(SNOW_SEEDS.jumps);
 
 export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
   'snow-ramp': { ride: kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS) },
@@ -49,6 +51,17 @@ export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
   'snow-spin': { ride: spun(SPIN_SHOT_MS) },
   'snow-spin-safe': { ride: spun(SPIN_SAFE_SHOT_MS) },
   'snow-landed': { ride: spun(LANDED_SHOT_MS) },
+  'snow-missed': { ride: missedLanding },
+  'snow-result-missed': {
+    ride: missedLanding,
+    sheet: {
+      phase: 'result',
+      ride: missedLanding,
+      best: PREVIOUS_BEST,
+      score: scoreOf(missedLanding),
+      newBest: false,
+    },
+  },
   'snow-result-tricks': {
     ride: endedAfterTrick,
     sheet: {
