@@ -8,6 +8,8 @@ import { SURFACES } from './sheet/surface';
 import { sheetText } from './sheet/text';
 import { TYPE } from './typeScale';
 
+export const SNOW_BOARD_LOOK = { format: formatMetres, empty: SURFACES.glass.mute } as const;
+
 interface StatusLine {
   setText(text: string): unknown;
   setVisible(visible: boolean): unknown;
@@ -52,7 +54,7 @@ export function addSnowBoard(scene: Phaser.Scene, sheet: Sheet, rowYs: number[])
   const texts = [...rows.names, ...rows.scores, status];
   sheet.container.add(texts);
   return {
-    view: snowBoardView(new RankingList(rows.names, rows.scores, formatMetres), status),
+    view: snowBoardView(new RankingList(rows.names, rows.scores, SNOW_BOARD_LOOK), status),
     texts,
   };
 }

@@ -14,12 +14,23 @@ interface RankingText {
   setVisible(visible: boolean): RankingText;
 }
 
+export interface RankingLook {
+  format?: (score: number) => string;
+  empty?: string;
+}
+
 export class RankingList<T extends RankingText = RankingText> {
+  private readonly format: (score: number) => string;
+  private readonly empty: string;
+
   constructor(
     private readonly names: T[],
     private readonly scores: T[],
-    private readonly format: (score: number) => string = String,
-  ) {}
+    look: RankingLook = {},
+  ) {
+    this.format = look.format ?? String;
+    this.empty = look.empty ?? RANKING_COLORS.empty;
+  }
 
   get texts(): T[] {
     return [...this.names, ...this.scores];
@@ -27,7 +38,7 @@ export class RankingList<T extends RankingText = RankingText> {
 
   placeholder(): void {
     this.names.forEach((_, row) => {
-      this.paint(row, `${row + 1}  ${LOADING_MARK}`, '', RANKING_COLORS.empty);
+      this.paint(row, `${row + 1}  ${LOADING_MARK}`, '', this.empty);
     });
     this.show();
   }
@@ -40,7 +51,7 @@ export class RankingList<T extends RankingText = RankingText> {
     this.names.forEach((_, row) => {
       const entry = entries[row];
       if (entry === undefined) {
-        this.paint(row, `${row + 1}  ${EMPTY_MARK}`, '', RANKING_COLORS.empty);
+        this.paint(row, `${row + 1}  ${EMPTY_MARK}`, '', this.empty);
         return;
       }
       const color = row === mine ? RANKING_COLORS.mine : RANKING_COLORS.entry;
