@@ -30,6 +30,7 @@ export class SnowAudio {
 
   phaseChanged(before: SnowFlow, after: SnowFlow): void {
     if (after.phase !== 'riding') this.port.setHiss(0);
+    if (after.phase === 'riding' && before.phase === 'result') this.cut();
     const cues = snowCues(before, after);
     if (cues.length === 0) return;
     const epoch = this.epoch;
@@ -44,6 +45,10 @@ export class SnowAudio {
   }
 
   shutdown(): void {
+    this.cut();
+  }
+
+  private cut(): void {
     this.epoch += 1;
     this.port.stop();
   }

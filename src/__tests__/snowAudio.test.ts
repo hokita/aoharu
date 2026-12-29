@@ -57,6 +57,19 @@ describe('SnowAudio', () => {
     expect(fake.calls.filter((call) => call === 'unlock')).toHaveLength(2);
   });
 
+  it('cuts the scheduled fanfare when a quick retry starts the next run', async () => {
+    const fake = fakePort();
+    const audio = new SnowAudio(fake.port);
+    audio.phaseChanged(at('riding'), at('result', { newBest: true }));
+    await settle();
+    audio.action('start');
+    audio.phaseChanged(at('result'), at('riding'));
+    fake.unlocked();
+    await settle();
+    expect(fake.calls).toEqual(['play', 'play', 'unlock', 'stop', 'play']);
+    expect(fake.played.at(-1)).toEqual(START);
+  });
+
   it('drops cues still waiting when the scene shuts down', async () => {
     const fake = fakePort();
     const audio = new SnowAudio(fake.port);
