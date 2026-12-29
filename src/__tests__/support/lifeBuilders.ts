@@ -111,6 +111,17 @@ function fakeShowable() {
   };
 }
 
+function fakeMovable() {
+  return {
+    ...fakeShowable(),
+    y: 0,
+    setY(y: number) {
+      this.y = y;
+      return this;
+    },
+  };
+}
+
 function fakeSpinner() {
   return {
     ...fakeShowable(),
@@ -144,7 +155,8 @@ export function fakeEventParts() {
     icon: fakeIcon(),
     band: fakeIcon(),
     label: fakeText(),
-    stressNote: fakeShowable(),
+    line: fakeText(),
+    stressNote: fakeMovable(),
     statCells: Array.from({ length: 6 }, () => ({ value: fakeText(), delta: fakeText() })),
     others: fakeText(),
     next: {

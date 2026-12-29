@@ -1,5 +1,11 @@
 import { type LifeState, revealStep, STAGES, type TurnLog } from '@aoharu/life-core';
-import { dealtTier, eventButton, luckDowngraded, type TapPhase } from '../../lifeEvent';
+import {
+  dealtTier,
+  eventButton,
+  luckDowngraded,
+  partnerLine,
+  type TapPhase,
+} from '../../lifeEvent';
 import { PLAYER_TEXT_CSS } from '../../playerColors';
 import type { EventPanel } from '../panels/event';
 import { mayPlay, myIndex, type PlayGate, seatOf } from './lifeTable';
@@ -25,6 +31,7 @@ export class EventReveal {
       tier: dealtTier(log, square),
       stressNote: luckDowngraded(log, square),
       label: log.event?.label ?? '',
+      line: partnerLine(log),
     });
     this.event.showStats(state.players[log.player].stats, log.event ?? null);
     this.phase(log);

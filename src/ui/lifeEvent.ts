@@ -7,7 +7,7 @@ import type {
   Tier,
   TurnLog,
 } from '@aoharu/life-core';
-import { romanceMoment, STAT_KEYS, STAT_LABELS } from '@aoharu/life-core';
+import { romanceLine, romanceMoment, STAT_KEYS, STAT_LABELS } from '@aoharu/life-core';
 import { BABY, TIER_STINGER, WEDDING } from '../audio/lifeSfx';
 import type { ToneSpec } from '../audio/sfx';
 
@@ -28,6 +28,11 @@ export function othersLine(event: LifeEvent | null): string | null {
     return delta === undefined ? [] : [`${STAT_LABELS[key]} ${signed(delta)}`];
   });
   return parts.length === 0 ? null : `みんな ${parts.join('  ')}`;
+}
+
+export function partnerLine(log: Pick<TurnLog, 'event' | 'partnerName'>): string | null {
+  if (log.event === null || log.partnerName === undefined) return null;
+  return romanceLine(log.event.label, log.partnerName);
 }
 
 export interface EventButton {

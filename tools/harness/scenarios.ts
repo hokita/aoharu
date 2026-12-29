@@ -11,6 +11,7 @@ import {
   type LifeState,
   mustChoose,
   mustExam,
+  PARTNER_NAMES,
   type Room,
   revealStep,
   START_STATS,
@@ -55,8 +56,8 @@ function settle(room: Room): Room {
   return settled;
 }
 
-function spin(room: Room, roll: number, draw: number): Room {
-  return applySpin(room, { type: 'spin', roll, draw, nameDraw: 0 });
+function spin(room: Room, roll: number, draw: number, nameDraw = 0): Room {
+  return applySpin(room, { type: 'spin', roll, draw, nameDraw });
 }
 
 function firstChoosableJob(state: LifeState): string {
@@ -108,6 +109,42 @@ function revealingEvent(): Room {
     }
   }
   throw new Error('no spin from the mid-game room lands on an event');
+}
+
+const FIRST_LOVE = { roll: 2, draw: 0.99 };
+const FIRST_BREAK = { roll: 4, draw: 0.99 };
+const QUIET_TURN = { roll: 1, draw: 0.5 };
+const PARTNER = 'みずき';
+
+function drawFor(name: string): number {
+  const playerNames = PLAYERS.map((player) => player.name);
+  const free = PARTNER_NAMES.filter((candidate) => !playerNames.includes(candidate));
+  return (free.indexOf(name) + 0.5) / free.length;
+}
+
+function fallInLove(room: Room): Room {
+  return spin(room, FIRST_LOVE.roll, FIRST_LOVE.draw, drawFor(PARTNER));
+}
+
+function quietTurns(room: Room, turns: number): Room {
+  let played = room;
+  for (let turn = 0; turn < turns; turn++) {
+    played = settle(spin(played, QUIET_TURN.roll, QUIET_TURN.draw));
+  }
+  return played;
+}
+
+function myRomance(): Room {
+  return fallInLove(startMatch(seated(PLAYERS.length)));
+}
+
+function watchedRomance(): Room {
+  return fallInLove(quietTurns(startMatch(seated(PLAYERS.length)), 1));
+}
+
+function breakingUp(): Room {
+  const inLove = settle(myRomance());
+  return spin(quietTurns(inLove, PLAYERS.length - 1), FIRST_BREAK.roll, FIRST_BREAK.draw);
 }
 
 const HELD_CARDS = ['boots', 'mischief'];
@@ -197,6 +234,9 @@ const BUILDERS: Record<RoomScenario, () => Room> = {
   room: () => seated(3),
   game: midGame,
   event: revealingEvent,
+  romance: myRomance,
+  'romance-watch': watchedRomance,
+  breakup: breakingUp,
   result: () => playToEnd(startMatch(seated(PLAYERS.length))),
   job: () => untilMyTurnTo(mustChoose),
   exam: () => untilMyTurnTo(mustExam),

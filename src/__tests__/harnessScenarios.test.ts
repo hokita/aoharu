@@ -55,6 +55,26 @@ describe('scenarioRoom', () => {
     expect(room.state?.last && revealStep(room.state.last)).toBe(2);
   });
 
+  it('reveals my first romance with a named partner', () => {
+    const last = scenarioRoom('romance').state?.last;
+    expect(last).toMatchObject({ player: 0, partnerName: 'みずき', step: 0 });
+    expect(last?.event?.label).toBe('初めての恋人');
+  });
+
+  it("reveals another player's first romance to the harness player", () => {
+    const last = scenarioRoom('romance-watch').state?.last;
+    expect(last).toMatchObject({ player: 1, step: 0 });
+    expect(last?.event?.label).toBe('初めての恋人');
+    expect(last?.partnerName).toBeDefined();
+  });
+
+  it('reveals a break-up that still names who left', () => {
+    const state = scenarioRoom('breakup').state;
+    expect(state?.last).toMatchObject({ player: 0, partnerName: 'みずき', step: 0 });
+    expect(state?.last?.event?.label).toBe('初恋やぶれる');
+    expect(state?.players[0].partnerName).toBeNull();
+  });
+
   it('stops on an event card that is still being revealed', () => {
     const last = scenarioRoom('event').state?.last;
     expect(last?.event).not.toBeNull();

@@ -1,7 +1,32 @@
 import type { LifeEvent } from '@aoharu/life-core';
 import { parseEvent } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { boardButtons, eventButton, othersLine, RETRY_LABEL } from '../ui/lifeEvent';
+import { boardButtons, eventButton, othersLine, partnerLine, RETRY_LABEL } from '../ui/lifeEvent';
+
+describe('partnerLine', () => {
+  const romance = { label: '初めての恋人', effects: { beauty: 40 } };
+
+  it('reads the romance event with the logged partner name', () => {
+    expect(partnerLine({ event: romance, partnerName: 'みずき' })).toBe('みずき と つきあうことに');
+  });
+
+  it('is null when the log names no partner', () => {
+    expect(partnerLine({ event: romance })).toBeNull();
+  });
+
+  it('is null for an event that is not romance', () => {
+    expect(
+      partnerLine({
+        event: { label: 'おこづかい', effects: { money: 30 } },
+        partnerName: 'みずき',
+      }),
+    ).toBeNull();
+  });
+
+  it('is null for a turn with no event', () => {
+    expect(partnerLine({ event: null, partnerName: 'みずき' })).toBeNull();
+  });
+});
 
 describe('othersLine', () => {
   it('is null for no event, and for an event that touches nobody else', () => {
