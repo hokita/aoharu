@@ -5,18 +5,18 @@ import { initialRide } from '../core/snow/ride';
 import { RESULT_AFTER_CRASH_MS } from '../core/snow/riderPose';
 import { HALF_WIDTH, TREE_R, VIEW_AHEAD } from '../core/snow/tuning';
 import {
-  approachView,
   type CameraView,
   chaseCamera,
   portraitCamera,
   RIDER_SCALE,
   shownObstacles,
+  stepCamera,
   VIEW_BEHIND,
-  viewFor,
   wallTrees,
 } from '../snow3d/slopeLayout';
 
 const RIDER_HEIGHT = 1.75;
+const FRAME_MS = 1000 / 60;
 const SHEET_TOP_NDC = 1 - 2 * (560 / 912);
 
 function screenY(view: CameraView, point: [number, number, number]): number {
@@ -44,37 +44,40 @@ describe('portraitCamera', () => {
   });
 });
 
-describe('viewFor', () => {
+describe('stepCamera on its first frame', () => {
   const ride = { ...initialRide(1), z: 40 };
   const crashed = { ...ride, crashed: true };
 
   it('uses the portrait on the title and the chase camera while riding', () => {
-    expect(viewFor({ phase: 'title', ride, crashMs: null })).toEqual(portraitCamera(ride));
-    expect(viewFor({ phase: 'riding', ride, crashMs: null })).toEqual(chaseCamera(ride));
-    expect(viewFor({ phase: 'paused', ride, crashMs: null })).toEqual(chaseCamera(ride));
+    expect(stepCamera(null, { phase: 'title', ride, crashMs: null }, FRAME_MS).view).toEqual(
+      portraitCamera(ride),
+    );
+    expect(stepCamera(null, { phase: 'riding', ride, crashMs: null }, FRAME_MS).view).toEqual(
+      chaseCamera(ride),
+    );
+    expect(stepCamera(null, { phase: 'paused', ride, crashMs: null }, FRAME_MS).view).toEqual(
+      chaseCamera(ride),
+    );
   });
 
   it('keeps the chase camera through the crash, then turns to the portrait', () => {
     const during = { phase: 'result' as const, ride: crashed, crashMs: RESULT_AFTER_CRASH_MS - 1 };
-    expect(viewFor(during)).toEqual(chaseCamera(crashed));
-    expect(viewFor({ ...during, crashMs: RESULT_AFTER_CRASH_MS })).toEqual(portraitCamera(crashed));
+    expect(stepCamera(null, during, FRAME_MS).view).toEqual(chaseCamera(crashed));
+    expect(stepCamera(null, { ...during, crashMs: RESULT_AFTER_CRASH_MS }, FRAME_MS).view).toEqual(
+      portraitCamera(crashed),
+    );
   });
 });
 
-describe('approachView', () => {
-  const from = chaseCamera(initialRide(1));
-  const to = portraitCamera(initialRide(1));
-
-  it('eases part of the way in one frame', () => {
-    const next = approachView(from, to, 16);
-    expect(next.position[0]).toBeGreaterThan(from.position[0]);
-    expect(next.position[0]).toBeLessThan(to.position[0]);
-  });
-
-  it('arrives after a long frame', () => {
-    expect(approachView(from, to, 5000)).toEqual(to);
-  });
-});
+function ridingFor(ms: number, v: number) {
+  let ride = { ...initialRide(1), v, z: 50 };
+  let camera = stepCamera(null, { phase: 'riding', ride, crashMs: null }, FRAME_MS);
+  for (let t = 0; t < ms; t += FRAME_MS) {
+    ride = { ...ride, z: ride.z + (v * FRAME_MS) / 1000 };
+    camera = stepCamera(camera.chase, { phase: 'riding', ride, crashMs: null }, FRAME_MS);
+  }
+  return { ride, view: camera.view };
+}
 
 describe('chaseCamera', () => {
   it('sits 5.6 m up and 8.2 m behind the rider, looking 11 m ahead', () => {
@@ -102,6 +105,32 @@ describe('wallTrees', () => {
     const before = new Set(wallTrees(250).map(key));
     const shared = wallTrees(251.3).filter((tree) => before.has(key(tree)));
     expect(shared.length).toBeGreaterThan(wallTrees(250).length - 6);
+  });
+});
+
+describe('stepCamera', () => {
+  it('keeps the chase camera 8.2 m behind her at the start speed', () => {
+    const { ride, view } = ridingFor(2000, 10);
+    expect(view).toEqual(chaseCamera(ride));
+    expect(-ride.z - view.position[2]).toBeCloseTo(-8.2);
+  });
+
+  it('keeps the chase camera 8.2 m behind her at top speed', () => {
+    const { ride, view } = ridingFor(2000, 24);
+    expect(view).toEqual(chaseCamera(ride));
+    expect(-ride.z - view.position[2]).toBeCloseTo(-8.2);
+  });
+
+  it('turns from the portrait to the chase camera in 0.4 s at 60 fps', () => {
+    const ride = { ...initialRide(1), z: 40 };
+    let camera = stepCamera(null, { phase: 'title', ride, crashMs: null }, FRAME_MS);
+    expect(camera.view).toEqual(portraitCamera(ride));
+    const riding = { phase: 'riding' as const, ride, crashMs: null };
+    for (let frame = 0; frame < 12; frame++) camera = stepCamera(camera.chase, riding, FRAME_MS);
+    expect(camera.view).not.toEqual(chaseCamera(ride));
+    expect(camera.view).not.toEqual(portraitCamera(ride));
+    for (let frame = 0; frame < 12; frame++) camera = stepCamera(camera.chase, riding, FRAME_MS);
+    expect(camera.view).toEqual(chaseCamera(ride));
   });
 });
 

@@ -10,14 +10,7 @@ import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
-import {
-  approachView,
-  type CameraView,
-  RIDER_SCALE,
-  shownObstacles,
-  viewFor,
-  wallTrees,
-} from './slopeLayout';
+import { type CameraView, RIDER_SCALE, shownObstacles, stepCamera, wallTrees } from './slopeLayout';
 import {
   createForest,
   createGround,
@@ -59,7 +52,7 @@ export function createSlopeView(
   scene.add(ground, forest.foliage, forest.trunks, forest.rocks, rider.group);
   let clock = RIDER_CLOCK_START;
   let pose: PoseTarget | null = null;
-  let view: CameraView | null = null;
+  let chase: number | null = null;
   let tMs = 0;
 
   const fitToCanvas = () => {
@@ -90,9 +83,9 @@ export function createSlopeView(
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
       const viewInput = { phase, ride, crashMs: clock.crashMs };
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], viewInput));
-      const wanted = viewFor(viewInput);
-      view = view === null ? wanted : approachView(view, wanted, dtMs);
-      aim(view);
+      const shot = stepCamera(chase, viewInput, dtMs);
+      chase = shot.chase;
+      aim(shot.view);
       renderer.render(scene, camera);
     },
     dispose() {

@@ -20,7 +20,7 @@ const LOOK_AHEAD = 11;
 const PORTRAIT_FOV = 40;
 const PORTRAIT_EYE: Vec3 = [4.6, 1.7, 5.0];
 const PORTRAIT_AIM: Vec3 = [-0.3, 0.35, -0.3];
-const VIEW_EASE_MS = 400;
+const VIEW_TURN_MS = 400;
 const SIGHTLINE_MARGIN = 1;
 const WALL_SPACING = 2.5;
 const WALL_ROWS: readonly number[] = [HALF_WIDTH + 0.9, HALF_WIDTH + 2.4];
@@ -53,10 +53,6 @@ function chasing({ phase, ride, crashMs }: ViewInput): boolean {
   return ride.crashed && (crashMs ?? 0) < RESULT_AFTER_CRASH_MS;
 }
 
-export function viewFor(input: ViewInput): CameraView {
-  return chasing(input) ? chaseCamera(input.ride) : portraitCamera(input.ride);
-}
-
 function distanceToSegment(x: number, z: number, from: Vec3, to: Vec3): number {
   const dx = to[0] - from[0];
   const dz = to[2] - from[2];
@@ -76,13 +72,29 @@ export function shownObstacles(
   );
 }
 
-export function approachView(current: CameraView, target: CameraView, dtMs: number): CameraView {
-  const k = Math.min(1, Math.max(dtMs, 0) / VIEW_EASE_MS);
-  if (k === 1) return target;
+function blendViews(from: CameraView, to: CameraView, k: number): CameraView {
   return {
-    position: lerp(current.position, target.position, k),
-    target: lerp(current.target, target.target, k),
-    fov: current.fov + (target.fov - current.fov) * k,
+    position: lerp(from.position, to.position, k),
+    target: lerp(from.target, to.target, k),
+    fov: from.fov + (to.fov - from.fov) * k,
+  };
+}
+
+const smoothstep = (k: number) => k * k * (3 - 2 * k);
+
+export function stepCamera(
+  chase: number | null,
+  input: ViewInput,
+  dtMs: number,
+): { chase: number; view: CameraView } {
+  const goal = chasing(input) ? 1 : 0;
+  const step = Math.max(dtMs, 0) / VIEW_TURN_MS;
+  const next = chase === null ? goal : chase + Math.max(-step, Math.min(step, goal - chase));
+  if (next === 1) return { chase: next, view: chaseCamera(input.ride) };
+  if (next === 0) return { chase: next, view: portraitCamera(input.ride) };
+  return {
+    chase: next,
+    view: blendViews(portraitCamera(input.ride), chaseCamera(input.ride), smoothstep(next)),
   };
 }
 
