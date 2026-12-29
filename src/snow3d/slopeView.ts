@@ -1,6 +1,7 @@
 import type { Scene } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
+import type { Ride } from '../core/snow/ride';
 import { type BoardTrack, boardOnSnow, createBoardTrack } from './boardTrack';
 import { createSpray, placeSpray } from './effects';
 import { lookFor } from './look';
@@ -53,6 +54,11 @@ export function buildSlopeWorld(search: string): SlopeWorld {
   return { scene, ground, track, forest };
 }
 
+export function followRide(world: SlopeWorld, ride: Ride): void {
+  world.ground.follow(ride.z);
+  world.track?.update({ x: ride.x, z: ride.z, grounded: boardOnSnow(ride) });
+}
+
 export function createSlopeView(
   host: HTMLElement,
   phaserCanvas: HTMLCanvasElement,
@@ -61,7 +67,8 @@ export function createSlopeView(
   search: string,
 ): SlopeView {
   const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
-  const { scene, ground, track, forest } = buildSlopeWorld(search);
+  const world = buildSlopeWorld(search);
+  const { scene, ground, forest } = world;
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
@@ -85,8 +92,7 @@ export function createSlopeView(
       rider.dropShadow(shadowUnder(ride));
       rider.group.position.set(ride.x, ride.y, -ride.z);
       placeRamps(ramps, visibleRamps(ride.seed, ride.z));
-      ground.follow(ride.z);
-      track?.update({ x: ride.x, z: ride.z, grounded: boardOnSnow(ride) });
+      followRide(world, ride);
       placeForest(
         forest,
         shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput),

@@ -110,3 +110,57 @@ describe('the banked snow under the wall trees', () => {
     expect(snowHeightAt(ground, HALF_WIDTH + 0.1)).toBe(0);
   });
 });
+
+describe('the snow ground without ?debug=true', () => {
+  it('is main’s flat untextured plane', () => {
+    const ground = createSnowGround('current');
+    const { material } = ground.mesh;
+    expect(material instanceof MeshLambertMaterial ? material.map : 'not lambert').toBeNull();
+    const position = ground.mesh.geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i++) expect(position.getY(i)).toBeCloseTo(0, 9);
+  });
+});
+
+describe('the snow texture while riding', () => {
+  function textureAt(ground: ReturnType<typeof createSnowGround>, worldZ: number): number {
+    ground.mesh.updateMatrixWorld();
+    const [hit] = new Raycaster(new Vector3(2, 10, worldZ), new Vector3(0, -1, 0)).intersectObject(
+      ground.mesh,
+    );
+    const { material } = ground.mesh;
+    const map = material instanceof MeshLambertMaterial ? material.map : null;
+    if (hit?.uv === undefined || map === null) throw new Error('no textured snow under the point');
+    const v = hit.uv.y * map.repeat.y + map.offset.y;
+    return v - Math.floor(v);
+  }
+
+  it('stays fixed to the slope as the rider moves down it', () => {
+    const ground = createSnowGround('stage1');
+    ground.follow(860);
+    const before = textureAt(ground, -900);
+    for (const z of [861.3, 865.7, 890]) {
+      ground.follow(z);
+      const drift = Math.abs(textureAt(ground, -900) - before);
+      expect(Math.min(drift, 1 - drift)).toBeLessThan(1e-3);
+    }
+  });
+});
+
+function rowStep(pixels: Uint8Array, top: number, bottom: number): number {
+  let sum = 0;
+  for (let column = 0; column < SNOW_TEXTURE_SIZE; column++) {
+    const a = pixel(pixels, column, top);
+    const b = pixel(pixels, column, bottom);
+    sum += a.reduce((total, value, k) => total + Math.abs(value - b[k]), 0);
+  }
+  return sum / SNOW_TEXTURE_SIZE;
+}
+
+describe('snowPixels along the slope', () => {
+  it('tiles without a seam where the last row meets the first', () => {
+    const pixels = snowPixels();
+    const last = SNOW_TEXTURE_SIZE - 1;
+    const middle = SNOW_TEXTURE_SIZE / 2;
+    expect(rowStep(pixels, last, 0)).toBeLessThan(rowStep(pixels, middle, middle + 1) * 1.5);
+  });
+});

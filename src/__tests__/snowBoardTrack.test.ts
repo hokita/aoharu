@@ -99,3 +99,21 @@ describe('boardOnSnow', () => {
     expect(boardOnSnow({ ...riding, crashed: true })).toBe(false);
   });
 });
+
+describe('the board track on the snow', () => {
+  it('is a faint 26 cm groove lying on the snow', () => {
+    const track = createBoardTrack();
+    for (let z = 0; z <= 3; z += 0.1) track.update({ x: 0, z, grounded: true });
+    const position = track.mesh.geometry.getAttribute('position');
+    const head = [0, 1].map((corner) => position.getX(corner));
+    expect(Math.abs(head[0] - head[1])).toBeCloseTo(0.26, 3);
+    const drawn = track.mesh.geometry.drawRange.count / 6;
+    for (let corner = 0; corner < drawn * 4; corner++)
+      expect(position.getY(corner)).toBeCloseTo(0.015, 6);
+    const { material } = track.mesh;
+    expect(Array.isArray(material) ? null : [material.transparent, material.opacity]).toEqual([
+      true,
+      0.55,
+    ]);
+  });
+});
