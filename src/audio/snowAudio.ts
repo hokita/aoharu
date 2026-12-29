@@ -1,4 +1,5 @@
 import type { SnowFlow } from '../core/snow/flow';
+import type { ScreenAction } from '../core/snow/screens';
 import { playSfx, setHiss, stopSfx, unlockAudio } from './player';
 import type { ToneSpec } from './sfx';
 import { carveHiss, snowCues } from './snowSfx';
@@ -11,25 +12,31 @@ export interface AudioPort {
 }
 
 export const PLAYER_PORT: AudioPort = {
-  unlock: () => {
-    unlockAudio();
-    return Promise.resolve();
-  },
+  unlock: unlockAudio,
   play: playSfx,
   setHiss,
   stop: stopSfx,
 };
 
 export class SnowAudio {
+  private ready: Promise<void> = Promise.resolve();
+  private epoch = 0;
+
   constructor(private readonly port: AudioPort) {}
 
-  gesture(): void {
-    void this.port.unlock();
+  action(action: ScreenAction): void {
+    if (action === 'start' || action === 'resume') this.ready = this.port.unlock();
   }
 
   phaseChanged(before: SnowFlow, after: SnowFlow): void {
     if (after.phase !== 'riding') this.port.setHiss(0);
-    for (const cue of snowCues(before, after)) this.port.play(cue);
+    const cues = snowCues(before, after);
+    if (cues.length === 0) return;
+    const epoch = this.epoch;
+    void this.ready.then(() => {
+      if (epoch !== this.epoch) return;
+      for (const cue of cues) this.port.play(cue);
+    });
   }
 
   frame(state: SnowFlow): void {
@@ -37,6 +44,7 @@ export class SnowAudio {
   }
 
   shutdown(): void {
+    this.epoch += 1;
     this.port.stop();
   }
 }

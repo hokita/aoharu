@@ -133,6 +133,7 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private act(action: ScreenAction): void {
+    this.audio.action(action);
     if (action === 'start') this.start();
     else if (action === 'resume') this.dispatch({ type: 'resume' });
     else if (action === 'reload') window.location.reload();
@@ -140,7 +141,6 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private start(): void {
-    this.audio.gesture();
     this.hud.setText(formatMetres(0));
     this.dispatch({ type: 'start', seed: this.seed ?? Math.floor(Math.random() * SEED_RANGE) });
   }

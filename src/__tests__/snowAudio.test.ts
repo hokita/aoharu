@@ -35,14 +35,37 @@ const at = (phase: SnowFlow['phase'], extra: Partial<SnowFlow> = {}): SnowFlow =
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('SnowAudio', () => {
-  it('plays the start cue when a run begins', async () => {
+  it('waits for the context to resume before playing the start cue', async () => {
     const fake = fakePort();
     const audio = new SnowAudio(fake.port);
-    audio.gesture();
+    audio.action('start');
     audio.phaseChanged(at('title'), at('riding'));
     await settle();
     expect(fake.calls[0]).toBe('unlock');
+    expect(fake.played).toEqual([]);
+    fake.unlocked();
+    await settle();
     expect(fake.played).toEqual([START]);
+  });
+
+  it('resumes the context again when a paused run resumes', () => {
+    const fake = fakePort();
+    const audio = new SnowAudio(fake.port);
+    audio.action('start');
+    audio.action('resume');
+    audio.action('menu');
+    expect(fake.calls.filter((call) => call === 'unlock')).toHaveLength(2);
+  });
+
+  it('drops cues still waiting when the scene shuts down', async () => {
+    const fake = fakePort();
+    const audio = new SnowAudio(fake.port);
+    audio.action('start');
+    audio.phaseChanged(at('title'), at('riding'));
+    audio.shutdown();
+    fake.unlocked();
+    await settle();
+    expect(fake.played).toEqual([]);
   });
 
   it('stops every sound when the scene shuts down', () => {

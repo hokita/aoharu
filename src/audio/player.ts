@@ -11,10 +11,12 @@ const HISS_SMOOTHING_S = 0.05;
 
 let ctx: AudioContext | null = null;
 
-export function unlockAudio(): void {
-  if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return;
+export function unlockAudio(): Promise<void> {
+  if (typeof window === 'undefined' || typeof AudioContext === 'undefined')
+    return Promise.resolve();
   ctx ??= new AudioContext();
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'running') return Promise.resolve();
+  return ctx.resume().catch(() => undefined);
 }
 
 export function audioReady(): boolean {

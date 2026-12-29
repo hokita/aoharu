@@ -35,7 +35,7 @@ let playSfx: (tones: ToneSpec[]) => void;
 let startBgm: (loop?: Melody) => void;
 let stopBgm: () => void;
 let stopSfx: () => void;
-let unlockAudio: () => void;
+let unlockAudio: () => Promise<void>;
 let setHiss: (level: number) => void;
 let audioReady: () => boolean;
 
@@ -123,6 +123,16 @@ describe('before a gesture', () => {
 
     unlockAudio();
 
+    expect(audioReady()).toBe(true);
+  });
+
+  it('resumes a context the system interrupted, and settles once it runs', async () => {
+    await unlockAudio();
+    const ac = FakeAudioContext.last;
+    if (ac === null) throw new Error('no AudioContext was built');
+    ac.state = 'interrupted';
+    expect(audioReady()).toBe(false);
+    await unlockAudio();
     expect(audioReady()).toBe(true);
   });
 

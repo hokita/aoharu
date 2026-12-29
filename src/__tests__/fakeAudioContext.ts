@@ -110,7 +110,8 @@ export class FakeAudioContext {
     return gain;
   }
 
-  resume(): void {
+  resume(): Promise<void> {
     this.state = 'running';
+    return Promise.resolve();
   }
 }
