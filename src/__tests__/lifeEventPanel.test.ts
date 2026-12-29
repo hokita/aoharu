@@ -1,18 +1,10 @@
 import { applyEffects, START_STATS, STAT_KEYS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import { HEIGHT } from '../gameConfig';
 import { OverlayPanel } from '../ui/life/overlay';
 import { GAIN, LOSS } from '../ui/life/panelStyle';
-import {
-  EVENT_TEXT_Y,
-  EventPanel,
-  GRID_ROW_Y,
-  STRESS_NOTE_Y,
-  statCellCenter,
-} from '../ui/life/panels/event';
+import { EventPanel, STRESS_NOTE_Y, statCellCenter } from '../ui/life/panels/event';
 import { DAY_INK_CSS } from '../ui/lifeChrome';
 import { TIER_GLOW, TIER_THEME } from '../ui/lifeTheme';
-import { TYPE } from '../ui/typeScale';
 import { fakeFxScene } from './support/fakeFxScene';
 import { fakeEventParts, fakeOverlayParts } from './support/lifeBuilders';
 
@@ -143,20 +135,6 @@ describe('EventPanel.showLanding', () => {
       false,
       false,
     ]);
-  });
-});
-
-describe('event panel text layout', () => {
-  it('keeps the partner line clear of the label and further from the stats', () => {
-    const labelToLine = EVENT_TEXT_Y.line - EVENT_TEXT_Y.label;
-    const lineToStats = GRID_ROW_Y[0] - EVENT_TEXT_Y.line;
-
-    expect(labelToLine).toBeGreaterThanOrEqual((TYPE.label + TYPE.body) / 2 + 6);
-    expect(lineToStats).toBeGreaterThanOrEqual(TYPE.body + 12);
-  });
-
-  it('starts the stat fx at the stat cells it flies from', () => {
-    expect(statCellCenter(0).y).toBe(HEIGHT / 2 + GRID_ROW_Y[0]);
   });
 });
 

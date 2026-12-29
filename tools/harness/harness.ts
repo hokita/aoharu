@@ -10,6 +10,7 @@ import { MenuScene } from '../../src/scenes/MenuScene';
 import { RankingScene } from '../../src/scenes/RankingScene';
 import { SnowScene } from '../../src/scenes/SnowScene';
 import { FACE } from '../../src/ui/fontReady';
+import { eventPanelProblems } from './eventPanelLayout';
 import { KitScene } from './KitScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
@@ -100,7 +101,10 @@ function boot(): void {
     ...CANVAS_OPTIONS,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
   });
-  Object.assign(window, { game });
+  Object.assign(window, {
+    game,
+    harnessEventLayout: () => eventPanelProblems(game.scene.getScene('Life')),
+  });
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {
     for (const [key, scene] of Object.entries(SCENES)) game.scene.add(key, scene, false);

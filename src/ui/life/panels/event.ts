@@ -22,9 +22,9 @@ const BURSTS: Partial<Record<Tier, { emitter: 'star' | 'puff'; count: number }>>
 const GRID_COLUMNS = 2;
 const GRID_LABEL_X = [-150, 10];
 const GRID_DELTA_X = [-10, 150];
-export const GRID_ROW_Y = [-12, 18, 48];
+const GRID_ROW_Y = [-12, 18, 48];
 const ICON_Y = -116;
-export const EVENT_TEXT_Y = { label: -66, line: -42 } as const;
+const EVENT_TEXT_Y = { label: -66, line: -42 } as const;
 export const STRESS_NOTE_Y = { underLabel: -38, underStats: 78 } as const;
 const FLIP_TILT = -10;
 const FLIP_DURATION = 420;
