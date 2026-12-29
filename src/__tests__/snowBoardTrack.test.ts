@@ -1,3 +1,4 @@
+import { BufferAttribute, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { initialRide, type Ride } from '../core/snow/ride';
 import {
@@ -10,6 +11,7 @@ import {
   trackStep,
   trackStrip,
 } from '../snow3d/boardTrack';
+import { type CameraView, chaseCamera, stepCamera } from '../snow3d/slopeLayout';
 
 function ride(track: Track, from: number, to: number, grounded = true): Track {
   let next = track;
@@ -47,9 +49,9 @@ describe('trackStep', () => {
   });
 
   it('starts a new piece on landing instead of joining takeoff to landing', () => {
-    const landed = ride(ride(ride(trackStart(), 0, 10), 10.1, 20, false), 20.1, 25);
+    const landed = ride(ride(ride(trackStart(), 0, 2), 2.1, 3, false), 3.1, 4.5);
     const strip = trackStrip(landed);
-    const gap = landed.points.findIndex((point) => point.z < 15);
+    const gap = landed.points.findIndex((point) => point.z < 2.5);
     expect(quadArea(strip.positions, gap - 1)).toBe(0);
     expect(quadArea(strip.positions, gap - 2)).toBeGreaterThan(0);
     expect(quadArea(strip.positions, gap)).toBeGreaterThan(0);
@@ -115,5 +117,74 @@ describe('the board track on the snow', () => {
       true,
       0.55,
     ]);
+  });
+});
+
+describe('the board track length', () => {
+  const rider: Ride = { ...initialRide(1), x: 0, z: 500 };
+  const trackLength = (TRACK_POINTS - 1) * TRACK_STEP_M;
+
+  function everyView(): CameraView[] {
+    const views = [0, 1, 2, 3, 4, 5].map((y) =>
+      chaseCamera({
+        ...rider,
+        y,
+        air: y > 0 ? { vy: 0, spin: 0, armed: true, launched: true } : null,
+      }),
+    );
+    const crashed: Ride = { ...rider, crashed: true };
+    let turn = stepCamera(1, { phase: 'result', ride: crashed, crashMs: 60_000 }, 0);
+    while (turn.chase > 0) {
+      turn = stepCamera(turn.chase, { phase: 'result', ride: crashed, crashMs: 60_000 }, 8);
+      views.push(turn.view);
+    }
+    return views;
+  }
+
+  function farthestDrawn(view: CameraView, aspect: number): number {
+    const camera = new PerspectiveCamera(view.fov, aspect, 0.1, 400);
+    camera.position.set(...view.position);
+    camera.lookAt(new Vector3(...view.target));
+    camera.updateMatrixWorld();
+    let farthest = 0;
+    for (let back = 0; back <= 40; back += 0.05) {
+      for (let drift = -4; drift <= 4; drift += 0.5) {
+        const point = new Vector3(rider.x + drift, 0, -(rider.z - back)).project(camera);
+        const onScreen = Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && point.z <= 1;
+        if (onScreen) farthest = Math.max(farthest, back);
+      }
+    }
+    return farthest;
+  }
+
+  const farthest = Math.max(
+    ...everyView().flatMap((view) =>
+      [393 / 852, 3 / 4].map((aspect) => farthestDrawn(view, aspect)),
+    ),
+  );
+
+  it('reaches at least 1.5 m past the farthest track any camera can draw', () => {
+    expect(trackLength).toBeGreaterThanOrEqual(farthest + 1.5);
+  });
+
+  it('keeps no more than 3 m of track that no camera ever draws', () => {
+    expect(trackLength).toBeLessThanOrEqual(farthest + 3);
+  });
+});
+
+describe('the board track upload', () => {
+  it('sends the strip to the GPU only when a point is added', () => {
+    const track = createBoardTrack();
+    track.update({ x: 0, z: 0, grounded: true });
+    track.update({ x: 0, z: 0.5, grounded: true });
+    const position = track.mesh.geometry.getAttribute('position');
+    if (!(position instanceof BufferAttribute))
+      throw new Error('the track has no plain position buffer');
+    const uploads = position.version;
+    track.update({ x: 0, z: 0.6, grounded: true });
+    track.update({ x: 0, z: 0.7, grounded: true });
+    expect(position.version).toBe(uploads);
+    track.update({ x: 0, z: 0.9, grounded: true });
+    expect(position.version).toBeGreaterThan(uploads);
   });
 });

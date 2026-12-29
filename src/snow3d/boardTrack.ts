@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial } from 'three';
 import type { Ride } from '../core/snow/ride';
 
-export const TRACK_POINTS = 90;
+export const TRACK_POINTS = 17;
 export const TRACK_STEP_M = 0.35;
 const TRACK_HALF_WIDTH = 0.13;
 const TAIL_WIDTH = 0.6;
@@ -120,7 +120,10 @@ export function createBoardTrack(): BoardTrack {
   return {
     mesh,
     update(input) {
-      track = trackStep(track, input);
+      const next = trackStep(track, input);
+      const moved = next.points !== track.points;
+      track = next;
+      if (!moved) return;
       const strip = trackStrip(track);
       position.copyArray(strip.positions);
       position.needsUpdate = true;
