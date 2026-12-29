@@ -47,6 +47,5 @@ export function showTrick(text: Phaser.GameObjects.Text, readout: TrickReadout |
     .setText(readout.text)
     .setFontSize(px(look.size))
     .setStroke(FLOAT_STROKE_CSS, floatStrokeWidth(look.size))
-    .setColor(look.color)
-    .setAlpha(look.alpha);
+    .setColor(look.color);
 }

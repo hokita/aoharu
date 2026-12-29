@@ -243,7 +243,7 @@ it('rides up the kicker surface: y is 0.9 * k² at fraction k of its length', ..
 
 **Interfaces:**
 - Consumes: `Ride`, `Air`, `airStep`, `takeoff` from Task 1.
-- Produces: `Air` becomes `{ vy: number; spin: number; armed: boolean }` (`spin` in radians, negative for a right spin). `Ride` gains `bonus: number` and `landed: Landing | null` with `interface Landing { turns: number; bonus: number; t: number }`.
+- Produces: `Air` becomes `{ vy: number; spin: number; armed: boolean; launched: boolean }` (`spin` in radians, negative for a right spin; `launched` is false for a fall off a kicker's side, which never spins). `Ride` gains `bonus: number` and `landed: Landing | null` with `interface Landing { turns: number; bonus: number; t: number }`.
 - `stepSpin(air: Air, steer: Steer, dt: number): Air`, `halfTurns(spin: number): number`, `landsClean(spin: number): boolean`, `trickBonus(turns: number): number`
 - `distanceOf(ride: Ride): number`; `scoreOf(ride)` returns `distanceOf(ride) + ride.bonus`
 - `type TrickTone = 'turning' | 'safe' | 'landed'`, `trickReadout(ride: Ride): { text: string; tone: TrickTone } | null`
@@ -278,7 +278,7 @@ it('fits four title lines and three result lines inside the sheet', ...);
 ```
 
 - [ ] **Step 2:** Run them → FAIL.
-- [ ] **Step 3: Implement.** `airStep` calls `stepSpin`; touchdown uses `landsClean` and `trickBonus`, sets `landed`, and resets the rider's yaw (no switch stance). `survivedSteps` in `bot.ts` keeps stepping with steer 0 until touchdown when the horizon ends in the air (cap 120 extra steps). `flow.finish` uses `scoreOf`. Copy: `spinHint: 'ジャンプ中は おして スピン'`, `distance: 'きょり'`, `tricks: 'トリック'`; `SNOW_GLYPHS` gains `＋+`. HUD: readout at y 132, `TYPE.title` in `#f5c242` for `safe` and `landed`, `TYPE.label` in white at 0.55 alpha for `turning` (size and colour both change, so the state is not colour-only). `slopeView` adds `ride.air.spin` to the pose yaw directly, not through `approachPose`.
+- [ ] **Step 3: Implement.** `airStep` calls `stepSpin`; touchdown uses `landsClean` and `trickBonus`, sets `landed`, and resets the rider's yaw (no switch stance). `bot.ts` needs no longer look-ahead: steering does nothing sideways in the air, so whenever the 750 ms horizon ends in the air all three choices tie and the bot picks 0 (no spin); the seeds 1–50 test counts bad landings and stays at 0. `flow.finish` uses `scoreOf`. Copy: `spinHint: 'ジャンプ中は おして スピン'`, `distance: 'きょり'`, `tricks: 'トリック'`; `SNOW_GLYPHS` gains `＋+`. HUD: readout at y 140 (34 px under the debug line), `TYPE.title` in `#f5c242` for `safe` and `landed`, `TYPE.label` in opaque white for `turning` (0.55 alpha was tried and was too faint on the sky) (size and colour both change, so the state is not colour-only). `slopeView` adds `ride.air.spin` to the pose yaw directly, not through `approachPose`.
 - [ ] **Step 4:** All checks green as in Task 1 Step 7. `unslop-ui` audit on `snow-title`, `snow-spin`, `snow-spin-safe`, `snow-landed`, `snow-result-tricks`: contrast of the readout on sky ≥ 4.5:1 through its stroke, ≤ 4 font sizes, no layout shift when the readout appears.
 - [ ] **Step 5:** Commit `feat(snow): spin tricks, landing check and bonus metres`. PR with before/after shots of the title and result sheets and the new HUD states, plus the bot table.
 

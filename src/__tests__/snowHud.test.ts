@@ -13,10 +13,10 @@ describe('formatMetres', () => {
 });
 
 describe('trickHudLook', () => {
-  it('makes a landable trick larger and yellow, and a turning one smaller and dim', () => {
-    expect(trickHudLook('safe')).toEqual({ size: TYPE.title, color: '#f5c242', alpha: 1 });
+  it('makes a landable trick larger and yellow, and a turning one smaller and white, both opaque', () => {
+    expect(trickHudLook('safe')).toEqual({ size: TYPE.title, color: '#f5c242' });
     expect(trickHudLook('landed')).toEqual(trickHudLook('safe'));
-    expect(trickHudLook('turning')).toEqual({ size: TYPE.label, color: '#ffffff', alpha: 0.55 });
+    expect(trickHudLook('turning')).toEqual({ size: TYPE.label, color: '#ffffff' });
   });
 
   it('sits under the distance, clear of the debug line', () => {

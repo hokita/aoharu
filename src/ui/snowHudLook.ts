@@ -8,11 +8,10 @@ export const TRICK_HUD_Y = DISTANCE_HUD_Y + 70;
 export interface TrickHudLook {
   size: TypeStep;
   color: string;
-  alpha: number;
 }
 
-const LANDABLE: TrickHudLook = { size: TYPE.title, color: '#f5c242', alpha: 1 };
-const TURNING: TrickHudLook = { size: TYPE.label, color: '#ffffff', alpha: 0.55 };
+const LANDABLE: TrickHudLook = { size: TYPE.title, color: '#f5c242' };
+const TURNING: TrickHudLook = { size: TYPE.label, color: '#ffffff' };
 
 export function trickHudLook(tone: TrickTone): TrickHudLook {
   return tone === 'turning' ? TURNING : LANDABLE;
