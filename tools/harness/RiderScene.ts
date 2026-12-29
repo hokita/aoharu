@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import type { InstancedMesh } from 'three';
 import type { PoseTarget } from '../../src/core/snow/poseTarget';
-import type { SprayInput } from '../../src/core/snow/spray';
-import { createSnowSpray } from '../../src/snow3d/effects';
+import { seeded } from '../../src/core/snow/random';
+import { SPRAY_START, type SprayInput, stepSpray } from '../../src/core/snow/spray';
+import { createSpray, placeSpray } from '../../src/snow3d/effects';
 import { boardTexture } from '../../src/snow3d/rider/boardGraphic';
 import { buildRider, type RiderView } from '../../src/snow3d/rider/buildRider';
 import { faceTexture } from '../../src/snow3d/rider/faceTexture';
 import { RIDER_PALETTE } from '../../src/snow3d/rider/parts';
+import { SPRAY_SEED } from '../../src/snow3d/slopeFrame';
 import { type CameraView, RIDER_SCALE } from '../../src/snow3d/slopeLayout';
 import { createGround, createSlopeScene, disposeMeshes } from '../../src/snow3d/slopeProps';
 import { createStage } from '../../src/snow3d/stage';
@@ -24,16 +26,18 @@ export interface RiderShot {
 
 const STILL = { tMs: 400, dtMs: 16, still: true, steer: 0 };
 const FRAME_MS = 16;
-const SPRAY_SEED = 11;
 
 function playMotion(rider: RiderView, pose: PoseTarget, motion: RiderMotion): InstancedMesh {
-  const spray = createSnowSpray(SPRAY_SEED);
+  const mesh = createSpray();
+  const rand = seeded(SPRAY_SEED);
   const steer = Math.sign(motion.spray.ride.vx);
+  let spray = SPRAY_START;
   for (let tMs = 0; tMs <= motion.ms; tMs += FRAME_MS) {
     rider.apply(pose, { tMs, dtMs: FRAME_MS, still: false, steer });
-    spray.update(motion.spray, FRAME_MS);
+    spray = stepSpray(spray, motion.spray, FRAME_MS, rand);
   }
-  return spray.mesh;
+  placeSpray(mesh, spray.chips);
+  return mesh;
 }
 
 export class RiderScene extends Phaser.Scene {

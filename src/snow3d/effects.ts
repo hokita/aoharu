@@ -8,14 +8,7 @@ import {
   Vector3,
 } from 'three';
 import type { Puff } from '../core/snow/ambient';
-import { seeded } from '../core/snow/random';
-import {
-  type Chip,
-  SPRAY_CAPACITY,
-  SPRAY_START,
-  type SprayInput,
-  stepSpray,
-} from '../core/snow/spray';
+import { type Chip, SPRAY_CAPACITY } from '../core/snow/spray';
 
 const SNOW = 0xffffff;
 const BREATH_PUFFS = 3;
@@ -73,20 +66,4 @@ export function placeBreath(mesh: InstancedMesh, puffs: readonly Puff[]): void {
     mesh,
     puffs.map((puff) => ({ at: puff.offset, scale: puff.scale })),
   );
-}
-
-export function createSnowSpray(seed: number): {
-  mesh: InstancedMesh;
-  update(input: SprayInput, dtMs: number): void;
-} {
-  const mesh = createSpray();
-  const rand = seeded(seed);
-  let state = SPRAY_START;
-  return {
-    mesh,
-    update(input, dtMs) {
-      state = stepSpray(state, input, dtMs, rand);
-      placeSpray(mesh, state.chips);
-    },
-  };
 }
