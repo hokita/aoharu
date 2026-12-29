@@ -12,26 +12,21 @@
     "lint:fix": "biome check --write .",
     "knip": "knip --no-progress",
     "check:size": "node scripts/checkFileSize.ts 400 src functions/src packages/life-core/src scripts",
-    "check:chunks": "node scripts/checkChunks.ts",
     "test": "vitest run",
     "test:emulator": "vitest run --config vitest.emulator.config.ts",
     "harness": "vite --config tools/harness/vite.config.ts",
     "shots": "node tools/harness/shots.ts",
-    "check:leave-snow": "node tools/harness/leaveSnow.ts",
-    "check:snow-select": "node tools/harness/snowSelect.ts",
     "check:functions-bundle": "bash scripts/check-functions-bundle.sh"
   },
   "dependencies": {
     "@aoharu/life-core": "workspace:*",
     "firebase": "^12.18.0",
-    "phaser": "^4.3.0",
-    "three": "0.188.0"
+    "phaser": "^4.3.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.11",
     "@firebase/rules-unit-testing": "5.0.2",
     "@types/node": "^26.6.6",
-    "@types/three": "0.188.0",
     "knip": "^6.58.0",
     "typescript": "^5.6.0",
     "vite": "^6.4.6",

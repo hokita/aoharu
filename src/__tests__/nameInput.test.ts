@@ -1,12 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  blockKeysOutside,
-  PRESS_EVENTS,
-  promptLayoutCss,
-  RELEASE_EVENTS,
-  swallowGameInput,
-} from '../ui/nameInput';
+import { blockKeysOutside, PRESS_EVENTS, RELEASE_EVENTS, swallowGameInput } from '../ui/nameInput';
 
 interface KeyDetail {
   code?: string;
@@ -101,29 +95,6 @@ describe('swallowGameInput for keys', () => {
     expect(target.fire('keyup', 'ArrowLeft')).toBe(false);
     expect(target.fire('keyup', 'Space')).toBe(true);
     expect(target.fire('keyup', 'Space')).toBe(false);
-  });
-});
-
-describe('promptLayoutCss', () => {
-  const ROOMY = { panel: 'padding:24px;gap:16px' };
-
-  it('centres the prompt at its usual size unless told otherwise', () => {
-    expect(promptLayoutCss(undefined, 568)).toEqual({ overlay: 'align-items:center', ...ROOMY });
-    expect(promptLayoutCss('center', 912)).toEqual({ overlay: 'align-items:center', ...ROOMY });
-  });
-
-  it('puts the prompt at the top, below the safe area, on a screen 640 px tall or more', () => {
-    expect(promptLayoutCss('top', 640)).toEqual({
-      overlay: 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 24px)',
-      ...ROOMY,
-    });
-  });
-
-  it('tightens the top prompt on a shorter screen, so it ends above the result heading', () => {
-    expect(promptLayoutCss('top', 639)).toEqual({
-      overlay: 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 8px)',
-      panel: 'padding:12px;gap:8px',
-    });
   });
 });
 

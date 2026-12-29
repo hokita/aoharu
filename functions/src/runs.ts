@@ -1,5 +1,3 @@
-import { maxSnowScore } from './snowRules';
-
 const MIN_PIPE_SPACING_PX = 220;
 const PIPE_SPEED_PX_PER_S = 180;
 
@@ -14,10 +12,6 @@ export const GAME_RULES = {
   bird: {
     maxScore: 999,
     tooFast: (score, elapsedMs) => elapsedMs < score * MIN_MS_PER_PIPE,
-  },
-  snow: {
-    maxScore: 99_999,
-    tooFast: (score, elapsedMs) => score > maxSnowScore(elapsedMs),
   },
 } as const satisfies Record<string, GameRule>;
 

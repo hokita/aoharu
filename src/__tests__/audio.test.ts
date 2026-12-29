@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { bgmLoop, type MelodyNote, melodyToEvents, noteFreq } from '../audio/music';
 import { rebasePassStart } from '../audio/player';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-import * as snowSfx from '../audio/snowSfx';
-import { initialFlow, type SnowFlow } from '../core/snow/flow';
 
 describe('noteFreq', () => {
   it('tunes A4 to 440 Hz', () => {
@@ -53,7 +51,7 @@ describe('melodyToEvents', () => {
 });
 
 describe('sound effects', () => {
-  const all = { FLAP, SCORE, GAME_OVER, ...snowSfx.SNOW_CUES };
+  const all = { FLAP, SCORE, GAME_OVER };
 
   it('keeps every tone short, audible, and sanely bounded', () => {
     for (const tones of Object.values(all)) {
@@ -124,48 +122,5 @@ describe('rebasePassStart', () => {
     const rebased = rebasePassStart(10, 130);
     expect(rebased).toBeGreaterThan(130);
     expect(rebased).toBeLessThan(131);
-  });
-});
-
-describe('carveHiss', () => {
-  it('follows the sideways speed while riding', () => {
-    expect(snowSfx.carveHiss(true, 0)).toBe(0);
-    expect(snowSfx.carveHiss(true, 3.5)).toBeCloseTo(0.5);
-    expect(snowSfx.carveHiss(true, -7)).toBe(1);
-  });
-
-  it('is silent outside a run', () => {
-    expect(snowSfx.carveHiss(false, 7)).toBe(0);
-  });
-});
-
-describe('snowCues', () => {
-  const flowIn = (phase: SnowFlow['phase'], newBest = false): SnowFlow => ({
-    ...initialFlow(500),
-    phase,
-    newBest,
-  });
-
-  it('plays the start cue when a run begins', () => {
-    expect(snowSfx.snowCues(flowIn('title'), flowIn('riding'))).toEqual([snowSfx.START]);
-    expect(snowSfx.snowCues(flowIn('result'), flowIn('riding'))).toEqual([snowSfx.START]);
-  });
-
-  it('stays quiet when a paused run resumes', () => {
-    expect(snowSfx.snowCues(flowIn('paused'), flowIn('riding'))).toEqual([]);
-  });
-
-  it('plays the crash, then the new-best cue after it, when the run ends on a best', () => {
-    const cues = snowSfx.snowCues(flowIn('riding'), flowIn('result', true));
-    expect(cues[0]).toEqual(snowSfx.CRASH);
-    expect(cues).toHaveLength(2);
-    expect(cues[1][0].time).toBeGreaterThan(snowSfx.CRASH.at(-1)?.time ?? 0);
-    expect(cues[1].map((tone) => tone.freqStart)).toEqual(
-      snowSfx.NEW_BEST.map((tone) => tone.freqStart),
-    );
-  });
-
-  it('plays only the crash when the run ends short of the best', () => {
-    expect(snowSfx.snowCues(flowIn('riding'), flowIn('result'))).toEqual([snowSfx.CRASH]);
   });
 });

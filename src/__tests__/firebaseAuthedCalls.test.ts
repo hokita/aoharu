@@ -85,9 +85,9 @@ describe('callables for a visitor who only plays Bird', () => {
   it('signs in anonymously before startRun runs, then returns who started which run', async () => {
     const { startRunOnline } = await freshModule();
 
-    expect(await startRunOnline('snow')).toEqual({ uid: 'uid-bird', runId: 'run-1' });
+    expect(await startRunOnline('bird')).toEqual({ uid: 'uid-bird', runId: 'run-1' });
     expect(order).toEqual(['signIn', 'startRun']);
-    expect(callable).toHaveBeenCalledWith('startRun', { gameKey: 'snow' });
+    expect(callable).toHaveBeenCalledWith('startRun', { gameKey: 'bird' });
   });
 
   it('signs in anonymously before addFriend runs', async () => {

@@ -97,7 +97,7 @@ describe('submitScore', () => {
     [{ gameKey: 'cat', score: 3, name: 'a' }, 'unknown game'],
     [{ gameKey: 'bird', score: 0, name: 'a' }, 'invalid score'],
     [{ gameKey: 'bird', score: 1000, name: 'a' }, 'invalid score'],
-    [{ gameKey: 'snow', score: 100_000, name: 'a' }, 'invalid score'],
+    [{ gameKey: 'snow', score: 3, name: 'a' }, 'unknown game'],
     [{ gameKey: 'bird', score: 3, name: '' }, 'invalid name'],
   ])('rejects %o with invalid-argument "%s" before touching Firestore', async (data, message) => {
     await expect(run(data)).rejects.toMatchObject({ code: 'invalid-argument', message });
@@ -222,51 +222,19 @@ describe('startRun', () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     admin.create.mockClear();
 
-    await startRun.run({ data: { gameKey: 'snow' }, auth: { uid: 'u1' } } as never);
+    await startRun.run({ data: { gameKey: 'bird' }, auth: { uid: 'u1' } } as never);
 
     expect(admin.create).toHaveBeenCalledWith({
       uid: 'u1',
       startedAt: NOW,
       used: false,
-      gameKey: 'snow',
+      gameKey: 'bird',
     });
   });
 
-  it('rejects a game it does not know', async () => {
+  it.each(['chess', 'snow'])('rejects %s as a game it does not know', async (gameKey) => {
     await expect(
-      startRun.run({ data: { gameKey: 'chess' }, auth: { uid: 'u1' } } as never),
+      startRun.run({ data: { gameKey }, auth: { uid: 'u1' } } as never),
     ).rejects.toMatchObject({ code: 'invalid-argument', message: 'unknown game' });
-  });
-});
-
-describe('submitScore for snow', () => {
-  beforeEach(() => {
-    admin.docs.clear();
-    admin.tx.set.mockClear();
-    vi.spyOn(Date, 'now').mockReturnValue(NOW);
-  });
-
-  it('writes the snow board and bests and leaves bird alone', async () => {
-    admin.docs.set(RUN, { uid: 'u1', startedAt: RUN_STARTED, used: false, gameKey: 'snow' });
-
-    const result = await run({ gameKey: 'snow', score: 1240, name: 'ゆき' });
-
-    const top = { uid: 'u1', name: 'ゆき', score: 1240, at: NOW };
-    expect(result).toEqual({ qualified: true, entries: [top], best: 1240 });
-    expect(Object.keys(written()).sort()).toEqual([
-      'leaderboards/snow',
-      `scores/snow_${WEEK}/entries/u1`,
-      'scores/snow_all/entries/u1',
-    ]);
-  });
-
-  it('rejects a snow score on a run started for bird', async () => {
-    admin.docs.set(RUN, { uid: 'u1', startedAt: RUN_STARTED, used: false });
-
-    await expect(run({ gameKey: 'snow', score: 1240, name: 'ゆき' })).rejects.toMatchObject({
-      code: 'failed-precondition',
-      message: 'wrong game',
-    });
-    expect(written()).toEqual({});
   });
 });

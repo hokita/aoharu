@@ -22,10 +22,10 @@ describe('last played game', () => {
     const store = storage();
     vi.stubGlobal('localStorage', store);
 
-    saveLastPlayed('snow');
+    saveLastPlayed('bird');
 
-    expect(store.getItem('aoharu:lastGame')).toBe('snow');
-    expect(loadLastPlayed()).toBe('snow');
+    expect(store.getItem('aoharu:lastGame')).toBe('bird');
+    expect(loadLastPlayed()).toBe('bird');
   });
 
   it('reads as nothing and saves quietly when storage is blocked', () => {

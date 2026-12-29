@@ -2,12 +2,11 @@ import type { Entry } from '@aoharu/life-core';
 import Phaser from 'phaser';
 import { isDebug } from '../core/debug';
 import { loadLastPlayed } from '../core/lastGame';
-import { openingGame, type RankedGame, rankedGames, rankingHeader } from '../core/rankingTabs';
+import { openingGame, type RankedGame, rankedGames, rankingHeader } from '../core/rankedGames';
 import { type BoardState, loadBoard, rankingView } from '../core/rankingView';
 import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import { GAMES } from '../games';
-import { addRankingTabs } from '../ui/rankingTabsRow';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { addBackdropBlur } from '../ui/sheet/blur';
 import { addBackLink, addButton, addHeading, addRow, BUTTON_HEIGHT } from '../ui/sheet/controls';
@@ -26,27 +25,16 @@ const FOOT_GAP = 24;
 const PLAY_Y = HEIGHT - FOOT_GAP - BUTTON_HEIGHT;
 const RETRY_Y = ROWS_TOP + 96;
 
-export interface RankingSceneData {
-  debug?: boolean;
-  lastPlayed?: string;
-}
-
 export class RankingScene extends Phaser.Scene {
   private generation = 0;
   private request = 0;
   private board!: Sheet;
   private chrome!: Sheet;
-  private ranked: RankedGame[] = [];
   private selected!: RankedGame;
-  private opening: RankingSceneData = {};
   private answers = new Map<string, Entry[]>();
 
   constructor() {
     super('Ranking');
-  }
-
-  init(data: RankingSceneData): void {
-    this.opening = data;
   }
 
   preload(): void {
@@ -72,30 +60,22 @@ export class RankingScene extends Phaser.Scene {
     sheet.container.add([this.chrome.container, this.board.container]);
     this.fade(sheet.container);
     this.repaint([back.label]);
-    const debug = this.opening.debug ?? isDebug(window.location.search);
-    this.ranked = rankedGames(GAMES, debug);
-    this.open(openingGame(this.ranked, this.opening.lastPlayed ?? loadLastPlayed()));
+    const ranked = rankedGames(GAMES, isDebug(window.location.search));
+    this.open(openingGame(ranked, loadLastPlayed()));
   }
 
   private open(game: RankedGame): void {
     this.selected = game;
-    this.chrome.container.removeAll(true);
-    const header = rankingHeader(this.ranked, game);
-    const texts = addRankingTabs(this, this.chrome, HEADING_Y, header, (gameKey) =>
-      this.open(openingGame(this.ranked, gameKey)),
-    );
-    if (header.heading !== null) {
-      texts.push(addHeading(this, this.chrome, HEADING_Y, header.heading));
-    }
-    texts.push(
+    const header = rankingHeader(game);
+    this.repaint([
+      addHeading(this, this.chrome, HEADING_Y, header.heading),
       addButton(this, this.chrome, {
         y: PLAY_Y,
         label: header.play,
         kind: 'primary',
         onTap: () => this.scene.start(game.sceneKey),
       }).label,
-    );
-    this.repaint(texts);
+    ]);
     void this.fetchBoard();
   }
 
