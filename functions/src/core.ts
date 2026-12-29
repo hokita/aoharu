@@ -1,5 +1,4 @@
 const TOP_N = 5;
-const MAX_SCORE = 999;
 const MAX_NAME_LENGTH = 10;
 
 interface Entry {
@@ -42,8 +41,8 @@ export function periodKey(date: Date): string {
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
 
-export function isValidScore(v: unknown): v is number {
-  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_SCORE;
+export function isValidScore(v: unknown, max: number): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
 }
 
 export function sanitizeName(raw: unknown): string | null {

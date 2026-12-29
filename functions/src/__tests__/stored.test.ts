@@ -35,11 +35,25 @@ describe('parseBest', () => {
 
 describe('parseRun', () => {
   it('reads a stored run', () => {
+    expect(parseRun({ uid: 'u1', startedAt: 5, used: false, gameKey: 'snow' })).toEqual({
+      uid: 'u1',
+      startedAt: 5,
+      used: false,
+      gameKey: 'snow',
+    });
+  });
+
+  it('reads a run stored before runs carried a game as a bird run', () => {
     expect(parseRun({ uid: 'u1', startedAt: 5, used: false })).toEqual({
       uid: 'u1',
       startedAt: 5,
       used: false,
+      gameKey: 'bird',
     });
+  });
+
+  it('reads a run with an unknown game as null', () => {
+    expect(parseRun({ uid: 'u1', startedAt: 5, used: false, gameKey: 'chess' })).toBeNull();
   });
 
   it('reads a missing or malformed run as null', () => {

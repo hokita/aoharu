@@ -15,9 +15,9 @@ import {
 import { createRoom, recordAction } from './lifeAction';
 import { parseRoomAction } from './parseRoomAction';
 import { mirrorPresence } from './presenceMirror';
+import { DEFAULT_GAME, GAME_RULES, isGameKey } from './runs';
 import { recordRun } from './scores';
 
-const GAME_KEYS = new Set(['bird']);
 const REGION = 'asia-northeast1';
 const DATABASE_REGION = 'us-central1';
 const RUN_ID = /^[A-Za-z0-9-]{1,40}$/;
@@ -38,10 +38,10 @@ export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (re
   const data = fieldsOf(request.data);
 
   const gameKey = data.gameKey;
-  if (typeof gameKey !== 'string' || !GAME_KEYS.has(gameKey)) {
+  if (!isGameKey(gameKey)) {
     throw new HttpsError('invalid-argument', 'unknown game');
   }
-  if (!isValidScore(data.score)) {
+  if (!isValidScore(data.score, GAME_RULES[gameKey].maxScore)) {
     throw new HttpsError('invalid-argument', 'invalid score');
   }
   const name = sanitizeName(data.name);
@@ -57,8 +57,10 @@ export const submitScore = onCall({ region: REGION, maxInstances: 1 }, async (re
 
 export const startRun = onCall({ region: REGION, maxInstances: 1 }, async (request) => {
   const uid = callerUid(request.auth);
+  const gameKey = fieldsOf(request.data).gameKey ?? DEFAULT_GAME;
+  if (!isGameKey(gameKey)) throw new HttpsError('invalid-argument', 'unknown game');
   const token = db.collection('runs').doc();
-  await token.create({ uid, startedAt: Date.now(), used: false });
+  await token.create({ uid, startedAt: Date.now(), used: false, gameKey });
   return { runId: token.id };
 });
 

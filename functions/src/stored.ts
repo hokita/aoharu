@@ -1,5 +1,5 @@
 import type { BoardEntry } from './core';
-import type { StoredRun } from './runs';
+import { DEFAULT_GAME, isGameKey, type StoredRun } from './runs';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -28,5 +28,7 @@ export function parseRun(data: unknown): StoredRun | null {
   if (typeof uid !== 'string' || typeof startedAt !== 'number' || typeof used !== 'boolean') {
     return null;
   }
-  return { uid, startedAt, used };
+  const gameKey = data.gameKey ?? DEFAULT_GAME;
+  if (!isGameKey(gameKey)) return null;
+  return { uid, startedAt, used, gameKey };
 }

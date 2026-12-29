@@ -2,11 +2,11 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import { applyBest, type BoardEntry, periodKey } from './core';
-import { runProblem } from './runs';
+import { type GameKey, runProblem } from './runs';
 import { parseBest, parseBoard, parseRun } from './stored';
 
 export interface Run {
-  gameKey: string;
+  gameKey: GameKey;
   uid: string;
   name: string;
   score: number;
@@ -36,7 +36,7 @@ export function recordRun(db: Firestore, run: Run): Promise<SubmitResult> {
       tx.get(allTime),
       tx.get(weekly),
     ]);
-    const problem = runProblem(parseRun(tokenSnap.data()), run.uid, run.score, run.now);
+    const problem = runProblem(parseRun(tokenSnap.data()), run, run.now);
     if (problem !== null) throw new HttpsError('failed-precondition', problem);
     tx.update(token, { used: true });
     const allBest = parseBest(allSnap.data());
