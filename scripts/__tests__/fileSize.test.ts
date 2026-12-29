@@ -55,4 +55,13 @@ describe('sourceFiles', () => {
       join(root, 'src/deep/b.ts'),
     ]);
   });
+
+  it('includes React components and Blender Python scripts', () => {
+    const root = fixture({ 'src/View.tsx': '', 'src/build.py': '', 'src/build.pyc': '' });
+
+    expect(sourceFiles([join(root, 'src')])).toEqual([
+      join(root, 'src/View.tsx'),
+      join(root, 'src/build.py'),
+    ]);
+  });
 });

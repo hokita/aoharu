@@ -49,6 +49,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Snowboard assets match their Blender scripts and budgets
+        run: pnpm --filter @aoharu/snowboard assets:check
+
       - name: Build
         run: pnpm run build
 
