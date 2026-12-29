@@ -6,6 +6,7 @@ import { formatMetres } from '../core/snow/metres';
 import { scoreOf } from '../core/snow/ride';
 import { type ScreenAction, screenFor } from '../core/snow/screens';
 import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
+import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
 import { addDistanceHud } from '../ui/snowHud';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
@@ -36,6 +37,7 @@ export class SnowScene extends Phaser.Scene {
   private seed: number | undefined;
   private loadSlope: SlopeLoader = importSlope;
   private generation = 0;
+  private readonly reducedMotion = reducedMotionReader(window);
 
   constructor() {
     super('Snow');
@@ -68,12 +70,17 @@ export class SnowScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    const steer = this.steer();
     if (this.state.phase === 'riding') {
-      this.dispatch({ type: 'tick', steer: this.steer(), dtMs: delta });
+      this.dispatch({ type: 'tick', steer, dtMs: delta });
       this.hud.setText(formatMetres(scoreOf(this.state.ride)));
     }
     if (this.state.phase === 'failed') return;
-    this.view?.render(this.state.ride, visibleChunks(this.state.ride.seed, this.state.ride.z));
+    const { phase, ride } = this.state;
+    this.view?.render(
+      { phase, ride, steer, dtMs: delta, still: this.reducedMotion() },
+      visibleChunks(ride.seed, ride.z),
+    );
   }
 
   private async mountSlope(generation: number): Promise<void> {

@@ -11,10 +11,12 @@ import { RankingScene } from '../../src/scenes/RankingScene';
 import { SnowScene } from '../../src/scenes/SnowScene';
 import { FACE } from '../../src/ui/fontReady';
 import { KitScene } from './KitScene';
+import { RiderScene } from './RiderScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
+import { RIDER_SHOTS } from './riderShots';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
-import { SNOW_SCENE_DATA } from './snowScenarios';
+import { SNOW_HOLD_MS, SNOW_SCENE_DATA } from './snowScenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
@@ -41,6 +43,14 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'snow-run': 'Snow',
   'snow-result': 'Snow',
   'snow-failed': 'Snow',
+  'snow-rider-idle': 'Rider',
+  'snow-rider-carve-right': 'Rider',
+  'snow-rider-carve-left': 'Rider',
+  'snow-rider-tuck': 'Rider',
+  'snow-rider-crash': 'Rider',
+  'snow-rider-result': 'Rider',
+  'snow-rider-face-title': 'Rider',
+  'snow-rider-face-result': 'Rider',
 };
 
 const TAP_SETTLE_MS = 300;
@@ -68,9 +78,10 @@ const SCENES = {
   Ranking: RankingScene,
   Friends: FriendsScene,
   Snow: SnowScene,
+  Rider: RiderScene,
 };
 
-function startScene(game: Phaser.Game, key: string, taps: Tap[], data: object): void {
+function startScene(game: Phaser.Game, key: string, taps: Tap[], data: object, holdMs = 0): void {
   game.scene.start(key, { roomId: HARNESS_ROOM_ID, ...data });
   const pending = [...taps];
   let nextTapAt = performance.now() + (pending[0]?.afterMs ?? 0);
@@ -79,7 +90,8 @@ function startScene(game: Phaser.Game, key: string, taps: Tap[], data: object): 
     const next = pending.shift();
     if (next !== undefined) {
       tap(game.scene.getScene(key), next);
-      nextTapAt = performance.now() + TAP_SETTLE_MS + (pending[0]?.afterMs ?? 0);
+      const wait = pending.length === 0 ? holdMs : (pending[0]?.afterMs ?? 0);
+      nextTapAt = performance.now() + TAP_SETTLE_MS + wait;
       return;
     }
     document.documentElement.setAttribute(HARNESS_READY_ATTRIBUTE, key);
@@ -104,7 +116,8 @@ function boot(): void {
     if (scenario === null) startScene(game, 'Menu', [], {});
     else {
       const taps = SCENARIO_TAPS[scenario] ?? [];
-      startScene(game, SCENE_OF[scenario], taps, SNOW_SCENE_DATA[scenario] ?? {});
+      const data = SNOW_SCENE_DATA[scenario] ?? RIDER_SHOTS[scenario] ?? {};
+      startScene(game, SCENE_OF[scenario], taps, data, SNOW_HOLD_MS[scenario]);
     }
   });
 }

@@ -1,29 +1,28 @@
 import {
-  BoxGeometry,
-  CapsuleGeometry,
-  CircleGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
+  DirectionalLight,
   DodecahedronGeometry,
-  Group,
+  Fog,
+  HemisphereLight,
   InstancedMesh,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
   PlaneGeometry,
+  Scene,
 } from 'three';
 import type { Obstacle } from '../core/snow/course';
+import { VIEW_AHEAD } from '../core/snow/tuning';
+import { SKY_COLOR } from '../gameConfig';
 
 const SNOW = 0xffffff;
 const PINE = 0x2f7d4f;
 const TRUNK = 0x6b4a32;
 const ROCK = 0x8a96a8;
-const JACKET = 0x2f6fd0;
-const BOARD = 0x1f2d4d;
-const INK = 0x16203a;
-const SHADOW_OPACITY = 0.16;
 const OBSTACLE_CAPACITY = 400;
+const FOG_NEAR = 35;
 const GROUND_SIZE: [number, number] = [60, 260];
 
 export interface Forest {
@@ -70,7 +69,7 @@ function setInstances(mesh: InstancedMesh, obstacles: Obstacle[], shape: (o: Obj
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-export function placeForest(forest: Forest, obstacles: Obstacle[]): void {
+export function placeForest(forest: Forest, obstacles: readonly Obstacle[]): void {
   const trees = obstacles.filter((o) => o.kind === 'tree');
   const rocks = obstacles.filter((o) => o.kind === 'rock');
   setInstances(forest.foliage, trees, () => {});
@@ -81,24 +80,6 @@ export function placeForest(forest: Forest, obstacles: Obstacle[]): void {
   });
 }
 
-export function createPlaceholderRider(): Group {
-  const body = new Mesh(new CapsuleGeometry(0.26, 0.7, 3, 8), faceted(JACKET));
-  body.position.y = 0.7;
-  const board = new Mesh(new BoxGeometry(0.32, 0.05, 1.5), faceted(BOARD));
-  board.position.y = 0.05;
-  const shadowMaterial = new MeshBasicMaterial({
-    color: INK,
-    transparent: true,
-    opacity: SHADOW_OPACITY,
-    depthWrite: false,
-  });
-  const shadow = new Mesh(new CircleGeometry(0.6, 16).rotateX(-Math.PI / 2), shadowMaterial);
-  shadow.position.y = 0.01;
-  const rider = new Group();
-  rider.add(shadow, board, body);
-  return rider;
-}
-
 export function disposeMeshes(root: Object3D): void {
   root.traverse((node) => {
     if (!(node instanceof Mesh)) return;
@@ -106,4 +87,14 @@ export function disposeMeshes(root: Object3D): void {
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of materials) material.dispose();
   });
+}
+
+export function createSlopeScene(): Scene {
+  const scene = new Scene();
+  scene.background = new Color(SKY_COLOR);
+  scene.fog = new Fog(SKY_COLOR, FOG_NEAR, VIEW_AHEAD);
+  const sun = new DirectionalLight(0xffffff, 1.4);
+  sun.position.set(-4, 10, 6);
+  scene.add(new HemisphereLight(0xffffff, 0xb4c8dc, 2.2), sun);
+  return scene;
 }

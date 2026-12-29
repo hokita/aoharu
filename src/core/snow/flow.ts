@@ -1,7 +1,14 @@
 import { WIDTH } from '../../gameConfig';
 import { initialRide, type Ride, type Steer, scoreOf, stepRide } from './ride';
 
-type SnowPhase = 'loading' | 'failed' | 'unsupported' | 'title' | 'riding' | 'paused' | 'result';
+export type SnowPhase =
+  | 'loading'
+  | 'failed'
+  | 'unsupported'
+  | 'title'
+  | 'riding'
+  | 'paused'
+  | 'result';
 
 export interface SnowFlow {
   phase: SnowPhase;
