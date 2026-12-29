@@ -29,11 +29,14 @@ interface Tier {
   base: number;
 }
 
+const TOP_TIER: Tier = { radius: 0.52, height: 0.95, base: 2.1 };
 const TIERS: readonly Tier[] = [
   { radius: 1.0, height: 1.2, base: 0.75 },
   { radius: 0.78, height: 1.05, base: 1.45 },
-  { radius: 0.52, height: 0.95, base: 2.1 },
+  TOP_TIER,
 ];
+const TREE_FOOT = 0.75;
+const APEX = TOP_TIER.base + TOP_TIER.height;
 
 function painted(geometry: BufferGeometry, color: number): BufferGeometry {
   const flat = geometry.index === null ? geometry : geometry.toNonIndexed();
@@ -74,11 +77,10 @@ export function nearTree(): BufferGeometry {
 }
 
 export function farTree(): BufferGeometry {
-  const body: Tier = { radius: 0.95, height: 2.4, base: 0.75 };
   return mergeGeometries([
     trunk(4),
-    painted(openCone(body.radius, body.height, 6, body.base), PINE),
-    snowCap(body, 6),
+    painted(openCone(0.95, APEX - TREE_FOOT, 6, TREE_FOOT), PINE),
+    snowCap(TOP_TIER, 6),
   ]);
 }
 

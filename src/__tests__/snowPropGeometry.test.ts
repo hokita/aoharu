@@ -7,6 +7,7 @@ const SNOW_WHITE = new Color(0xffffff);
 
 interface Face {
   top: number;
+  bottom: number;
   normalY: number;
   snowy: boolean;
   tint: Color;
@@ -23,12 +24,20 @@ function faces(geometry: BufferGeometry): Face[] {
     const tint = new Color(color.getX(i), color.getY(i), color.getZ(i));
     result.push({
       top: Math.max(a.y, b.y, c.y),
+      bottom: Math.min(a.y, b.y, c.y),
       normalY: normal.y,
       snowy: tint.equals(SNOW_WHITE),
       tint,
     });
   }
   return result;
+}
+
+function topCap(geometry: BufferGeometry): { bottom: number; top: number } {
+  const snow = faces(geometry).filter((face) => face.snowy);
+  const top = Math.max(...snow.map((face) => face.top));
+  const cap = snow.filter((face) => face.top === top);
+  return { bottom: Math.min(...cap.map((face) => face.bottom)), top };
 }
 
 describe('nearTree', () => {
@@ -47,6 +56,15 @@ describe('nearTree', () => {
 });
 
 describe('farTree', () => {
+  it('wears the same snow cap as the near tree, so nothing pops at the switch', () => {
+    const far = topCap(farTree());
+    const near = topCap(nearTree());
+    expect(far.top).toBeCloseTo(near.top, 6);
+    expect(far.bottom).toBeCloseTo(near.bottom, 6);
+    const apex = (geometry: BufferGeometry) => Math.max(...faces(geometry).map((face) => face.top));
+    expect(apex(farTree())).toBeCloseTo(apex(nearTree()), 6);
+  });
+
   it('stays within 20 triangles and keeps a snow cap', () => {
     const all = faces(farTree());
     expect(all.length).toBeLessThanOrEqual(20);
