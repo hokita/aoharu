@@ -1,6 +1,7 @@
 import { PerspectiveCamera, type Scene, WebGLRenderer } from 'three';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { mountLayer } from './layer';
+import { stageSettings } from './quality';
 import type { CameraView } from './slopeLayout';
 
 export interface StageStats {
@@ -16,17 +17,17 @@ export interface Stage {
   dispose(): void;
 }
 
-const MAX_PIXEL_RATIO = 2;
 const FAR_MARGIN = 20;
 
 export function createStage(
   host: HTMLElement,
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
-  pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
+  forcedRatio?: number,
 ): Stage {
+  const { pixelRatio, antialias } = stageSettings(window.devicePixelRatio, forcedRatio);
   const canvas = document.createElement('canvas');
-  const renderer = new WebGLRenderer({ canvas, antialias: pixelRatio >= MAX_PIXEL_RATIO });
+  const renderer = new WebGLRenderer({ canvas, antialias });
   renderer.setPixelRatio(pixelRatio);
   let ratio = pixelRatio;
   const layer = mountLayer(host, canvas, phaserCanvas, hooks);

@@ -5,6 +5,7 @@ import {
   nextPixelRatio,
   QUALITY_WINDOW,
   qualityStart,
+  stageSettings,
   stepQuality,
 } from '../snow3d/quality';
 
@@ -98,5 +99,16 @@ describe('applyPixelRatio', () => {
     const stage = fakeStage(1.5);
     applyPixelRatio(stage, 1.5);
     expect(stage.calls).toEqual([]);
+  });
+});
+
+describe('stageSettings', () => {
+  it('caps the ratio at 2 and antialiases screens that start at 2 or more', () => {
+    expect(stageSettings(3)).toEqual({ pixelRatio: 2, antialias: true });
+    expect(stageSettings(1)).toEqual({ pixelRatio: 1, antialias: false });
+  });
+
+  it('keeps the device antialias when a lower start ratio is forced, like a phone that stepped down', () => {
+    expect(stageSettings(2, 1)).toEqual({ pixelRatio: 1, antialias: true });
   });
 });

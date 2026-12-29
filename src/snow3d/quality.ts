@@ -2,6 +2,7 @@ export const QUALITY_WINDOW = 120;
 const SLOW_FRAME_MS = 22;
 const SLOW_FRAMES_TO_DROP = 90;
 const GAP_MS = 250;
+const MAX_RATIO = 2;
 const MID_RATIO = 1.5;
 const LOW_RATIO = 1;
 const GAIN_TO_KEEP = 0.9;
@@ -54,4 +55,14 @@ export interface PixelRatioTarget {
 
 export function applyPixelRatio(target: PixelRatioTarget, ratio: number): void {
   if (target.stats().pixelRatio !== ratio) target.setPixelRatio(ratio);
+}
+
+export interface StageSettings {
+  pixelRatio: number;
+  antialias: boolean;
+}
+
+export function stageSettings(deviceRatio: number, forcedRatio?: number): StageSettings {
+  const deviceStart = Math.min(deviceRatio, MAX_RATIO);
+  return { pixelRatio: forcedRatio ?? deviceStart, antialias: deviceStart >= MAX_RATIO };
 }
