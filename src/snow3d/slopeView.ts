@@ -5,7 +5,7 @@ import type { Ride } from '../core/snow/ride';
 import { type BoardTrack, boardOnSnow, createBoardTrack } from './boardTrack';
 import { createSpray, placeSpray } from './effects';
 import { lookFor } from './look';
-import { applyPixelRatio } from './quality';
+import { applyPixelRatio, renderTier } from './quality';
 import { createRamps, placeRamps } from './ramps';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
@@ -20,6 +20,7 @@ import {
   shownObstacles,
   wallTrees,
 } from './slopeLayout';
+import { stage1Lighting } from './slopeLighting';
 import {
   createForest,
   createSlopeScene,
@@ -74,15 +75,20 @@ export function createSlopeView(
   pixelRatio: number | undefined,
   search: string,
 ): SlopeView {
-  const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
   const world = buildSlopeWorld(search);
+  const stage = createStage(host, phaserCanvas, hooks, pixelRatio, { shadows: world.shadows });
   const { scene, ground, forest } = world;
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
   const ramps = createRamps();
   scene.add(ramps, rider.group, spray);
-  let state = slopeFrameStart(stage.stats().pixelRatio);
+  ramps.castShadow = world.shadows;
+  ramps.receiveShadow = world.shadows;
+  const lighting = world.shadows
+    ? stage1Lighting(stage, { ...world, lit: [ground.mesh, forest.rocks, ramps] }, rider)
+    : null;
+  let state = slopeFrameStart(stage.stats().pixelRatio, { shadows: world.shadows });
 
   return {
     render(frame, chunks) {
@@ -107,11 +113,13 @@ export function createSlopeView(
         ride.z,
       );
       placeSpray(spray, next.chips);
+      lighting?.follow(ride, renderTier(next.pixelRatio, next.shadowsOff));
       applyPixelRatio(stage, next.pixelRatio);
       stage.draw(scene, next.view);
     },
     stats: () => stage.stats(),
     dispose() {
+      lighting?.dispose();
       rider.dispose();
       ground.dispose();
       disposeMeshes(scene);
