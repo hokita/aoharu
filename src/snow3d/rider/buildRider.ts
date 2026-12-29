@@ -26,6 +26,7 @@ import { HEAD_R, HEAD_SCALE, HEAD_Y, RIDER_PARTS, type RiderPalette } from './pa
 export interface RiderView extends RiderRig {
   group: Group;
   apply(pose: PoseTarget, clock: PoseClock): void;
+  dispose(): void;
   triangles: number;
 }
 
@@ -169,6 +170,11 @@ export function buildRider(
     group,
     apply(pose, clock) {
       wind = applyPose(rig, pose, clock, wind);
+    },
+    dispose() {
+      maps.face.dispose();
+      maps.board.dispose();
+      body.skeleton.dispose();
     },
     triangles: [body, face, board].reduce((sum, mesh) => sum + trianglesOf(mesh.geometry), 0),
   };

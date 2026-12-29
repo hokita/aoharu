@@ -1,4 +1,4 @@
-import { type Bone, Mesh, Texture, Vector3 } from 'three';
+import { type Bone, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { BOARD_LENGTH, RIDER_BONES, shoulderOf } from '../core/snow/riderBones';
@@ -106,5 +106,27 @@ describe('rider.apply secondary motion', () => {
 
   it('holds the ponytail still with reduced motion', () => {
     expect(ponytailAt(100, true)).toBe(ponytailAt(400, true));
+  });
+});
+
+describe('rider.dispose', () => {
+  it('frees the face and board textures', () => {
+    const maps = { face: new Texture(), board: new Texture() };
+    const freed: string[] = [];
+    maps.face.addEventListener('dispose', () => freed.push('face'));
+    maps.board.addEventListener('dispose', () => freed.push('board'));
+    buildRider(RIDER_PALETTE, maps).dispose();
+    expect(freed.sort()).toEqual(['board', 'face']);
+  });
+
+  it('frees the skeleton', () => {
+    const rider = build();
+    const skinned: SkinnedMesh[] = [];
+    rider.group.traverse((node) => {
+      if (node instanceof SkinnedMesh) skinned.push(node);
+    });
+    for (const mesh of skinned) mesh.skeleton.computeBoneTexture();
+    rider.dispose();
+    for (const mesh of skinned) expect(mesh.skeleton.boneTexture).toBeNull();
   });
 });

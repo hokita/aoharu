@@ -60,6 +60,7 @@ export class RiderScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       layer.dispose();
+      rider.dispose();
       disposeMeshes(scene);
       renderer.forceContextLoss();
       renderer.dispose();

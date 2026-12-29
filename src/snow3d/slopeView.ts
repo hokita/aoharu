@@ -76,6 +76,7 @@ export function createSlopeView(
     },
     dispose() {
       layer.dispose();
+      rider.dispose();
       disposeMeshes(scene);
       renderer.forceContextLoss();
       renderer.dispose();
