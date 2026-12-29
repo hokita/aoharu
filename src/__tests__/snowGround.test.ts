@@ -1,7 +1,14 @@
+import { LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { HALF_WIDTH } from '../core/snow/tuning';
-import { bankHeight, groundOffset, SNOW_TEXTURE_SIZE, snowPixels } from '../snow3d/snowGround';
+import {
+  bankHeight,
+  createSnowGround,
+  groundOffset,
+  SNOW_TEXTURE_SIZE,
+  snowPixels,
+} from '../snow3d/snowGround';
 
 describe('bankHeight', () => {
   it('stays flat across the whole course', () => {
@@ -58,5 +65,16 @@ describe('groundOffset', () => {
   it('scrolls the same deep in the run as at the start', () => {
     expect(groundOffset(8000.5)).toBeCloseTo(groundOffset(0.5), 6);
     expect(groundOffset(4)).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('createSnowGround', () => {
+  it('smooths the snow texture up close instead of showing square texels', () => {
+    const ground = createSnowGround('stage1');
+    const { material } = ground.mesh;
+    const map = material instanceof MeshLambertMaterial ? material.map : null;
+    expect(map?.magFilter).toBe(LinearFilter);
+    expect(map?.minFilter).toBe(LinearMipmapLinearFilter);
+    ground.dispose();
   });
 });
