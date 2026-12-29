@@ -14,7 +14,7 @@
 
 | Decision | Why | Given up |
 |---|---|---|
-| Keep MeshLambert everywhere; no MeshStandardMaterial | Standard on just the ground and board cost +0.3 to 0.5 ms per frame (+20 to 25 %) with no visible difference, because there's no environment map to reflect | A glossy board. Revisit only if an env map is added |
+| MeshStandardMaterial on the snow ground, rocks and rider at pixel ratio 2 and 1.5; Lambert at ratio 1. **Decided by the user on 2026-12-29**, superseding my recommendation to stay on Lambert | My prototype measured +0.3 to 0.5 ms per frame (+20 to 25 %) for Standard on the ground and board, with no visible gain because nothing in the scene was reflected. To make it pay off, task 4 adds a small environment map generated once from the scene's own sky colours (PMREM, no image file), so snow and rocks pick up soft sky light. Trees, tracks and the sky stay Lambert/Basic | Fragment cost on the two higher tiers; measured in task 4's PR against the 60 fps limit. Triangles don't change |
 | Trees split into near (≤ 35 m ahead, 52 tris, cast shadows) and far (20 tris, no shadows) instanced meshes | The tiered tree costs 52 tris; the far 88 of ~135 trees are under 40 px tall and inside fog. The split cut trees from 7.0k to 4.2k tris and halved shadow-casting trees | A tiered silhouette in the far rows |
 | Rocks: dodecahedron (36 tris), vertex-displaced, snow on up-facing faces | 80-tri rocks pushed the 8,000 m peak to 19.5k with shadows; at 36 tris the peak is 17.3k and the rocks still read as snowy rocks | Rounder rock outlines |
 | Shadows tied to pixel-ratio tiers: 2 → 1024 map, 1.5 → 512, 1 → off, blob shadow back | The tiers already drop when frames are slow; a separate shadow tier would need its own trial logic | Shadows on slow devices |
@@ -33,6 +33,7 @@ Sources: `renderer.info.render` via the `?debug=true` readout and the prototype 
 | T2 board tracks | +1 | ≤ 180 | none | |
 | T3 sky, mountains | +1 | ~400 | none | fog off, depthWrite off |
 | T4 sun shadows | — | — | 1024² (ratio 2), 512² (1.5), off (1) | +0.4 ms at ratio 2 |
+| T4 Standard on ground, rocks, rider | 0 | 0 | — | prototype: +0.3 to 0.5 ms for ground + board; measured again in PR 4 with the env map |
 | T5 rider | 0 | body 2,572 → 2,744 (body + face + board ≤ 3,200, existing test) | body + board +2 calls, +2.9k | blob shadow hidden while shadows are on |
 | **To-be total, ratio 2** | **15** | **14.2k at 860 m, 17.3k peak (8,000 m)** | included | 1.9 to 2.1 ms |
 | To-be total, ratio 1 | 12 | 8.6k at 860 m | none | ~1.7 ms |
@@ -45,9 +46,9 @@ Sources: `renderer.info.render` via the `?debug=true` readout and the prototype 
 |---|---|---|
 | 2 (start on 3× phones) | 1024² PCF, sun box ±16 m × ±30 m | real shadow |
 | 1.5 (first drop) | 512² PCF | real shadow |
-| 1 (second drop) | off (`castShadow` false on the sun) | blob shadow, lowered to the snow in the air by #174's `dropShadow` |
+| 1 (second drop) | off (`castShadow` false on the sun); Lambert materials | blob shadow, lowered to the snow in the air by #174's `dropShadow` |
 
-Switching shadows on or off changes shader defines, so the switch waits for `renderer.compileAsync(scene, camera)` to keep the compile out of the quality trial's window.
+Switching shadows or materials changes shader programs, so the switch waits for `renderer.compileAsync(scene, camera)` to keep the compile out of the quality trial's window.
 
 ## Global constraints
 
@@ -98,15 +99,15 @@ Switching shadows on or off changes shader defines, so the switch waits for `ren
 - [ ] Implement (curtain arc ±0.85π, 48 segments; ridges 30 and 46 peaks at radius 120 and 118).
 - [ ] Tests, lint, typecheck; screenshots; PR.
 
-### Task 4: real shadows with tier fallbacks
+### Task 4: real shadows, Standard materials and tier fallbacks
 
 **Files:** create `src/snow3d/shadows.ts`; modify `stage.ts`, `slopeView.ts`, `quality.ts`; tests `snowShadows.test.ts`, `snowQuality.test.ts`.
 
-**Interfaces:** `shadowTier(ratio: number): { enabled: boolean; mapSize: 512 | 1024 }`; `placeSun(sun: DirectionalLight, ride: Ride): void`; casters: near trees, rocks, rider body, board (not far trees, face, spray, tracks).
+**Interfaces:** `shadowTier(ratio: number): { enabled: boolean; mapSize: 512 | 1024; standard: boolean }`; `useStandard(meshes, enabled: boolean): void` swaps each listed mesh between its Lambert and Standard material (both built once, same map and vertex colours); `placeSun(sun: DirectionalLight, ride: Ride): void`; casters: near trees, rocks, rider body, board (not far trees, face, spray, tracks).
 
-- [ ] Failing tests: `shadowTier(2)` → 1024, `(1.5)` → 512, `(1)` → off; after `placeSun`, the sun's shadow camera frustum contains the rider's head at `ride.y` = 0 and 5 m (`y + 1.7 · RIDER_SCALE`) and that point's shadow on the snow; the blob shadow is visible exactly when shadows are off; a tier switch is applied only after `compileAsync` resolves (fake stage); `stepQuality` ignores the first window frame after a ratio change.
+- [ ] Failing tests: `shadowTier(2)` → 1024 + Standard, `(1.5)` → 512 + Standard, `(1)` → off + Lambert; `useStandard` puts the ground, rocks and rider body/board on Standard and back, reusing the same two materials (no new material per switch); after `placeSun`, the sun's shadow camera frustum contains the rider's head at `ride.y` = 0 and 5 m (`y + 1.7 · RIDER_SCALE`) and that point's shadow on the snow; the blob shadow is visible exactly when shadows are off; a tier switch is applied only after `compileAsync` resolves (fake stage); `stepQuality` ignores the first window frame after a ratio change.
 - [ ] Implement (sun offset (−10, 16, −6) from a target 14 m ahead, box ±16 × ±30, near 1, far 60, bias −0.0008, normalBias 0.06, shadowSide DoubleSide for open tree cones).
-- [ ] Tests, lint, typecheck; screenshots at each tier; PR with fps per tier.
+- [ ] Tests, lint, typecheck; screenshots at each tier; PR with fps per tier and the measured render-time cost of Standard vs Lambert at ratio 2.
 
 ### Task 5: smoother rider
 
