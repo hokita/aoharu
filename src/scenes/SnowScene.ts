@@ -7,6 +7,7 @@ import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../
 import { formatMetres } from '../core/snow/metres';
 import { scoreOf } from '../core/snow/ride';
 import { type ScreenAction, screenFor } from '../core/snow/screens';
+import { lookFor } from '../snow3d/look';
 import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
@@ -134,6 +135,7 @@ export class SnowScene extends Phaser.Scene {
           onLost: () => this.dispatch({ type: 'lost' }),
         },
         this.pixelRatio,
+        lookFor(window.location.search),
       );
     } catch {
       this.dispatch({ type: 'unsupported' });

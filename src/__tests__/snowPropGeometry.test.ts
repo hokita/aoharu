@@ -1,0 +1,80 @@
+import { type BufferGeometry, Color, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+
+import { farTree, nearTree, snowyRock } from '../snow3d/propGeometry';
+
+const SNOW_WHITE = new Color(0xffffff);
+
+interface Face {
+  top: number;
+  normalY: number;
+  snowy: boolean;
+}
+
+function faces(geometry: BufferGeometry): Face[] {
+  const flat = geometry.index === null ? geometry : geometry.toNonIndexed();
+  const position = flat.getAttribute('position');
+  const color = flat.getAttribute('color');
+  const result: Face[] = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k));
+    const normal = new Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+    const tint = new Color(color.getX(i), color.getY(i), color.getZ(i));
+    result.push({
+      top: Math.max(a.y, b.y, c.y),
+      normalY: normal.y,
+      snowy: tint.equals(SNOW_WHITE),
+    });
+  }
+  return result;
+}
+
+describe('nearTree', () => {
+  it('stays within 52 triangles', () => {
+    expect(faces(nearTree()).length).toBeLessThanOrEqual(52);
+  });
+
+  it('wears a snow cap on top of each of its three tiers', () => {
+    const capTops = new Set(
+      faces(nearTree())
+        .filter((face) => face.snowy)
+        .map((face) => face.top.toFixed(1)),
+    );
+    expect(capTops.size).toBe(3);
+  });
+});
+
+describe('farTree', () => {
+  it('stays within 20 triangles and keeps a snow cap', () => {
+    const all = faces(farTree());
+    expect(all.length).toBeLessThanOrEqual(20);
+    expect(all.some((face) => face.snowy)).toBe(true);
+  });
+});
+
+describe('snowyRock', () => {
+  it('stays within 36 triangles', () => {
+    expect(faces(snowyRock()).length).toBeLessThanOrEqual(36);
+  });
+
+  it('is the same lumpy shape every time it is built', () => {
+    const first = Array.from(snowyRock().getAttribute('position').array);
+    expect(Array.from(snowyRock().getAttribute('position').array)).toEqual(first);
+    const radii = new Set(
+      first
+        .reduce<number[][]>((points, value, i) => {
+          if (i % 3 === 0) points.push([]);
+          points[points.length - 1].push(value);
+          return points;
+        }, [])
+        .map(([x, y, z]) => Math.hypot(x, y, z).toFixed(2)),
+    );
+    expect(radii.size).toBeGreaterThan(3);
+  });
+
+  it('carries snow on the faces that look up and rock everywhere else', () => {
+    for (const face of faces(snowyRock())) {
+      expect(face.snowy).toBe(face.normalY > 0.45);
+    }
+  });
+});

@@ -2,6 +2,7 @@ import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
+import type { Look } from './look';
 import { applyPixelRatio } from './quality';
 import { createRamps, placeRamps } from './ramps';
 import { boardTexture } from './rider/boardGraphic';
@@ -30,16 +31,17 @@ export function createSlopeView(
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
   pixelRatio?: number,
+  look: Look = 'current',
 ): SlopeView {
   const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
   const scene = createSlopeScene();
   const ground = createGround();
-  const forest = createForest();
+  const forest = createForest(look);
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
   const ramps = createRamps();
-  scene.add(ground, forest.foliage, forest.trunks, forest.rocks, ramps, rider.group, spray);
+  scene.add(ground, forest.nearTrees, forest.farTrees, forest.rocks, ramps, rider.group, spray);
   let state = slopeFrameStart(stage.stats().pixelRatio);
 
   return {
@@ -52,7 +54,11 @@ export function createSlopeView(
       rider.group.position.set(ride.x, ride.y, -ride.z);
       placeRamps(ramps, visibleRamps(ride.seed, ride.z));
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
-      placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput));
+      placeForest(
+        forest,
+        shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput),
+        ride.z,
+      );
       placeSpray(spray, next.chips);
       applyPixelRatio(stage, next.pixelRatio);
       stage.draw(scene, next.view);
