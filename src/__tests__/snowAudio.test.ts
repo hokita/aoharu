@@ -51,6 +51,14 @@ describe('SnowAudio', () => {
     expect(fake.calls).toEqual(['stop']);
   });
 
+  it('silences the hiss the moment the run pauses, as when the tab is hidden', () => {
+    const fake = fakePort();
+    const audio = new SnowAudio(fake.port);
+    audio.frame(at('riding', { ride: { ...initialFlow(null).ride, vx: 7 } }));
+    audio.phaseChanged(at('riding'), at('paused'));
+    expect(fake.hiss).toEqual([1, 0]);
+  });
+
   it('hisses only while riding', () => {
     const fake = fakePort();
     const audio = new SnowAudio(fake.port);

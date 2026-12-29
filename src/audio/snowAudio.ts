@@ -28,6 +28,7 @@ export class SnowAudio {
   }
 
   phaseChanged(before: SnowFlow, after: SnowFlow): void {
+    if (after.phase !== 'riding') this.port.setHiss(0);
     for (const cue of snowCues(before, after)) this.port.play(cue);
   }
 
