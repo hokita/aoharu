@@ -62,7 +62,7 @@ export class RiderScene extends Phaser.Scene {
       throw new Error('the rider shot needs a pose, a view and a host');
     const { pose, view, motion } = this.shot;
     const stage = createStage(host, this.game.canvas, { onLost: () => undefined }, 2);
-    const scene = createSlopeScene();
+    const { scene } = createSlopeScene('current');
     const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
     rider.group.scale.setScalar(RIDER_SCALE);
     const ground = createSnowGround('current');

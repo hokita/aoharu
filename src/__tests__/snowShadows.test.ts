@@ -1,7 +1,9 @@
 import {
   BoxGeometry,
   type DirectionalLight,
+  DoubleSide,
   Frustum,
+  HemisphereLight,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
@@ -17,6 +19,7 @@ import { materialSwitch } from '../snow3d/materials';
 import { renderTier } from '../snow3d/quality';
 import { applyTier, blobShown, createSun, placeSun } from '../snow3d/shadows';
 import { chaseCamera } from '../snow3d/slopeLayout';
+import { buildSlopeWorld } from '../snow3d/slopeView';
 
 const airborne = (ride: Ride, y: number): Ride => ({
   ...ride,
@@ -133,5 +136,47 @@ describe('applyTier', () => {
       false,
     ]);
     expect(r.mesh.material).toBeInstanceOf(MeshLambertMaterial);
+  });
+});
+
+describe('the slope world’s light and shadows', () => {
+  const hemisphere = (world: ReturnType<typeof buildSlopeWorld>) => {
+    const found = world.scene.children.find((child) => child instanceof HemisphereLight);
+    if (!(found instanceof HemisphereLight)) throw new Error('the slope has no sky light');
+    return found;
+  };
+
+  it('keeps main’s lights and casts nothing without ?debug=true', () => {
+    const world = buildSlopeWorld('');
+    expect([world.sun.castShadow, world.sun.color.getHex(), world.sun.intensity]).toEqual([
+      false,
+      0xffffff,
+      1.4,
+    ]);
+    expect([hemisphere(world).color.getHex(), hemisphere(world).intensity]).toEqual([
+      0xffffff, 2.2,
+    ]);
+    const { forest, ground } = world;
+    expect([
+      forest.nearTrees.castShadow,
+      forest.rocks.castShadow,
+      ground.mesh.receiveShadow,
+    ]).toEqual([false, false, false]);
+  });
+
+  it('casts from near trees and rocks onto the snow, under a warm sun and a blue sky, in stage 1', () => {
+    const world = buildSlopeWorld('?debug=true');
+    const { forest, ground, sun } = world;
+    expect(sun.castShadow).toBe(true);
+    expect([
+      forest.nearTrees.castShadow,
+      forest.rocks.castShadow,
+      forest.farTrees.castShadow,
+    ]).toEqual([true, true, false]);
+    expect(ground.mesh.receiveShadow).toBe(true);
+    const treeSkin = forest.nearTrees.material;
+    expect(Array.isArray(treeSkin) ? null : treeSkin.shadowSide).toBe(DoubleSide);
+    expect(sun.color.getHex()).toBe(0xfff3e0);
+    expect(hemisphere(world).color.getHex()).toBe(0xcfe2ff);
   });
 });

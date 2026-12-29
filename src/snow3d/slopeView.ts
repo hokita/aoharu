@@ -1,4 +1,4 @@
-import type { Scene } from 'three';
+import { type DirectionalLight, DoubleSide, type Scene } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
 import type { Ride } from '../core/snow/ride';
@@ -38,6 +38,8 @@ export interface SlopeView {
 
 export interface SlopeWorld {
   scene: Scene;
+  sun: DirectionalLight;
+  shadows: boolean;
   ground: SnowGround;
   track: BoardTrack | null;
   forest: Forest;
@@ -45,13 +47,19 @@ export interface SlopeWorld {
 
 export function buildSlopeWorld(search: string): SlopeWorld {
   const look = lookFor(search);
-  const scene = createSlopeScene();
+  const { scene, sun } = createSlopeScene(look);
   const ground = createSnowGround(look);
   const track = look === 'stage1' ? createBoardTrack() : null;
   const forest = createForest(look);
+  const shadows = look === 'stage1';
+  forest.nearTrees.castShadow = shadows;
+  forest.rocks.castShadow = shadows;
+  const treeSkin = forest.nearTrees.material;
+  if (shadows && !Array.isArray(treeSkin)) treeSkin.shadowSide = DoubleSide;
+  ground.mesh.receiveShadow = shadows;
   scene.add(ground.mesh, forest.nearTrees, forest.farTrees, forest.rocks);
   if (track !== null) scene.add(track.mesh);
-  return { scene, ground, track, forest };
+  return { scene, sun, shadows, ground, track, forest };
 }
 
 export function followRide(world: SlopeWorld, ride: Ride): void {
