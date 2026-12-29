@@ -1,13 +1,11 @@
-import { PerspectiveCamera, WebGLRenderer } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { type MotionFrame, RIDER_MOTION_START, stepRiderMotion } from '../core/snow/riderMotion';
 import { VIEW_AHEAD } from '../core/snow/tuning';
-import { mountLayer } from './layer';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
-import { type CameraView, RIDER_SCALE, shownObstacles, stepCamera, wallTrees } from './slopeLayout';
+import { RIDER_SCALE, shownObstacles, stepCamera, wallTrees } from './slopeLayout';
 import {
   createForest,
   createGround,
@@ -15,25 +13,20 @@ import {
   disposeMeshes,
   placeForest,
 } from './slopeProps';
+import { createStage } from './stage';
 
 export interface SlopeView {
   render(frame: MotionFrame, chunks: readonly Obstacle[][]): void;
   dispose(): void;
 }
 
-const MAX_PIXEL_RATIO = 2;
-
 export function createSlopeView(
   host: HTMLElement,
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
 ): SlopeView {
-  const canvas = document.createElement('canvas');
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
-  const layer = mountLayer(host, canvas, phaserCanvas, hooks);
+  const stage = createStage(host, phaserCanvas, hooks);
   const scene = createSlopeScene();
-  const camera = new PerspectiveCamera(1, 1, 0.1, VIEW_AHEAD + 20);
   const ground = createGround();
   const forest = createForest();
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
@@ -43,23 +36,8 @@ export function createSlopeView(
   let chase: number | null = null;
   let tMs = 0;
 
-  const fitToCanvas = () => {
-    const size = layer.sync();
-    if (size === null) return;
-    renderer.setSize(size.width, size.height, false);
-    camera.aspect = size.width / size.height;
-  };
-
-  const aim = (next: CameraView) => {
-    camera.fov = next.fov;
-    camera.position.set(...next.position);
-    camera.lookAt(...next.target);
-    camera.updateProjectionMatrix();
-  };
-
   return {
     render(frame, chunks) {
-      fitToCanvas();
       const { phase, ride, dtMs, still } = frame;
       tMs += dtMs;
       const next = stepRiderMotion(motion, frame);
@@ -67,19 +45,16 @@ export function createSlopeView(
       rider.apply(next.pose, { tMs, dtMs, still });
       rider.group.position.set(ride.x, 0, -ride.z);
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
-      const viewInput = { phase, ride, crashMs: motion.clock.crashMs };
+      const viewInput = { phase, ride, crashMs: next.clock.crashMs };
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], viewInput));
       const shot = stepCamera(chase, viewInput, dtMs, still);
       chase = shot.chase;
-      aim(shot.view);
-      renderer.render(scene, camera);
+      stage.draw(scene, shot.view);
     },
     dispose() {
-      layer.dispose();
       rider.dispose();
       disposeMeshes(scene);
-      renderer.forceContextLoss();
-      renderer.dispose();
+      stage.dispose();
     },
   };
 }

@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
-import { PerspectiveCamera, WebGLRenderer } from 'three';
 import type { PoseTarget } from '../../src/core/snow/poseTarget';
-import { mountLayer } from '../../src/snow3d/layer';
 import { boardTexture } from '../../src/snow3d/rider/boardGraphic';
 import { buildRider } from '../../src/snow3d/rider/buildRider';
 import { faceTexture } from '../../src/snow3d/rider/faceTexture';
 import { RIDER_PALETTE } from '../../src/snow3d/rider/parts';
 import { type CameraView, RIDER_SCALE } from '../../src/snow3d/slopeLayout';
 import { createGround, createSlopeScene, disposeMeshes } from '../../src/snow3d/slopeProps';
+import { createStage } from '../../src/snow3d/stage';
 
 export interface RiderShot {
   pose: PoseTarget;
@@ -36,34 +35,17 @@ export class RiderScene extends Phaser.Scene {
     if (host === null || this.shot === null)
       throw new Error('the rider shot needs a pose, a view and a host');
     const { pose, view } = this.shot;
-    const canvas = document.createElement('canvas');
-    const renderer = new WebGLRenderer({ canvas, antialias: true });
-    renderer.setPixelRatio(2);
-    const layer = mountLayer(host, canvas, this.game.canvas, { onLost: () => undefined });
+    const stage = createStage(host, this.game.canvas, { onLost: () => undefined }, 2);
     const scene = createSlopeScene();
     const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
     rider.group.scale.setScalar(RIDER_SCALE);
     rider.apply(pose, STILL);
-    const ground = createGround();
-    scene.add(ground, rider.group);
-    const camera = new PerspectiveCamera(view.fov, 1, 0.1, 200);
-    this.draw = () => {
-      const size = layer.sync();
-      if (size !== null) {
-        renderer.setSize(size.width, size.height, false);
-        camera.aspect = size.width / size.height;
-      }
-      camera.position.set(...view.position);
-      camera.lookAt(...view.target);
-      camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
-    };
+    scene.add(createGround(), rider.group);
+    this.draw = () => stage.draw(scene, view);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      layer.dispose();
       rider.dispose();
       disposeMeshes(scene);
-      renderer.forceContextLoss();
-      renderer.dispose();
+      stage.dispose();
     });
   }
 
