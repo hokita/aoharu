@@ -142,10 +142,23 @@ export interface NamePromptOptions extends PromptLook {
   signal?: AbortSignal;
 }
 
-export function promptPlacementCss(placement: PromptPlacement | undefined): string {
-  return placement === 'top'
-    ? 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 24px)'
-    : 'align-items:center';
+const SHORT_SCREEN = 640;
+const CENTRED = 'align-items:center';
+const AT_TOP = 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px)';
+const ROOMY = { overlay: `${AT_TOP} + 24px)`, panel: 'padding:24px;gap:16px' } as const;
+const TIGHT = { overlay: `${AT_TOP} + 8px)`, panel: 'padding:12px;gap:8px' } as const;
+
+interface PromptLayout {
+  overlay: string;
+  panel: string;
+}
+
+export function promptLayoutCss(
+  placement: PromptPlacement | undefined,
+  viewportHeight: number,
+): PromptLayout {
+  if (placement !== 'top') return { overlay: CENTRED, panel: ROOMY.panel };
+  return viewportHeight < SHORT_SCREEN ? TIGHT : ROOMY;
 }
 
 export function promptName(options: NamePromptOptions = {}): Promise<string | null> {
@@ -157,6 +170,8 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
 
     const palette = options.theme === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
 
+    const layout = promptLayoutCss(options.placement, window.innerHeight);
+
     const overlay = document.createElement('div');
     const unblockKeys = blockKeysOutside(
       { contains: (node) => node instanceof Node && overlay.contains(node) },
@@ -164,13 +179,13 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
       swallowGameInput(overlay),
     );
     overlay.style.cssText =
-      `position:fixed;inset:0;z-index:1000;display:flex;${promptPlacementCss(options.placement)};` +
+      `position:fixed;inset:0;z-index:1000;display:flex;${layout.overlay};` +
       `justify-content:center;background:${palette.overlayBg}`;
 
     const panel = document.createElement('div');
     panel.style.cssText =
       `background:${palette.panelBg};border:2px solid ${palette.panelBorder};border-radius:8px;` +
-      'padding:24px;display:flex;flex-direction:column;gap:16px;' +
+      `${layout.panel};display:flex;flex-direction:column;` +
       `width:min(320px,85vw);font-family:${FONT};color:${palette.ink};text-align:center`;
 
     const label = document.createElement('div');
