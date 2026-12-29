@@ -20,7 +20,7 @@
 - Red/green TDD: write a failing test first, then the minimal code, then refactor.
 - PRs and commits are written in English. Each PR goes through the Codex review loop before it is squash-merged.
 - `pnpm lint`, `pnpm test`, `pnpm run build`, `pnpm --dir functions run build` and the emulator job must stay green (`.github/workflows/ci.yml`).
-- Rendering stays 2D. Nothing 3D gets in: no WebGL 3D libraries and no Three.js.
+- Rendering stays 2D. Nothing 3D gets in: no WebGL 3D libraries and no Three.js. One exception, approved 2026-12-29 (snowboard plan D1): 白銀 may use Three.js inside its own lazily loaded chunk, and nothing from `three` may reach the `main` chunk (`docs/superpowers/plans/2026-12-29-snowboard.md`).
 - Inset safe areas inside the Phaser scene. The canvas stays full-bleed (memory: safe-area-handled-in-scene).
 - Overlays must toggle `disableInteractive()`/`setInteractive()` along with their visibility, and DOM overlays must call `swallowGameInput` (memory).
 - Production changes (enabling Auth or RTDB, enforcing App Check, budgets) are console or IaC steps that the user approves. No PR changes production config by itself.
