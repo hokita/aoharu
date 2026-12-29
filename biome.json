@@ -10,6 +10,8 @@
       "src/**",
       "functions/src/**",
       "packages/*/src/**",
+      "packages/snowboard/tools/**",
+      "packages/snowboard/vite.config.ts",
       "scripts/**",
       "rules/**",
       "tools/**"
@@ -39,5 +41,29 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/snowboard/src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": "src/core holds plain TypeScript rules; render, physics and input import the libraries",
+                  "three": "src/core holds plain TypeScript rules; render, physics and input import the libraries",
+                  "@react-three/fiber": "src/core holds plain TypeScript rules; render, physics and input import the libraries",
+                  "@react-three/drei": "src/core holds plain TypeScript rules; render, physics and input import the libraries",
+                  "@react-three/rapier": "src/core holds plain TypeScript rules; render, physics and input import the libraries",
+                  "@dimforge/rapier3d-compat": "src/core holds plain TypeScript rules; render, physics and input import the libraries"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

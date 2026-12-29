@@ -10,10 +10,20 @@
       ]
     },
     "functions": {
-      "entry": ["src/**/__tests__/**/*.{test,emulator}.ts"]
+      "entry": [
+        "src/**/__tests__/**/*.{test,emulator}.ts"
+      ]
     },
     "packages/life-core": {
       "includeEntryExports": true
+    },
+    "packages/snowboard": {
+      "entry": [
+        "src/main.tsx",
+        "src/**/__tests__/**/*.test.ts",
+        "tools/*.ts",
+        "tools/__tests__/**/*.test.ts"
+      ]
     }
   }
 }

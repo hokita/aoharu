@@ -1,0 +1,37 @@
+import type { Document, Material, Primitive } from '@gltf-transform/core';
+import { dedup, joinPrimitives, meshopt, palette, prune, weld } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+
+import { gltfIO } from './assetFiles.ts';
+
+function mergeByMaterial(document: Document): void {
+  for (const mesh of document.getRoot().listMeshes()) {
+    const groups = new Map<Material | null, Primitive[]>();
+    for (const primitive of mesh.listPrimitives()) {
+      const material = primitive.getMaterial();
+      groups.set(material, [...(groups.get(material) ?? []), primitive]);
+    }
+    for (const primitives of groups.values()) {
+      if (primitives.length < 2) continue;
+      const merged = joinPrimitives(primitives);
+      for (const primitive of primitives) {
+        mesh.removePrimitive(primitive);
+        primitive.dispose();
+      }
+      mesh.addPrimitive(merged);
+    }
+  }
+}
+
+const [input, output] = process.argv.slice(2);
+if (!input || !output) {
+  console.error('usage: optimize.ts <raw.glb> <out.glb>');
+  process.exit(2);
+}
+
+const io = await gltfIO();
+const document = await io.read(input);
+await document.transform(dedup(), palette({ min: 2 }));
+mergeByMaterial(document);
+await document.transform(weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+await io.write(output, document);

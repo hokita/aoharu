@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.py'];
+
 export interface Oversize {
   path: string;
   lines: number;
@@ -22,7 +24,11 @@ export function overLimit(paths: string[], max: number): Oversize[] {
 export function sourceFiles(folders: string[]): string[] {
   return folders.flatMap((folder) =>
     readdirSync(folder, { recursive: true, encoding: 'utf8' })
-      .filter((path) => path.endsWith('.ts') && !path.split('/').includes('node_modules'))
+      .filter(
+        (path) =>
+          SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension)) &&
+          !path.split('/').includes('node_modules'),
+      )
       .sort()
       .map((path) => join(folder, path)),
   );

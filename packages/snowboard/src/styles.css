@@ -1,0 +1,114 @@
+:root {
+  --sky: #bcd6ea;
+  --ink: #13283a;
+  --panel: rgb(255 255 255 / 0.86);
+  --accent: #c4521a;
+  --radius: 8px;
+  font-family: "Zen Maru Gothic", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--sky);
+  overscroll-behavior: none;
+}
+
+canvas {
+  touch-action: none;
+}
+
+.stage {
+  position: relative;
+  height: 100%;
+}
+
+.status {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px max(16px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.status p {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 14px;
+}
+
+.stats {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  font:
+    13px / 1.4 ui-monospace,
+    Menlo,
+    monospace;
+  pointer-events: none;
+}
+
+.notice {
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.notice h1,
+.notice p {
+  word-break: auto-phrase;
+}
+
+.notice h1 {
+  margin: 0;
+  font-size: 24px;
+  text-wrap: balance;
+}
+
+.notice p {
+  margin: 0;
+  font-size: 16px;
+}
+
+.notice a,
+.notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.notice a:focus-visible,
+.notice button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
