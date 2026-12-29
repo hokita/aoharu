@@ -9,6 +9,8 @@ import {
   LANE_WIDTH,
   MAX_DENSITY,
   MIN_DENSITY,
+  OPEN_CHUNKS,
+  RAMP_START_CHUNK,
   ROCK_R,
   RUNWAY,
   TREE_R,
@@ -17,10 +19,10 @@ import {
 } from './tuning';
 
 export interface Obstacle {
-  x: number;
-  z: number;
-  r: number;
-  kind: 'tree' | 'rock';
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+  readonly kind: 'tree' | 'rock';
 }
 
 export function chunkStart(index: number): number {
@@ -32,7 +34,11 @@ export function chunkIndexAt(z: number): number {
 }
 
 function densityAt(index: number): number {
-  const k = Math.min(Math.max(index, 0) / FULL_DENSITY_CHUNK, 1);
+  if (index < OPEN_CHUNKS) return 0;
+  const k = Math.min(
+    Math.max(index - RAMP_START_CHUNK, 0) / (FULL_DENSITY_CHUNK - RAMP_START_CHUNK),
+    1,
+  );
   return Math.round(MIN_DENSITY + k * (MAX_DENSITY - MIN_DENSITY));
 }
 
@@ -52,8 +58,26 @@ function obstacleX(lane: number, r: number, u: number): number {
   return pick < left ? -HALF_WIDTH + pick : rightStart + (pick - left);
 }
 
-export function chunkAt(seed: number, index: number): Obstacle[] {
-  if (index < 0) return [];
+const CACHED_CHUNKS = 16;
+const cache = new Map<number, readonly Obstacle[]>();
+let cachedSeed: number | null = null;
+const NO_CHUNK: readonly Obstacle[] = Object.freeze([]);
+
+export function chunkAt(seed: number, index: number): readonly Obstacle[] {
+  if (index < 0) return NO_CHUNK;
+  if (seed !== cachedSeed) {
+    cache.clear();
+    cachedSeed = seed;
+  }
+  const hit = cache.get(index);
+  if (hit !== undefined) return hit;
+  const chunk = Object.freeze(buildChunk(seed, index).map((obstacle) => Object.freeze(obstacle)));
+  cache.set(index, chunk);
+  if (cache.size > CACHED_CHUNKS) cache.delete(cache.keys().next().value ?? index);
+  return chunk;
+}
+
+function buildChunk(seed: number, index: number): Obstacle[] {
   const next = seeded(mixSeed(seed, index));
   const lane = laneCentre(seed, index);
   const start = chunkStart(index);
@@ -65,7 +89,7 @@ export function chunkAt(seed: number, index: number): Obstacle[] {
   });
 }
 
-export function visibleChunks(seed: number, z: number): Obstacle[][] {
+export function visibleChunks(seed: number, z: number): (readonly Obstacle[])[] {
   const first = chunkIndexAt(z) - 1;
   const last = chunkIndexAt(z + VIEW_AHEAD) + 1;
   return Array.from({ length: last - first + 1 }, (_, i) => chunkAt(seed, first + i));

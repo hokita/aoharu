@@ -13,6 +13,8 @@ import {
 
 export type Steer = -1 | 0 | 1;
 
+const NEIGHBOURS = [-1, 0, 1] as const;
+
 export interface Ride {
   t: number;
   x: number;
@@ -35,8 +37,7 @@ function approach(value: number, target: number, maxDelta: number): number {
 function crashes(seed: number, x: number, z: number): boolean {
   if (offCourse(x)) return true;
   const index = chunkIndexAt(z);
-  const near = [index - 1, index, index + 1].flatMap((i) => chunkAt(seed, i));
-  return hitsObstacle(x, z, near);
+  return NEIGHBOURS.some((offset) => hitsObstacle(x, z, chunkAt(seed, index + offset)));
 }
 
 function substep(ride: Ride, steer: Steer, dt: number): Ride {

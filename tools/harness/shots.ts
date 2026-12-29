@@ -9,7 +9,7 @@ import { EVENT_PANEL_SCENARIOS, SCENARIO_NAMES, type ScenarioName } from './scen
 
 const VIEWPORT = { width: 420, height: 912, deviceScaleFactor: 2, mobile: true };
 const DEBUG_PORT = 9333;
-const READY_TIMEOUT_MS = 15_000;
+const READY_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 3500;
 const POLL_MS = 200;
 

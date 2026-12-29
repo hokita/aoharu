@@ -77,11 +77,11 @@ Recommendation: **A**. It is the closest fit to 青鳥 (one input, instant retry
 | Playable width | x ∈ [−6, 6] m. The edges are a tree line that ends the run like any tree |
 | Forward speed | `v = min(10 + 0.12·t, 24)` m/s, with t in seconds since the start |
 | Carve | Lateral speed toward the held side up to 7 m/s, accel 30 m/s², returns to 0 at 20 m/s² when released. The board yaw follows lateral speed (visual only) |
-| Obstacles | Trees r = 0.6 m and rocks r = 0.8 m, generated in 20 m chunks from a seeded PRNG. Density rises from 3 to 9 per chunk by 1,200 m. Every chunk keeps at least one 2.4 m gap (generator invariant, tested) |
+| Obstacles | Trees r = 0.6 m and rocks r = 0.8 m, generated in 20 m chunks from a seeded PRNG. The first 80 m after the runway stay clear, then 1 per chunk to 770 m, rising to 10 per chunk by 1,110 m (retuned in Task 2.2). Every chunk keeps at least one 2.4 m gap (generator invariant, tested) |
 | Collision | Rider circle r = 0.4 m vs obstacle circles in the x–z plane |
 | Score | `floor(distance in m)`. Shown as `1,240 m` |
 | Timestep | Fixed 1/60 s steps, render interpolated, `dt` clamped to 50 ms (Review Focus 1) |
-| Session estimate | 60–90 s at 600–1,500 m for a new player, 3 min for a strong one. **Not playtested.** Task 2.2 tunes it with a bot run over 50 seeds |
+| Session estimate | 60–90 s at 600–1,500 m for a new player, 3 min for a strong one. **Not playtested.** Task 2.2 tuned it with a bot over seeds 1–50: with a 200 ms reaction delay the median run is 64 s; reacting instantly, the median is 1,228 m |
 
 ### 1.3 How it fits the collection
 

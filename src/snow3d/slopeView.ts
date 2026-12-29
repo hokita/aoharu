@@ -18,7 +18,7 @@ import {
 import { createStage } from './stage';
 
 export interface SlopeView {
-  render(frame: MotionFrame, chunks: readonly Obstacle[][]): void;
+  render(frame: MotionFrame, chunks: readonly (readonly Obstacle[])[]): void;
   dispose(): void;
 }
 
