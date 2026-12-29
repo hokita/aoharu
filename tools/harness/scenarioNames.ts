@@ -30,6 +30,7 @@ export const EVENT_PANEL_SCENARIOS: readonly ScenarioName[] = [
 const SCREEN_SCENARIOS = [
   'menu',
   'ranking',
+  'bird',
   'friends',
   'kit',
   'kit-paper',
@@ -37,6 +38,7 @@ const SCREEN_SCENARIOS = [
   'snow-run',
   'snow-run-ratio1',
   'snow-result',
+  'snow-result-prompt',
   'snow-failed',
   'snow-ramp',
   'snow-air',
@@ -46,6 +48,7 @@ const SCREEN_SCENARIOS = [
   'snow-result-tricks',
   'snow-missed',
   'snow-result-missed',
+  'snow-result-board-failed',
   'snow-rider-idle',
   'snow-rider-carve-right',
   'snow-rider-carve-left',

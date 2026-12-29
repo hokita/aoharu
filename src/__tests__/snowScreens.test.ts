@@ -12,11 +12,31 @@ const result = (score: number, best: number, newBest: boolean): SnowFlow => ({
 });
 
 describe('screenFor', () => {
+  it('carries the board on the result sheet only', () => {
+    const riding = flow(loaded(null), { type: 'start', seed: 1 });
+    const others = [
+      initialFlow(null),
+      loaded(null),
+      flow(riding, { type: 'hidden' }),
+      flow(initialFlow(null), { type: 'loadFailed' }),
+      flow(initialFlow(null), { type: 'unsupported' }),
+    ];
+    expect(others.map((state) => screenFor(state)?.board)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(screenFor(result(1240, 1580, false))?.board).toBe(true);
+  });
+
   it('shows the loading line with a way back', () => {
     expect(screenFor(initialFlow(null))).toEqual({
       heading: 'よみこみ中…',
       lines: [],
       back: true,
+      board: false,
     });
   });
 
@@ -31,6 +51,7 @@ describe('screenFor', () => {
       ],
       primary: { label: 'すべる', action: 'start' },
       back: true,
+      board: false,
     });
   });
 
@@ -53,6 +74,7 @@ describe('screenFor', () => {
       primary: { label: 'もう一度', action: 'start' },
       text: { label: 'メニューへ', action: 'menu' },
       back: false,
+      board: true,
     });
   });
 
@@ -90,6 +112,7 @@ describe('screenFor', () => {
       lines: [],
       primary: { label: 'ページをよみこみなおす', action: 'reload' },
       back: true,
+      board: false,
     });
   });
 
@@ -99,6 +122,7 @@ describe('screenFor', () => {
       lines: [],
       text: { label: 'メニューへ', action: 'menu' },
       back: false,
+      board: false,
     });
   });
 
@@ -109,6 +133,7 @@ describe('screenFor', () => {
       lines: [],
       primary: { label: 'つづける', action: 'resume' },
       back: true,
+      board: false,
     });
   });
 });

@@ -1,9 +1,10 @@
 import { type Entry, glyphsOf, type Submission, submissionFor } from '@aoharu/life-core';
 import type { GameBoard } from '../core/gameBoards';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
-import { fetchTop, type StartedRun, submitScoreOnline } from '../firebase';
+import { type RunTicket, runTicket } from '../core/runTicket';
+import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '../firebase';
 import { ensureGlyphs } from './fontReady';
-import { type NamePromptOptions, promptName } from './nameInput';
+import { type NamePromptOptions, type PromptLook, promptName } from './nameInput';
 
 const NAME_LABEL = 'なまえを入力';
 
@@ -18,8 +19,10 @@ interface Runs {
 
 type Ready = [Entry[], StartedRun];
 
-function promptFor(submission: Submission, stored: string): NamePromptOptions {
-  return submission === 'name' ? { label: NAME_LABEL, value: stored } : { value: stored };
+function promptFor(submission: Submission, stored: string, look: PromptLook): NamePromptOptions {
+  return submission === 'name'
+    ? { label: NAME_LABEL, value: stored, ...look }
+    : { value: stored, ...look };
 }
 
 function fetchBoard(gameKey: string): Promise<Entry[]> {
@@ -35,6 +38,7 @@ export class RankingFlow {
     private readonly game: GameBoard,
     private readonly view: RankingView,
     private readonly runs: Runs,
+    private readonly look: PromptLook = {},
   ) {
     this.board = fetchBoard(game.gameKey);
   }
@@ -49,7 +53,8 @@ export class RankingFlow {
     const submission = submissionFor(entries, started.uid, score, stored, this.game.maxScore);
     if (submission === 'skip') return;
 
-    const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
+    const name =
+      submission === 'silent' ? stored : await promptName(promptFor(submission, stored, this.look));
     if (name === null || !current()) return;
 
     savePlayerName(name);
@@ -90,4 +95,18 @@ export class RankingFlow {
       if (submission !== 'silent' && current()) this.view.status('とうろくに失敗しました');
     }
   }
+}
+
+export interface GameRanking {
+  runs: RunTicket<StartedRun>;
+  flow: RankingFlow;
+}
+
+export function gameRanking(
+  game: GameBoard,
+  view: RankingView,
+  look: PromptLook = {},
+): GameRanking {
+  const runs = runTicket(() => startRunOnline(game.gameKey));
+  return { runs, flow: new RankingFlow(game, view, runs, look) };
 }

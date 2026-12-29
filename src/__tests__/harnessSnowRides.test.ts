@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HARNESS_SNOW_BOARD } from '../../tools/harness/snowBoards';
 import {
   AIR_SHOT_MS,
   kickerRide,
@@ -9,9 +10,11 @@ import {
   SPIN_SAFE_SHOT_MS,
   SPIN_SHOT_MS,
 } from '../../tools/harness/snowRides';
+import { SLOPE_SHOTS } from '../../tools/harness/snowScenarios';
 import { SNOW_SEEDS } from '../../tools/harness/snowSeeds';
 import { chunkIndexAt } from '../core/snow/course';
 import { rampAt } from '../core/snow/ramps';
+import { scoreOf } from '../core/snow/ride';
 import { trickReadout } from '../core/snow/tricks';
 
 describe('harness kicker rides', () => {
@@ -58,5 +61,27 @@ describe('harness spin rides', () => {
 
   it('keeps the plain air shot straight', () => {
     expect(kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS).air?.spin).toBe(0);
+  });
+});
+
+describe('harness result boards', () => {
+  const fifth = HARNESS_SNOW_BOARD[HARNESS_SNOW_BOARD.length - 1].score;
+  const boardOf = (name: 'snow-result-tricks' | 'snow-result-missed') => {
+    const shot = SLOPE_SHOTS[name];
+    if (shot?.board === undefined || 'status' in shot.board)
+      throw new Error(`${name} has no board`);
+    return { ...shot.board, score: scoreOf(shot.ride) };
+  };
+
+  it('highlights the own row exactly when the shown run beats the fifth place', () => {
+    const ranked = boardOf('snow-result-tricks');
+    const unranked = boardOf('snow-result-missed');
+
+    expect(ranked.score).toBeGreaterThan(fifth);
+    expect(ranked.highlight?.score).toBe(ranked.score);
+    expect(ranked.entries).toHaveLength(5);
+    expect(ranked.entries.some((entry) => entry.score === ranked.score)).toBe(true);
+    expect(unranked.score).toBeLessThan(fifth);
+    expect(unranked.highlight).toBeUndefined();
   });
 });

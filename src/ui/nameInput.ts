@@ -48,12 +48,43 @@ export const PRESS_EVENTS = ['mousedown', 'touchstart'] as const;
 
 export const RELEASE_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
 
-interface EventTargetLike {
-  addEventListener(type: string, handler: (event: { stopPropagation: () => void }) => void): void;
+interface SwallowedEvent {
+  stopPropagation: () => void;
+  preventDefault: () => void;
+  repeat?: boolean;
+  code?: string;
+  target?: unknown;
 }
 
-export function swallowGameInput(overlay: EventTargetLike): void {
+interface EventTargetLike {
+  addEventListener(type: string, handler: (event: SwallowedEvent) => void): void;
+}
+
+interface KeyGuard {
+  press(event: SwallowedEvent): void;
+  release(event: SwallowedEvent): void;
+}
+
+function keyGuard(): KeyGuard {
+  const down = new Set<string | undefined>();
+  return {
+    press(event) {
+      const heldSinceBefore = event.repeat === true && !down.has(event.code);
+      if (heldSinceBefore) event.preventDefault();
+      else down.add(event.code);
+      event.stopPropagation();
+    },
+    release(event) {
+      if (down.delete(event.code)) event.stopPropagation();
+    },
+  };
+}
+
+export function swallowGameInput(overlay: EventTargetLike): KeyGuard {
   let pressed = false;
+  const keys = keyGuard();
+  overlay.addEventListener('keydown', keys.press);
+  overlay.addEventListener('keyup', keys.release);
 
   for (const type of PRESS_EVENTS) {
     overlay.addEventListener(type, (event) => {
@@ -68,13 +99,66 @@ export function swallowGameInput(overlay: EventTargetLike): void {
       pressed = false;
     });
   }
+  return keys;
 }
 
-export interface NamePromptOptions {
+interface KeySource {
+  addEventListener(type: string, handler: (event: SwallowedEvent) => void, capture: boolean): void;
+  removeEventListener(
+    type: string,
+    handler: (event: SwallowedEvent) => void,
+    capture: boolean,
+  ): void;
+}
+
+export function blockKeysOutside(
+  overlay: { contains(node: unknown): boolean },
+  source: KeySource,
+  keys: KeyGuard,
+): () => void {
+  const outside = (handle: (event: SwallowedEvent) => void) => (event: SwallowedEvent) => {
+    if (!overlay.contains(event.target)) handle(event);
+  };
+  const press = outside(keys.press);
+  const release = outside(keys.release);
+  source.addEventListener('keydown', press, true);
+  source.addEventListener('keyup', release, true);
+  return () => {
+    source.removeEventListener('keydown', press, true);
+    source.removeEventListener('keyup', release, true);
+  };
+}
+
+type PromptPlacement = 'center' | 'top';
+
+export interface PromptLook {
+  theme?: NamePromptTheme;
+  placement?: PromptPlacement;
+}
+
+export interface NamePromptOptions extends PromptLook {
   label?: string;
   value?: string;
   signal?: AbortSignal;
-  theme?: NamePromptTheme;
+}
+
+const SHORT_SCREEN = 640;
+const CENTRED = 'align-items:center';
+const AT_TOP = 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px)';
+const ROOMY = { overlay: `${AT_TOP} + 24px)`, panel: 'padding:24px;gap:16px' } as const;
+const TIGHT = { overlay: `${AT_TOP} + 8px)`, panel: 'padding:12px;gap:8px' } as const;
+
+interface PromptLayout {
+  overlay: string;
+  panel: string;
+}
+
+export function promptLayoutCss(
+  placement: PromptPlacement | undefined,
+  viewportHeight: number,
+): PromptLayout {
+  if (placement !== 'top') return { overlay: CENTRED, panel: ROOMY.panel };
+  return viewportHeight < SHORT_SCREEN ? TIGHT : ROOMY;
 }
 
 export function promptName(options: NamePromptOptions = {}): Promise<string | null> {
@@ -86,16 +170,22 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
 
     const palette = options.theme === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
 
+    const layout = promptLayoutCss(options.placement, window.innerHeight);
+
     const overlay = document.createElement('div');
-    swallowGameInput(overlay);
+    const unblockKeys = blockKeysOutside(
+      { contains: (node) => node instanceof Node && overlay.contains(node) },
+      window,
+      swallowGameInput(overlay),
+    );
     overlay.style.cssText =
-      'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
+      `position:fixed;inset:0;z-index:1000;display:flex;${layout.overlay};` +
       `justify-content:center;background:${palette.overlayBg}`;
 
     const panel = document.createElement('div');
     panel.style.cssText =
       `background:${palette.panelBg};border:2px solid ${palette.panelBorder};border-radius:8px;` +
-      'padding:24px;display:flex;flex-direction:column;gap:16px;' +
+      `${layout.panel};display:flex;flex-direction:column;` +
       `width:min(320px,85vw);font-family:${FONT};color:${palette.ink};text-align:center`;
 
     const label = document.createElement('div');
@@ -128,6 +218,7 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
 
     const finish = (value: string | null): void => {
       options.signal?.removeEventListener('abort', abort);
+      unblockKeys();
       overlay.remove();
       resolve(value);
     };

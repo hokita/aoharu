@@ -2,7 +2,7 @@ import type { Entry } from '@aoharu/life-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAME_BOARDS, type GameBoard } from '../core/gameBoards';
 import type { StartedRun } from '../firebase';
-import { RankingFlow } from '../ui/gameRanking';
+import { gameRanking, RankingFlow } from '../ui/gameRanking';
 
 const submitScoreOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());
@@ -10,7 +10,9 @@ const fetchTop = vi.hoisted(() => vi.fn());
 const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
 const ensureGlyphs = vi.hoisted(() => vi.fn());
 
-vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline }));
+const startRunOnline = vi.hoisted(() => vi.fn());
+
+vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline, startRunOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
 vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
@@ -276,5 +278,44 @@ describe('RankingFlow for another game', () => {
     flowOver(Promise.resolve([]));
 
     expect(fetchTop).toHaveBeenCalledWith('bird');
+  });
+});
+
+describe('gameRanking', () => {
+  it.each([GAME_BOARDS.bird, GAME_BOARDS.snow])(
+    'starts the run, fetches and submits under the one game it is given: $gameKey',
+    async (game) => {
+      fetchTop.mockResolvedValue([]);
+      startRunOnline.mockResolvedValue(token);
+      promptName.mockResolvedValue('あお');
+      submitScoreOnline.mockResolvedValue({ qualified: true, entries: [entry('あお', 5)] });
+      const { runs, flow } = gameRanking(game, { render: vi.fn(), status: vi.fn() });
+
+      runs.next();
+      await flow.run(5, always);
+
+      expect(startRunOnline.mock.calls).toEqual([[game.gameKey]]);
+      expect(fetchTop.mock.calls).toEqual([[game.gameKey]]);
+      expect(submitScoreOnline).toHaveBeenCalledWith(game.gameKey, 5, 'あお', 'run-1');
+    },
+  );
+});
+
+describe('gameRanking with a prompt look', () => {
+  it('opens the name prompt where and how the game asks', async () => {
+    fetchTop.mockResolvedValue([]);
+    startRunOnline.mockResolvedValue(token);
+    promptName.mockResolvedValue(null);
+    const look = { placement: 'top', theme: 'day' } as const;
+    const { runs, flow } = gameRanking(
+      GAME_BOARDS.snow,
+      { render: vi.fn(), status: vi.fn() },
+      look,
+    );
+
+    runs.next();
+    await flow.run(5, always);
+
+    expect(promptName).toHaveBeenCalledWith({ value: '', placement: 'top', theme: 'day' });
   });
 });

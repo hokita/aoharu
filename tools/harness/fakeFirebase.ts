@@ -10,6 +10,7 @@ import {
   lobbyRooms,
   scenarioRoom,
 } from './scenarios';
+import { HARNESS_SNOW_BOARD } from './snowBoards';
 
 const BOARD: Entry[] = [
   { name: 'そら', score: 42, at: 1 },
@@ -23,7 +24,7 @@ const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
 const lobbyOffline = params.get('lobby') === 'offline';
-const board = params.get('board');
+const board = scenario === 'snow-result-prompt' ? 'empty' : params.get('board');
 let room: HostedRoom | null =
   scenario !== null && isRoomScenario(scenario) ? scenarioRoom(scenario) : null;
 const listeners = new Set<(room: HostedRoom | null) => void>();
@@ -33,9 +34,11 @@ export const currentUid: typeof Real.currentUid = () => {
   return signInPending ? new Promise<string>(() => {}) : Promise.resolve(HARNESS_CLIENT_ID);
 };
 
-export const fetchTop: typeof Real.fetchTop = async () => {
+const boardOf = (gameKey: string) => (gameKey === 'snow' ? HARNESS_SNOW_BOARD : BOARD);
+
+export const fetchTop: typeof Real.fetchTop = async (gameKey) => {
   if (board === 'failed') throw new Error('harness offline');
-  return board === 'empty' ? [] : BOARD;
+  return board === 'empty' ? [] : boardOf(gameKey);
 };
 
 export const startRunOnline: typeof Real.startRunOnline = async () => ({
@@ -43,9 +46,9 @@ export const startRunOnline: typeof Real.startRunOnline = async () => ({
   runId: 'harness-run',
 });
 
-export const submitScoreOnline: typeof Real.submitScoreOnline = async (_gameKey, score) => ({
+export const submitScoreOnline: typeof Real.submitScoreOnline = async (gameKey, score) => ({
   qualified: false,
-  entries: BOARD,
+  entries: boardOf(gameKey),
   best: score,
 });
 

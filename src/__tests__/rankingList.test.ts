@@ -1,5 +1,6 @@
 import type { Entry } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
+import { formatMetres } from '../core/snow/metres';
 import { RANKING_COLORS, RankingList } from '../ui/rankingList';
 
 function fakeText() {
@@ -94,5 +95,29 @@ describe('RankingList', () => {
     const { names, scores, view } = list();
 
     expect(view.texts).toEqual([...names, ...scores]);
+  });
+});
+
+describe('RankingList with a score format', () => {
+  it('formats board scores as metres: 2,140 m', () => {
+    const names = [fakeText()];
+    const scores = [fakeText()];
+    new RankingList(names, scores, { format: formatMetres }).render([
+      { name: 'ゆき', score: 2140, at: 0 },
+    ]);
+
+    expect(scores[0].text).toBe('2,140 m');
+  });
+
+  it('paints loading and empty rows in the colour its surface gives', () => {
+    const names = [fakeText(), fakeText()];
+    const scores = [fakeText(), fakeText()];
+    const view = new RankingList(names, scores, { empty: '#d3ddf0' });
+
+    view.placeholder();
+    expect(names.map((name) => name.color)).toEqual(['#d3ddf0', '#d3ddf0']);
+
+    view.render([{ name: 'ゆき', score: 5, at: 0 }]);
+    expect(names.map((name) => name.color)).toEqual([RANKING_COLORS.entry, '#d3ddf0']);
   });
 });

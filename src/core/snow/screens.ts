@@ -15,6 +15,7 @@ export interface Screen {
   primary?: ScreenButton;
   text?: ScreenButton;
   back: boolean;
+  board: boolean;
 }
 
 const COPY = {
@@ -53,6 +54,7 @@ function titleScreen(state: SnowFlow): Screen {
     lines: [COPY.tagline, COPY.hint, COPY.spinHint, ...best],
     primary: { label: COPY.start, action: 'start' },
     back: true,
+    board: false,
   };
 }
 
@@ -74,13 +76,14 @@ function resultScreen(state: SnowFlow): Screen {
     primary: { label: COPY.again, action: 'start' },
     text: { label: COPY.toMenu, action: 'menu' },
     back: false,
+    board: true,
   };
 }
 
 export function screenFor(state: SnowFlow): Screen | null {
   switch (state.phase) {
     case 'loading':
-      return { heading: COPY.loading, lines: [], back: true };
+      return { heading: COPY.loading, lines: [], back: true, board: false };
     case 'title':
       return titleScreen(state);
     case 'riding':
@@ -93,6 +96,7 @@ export function screenFor(state: SnowFlow): Screen | null {
         lines: [],
         primary: { label: COPY.reload, action: 'reload' },
         back: true,
+        board: false,
       };
     case 'unsupported':
       return {
@@ -100,6 +104,7 @@ export function screenFor(state: SnowFlow): Screen | null {
         lines: [],
         text: { label: COPY.toMenu, action: 'menu' },
         back: false,
+        board: false,
       };
     case 'paused':
       return {
@@ -107,6 +112,7 @@ export function screenFor(state: SnowFlow): Screen | null {
         lines: [],
         primary: { label: COPY.resume, action: 'resume' },
         back: true,
+        board: false,
       };
   }
 }

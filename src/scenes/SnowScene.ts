@@ -13,6 +13,7 @@ import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
 import { addDebugHud, addDistanceHud, addTrickHud } from '../ui/snowHud';
 import { trickHudPainter } from '../ui/snowHudLook';
+import { SnowRanking } from '../ui/snowRanking';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
 import { blockTouchSelection } from '../ui/touchSelection';
 import { bindSnowKeys } from './snowKeys';
@@ -46,6 +47,7 @@ export class SnowScene extends Phaser.Scene {
   private readonly audio = new SnowAudio(PLAYER_PORT);
   private generation = 0;
   private readonly reducedMotion = reducedMotionReader(window);
+  private ranking!: SnowRanking;
 
   constructor() {
     super('Snow');
@@ -62,6 +64,11 @@ export class SnowScene extends Phaser.Scene {
     this.state = initialFlow(loadBest(SNOW_KEY));
     this.view = null;
     this.sheet = null;
+    const generation = this.generation;
+    this.ranking = new SnowRanking(
+      (ms, run) => this.time.delayedCall(ms, run),
+      () => this.isCurrent(generation),
+    );
     this.hud = addDistanceHud(this);
     this.showTrick = trickHudPainter(addTrickHud(this));
     this.fps = FPS_START;
@@ -164,12 +171,14 @@ export class SnowScene extends Phaser.Scene {
   private showScreen(): void {
     this.sheet?.container.destroy();
     this.sheet = null;
+    this.ranking.sheetClosed();
     this.hud.setVisible(this.state.phase === 'riding');
     const screen = screenFor(this.state);
     if (screen === null) return;
     this.sheet = buildSnowSheet(this, screen, (action) => this.act(action));
     const generation = this.generation;
     repaintWhenLoaded(this.sheet.texts, () => this.isCurrent(generation));
+    if (this.sheet.board !== null) this.ranking.resultShown(this.sheet.board, this.state.score);
   }
 
   private act(action: ScreenAction): void {
@@ -182,6 +191,7 @@ export class SnowScene extends Phaser.Scene {
 
   private start(): void {
     this.hud.setText(formatMetres(0));
+    this.ranking.rideStarted();
     this.dispatch({ type: 'start', seed: this.seed ?? Math.floor(Math.random() * SEED_RANGE) });
   }
 

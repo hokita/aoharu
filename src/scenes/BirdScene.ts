@@ -12,7 +12,6 @@ import {
   step as pipesStep,
   rectsOf,
 } from '../core/pipes';
-import { runTicket } from '../core/runTicket';
 import { createScore, increment, type ScoreState } from '../core/score';
 import {
   BIRD_HEIGHT,
@@ -22,7 +21,6 @@ import {
   GROUND_HEIGHT,
   PLAY_BOTTOM,
 } from '../core/tuning';
-import { startRunOnline } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
 import {
   BIRD_PIPE,
@@ -40,7 +38,7 @@ import {
   revealGameOver,
 } from '../ui/birdOverlays';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
-import { RankingFlow } from '../ui/gameRanking';
+import { type GameRanking, gameRanking } from '../ui/gameRanking';
 import { TYPE } from '../ui/typeScale';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
@@ -57,8 +55,7 @@ export class BirdScene extends Phaser.Scene {
   private hint!: Phaser.GameObjects.Text;
   private panel!: GameOverPanel;
   private reward!: RewardOverlay;
-  private ranking!: RankingFlow;
-  private readonly runs = runTicket(() => startRunOnline(GAME_BOARDS.bird.gameKey));
+  private ranking!: GameRanking;
   private runId = 0;
 
   constructor() {
@@ -102,9 +99,8 @@ export class BirdScene extends Phaser.Scene {
       stopSfx();
     });
 
+    this.ranking = gameRanking(GAME_BOARDS.bird, this.panel);
     this.resetRun();
-
-    this.ranking = new RankingFlow(GAME_BOARDS.bird, this.panel, this.runs);
   }
 
   update(time: number, delta: number): void {
@@ -156,7 +152,7 @@ export class BirdScene extends Phaser.Scene {
     const showPanel = () => {
       this.panel.setActive(true);
       const myRun = this.runId;
-      void this.ranking.run(score, () => this.stillCurrent(myRun));
+      void this.ranking.flow.run(score, () => this.stillCurrent(myRun));
     };
     revealGameOver(score, this.reward, showPanel);
   }
@@ -183,7 +179,7 @@ export class BirdScene extends Phaser.Scene {
   private resetRun(): void {
     this.phase = 'ready';
     this.runId += 1;
-    this.runs.next();
+    this.ranking.runs.next();
     this.flight = createFlight(BIRD_START_Y);
     this.pipesState = createPipes();
     this.scoreState = createScore();
