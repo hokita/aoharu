@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { type Browser, openBrowser, sleep } from './cdp.ts';
+import { preparePage } from './page.ts';
 import { HARNESS_READY_ATTRIBUTE } from './ready.ts';
 import { EVENT_PANEL_SCENARIOS, SCENARIO_NAMES, type ScenarioName } from './scenarioNames.ts';
 
@@ -60,9 +61,7 @@ async function main(outDir: string): Promise<void> {
   if (url === undefined) throw new Error('the harness server has no local URL');
   const browser = await openBrowser(DEBUG_PORT);
   try {
-    await browser.send('Page.enable');
-    await browser.send('Runtime.enable');
-    await browser.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+    await preparePage(browser, VIEWPORT);
     mkdirSync(outDir, { recursive: true });
     const problems: string[] = [];
     for (const scenario of SCENARIO_NAMES) {
