@@ -78,7 +78,9 @@ A hold that started on the ground does not spin: the spin arms when the core see
 | Bad landing | `crashed = true`, no bonus for that jump | — |
 | Bonus | 0 half-turns +0, 180 +10 m, 360 +20 m, 540 +40 m, 720 and above +80 m | `TRICK_BONUS` |
 | Collisions in the air | Course edge only. Obstacles are checked again from the first step on the ground | — |
-| Cleared zone | Within 3.2 m (plus the obstacle radius) of the kicker's `x`: trees from 11 m before the lip to the landing point plus 0.6 s of travel; rocks on the approach (to 1.5 m past the lip) and from 4 m before the landing point to the end of the pad. Rocks under the flight stay | `CORRIDOR_HALF`, `PAD_SECONDS` |
+| Cleared zone | Within 3.2 m (plus the obstacle radius) of the kicker's `x`: trees from 11 m before the lip to the landing point plus 0.6 s of travel; rocks on the approach (to 1.5 m past the lip) and from 4 m before the landing point to the end of the pad. The pad end is measured to the obstacle's near edge plus the rider's radius, so nothing can be touched inside the 0.6 s (PR #174 review, finding 2). Rocks under the flight stay | `CORRIDOR_HALF`, `PAD_SECONDS`, `RIDER_R` |
+| Kicker sides | The rider's height never jumps. Entering from the side climbs to the surface at 0.5 m per metre travelled (the surface's steepest slope is 0.36). Leaving the side at height becomes a fall from that height with vertical speed 0, through the air step. Crossing the lip inside the width while still climbing launches at full speed from the current height (PR #174 review, finding 1) | `RAMP_CLIMB_PER_SPEED` |
+| Carve spray | None while airborne; chips already out fade (PR #174 review, finding 3) | — |
 
 Reachable tricks follow from airtime × 540°/s minus the 30° tolerance: 360 from the first kicker, 540 from about 500 m, 720 only at top speed (1.28 s × 540 = 691° ≥ 690°).
 
@@ -204,7 +206,7 @@ it('flies 0.86 s at 10 m/s and 1.29 s at 24 m/s', () => {
   expect(airSeconds(10)).toBeCloseTo(0.863, 2);
   expect(airSeconds(24)).toBeCloseTo(1.294, 2);
 });
-it('leaves no tree within 3.2 m of the kicker line from 11 m before the lip to the pad end', ...);
+it('leaves no tree within 3.2 m of the kicker line that the rider could touch from 11 m before the lip to the pad end', ...);
 it('leaves no rock on the approach or the landing pad, and keeps rocks under the flight', ...);
 it('still keeps a 2.4 m gap in every chunk for seeds 1-200, indices 0-80', ...);
 it('takes off when the lip is crossed inside the kicker width, and not 1.3 m to the side', () => {
@@ -294,6 +296,7 @@ it('fits four title lines and three result lines inside the sheet', ...);
 - [ ] **Step 1: Failing tests.** `riderPose` in the air with `|spin| < 0.3 rad` is `POSES.air` (pelvis 0.60, arms out) and above it `POSES.spin` (pelvis 0.56, arms in); on the ground it is unchanged. `stepSpray` emits 20 chips on the step `landed.t` changes and none with `still`. `landingDip` is 0 with `still`, 0 after 180 ms, and at most 0.12 m. `rideCues` returns `[JUMP]` on takeoff, `[LAND]` on a plain landing, `[LAND, TRICK[turns − 1]]` on a trick, and nothing on a bad landing (the phase change already plays `CRASH`). Every new `ToneSpec` gain ≤ 0.22 (the existing ceiling).
 - [ ] **Step 2:** Run → FAIL.
 - [ ] **Step 3: Implement.** Pose values start from the prototype (`air`: spine `[0, 0, −0.3]`, shoulders `[±1.5, 0, 0.5]`; `spin`: chest `[0, 0.75, −0.1]`, elbows `[0, 0, 1.3]`). Reduced motion keeps the spin and the height and drops the burst, the dip and the hair spring, as today.
+- [ ] **Step 3b: Pitch at touchdown (PR #174 review, finding 4).** `riderPitch` is added after pose smoothing, so the rider goes from 0.346 rad nose-down to level in one frame on landing. Add a failing test that the pitch change between the last airborne frame and the first grounded frame is under 0.1 rad, then ease it inside the landing dip.
 - [ ] **Step 4:** All checks green. `unslop-ui` on the three close-ups against the plan page images.
 - [ ] **Step 5:** Commit `feat(snow): air and spin poses, landing burst and jump sounds`. PR with the close-ups.
 
