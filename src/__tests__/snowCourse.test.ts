@@ -75,10 +75,11 @@ describe('chunkAt', () => {
     expect(chunkAt(7, 30)).not.toEqual(chunkAt(8, 30));
   });
 
-  it('keeps 80 m clear after the runway, holds 1 obstacle per chunk to 750 m, then ramps to 10 by 1,110 m', () => {
+  it('keeps 80 m clear after the runway, holds 1 obstacle per chunk to 770 m, then ramps to 10 by 1,110 m', () => {
     expect(chunkAt(1, 3)).toHaveLength(0);
     expect(chunkAt(1, 4)).toHaveLength(1);
     expect(chunkAt(1, 36)).toHaveLength(1);
+    expect(chunkAt(1, 37)).toHaveLength(2);
     expect(chunkAt(1, 53)).toHaveLength(9);
     expect(chunkAt(1, 54)).toHaveLength(10);
     expect(chunkAt(1, 200)).toHaveLength(10);
