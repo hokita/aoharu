@@ -53,6 +53,15 @@ describe('stepSpray', () => {
     expect(again.chips).toEqual([]);
   });
 
+  it('shows the full crash burst even when hard carving has filled the pool', () => {
+    const carving = run(riding({ vx: 7 }), 2000);
+    expect(carving.chips.length).toBeGreaterThan(SPRAY_CAPACITY - 5);
+    const crash = { ...riding({ crashed: true }), phase: 'result' as const };
+    const burst = stepSpray(carving, crash, 16, seeded(2));
+    expect(burst.chips.length).toBeLessThanOrEqual(SPRAY_CAPACITY);
+    expect(burst.chips.filter((chip) => chip.y === 0.3)).toHaveLength(30);
+  });
+
   it('throws no snow with reduced motion, crash included', () => {
     expect(run(riding({ vx: 7 }, true), 500).chips).toEqual([]);
     const crash = { ...riding({ crashed: true }, true), phase: 'result' as const };

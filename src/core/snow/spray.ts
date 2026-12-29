@@ -89,9 +89,9 @@ export function stepSpray(
   const chips = state.chips.map((chip) => age(chip, dt)).filter((chip) => chip.lifeMs > 0);
   const room = () => SPRAY_CAPACITY - chips.length;
   if (ride.crashed && !state.burst) {
-    const count = Math.min(CRASH_CHIPS, room());
-    for (let i = 0; i < count; i++) chips.push(crashChip(ride, rand));
-    return { chips, owed: 0, burst: true };
+    const kept = chips.slice(Math.max(0, chips.length - (SPRAY_CAPACITY - CRASH_CHIPS)));
+    for (let i = 0; i < CRASH_CHIPS; i++) kept.push(crashChip(ride, rand));
+    return { chips: kept, owed: 0, burst: true };
   }
   if (phase !== 'riding' || ride.crashed) return { chips, owed: 0, burst: ride.crashed };
   const carve = Math.min(1, Math.abs(ride.vx) / CARVE_SPEED);
