@@ -11,7 +11,7 @@
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
     "knip": "knip --no-progress",
-    "check:size": "node scripts/checkFileSize.ts 400 src functions/src packages/life-core/src packages/snowboard/src packages/snowboard/tools packages/snowboard/blender/scripts scripts",
+    "check:size": "node scripts/checkFileSize.ts 400 src functions/src packages/life-core/src packages/snowboard/src packages/snowboard/tools packages/snowboard/blender/scripts packages/snowboard/blender/tests scripts",
     "test": "vitest run",
     "test:emulator": "vitest run --config vitest.emulator.config.ts",
     "harness": "vite --config tools/harness/vite.config.ts",

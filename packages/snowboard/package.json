@@ -9,7 +9,12 @@
     "preview": "vite preview",
     "assets:build": "bash tools/buildAssets.sh",
     "assets:check": "node tools/checkAssets.ts",
-    "assets:determinism": "bash tools/checkDeterminism.sh"
+    "assets:determinism": "bash tools/checkDeterminism.sh",
+    "assets:test": "bash tools/testBlender.sh",
+    "rider:prep": "bash tools/prepReference.sh",
+    "rider:generate": "node tools/generateRider.ts",
+    "rider:build": "bash tools/buildGenerated.sh",
+    "rider:fixture": "bash tools/buildFixture.sh"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

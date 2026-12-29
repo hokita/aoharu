@@ -6,36 +6,53 @@ from . import anatomy as A
 SIDES = {1: 'L', -1: 'R'}
 
 
-def bone_layout():
+def anatomy_joints():
+    joints = {
+        'hips': Vector((0, 0, 0.86)), 'spine': Vector((0, 0, 1.0)), 'chest': Vector((0, 0, 1.14)), 'chest_top': Vector((0, 0, 1.33)),
+        'neck': Vector((0, 0.01, 1.33)), 'head': Vector((0, 0.01, 1.405)), 'crown': Vector((0, 0.01, 1.68)),
+    }
+    for side, suffix in SIDES.items():
+        m = lambda p, s=side: A.mirrored(p, s)
+        joints.update({
+            f'collar.{suffix}': m((0.03, 0.0, 1.27)), f'shoulder.{suffix}': m(A.SHOULDER),
+            f'elbow.{suffix}': m(A.ELBOW), f'wrist.{suffix}': m(A.WRIST),
+            f'hand_tip.{suffix}': m(A.HAND + (A.HAND - A.WRIST)),
+            f'hip.{suffix}': m(A.HIP_JOINT), f'knee.{suffix}': m(A.KNEE_JOINT),
+            f'ankle.{suffix}': m(A.ANKLE_JOINT), f'toe.{suffix}': m(A.TOE),
+        })
+    return joints
+
+
+def bone_layout(joints=None):
+    j = {name: tuple(point) for name, point in (joints or anatomy_joints()).items()}
     bones = [
         ('root', (0, 0, 0), (0, 0, 0.12), None),
-        ('hips', (0, 0, 0.86), (0, 0, 1.0), 'root'),
-        ('spine', (0, 0, 1.0), (0, 0, 1.14), 'hips'),
-        ('chest', (0, 0, 1.14), (0, 0, 1.33), 'spine'),
-        ('neck', (0, 0.01, 1.33), (0, 0.01, 1.405), 'chest'),
-        ('head', (0, 0.01, 1.405), (0, 0.01, 1.68), 'neck'),
+        ('hips', j['hips'], j['spine'], 'root'),
+        ('spine', j['spine'], j['chest'], 'hips'),
+        ('chest', j['chest'], j['chest_top'], 'spine'),
+        ('neck', j['neck'], j['head'], 'chest'),
+        ('head', j['head'], j['crown'], 'neck'),
     ]
-    for side, suffix in SIDES.items():
-        m = lambda p, s=side: tuple(A.mirrored(p, s))
+    for suffix in SIDES.values():
         bones += [
-            (f'shoulder.{suffix}', m((0.03, 0.0, 1.27)), m(A.SHOULDER), 'chest'),
-            (f'upper_arm.{suffix}', m(A.SHOULDER), m(A.ELBOW), f'shoulder.{suffix}'),
-            (f'forearm.{suffix}', m(A.ELBOW), m(A.WRIST), f'upper_arm.{suffix}'),
-            (f'hand.{suffix}', m(A.WRIST), m(A.HAND + (A.HAND - A.WRIST)), f'forearm.{suffix}'),
-            (f'thigh.{suffix}', m(A.HIP_JOINT), m(A.KNEE_JOINT), 'hips'),
-            (f'shin.{suffix}', m(A.KNEE_JOINT), m(A.ANKLE_JOINT), f'thigh.{suffix}'),
-            (f'foot.{suffix}', m(A.ANKLE_JOINT), m(A.TOE), f'shin.{suffix}'),
+            (f'shoulder.{suffix}', j[f'collar.{suffix}'], j[f'shoulder.{suffix}'], 'chest'),
+            (f'upper_arm.{suffix}', j[f'shoulder.{suffix}'], j[f'elbow.{suffix}'], f'shoulder.{suffix}'),
+            (f'forearm.{suffix}', j[f'elbow.{suffix}'], j[f'wrist.{suffix}'], f'upper_arm.{suffix}'),
+            (f'hand.{suffix}', j[f'wrist.{suffix}'], j[f'hand_tip.{suffix}'], f'forearm.{suffix}'),
+            (f'thigh.{suffix}', j[f'hip.{suffix}'], j[f'knee.{suffix}'], 'hips'),
+            (f'shin.{suffix}', j[f'knee.{suffix}'], j[f'ankle.{suffix}'], f'thigh.{suffix}'),
+            (f'foot.{suffix}', j[f'ankle.{suffix}'], j[f'toe.{suffix}'], f'shin.{suffix}'),
         ]
     return bones
 
 
-def build_armature():
+def build_armature(joints=None):
     data = bpy.data.armatures.new('rig')
     rig = bpy.data.objects.new('rig', data)
     bpy.context.scene.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode='EDIT')
-    for name, head, tail, parent in bone_layout():
+    for name, head, tail, parent in bone_layout(joints):
         bone = data.edit_bones.new(name)
         bone.head, bone.tail = Vector(head), Vector(tail)
         bone.align_roll(Vector((0, -1, 0)) if abs(bone.vector.normalized().y) < 0.9

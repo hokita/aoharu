@@ -3,8 +3,7 @@ import math
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-from . import anatomy as A
-from .rig import SIDES, bone_layout
+from .rig import SIDES
 
 FPS = 24
 LOOP_FRAMES = 48
@@ -36,8 +35,12 @@ def stance_rotations(phase):
     return rotations
 
 
-def upper_body_matrices(phase):
-    layout = {name: (Vector(h), Vector(t), p) for name, h, t, p in bone_layout()}
+def rest_layout(rig):
+    return {bone.name: (bone.head_local.copy(), bone.tail_local.copy(),
+                        bone.parent.name if bone.parent else None) for bone in rig.data.bones}
+
+
+def upper_body_matrices(layout, phase):
     rotations = stance_rotations(phase)
     drop = Matrix.Translation((0.0, 0.0, -HIP_DROP - 0.008 * math.sin(phase)))
     world = {'root': Matrix.Identity(4)}
@@ -64,7 +67,7 @@ def leg_points(layout, world, suffix, side):
     rest_hip, rest_knee, rest_ankle, rest_toe = (
         layout[f'thigh.{suffix}'][0], layout[f'shin.{suffix}'][0],
         layout[f'foot.{suffix}'][0], layout[f'foot.{suffix}'][1])
-    ankle = Vector((STANCE_FEET_X * side, 0.0, A.ANKLE))
+    ankle = Vector((STANCE_FEET_X * side, 0.0, rest_ankle.z))
     knee = knee_position(hip, ankle, (rest_knee - rest_hip).length,
                          (rest_ankle - rest_knee).length, Vector((0.25 * side, -1.0, 0.0)))
     toe_turn = Matrix.Rotation(math.radians(FOOT_TURN_DEGREES[suffix]), 3, 'Z')
@@ -73,8 +76,8 @@ def leg_points(layout, world, suffix, side):
             f'foot.{suffix}': (ankle, toe)}
 
 
-def frame_targets(phase):
-    layout, world = upper_body_matrices(phase)
+def frame_targets(layout, phase):
+    layout, world = upper_body_matrices(layout, phase)
     targets = {}
     for name, (head, tail, _parent) in layout.items():
         targets[name] = (world[name] @ head, world[name] @ tail, world[name].to_3x3())
@@ -98,11 +101,11 @@ def aimed_matrix(bone, head, tail, rotation):
 def key_stance(rig):
     action = bpy.data.actions.new('stance_idle')
     rig.animation_data_create().action = action
-    order = [name for name, *_ in bone_layout()]
+    layout = rest_layout(rig)
     for frame in range(1, LOOP_FRAMES + 2):
         phase = 2 * math.pi * (frame - 1) / LOOP_FRAMES
-        targets = frame_targets(phase)
-        for name in order:
+        targets = frame_targets(layout, phase)
+        for name in layout:
             bone = rig.pose.bones[name]
             head, tail, rotation = targets[name]
             bone.rotation_mode = 'QUATERNION'

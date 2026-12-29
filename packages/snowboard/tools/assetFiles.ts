@@ -12,6 +12,10 @@ export const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 export const BLENDER_DIR = join(PACKAGE_DIR, 'blender');
 export const RIDER_GLB = join(PACKAGE_DIR, 'public/models/rider.glb');
 export const LOCK_FILE = join(BLENDER_DIR, 'assets.lock.json');
+export const GENERATED_DIR = join(BLENDER_DIR, 'generated');
+export const TRELLIS_INPUT = join(BLENDER_DIR, 'out/reference/front.png');
+export const TRELLIS_GLB = join(GENERATED_DIR, 'rider.trellis.glb');
+export const TRELLIS_RECORD = join(GENERATED_DIR, 'rider.trellis.json');
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
