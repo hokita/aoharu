@@ -230,3 +230,25 @@ describe('shadow texels stay fixed to the slope', () => {
     expect(size(airborne({ ...initialRide(1), z: 900 }, 3.5))).toEqual(grounded);
   });
 });
+
+describe('shadow edges', () => {
+  const rig = () => {
+    const mesh = new Mesh(new BoxGeometry(), new MeshLambertMaterial());
+    return { sun: createSun(), shadowMap: { autoUpdate: true }, materials: materialSwitch([mesh]) };
+  };
+
+  it('blurs edges by the same width in metres on both shadow tiers, so 1024 px has no stair steps', () => {
+    const fine = rig();
+    applyTier(fine, renderTier(2, false));
+    const coarse = rig();
+    applyTier(coarse, renderTier(1.5, false));
+    expect(fine.sun.shadow.radius).toBe(2);
+    expect(fine.sun.shadow.radius / fine.sun.shadow.mapSize.x).toBe(
+      coarse.sun.shadow.radius / coarse.sun.shadow.mapSize.x,
+    );
+  });
+
+  it('pushes the shadow test off each surface, so kickers that cast on themselves stay clean', () => {
+    expect(createSun().shadow.normalBias).toBeGreaterThan(0);
+  });
+});

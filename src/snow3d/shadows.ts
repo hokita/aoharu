@@ -16,10 +16,14 @@ const CASTERS_TOP = Math.max(TALLEST_TREE, HIGHEST_AIR + RIDER_TALL);
 const DEPTH_MARGIN = 2;
 const EDGE_MARGIN = 0.5;
 const COURSE_AHEAD = new Vector3(0, 0, -1);
+const EDGE_BLUR_AT_1024 = 2;
+const FINEST_MAP = 1024;
+const SURFACE_OFFSET = 0.03;
 
 export function createSun(): DirectionalLight {
   const sun = new DirectionalLight(0xffffff, 1.4);
   sun.castShadow = true;
+  sun.shadow.normalBias = SURFACE_OFFSET;
   sun.shadow.camera.up.copy(COURSE_AHEAD);
   return sun;
 }
@@ -90,6 +94,7 @@ export function applyTier(rig: ShadowRig, tier: RenderTier): void {
   const casting = tier.shadowMap > 0;
   shadow.intensity = casting ? 1 : 0;
   rig.shadowMap.autoUpdate = casting;
+  if (casting) shadow.radius = (EDGE_BLUR_AT_1024 * tier.shadowMap) / FINEST_MAP;
   if (casting && shadow.mapSize.x !== tier.shadowMap) {
     shadow.mapSize.set(tier.shadowMap, tier.shadowMap);
     shadow.map?.dispose();
