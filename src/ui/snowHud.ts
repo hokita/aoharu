@@ -1,10 +1,9 @@
 import type Phaser from 'phaser';
-import type { TrickReadout } from '../core/snow/tricks';
 import { WIDTH } from '../gameConfig';
 import { birdHudStyle } from './birdHud';
-import { FLOAT_STROKE_CSS, floatStrokeWidth } from './lifeChrome';
-import { DEBUG_HUD_Y, DISTANCE_HUD_Y, TRICK_HUD_Y, trickHudLook } from './snowHudLook';
-import { px, TYPE } from './typeScale';
+import { FLOAT_STROKE_CSS } from './lifeChrome';
+import { DEBUG_HUD_Y, DISTANCE_HUD_Y, TRICK_HUD_Y } from './snowHudLook';
+import { TYPE } from './typeScale';
 
 export function addDistanceHud(scene: Phaser.Scene): Phaser.GameObjects.Text {
   return scene.add
@@ -37,15 +36,4 @@ export function addTrickHud(scene: Phaser.Scene): Phaser.GameObjects.Text {
     .setOrigin(0.5)
     .setDepth(10)
     .setVisible(false);
-}
-
-export function showTrick(text: Phaser.GameObjects.Text, readout: TrickReadout | null): void {
-  text.setVisible(readout !== null);
-  if (readout === null) return;
-  const look = trickHudLook(readout.tone);
-  text
-    .setText(readout.text)
-    .setFontSize(px(look.size))
-    .setStroke(FLOAT_STROKE_CSS, floatStrokeWidth(look.size))
-    .setColor(look.color);
 }

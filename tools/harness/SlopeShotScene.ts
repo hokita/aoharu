@@ -6,7 +6,8 @@ import { type Ride, scoreOf } from '../../src/core/snow/ride';
 import { screenFor } from '../../src/core/snow/screens';
 import { trickReadout } from '../../src/core/snow/tricks';
 import { createSlopeView, type SlopeView } from '../../src/snow3d/slopeView';
-import { addDistanceHud, addTrickHud, showTrick } from '../../src/ui/snowHud';
+import { addDistanceHud, addTrickHud } from '../../src/ui/snowHud';
+import { trickHudPainter } from '../../src/ui/snowHudLook';
 import { buildSnowSheet } from '../../src/ui/snowSheets';
 
 export interface SlopeShot {
@@ -47,7 +48,7 @@ export class SlopeShotScene extends Phaser.Scene {
       addDistanceHud(this)
         .setVisible(true)
         .setText(formatMetres(scoreOf(this.ride)));
-      showTrick(addTrickHud(this), trickReadout(this.ride));
+      trickHudPainter(addTrickHud(this))(trickReadout(this.ride));
     } else buildSnowSheet(this, screen, () => undefined);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.view?.dispose();
