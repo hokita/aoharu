@@ -5,7 +5,7 @@ import { nextPixelRatio, QUALITY_WINDOW, qualityStart, stepQuality } from '../sn
 const frames = (ms: number, count = QUALITY_WINDOW) => Array.from({ length: count }, () => ms);
 
 describe('nextPixelRatio', () => {
-  it('steps 2 down to 1.5, then to 1, when the mean frame is over 22 ms across 120 frames', () => {
+  it('steps 2 down to 1.5, then to 1, when frames stay over 22 ms', () => {
     expect(nextPixelRatio(frames(25), 2)).toBe(1.5);
     expect(nextPixelRatio(frames(25), 1.5)).toBe(1);
     expect(nextPixelRatio(frames(25), 1)).toBe(1);
@@ -14,6 +14,13 @@ describe('nextPixelRatio', () => {
   it('keeps the ratio while frames are fast enough', () => {
     expect(nextPixelRatio(frames(16.7), 2)).toBe(2);
     expect(nextPixelRatio(frames(22), 2)).toBe(2);
+  });
+
+  it('needs 90 of the 120 frames over 22 ms, so a short slow patch or a few hitches do not count', () => {
+    expect(nextPixelRatio([...frames(16.7, 81), ...frames(33.3, 39)], 2)).toBe(2);
+    expect(nextPixelRatio([...frames(16.7, 116), ...frames(180, 4)], 2)).toBe(2);
+    expect(nextPixelRatio([...frames(16.7, 31), ...frames(33.3, 89)], 2)).toBe(2);
+    expect(nextPixelRatio([...frames(16.7, 30), ...frames(33.3, 90)], 2)).toBe(1.5);
   });
 
   it('waits for a full 120-frame window', () => {

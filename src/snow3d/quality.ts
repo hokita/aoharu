@@ -1,5 +1,6 @@
 export const QUALITY_WINDOW = 120;
-const SLOW_MEAN_MS = 22;
+const SLOW_FRAME_MS = 22;
+const SLOW_FRAMES_TO_DROP = 90;
 const GAP_MS = 250;
 const MID_RATIO = 1.5;
 const LOW_RATIO = 1;
@@ -15,9 +16,8 @@ export function qualityStart(ratio: number): Quality {
 
 export function nextPixelRatio(frameTimes: readonly number[], current: number): number {
   if (frameTimes.length < QUALITY_WINDOW) return current;
-  const recent = frameTimes.slice(-QUALITY_WINDOW);
-  const mean = recent.reduce((sum, ms) => sum + ms, 0) / recent.length;
-  if (mean <= SLOW_MEAN_MS) return current;
+  const slowFrames = frameTimes.slice(-QUALITY_WINDOW).filter((ms) => ms > SLOW_FRAME_MS).length;
+  if (slowFrames < SLOW_FRAMES_TO_DROP) return current;
   return Math.min(current, current > MID_RATIO ? MID_RATIO : LOW_RATIO);
 }
 
