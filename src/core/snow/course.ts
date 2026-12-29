@@ -9,6 +9,8 @@ import {
   LANE_WIDTH,
   MAX_DENSITY,
   MIN_DENSITY,
+  OPEN_CHUNKS,
+  RAMP_START_CHUNK,
   ROCK_R,
   RUNWAY,
   TREE_R,
@@ -32,7 +34,11 @@ export function chunkIndexAt(z: number): number {
 }
 
 function densityAt(index: number): number {
-  const k = Math.min(Math.max(index, 0) / FULL_DENSITY_CHUNK, 1);
+  if (index < OPEN_CHUNKS) return 0;
+  const k = Math.min(
+    Math.max(index - RAMP_START_CHUNK, 0) / (FULL_DENSITY_CHUNK - RAMP_START_CHUNK),
+    1,
+  );
   return Math.round(MIN_DENSITY + k * (MAX_DENSITY - MIN_DENSITY));
 }
 

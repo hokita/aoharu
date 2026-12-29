@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { botRun, botSteer } from '../core/snow/bot';
+import { BOT_REACTION_MS, botRun, botSteer } from '../core/snow/bot';
 import { initialRide, type Ride, stepRide } from '../core/snow/ride';
 import { STEP_MS } from '../core/snow/tuning';
 
@@ -44,9 +44,9 @@ describe('botRun', () => {
   });
 
   it(
-    'lands the median new-player run between 600 and 1,500 m over seeds 1-50',
+    'keeps the instant bot between 600 and 1,500 m at the median over seeds 1-50, none under 40 s',
     () => {
-      const runs = SEEDS.map(botRun);
+      const runs = SEEDS.map((seed) => botRun(seed, 0));
       const m = median(runs.map((run) => run.metres));
       expect(m).toBeGreaterThanOrEqual(600);
       expect(m).toBeLessThanOrEqual(1500);
@@ -54,4 +54,23 @@ describe('botRun', () => {
     },
     FIFTY_RUNS_MS,
   );
+
+  it(
+    'lands a bot with a 200 ms reaction delay at a 60-90 s median run over seeds 1-50',
+    () => {
+      expect(BOT_REACTION_MS).toBe(200);
+      const runs = SEEDS.map((seed) => botRun(seed));
+      const s = median(runs.map((run) => run.seconds));
+      expect(s).toBeGreaterThanOrEqual(60);
+      expect(s).toBeLessThanOrEqual(90);
+    },
+    FIFTY_RUNS_MS,
+  );
+
+  it('reacts later with a delay, so the same seed can end differently', () => {
+    const differs = SEEDS.slice(0, 10).some(
+      (seed) => botRun(seed, 0).metres !== botRun(seed, 200).metres,
+    );
+    expect(differs).toBe(true);
+  });
 });
