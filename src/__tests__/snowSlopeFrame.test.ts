@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { initialRide, type Ride } from '../core/snow/ride';
-import type { MotionFrame } from '../core/snow/riderMotion';
-import { type SlopeFrame, slopeFrameStart, stepSlopeFrame } from '../snow3d/slopeFrame';
+import {
+  type SlopeFrame,
+  type SlopeFrameInput,
+  slopeFrameStart,
+  stepSlopeFrame,
+} from '../snow3d/slopeFrame';
 import { chaseCamera } from '../snow3d/slopeLayout';
 
 const carving: Ride = { ...initialRide(1), z: 60, vx: 7 };
 
-function ride(frames: Partial<MotionFrame>[], start = slopeFrameStart()) {
+function ride(frames: Partial<SlopeFrameInput>[], start = slopeFrameStart(2)) {
   let state = start;
   let last: SlopeFrame | null = null;
   for (const frame of frames) {
@@ -16,6 +20,7 @@ function ride(frames: Partial<MotionFrame>[], start = slopeFrameStart()) {
       ride: carving,
       steer: 1,
       dtMs: 16,
+      frameMs: 16,
       still: false,
       ...frame,
     });
@@ -54,6 +59,19 @@ describe('stepSlopeFrame', () => {
     );
     const steady = ride([{ phase: 'result', ride: crashed, still: true }], before.state);
     expect(shot.view.position).not.toEqual(steady.view.position);
+  });
+
+  it('lowers the pixel ratio after a stretch of slow real frame intervals, whatever the smoothed delta says', () => {
+    const smoothedOnly = ride(
+      Array.from({ length: 130 }, () => ({ dtMs: 30, frameMs: 16 })),
+      slopeFrameStart(2),
+    );
+    expect(smoothedOnly.pixelRatio).toBe(2);
+    const slow = ride(
+      Array.from({ length: 130 }, () => ({ dtMs: 16, frameMs: 30 })),
+      slopeFrameStart(2),
+    );
+    expect(slow.pixelRatio).toBe(1.5);
   });
 
   it('holds the camera steady after a crash with reduced motion', () => {

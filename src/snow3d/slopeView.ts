@@ -1,12 +1,12 @@
 import type { Obstacle } from '../core/snow/course';
-import type { MotionFrame } from '../core/snow/riderMotion';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
+import { applyPixelRatio } from './quality';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
-import { slopeFrameStart, stepSlopeFrame } from './slopeFrame';
+import { type SlopeFrameInput, slopeFrameStart, stepSlopeFrame } from './slopeFrame';
 import { RIDER_SCALE, shownObstacles, wallTrees } from './slopeLayout';
 import {
   createForest,
@@ -15,10 +15,11 @@ import {
   disposeMeshes,
   placeForest,
 } from './slopeProps';
-import { createStage } from './stage';
+import { createStage, type StageStats } from './stage';
 
 export interface SlopeView {
-  render(frame: MotionFrame, chunks: readonly (readonly Obstacle[])[]): void;
+  render(frame: SlopeFrameInput, chunks: readonly (readonly Obstacle[])[]): void;
+  stats(): StageStats;
   dispose(): void;
 }
 
@@ -26,8 +27,9 @@ export function createSlopeView(
   host: HTMLElement,
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
+  pixelRatio?: number,
 ): SlopeView {
-  const stage = createStage(host, phaserCanvas, hooks);
+  const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
   const scene = createSlopeScene();
   const ground = createGround();
   const forest = createForest();
@@ -35,7 +37,7 @@ export function createSlopeView(
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
   scene.add(ground, forest.foliage, forest.trunks, forest.rocks, rider.group, spray);
-  let state = slopeFrameStart();
+  let state = slopeFrameStart(stage.stats().pixelRatio);
 
   return {
     render(frame, chunks) {
@@ -47,8 +49,10 @@ export function createSlopeView(
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput));
       placeSpray(spray, next.chips);
+      applyPixelRatio(stage, next.pixelRatio);
       stage.draw(scene, next.view);
     },
+    stats: () => stage.stats(),
     dispose() {
       rider.dispose();
       disposeMeshes(scene);

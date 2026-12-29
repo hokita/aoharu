@@ -46,6 +46,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'kit-paper': 'Kit',
   'snow-title': 'Snow',
   'snow-run': 'Snow',
+  'snow-run-ratio1': 'Snow',
   'snow-result': 'Snow',
   'snow-failed': 'Snow',
   'snow-rider-idle': 'Rider',

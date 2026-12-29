@@ -35,6 +35,7 @@ const SCREEN_SCENARIOS = [
   'kit-paper',
   'snow-title',
   'snow-run',
+  'snow-run-ratio1',
   'snow-result',
   'snow-failed',
   'snow-rider-idle',
