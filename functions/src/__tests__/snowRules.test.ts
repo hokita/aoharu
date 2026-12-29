@@ -8,6 +8,7 @@ import {
   RAMP_PERIOD,
   SPEED_GAIN,
   START_SPEED,
+  TRICK_BONUS,
 } from '../../../src/core/snow/tuning';
 import { BONUS_PER_KICKER, GRACE_MS, maxSnowScore, SNOW_COURSE } from '../snowRules';
 
@@ -43,8 +44,9 @@ describe('maxSnowScore', () => {
     });
   });
 
-  it('gives 10 s of grace and 80 m for every kicker', () => {
-    expect([GRACE_MS, BONUS_PER_KICKER]).toEqual([10_000, 80]);
+  it('gives 10 s of grace and the largest trick bonus for every kicker', () => {
+    expect(GRACE_MS).toBe(10_000);
+    expect(BONUS_PER_KICKER).toBe(Math.max(...TRICK_BONUS));
   });
 
   it('never allows less than the distance plus 80 m per kicker passed, seeds 1-50, to 600 s', () => {

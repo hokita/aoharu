@@ -195,7 +195,7 @@ it('rejects 100,000 for snow and 1,000 for bird as invalid score', ...);
 
 Emulator: `startRun({ gameKey: 'snow' })` then `submitScore` after the wait writes `leaderboards/snow` and `scores/snow_all/entries/{uid}` and leaves `leaderboards/bird` alone; `startRun({})` stores `bird`; `startRun({ gameKey: 'chess' })` answers `invalid-argument`.
 
-`TRICK_BONUS` reaches `main` with PR #176. The pin `BONUS_PER_KICKER === Math.max(...TRICK_BONUS)` is added by the 720 retune PR that follows #176; until then `80` is pinned by value in `snowRules.test.ts`.
+`snowRules.test.ts` also pins `BONUS_PER_KICKER` to `Math.max(...TRICK_BONUS)` (on `main` since PR #176).
 
 - [ ] **Step 2:** `pnpm test functions/src/__tests__/snowRules.test.ts functions/src/__tests__/runs.test.ts` → FAIL (`maxSnowScore` is not defined).
 - [ ] **Step 3: Implement.** `snowRules.ts` holds the §3 formula with its own constants (`GRACE_MS = 10_000`, `BONUS_PER_KICKER = 80`). `runs.ts` keeps `MIN_MS_PER_PIPE` and exports `GAME_RULES`. `index.ts` builds `GAME_KEYS` from `GAME_RULES`, validates the score against the game's `maxScore`, and `startRun` stores `gameKey` (missing → `bird`, anything else unknown → `invalid-argument`).
