@@ -30,6 +30,7 @@ export const EVENT_PANEL_SCENARIOS: readonly ScenarioName[] = [
 const SCREEN_SCENARIOS = [
   'menu',
   'ranking',
+  'bird',
   'friends',
   'kit',
   'kit-paper',

@@ -42,6 +42,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   stressed: 'Life',
   menu: 'Menu',
   ranking: 'Ranking',
+  bird: 'Bird',
   friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',

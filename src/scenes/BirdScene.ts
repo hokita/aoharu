@@ -99,9 +99,8 @@ export class BirdScene extends Phaser.Scene {
       stopSfx();
     });
 
-    this.resetRun();
-
     this.ranking = gameRanking(GAME_BOARDS.bird, this.panel);
+    this.resetRun();
   }
 
   update(time: number, delta: number): void {
