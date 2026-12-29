@@ -19,7 +19,7 @@ export interface RankingView {
   retry: boolean;
 }
 
-export function rankingView(state: BoardState): RankingView {
+export function rankingView(state: BoardState, format: (score: number) => string): RankingView {
   if (state === 'loading') {
     const rows = Array.from({ length: RANKING_ROWS }, (_, i) => ({
       rank: `${i + 1}`,
@@ -33,7 +33,7 @@ export function rankingView(state: BoardState): RankingView {
   const rows = state.slice(0, RANKING_ROWS).map((entry, i) => ({
     rank: `${i + 1}`,
     name: entry.name,
-    score: String(entry.score),
+    score: format(entry.score),
   }));
   return { rows, status: null, retry: false };
 }
@@ -42,8 +42,9 @@ export async function loadBoard(
   fetch: () => Promise<Entry[]>,
   show: (state: BoardState) => void,
   isCurrent: () => boolean,
+  known: BoardState = 'loading',
 ): Promise<void> {
-  show('loading');
+  show(known);
   let state: BoardState;
   try {
     state = await fetch();

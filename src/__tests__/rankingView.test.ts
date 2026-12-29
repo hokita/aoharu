@@ -1,12 +1,20 @@
 import type { Entry } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
+import { GAME_BOARDS } from '../core/gameBoards';
 import { loadBoard, RANKING_ROWS, rankingView } from '../core/rankingView';
 
 const entry = (name: string, score: number): Entry => ({ name, score, at: 0 });
 
 describe('rankingView', () => {
+  it('formats 白銀 rows as 2,140 m and 青鳥 rows as 42', () => {
+    const snow = rankingView([entry('ゆき', 2140)], GAME_BOARDS.snow.format);
+    const bird = rankingView([entry('そら', 42)], GAME_BOARDS.bird.format);
+
+    expect([snow.rows[0].score, bird.rows[0].score]).toEqual(['2,140 m', '42']);
+  });
+
   it('holds a placeholder in every row while the board loads', () => {
-    const view = rankingView('loading');
+    const view = rankingView('loading', String);
 
     expect(view.rows).toEqual(
       Array.from({ length: RANKING_ROWS }, (_, i) => ({
@@ -20,7 +28,7 @@ describe('rankingView', () => {
   });
 
   it('says the board could not be fetched and offers a retry', () => {
-    const view = rankingView('failed');
+    const view = rankingView('failed', String);
 
     expect(view.rows).toEqual([]);
     expect(view.status).toBe('ランキングを取得できませんでした');
@@ -28,7 +36,7 @@ describe('rankingView', () => {
   });
 
   it('says nobody has a score yet on an empty board', () => {
-    const view = rankingView([]);
+    const view = rankingView([], String);
 
     expect(view.rows).toEqual([]);
     expect(view.status).toBe('まだ だれも とうろくしていません');
@@ -38,7 +46,7 @@ describe('rankingView', () => {
   it('lists entries by rank, at most five', () => {
     const entries = ['あ', 'い', 'う', 'え', 'お', 'か'].map((name, i) => entry(name, 60 - i));
 
-    const view = rankingView(entries);
+    const view = rankingView(entries, String);
 
     expect(view.rows).toHaveLength(RANKING_ROWS);
     expect(view.rows[0]).toEqual({ rank: '1', name: 'あ', score: '60' });
@@ -58,6 +66,22 @@ describe('loadBoard', () => {
     );
 
     expect(show.mock.calls.map(([state]) => state)).toEqual(['loading', [entry('そら', 42)]]);
+  });
+
+  it('shows the rows it was given, not the placeholder, while it reads again', async () => {
+    const show = vi.fn();
+
+    await loadBoard(
+      async () => [entry('そら', 50)],
+      show,
+      () => true,
+      [entry('そら', 42)],
+    );
+
+    expect(show.mock.calls.map(([state]) => state)).toEqual([
+      [entry('そら', 42)],
+      [entry('そら', 50)],
+    ]);
   });
 
   it('shows the failure when the fetch throws', async () => {

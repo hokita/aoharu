@@ -7,7 +7,7 @@ import { LifeLobbyScene } from '../../src/scenes/LifeLobbyScene';
 import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
-import { RankingScene } from '../../src/scenes/RankingScene';
+import { RankingScene, type RankingSceneData } from '../../src/scenes/RankingScene';
 import { SnowScene } from '../../src/scenes/SnowScene';
 import { FACE } from '../../src/ui/fontReady';
 import { eventPanelProblems } from './eventPanelLayout';
@@ -20,6 +20,13 @@ import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
 import { SLOPE_SHOTS, SNOW_HOLD_MS, SNOW_SCENE_DATA } from './snowScenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
+
+const RANKING_SCENE_DATA: Partial<Record<ScenarioName, RankingSceneData>> = {
+  'ranking-tabs': { debug: true, lastPlayed: 'bird' },
+  'ranking-snow': { debug: true, lastPlayed: 'snow' },
+  'ranking-tap-snow': { debug: true, lastPlayed: 'bird' },
+  'ranking-tap-bird': { debug: true, lastPlayed: 'snow' },
+};
 
 const SCENE_OF: Record<ScenarioName, string> = {
   lobby: 'LifeLobby',
@@ -43,6 +50,10 @@ const SCENE_OF: Record<ScenarioName, string> = {
   menu: 'Menu',
   ranking: 'Ranking',
   bird: 'Bird',
+  'ranking-tabs': 'Ranking',
+  'ranking-snow': 'Ranking',
+  'ranking-tap-snow': 'Ranking',
+  'ranking-tap-bird': 'Ranking',
   friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',
@@ -142,7 +153,11 @@ function boot(): void {
     else {
       const taps = SCENARIO_TAPS[scenario] ?? [];
       const data =
-        SNOW_SCENE_DATA[scenario] ?? SLOPE_SHOTS[scenario] ?? RIDER_SHOTS[scenario] ?? {};
+        SNOW_SCENE_DATA[scenario] ??
+        SLOPE_SHOTS[scenario] ??
+        RIDER_SHOTS[scenario] ??
+        RANKING_SCENE_DATA[scenario] ??
+        {};
       startScene(game, SCENE_OF[scenario], taps, data, SNOW_HOLD_MS[scenario]);
     }
   });

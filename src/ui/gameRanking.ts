@@ -1,5 +1,6 @@
 import { type Entry, glyphsOf, type Submission, submissionFor } from '@aoharu/life-core';
 import type { GameBoard } from '../core/gameBoards';
+import { saveLastPlayed } from '../core/lastGame';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { type RunTicket, runTicket } from '../core/runTicket';
 import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '../firebase';
@@ -107,6 +108,7 @@ export function gameRanking(
   view: RankingView,
   look: PromptLook = {},
 ): GameRanking {
+  saveLastPlayed(game.gameKey);
   const runs = runTicket(() => startRunOnline(game.gameKey));
   return { runs, flow: new RankingFlow(game, view, runs, look) };
 }
