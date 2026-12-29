@@ -13,10 +13,11 @@ const SNOW = 0xffffff;
 const PINE = 0x2f7d4f;
 const TRUNK = 0x6b4a32;
 const ROCK = 0x8a96a8;
+const ROCK_SNOW = 0xd5e1ee;
 const ROCK_RADIUS = 0.8;
 const ROCK_LUMP_MIN = 0.86;
 const ROCK_LUMP_RANGE = 0.24;
-const SNOW_FACING_UP = 0.45;
+const SNOW_FACING_UP = 0.8;
 const CAP_RADIUS = 0.46;
 const CAP_HEIGHT = 0.42;
 const CAP_LIFT = 0.01;
@@ -104,7 +105,7 @@ export function snowyRock(): BufferGeometry {
     position.setXYZ(i, point.x, point.y, point.z);
   }
   geometry.computeVertexNormals();
-  const snow = new Color(SNOW);
+  const snow = new Color(ROCK_SNOW);
   const rock = new Color(ROCK);
   const colors = new Float32Array(position.count * 3);
   for (let face = 0; face < position.count; face += 3) {

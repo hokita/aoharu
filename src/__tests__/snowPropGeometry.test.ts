@@ -9,6 +9,7 @@ interface Face {
   top: number;
   normalY: number;
   snowy: boolean;
+  tint: Color;
 }
 
 function faces(geometry: BufferGeometry): Face[] {
@@ -24,6 +25,7 @@ function faces(geometry: BufferGeometry): Face[] {
       top: Math.max(a.y, b.y, c.y),
       normalY: normal.y,
       snowy: tint.equals(SNOW_WHITE),
+      tint,
     });
   }
   return result;
@@ -72,9 +74,21 @@ describe('snowyRock', () => {
     expect(radii.size).toBeGreaterThan(3);
   });
 
-  it('carries snow on the faces that look up and rock everywhere else', () => {
-    for (const face of faces(snowyRock())) {
-      expect(face.snowy).toBe(face.normalY > 0.45);
-    }
+  it('carries snow only on its top face, ringed by rock', () => {
+    const all = faces(snowyRock());
+    const lightest = Math.max(...all.map((face) => face.tint.getHSL({ h: 0, s: 0, l: 0 }).l));
+    const isSnow = (face: Face) => face.tint.getHSL({ h: 0, s: 0, l: 0 }).l === lightest;
+    expect(all.filter(isSnow).length).toBeGreaterThan(0);
+    for (const face of all) expect(isSnow(face)).toBe(face.normalY > 0.8);
+  });
+
+  it('paints its snow a blue-grey the white snow ground never shows', () => {
+    const all = faces(snowyRock());
+    const top = all.reduce((best, face) => (face.normalY > best.normalY ? face : best));
+    const lightness = top.tint.getHSL({ h: 0, s: 0, l: 0 }).l;
+    expect(top.tint.equals(SNOW_WHITE)).toBe(false);
+    expect(lightness).toBeLessThan(0.93);
+    expect(lightness).toBeGreaterThan(0.75);
+    expect(top.tint.b).toBeGreaterThan(top.tint.r);
   });
 });
