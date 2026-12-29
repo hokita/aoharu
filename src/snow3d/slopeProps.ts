@@ -44,10 +44,15 @@ export function createForest(): Forest {
   const trunk = new CylinderGeometry(0.14, 0.18, 0.6, 6).translate(0, 0.3, 0);
   const rock = new DodecahedronGeometry(0.8, 0);
   return {
-    foliage: new InstancedMesh(foliage, faceted(PINE), OBSTACLE_CAPACITY),
-    trunks: new InstancedMesh(trunk, faceted(TRUNK), OBSTACLE_CAPACITY),
-    rocks: new InstancedMesh(rock, faceted(ROCK), OBSTACLE_CAPACITY),
+    foliage: movingWindow(new InstancedMesh(foliage, faceted(PINE), OBSTACLE_CAPACITY)),
+    trunks: movingWindow(new InstancedMesh(trunk, faceted(TRUNK), OBSTACLE_CAPACITY)),
+    rocks: movingWindow(new InstancedMesh(rock, faceted(ROCK), OBSTACLE_CAPACITY)),
   };
+}
+
+function movingWindow(mesh: InstancedMesh): InstancedMesh {
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 function setInstances(mesh: InstancedMesh, obstacles: Obstacle[], shape: (o: Object3D) => void) {
