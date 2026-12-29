@@ -17,7 +17,7 @@ const inAir = (ride: Ride): Ride => ({
   air: { vy: 0, spin: 0, armed: true, launched: true },
 });
 const RATIO_2 = { pixelRatio: 2, shadowsOff: false };
-const RATIO_1 = { pixelRatio: 1, shadowsOff: false };
+const LOWEST = { pixelRatio: 1, shadowsOff: true };
 
 function lit() {
   const stage = fakeStage();
@@ -67,7 +67,7 @@ describe('stage 1 lighting, wired to a stage', () => {
     lighting.follow(ridingAt(500), RATIO_2);
     expect(groundMaterial(world)).toBeInstanceOf(MeshStandardMaterial);
     expect([world.sun.shadow.intensity, stage.shadowMap.autoUpdate]).toEqual([1, true]);
-    lighting.follow(ridingAt(501), RATIO_1);
+    lighting.follow(ridingAt(501), LOWEST);
     expect(groundMaterial(world)).toBeInstanceOf(MeshLambertMaterial);
     expect([world.sun.shadow.intensity, stage.shadowMap.autoUpdate]).toEqual([0, false]);
   });
@@ -78,7 +78,7 @@ describe('stage 1 lighting, wired to a stage', () => {
     expect(blobVisible(rider)).toBe(false);
     lighting.follow(inAir(ridingAt(500)), RATIO_2);
     expect(blobVisible(rider)).toBe(true);
-    lighting.follow(ridingAt(500), RATIO_1);
+    lighting.follow(ridingAt(500), LOWEST);
     expect(blobVisible(rider)).toBe(true);
   });
 

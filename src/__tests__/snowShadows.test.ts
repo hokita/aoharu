@@ -74,6 +74,7 @@ describe('blobShown', () => {
     renderTier(1.5, false),
     renderTier(2, true),
     renderTier(1, false),
+    renderTier(1, true),
   ];
 
   it('marks the landing spot in the air on every tier', () => {
@@ -84,7 +85,8 @@ describe('blobShown', () => {
     expect(blobShown(riding, renderTier(2, false))).toBe(false);
     expect(blobShown(riding, renderTier(1.5, false))).toBe(false);
     expect(blobShown(riding, renderTier(2, true))).toBe(true);
-    expect(blobShown(riding, renderTier(1, false))).toBe(true);
+    expect(blobShown(riding, renderTier(1, false))).toBe(false);
+    expect(blobShown(riding, renderTier(1, true))).toBe(true);
   });
 
   it('keeps the blob on screen under a rider up to 3 m in the air', () => {
@@ -129,7 +131,7 @@ describe('applyTier', () => {
   it('skips the shadow pass and hides shadows without changing shaders when shadows go off', () => {
     const r = rig();
     applyTier(r, renderTier(2, false));
-    applyTier(r, renderTier(1, false));
+    applyTier(r, renderTier(1, true));
     expect([r.sun.castShadow, r.sun.shadow.intensity, r.shadowMap.autoUpdate]).toEqual([
       true,
       0,

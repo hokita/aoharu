@@ -42,14 +42,18 @@ export function qualityStart(ratio: number, { shadows = false } = {}): Quality {
 }
 
 export function renderTier(ratio: number, shadowsOff: boolean): RenderTier {
-  const shadowMap = shadowsOff || ratio <= LOW_RATIO ? 0 : ratio >= MAX_RATIO ? 1024 : 512;
+  const shadowMap = shadowsOff ? 0 : ratio >= MAX_RATIO ? 1024 : 512;
   return { ratio, shadowMap, standard: ratio > LOW_RATIO };
 }
 
-export function nextPixelRatio(frameTimes: readonly number[], current: number): number {
-  if (frameTimes.length < QUALITY_WINDOW) return current;
+function tooSlow(frameTimes: readonly number[]): boolean {
+  if (frameTimes.length < QUALITY_WINDOW) return false;
   const slowFrames = frameTimes.slice(-QUALITY_WINDOW).filter((ms) => ms > SLOW_FRAME_MS).length;
-  if (slowFrames < SLOW_FRAMES_TO_DROP) return current;
+  return slowFrames >= SLOW_FRAMES_TO_DROP;
+}
+
+export function nextPixelRatio(frameTimes: readonly number[], current: number): number {
+  if (!tooSlow(frameTimes)) return current;
   return Math.min(current, current > MID_RATIO ? MID_RATIO : LOW_RATIO);
 }
 
@@ -74,9 +78,12 @@ export function stepQuality(quality: Quality, dtMs: number): Quality {
   const { trial } = quality;
   if (trial !== null && meanMs > trial.meanMs * GAIN_TO_KEEP) return failedTrial(quality, trial);
   const ratio = nextPixelRatio(frames, quality.ratio);
-  if (ratio === quality.ratio) return { ...quality, frames, trial: null };
   const from = { from: quality.ratio, shadowsOff: quality.shadowsOff, meanMs };
-  return { ...quality, ratio, frames: [], trial: from, fresh: true };
+  if (ratio !== quality.ratio) return { ...quality, ratio, frames: [], trial: from, fresh: true };
+  if (tooSlow(frames) && quality.canDropShadows && !quality.shadowsOff) {
+    return { ...quality, shadowsOff: true, frames: [], trial: from, fresh: true };
+  }
+  return { ...quality, frames, trial: null };
 }
 
 export interface PixelRatioTarget {

@@ -141,6 +141,30 @@ describe('stepQuality with shadows', () => {
     expect([plain.ratio, plain.shadowsOff, plain.settled]).toEqual([2, false, true]);
   });
 
+  it('turns shadows off on a slow screen that already starts at the lowest ratio', () => {
+    const tried = run(frames(25), qualityStart(1, { shadows: true }));
+    expect([tried.ratio, tried.shadowsOff, tried.settled]).toEqual([1, true, false]);
+  });
+
+  it('gives shadows back and settles when turning them off at the lowest ratio gained nothing', () => {
+    const settled = run([...frames(25), SETTLE, ...frames(25)], qualityStart(1, { shadows: true }));
+    expect([settled.ratio, settled.shadowsOff, settled.settled]).toEqual([1, false, true]);
+  });
+
+  it('turns shadows off at ratio 1 when frames turn slow again after the drops', () => {
+    const steps = [
+      ...frames(25),
+      SETTLE,
+      ...frames(20),
+      ...frames(25),
+      SETTLE,
+      ...frames(15),
+      ...frames(25),
+    ];
+    const last = run(steps, shadowed());
+    expect([last.ratio, last.shadowsOff]).toEqual([1, true]);
+  });
+
   it('ignores the first frame after a change, where the new tier settles in', () => {
     const dropped = run(frames(25), shadowed());
     expect(stepQuality(dropped, SETTLE).frames).toEqual([]);
@@ -152,7 +176,11 @@ describe('renderTier', () => {
   it('maps each ratio to its shadow map and material', () => {
     expect(renderTier(2, false)).toEqual({ ratio: 2, shadowMap: 1024, standard: true });
     expect(renderTier(1.5, false)).toEqual({ ratio: 1.5, shadowMap: 512, standard: true });
-    expect(renderTier(1, false)).toEqual({ ratio: 1, shadowMap: 0, standard: false });
+    expect(renderTier(1, false)).toEqual({ ratio: 1, shadowMap: 512, standard: false });
+  });
+
+  it('leaves shadows to the shadows-off step, so a 1x screen starts with them', () => {
+    expect(renderTier(1, true)).toEqual({ ratio: 1, shadowMap: 0, standard: false });
   });
 
   it('keeps Standard but drops shadows when the quality trial turned them off', () => {
