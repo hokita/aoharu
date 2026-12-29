@@ -9,12 +9,17 @@ const TOP_PAD = 28;
 const HEADING_HEIGHT = 44;
 const LINE_HEIGHT = 28;
 const CONTENT_GAP = 24;
+const BOARD_ROWS = 5;
+const BOARD_ROW_HEIGHT = 28;
+const BOARD_GAP = 8;
+const BOARD_HEIGHT = BOARD_GAP + BOARD_ROWS * BOARD_ROW_HEIGHT;
 
 export interface SnowSheetLayout {
   top: number;
   backY: number | null;
   headingY: number;
   lineYs: number[];
+  boardYs: number[];
   primaryY: number | null;
   textY: number | null;
 }
@@ -26,15 +31,28 @@ function buttonsHeight(screen: Screen): number {
 
 export function snowSheetLayout(screen: Screen): SnowSheetLayout {
   const head = screen.back ? BACK_ROW : TOP_PAD;
-  const body = HEADING_HEIGHT + screen.lines.length * LINE_HEIGHT + CONTENT_GAP;
+  const linesHeight = HEADING_HEIGHT + screen.lines.length * LINE_HEIGHT;
+  const body = linesHeight + (screen.board ? BOARD_HEIGHT : 0) + CONTENT_GAP;
   const top = HEIGHT - SHEET_FOOT - buttonsHeight(screen) - body - head;
   const headingY = top + head;
   const lineYs = screen.lines.map((_, i) => headingY + HEADING_HEIGHT + i * LINE_HEIGHT);
+  const firstRowY = headingY + linesHeight + BOARD_GAP + BOARD_ROW_HEIGHT / 2;
+  const boardYs = screen.board
+    ? Array.from({ length: BOARD_ROWS }, (_, row) => firstRowY + row * BOARD_ROW_HEIGHT)
+    : [];
   const buttonsTop = headingY + body;
   const primaryY = screen.primary === undefined ? null : buttonsTop;
   const textY =
     screen.text === undefined
       ? null
       : buttonsTop + (primaryY === null ? 0 : BUTTON_HEIGHT + BUTTON_GAP);
-  return { top, backY: screen.back ? top + 12 : null, headingY, lineYs, primaryY, textY };
+  return {
+    top,
+    backY: screen.back ? top + 12 : null,
+    headingY,
+    lineYs,
+    boardYs,
+    primaryY,
+    textY,
+  };
 }

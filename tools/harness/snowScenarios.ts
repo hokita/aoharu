@@ -1,5 +1,5 @@
-import { flow, initialFlow } from '../../src/core/snow/flow';
-import { scoreOf } from '../../src/core/snow/ride';
+import { flow, initialFlow, type SnowFlow } from '../../src/core/snow/flow';
+import { type Ride, scoreOf } from '../../src/core/snow/ride';
 import { RESULT_AFTER_CRASH_MS } from '../../src/core/snow/riderPose';
 import { screenFor } from '../../src/core/snow/screens';
 import type { SnowSceneData } from '../../src/scenes/SnowScene';
@@ -7,6 +7,8 @@ import { BUTTON_HEIGHT } from '../../src/ui/sheet/controls';
 import { snowSheetLayout } from '../../src/ui/snowSheetLayout';
 import type { SlopeShot } from './SlopeShotScene';
 import type { ScenarioName } from './scenarioNames';
+import { HARNESS_NAME } from './scenarios';
+import { HARNESS_SNOW_BOARD, rankedBoard, type SheetBoard } from './snowBoards';
 import {
   AIR_SHOT_MS,
   kickerRide,
@@ -45,6 +47,12 @@ const endedAfterTrick = { ...spun(LANDED_SHOT_MS), crashed: true };
 const PREVIOUS_BEST = 1580;
 const missedLanding = missedLandingRide(SNOW_SEEDS.jumps);
 
+const UNRANKED: SheetBoard = { entries: HARNESS_SNOW_BOARD };
+
+function resultOf(ride: Ride): SnowFlow {
+  return { phase: 'result', ride, best: PREVIOUS_BEST, score: scoreOf(ride), newBest: false };
+}
+
 export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
   'snow-ramp': { ride: kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS) },
   'snow-air': { ride: kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS) },
@@ -52,24 +60,15 @@ export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
   'snow-spin-safe': { ride: spun(SPIN_SAFE_SHOT_MS) },
   'snow-landed': { ride: spun(LANDED_SHOT_MS) },
   'snow-missed': { ride: missedLanding },
-  'snow-result-missed': {
-    ride: missedLanding,
-    sheet: {
-      phase: 'result',
-      ride: missedLanding,
-      best: PREVIOUS_BEST,
-      score: scoreOf(missedLanding),
-      newBest: false,
-    },
-  },
+  'snow-result-missed': { ride: missedLanding, sheet: resultOf(missedLanding), board: UNRANKED },
   'snow-result-tricks': {
     ride: endedAfterTrick,
-    sheet: {
-      phase: 'result',
-      ride: endedAfterTrick,
-      best: PREVIOUS_BEST,
-      score: scoreOf(endedAfterTrick),
-      newBest: false,
-    },
+    sheet: resultOf(endedAfterTrick),
+    board: rankedBoard(HARNESS_NAME, scoreOf(endedAfterTrick)),
+  },
+  'snow-result-board-failed': {
+    ride: endedAfterTrick,
+    sheet: resultOf(endedAfterTrick),
+    board: { status: 'ランキングを取得できませんでした' },
   },
 };

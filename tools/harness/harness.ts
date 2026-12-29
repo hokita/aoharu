@@ -58,6 +58,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'snow-result-tricks': 'SlopeShot',
   'snow-missed': 'SlopeShot',
   'snow-result-missed': 'SlopeShot',
+  'snow-result-board-failed': 'SlopeShot',
   'snow-rider-idle': 'Rider',
   'snow-rider-carve-right': 'Rider',
   'snow-rider-carve-left': 'Rider',

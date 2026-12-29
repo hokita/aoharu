@@ -1,7 +1,8 @@
 import { type Entry, glyphsOf, type Submission, submissionFor } from '@aoharu/life-core';
 import type { GameBoard } from '../core/gameBoards';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
-import { fetchTop, type StartedRun, submitScoreOnline } from '../firebase';
+import { type RunTicket, runTicket } from '../core/runTicket';
+import { fetchTop, type StartedRun, startRunOnline, submitScoreOnline } from '../firebase';
 import { ensureGlyphs } from './fontReady';
 import { type NamePromptOptions, promptName } from './nameInput';
 
@@ -90,4 +91,14 @@ export class RankingFlow {
       if (submission !== 'silent' && current()) this.view.status('とうろくに失敗しました');
     }
   }
+}
+
+export interface GameRanking {
+  runs: RunTicket<StartedRun>;
+  flow: RankingFlow;
+}
+
+export function gameRanking(game: GameBoard, view: RankingView): GameRanking {
+  const runs = runTicket(() => startRunOnline(game.gameKey));
+  return { runs, flow: new RankingFlow(game, view, runs) };
 }

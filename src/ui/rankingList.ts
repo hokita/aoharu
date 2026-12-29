@@ -18,6 +18,7 @@ export class RankingList<T extends RankingText = RankingText> {
   constructor(
     private readonly names: T[],
     private readonly scores: T[],
+    private readonly format: (score: number) => string = String,
   ) {}
 
   get texts(): T[] {
@@ -28,6 +29,10 @@ export class RankingList<T extends RankingText = RankingText> {
     this.names.forEach((_, row) => {
       this.paint(row, `${row + 1}  ${LOADING_MARK}`, '', RANKING_COLORS.empty);
     });
+    this.show();
+  }
+
+  show(): void {
     for (const text of this.texts) text.setVisible(true);
   }
 
@@ -39,7 +44,7 @@ export class RankingList<T extends RankingText = RankingText> {
         return;
       }
       const color = row === mine ? RANKING_COLORS.mine : RANKING_COLORS.entry;
-      this.paint(row, `${row + 1}  ${entry.name}`, String(entry.score), color);
+      this.paint(row, `${row + 1}  ${entry.name}`, this.format(entry.score), color);
     });
   }
 

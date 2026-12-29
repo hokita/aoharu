@@ -6,12 +6,14 @@ import { BUTTON_HEIGHT } from '../ui/sheet/controls';
 import { SHEET_FOOT, snowSheetLayout } from '../ui/snowSheetLayout';
 
 const title: Screen = {
+  board: false,
   heading: '白銀',
   lines: ['a', 'b', 'c'],
   primary: { label: 'すべる', action: 'start' },
   back: true,
 };
 const result: Screen = {
+  board: false,
   heading: '1,240 m すべった',
   lines: ['ベスト 1,580 m'],
   primary: { label: 'もう一度', action: 'start' },
@@ -20,7 +22,8 @@ const result: Screen = {
 };
 const titleWithBest: Screen = { ...title, lines: ['a', 'b', 'c', 'd'] };
 const resultWithTricks: Screen = { ...result, lines: ['a', 'b', 'c'] };
-const loading: Screen = { heading: 'よみこみ中…', lines: [], back: true };
+const loading: Screen = { board: false, heading: 'よみこみ中…', lines: [], back: true };
+const resultWithBoard: Screen = { ...result, board: true, lines: ['a', 'b'] };
 
 describe('snowSheetLayout', () => {
   it('puts the last button just above the foot of the screen', () => {
@@ -49,5 +52,29 @@ describe('snowSheetLayout', () => {
     for (const screen of [title, titleWithBest, result, resultWithTricks, loading]) {
       expect(snowSheetLayout(screen).top).toBeGreaterThanOrEqual(HEIGHT / 2);
     }
+  });
+});
+
+describe('snowSheetLayout with the board', () => {
+  it('keeps the sheet top at or below the middle of the screen with 2 lines and the board', () => {
+    expect(snowSheetLayout(resultWithBoard).top).toBe(476);
+    expect(snowSheetLayout(resultWithBoard).top).toBeGreaterThanOrEqual(HEIGHT / 2);
+  });
+
+  it('puts 5 rows 28 px apart between the last line and the first button', () => {
+    const layout = snowSheetLayout(resultWithBoard);
+    const lastLine = layout.lineYs[layout.lineYs.length - 1];
+    expect(layout.boardYs).toHaveLength(5);
+    expect(layout.boardYs.map((y) => y - layout.boardYs[0])).toEqual([0, 28, 56, 84, 112]);
+    expect(layout.boardYs[0]).toBeGreaterThan(lastLine + 28);
+    expect(layout.boardYs[4] + 14).toBeLessThan(Number(layout.primaryY));
+  });
+
+  it('has no board rows on a sheet without the board', () => {
+    expect([title, result, loading].map((screen) => snowSheetLayout(screen).boardYs)).toEqual([
+      [],
+      [],
+      [],
+    ]);
   });
 });

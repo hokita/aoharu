@@ -1,15 +1,18 @@
 import type Phaser from 'phaser';
 import { BACK_LABEL, type Screen, type ScreenAction } from '../core/snow/screens';
+import type { RankingView } from './gameRanking';
 import { addBackLink, addButton, addHeading } from './sheet/controls';
 import { buildSheet } from './sheet/sheet';
 import { SURFACES } from './sheet/surface';
 import { sheetText } from './sheet/text';
+import { addSnowBoard } from './snowBoard';
 import { snowSheetLayout } from './snowSheetLayout';
 import { TYPE } from './typeScale';
 
 export interface SnowSheet {
   container: Phaser.GameObjects.Container;
   texts: Phaser.GameObjects.Text[];
+  board: RankingView | null;
 }
 
 export function buildSnowSheet(
@@ -45,5 +48,10 @@ export function buildSnowSheet(
       addButton(scene, sheet, { y, label: spec.label, kind, onTap: () => act(spec.action) }).label,
     );
   }
-  return { container: sheet.container, texts };
+  const board = screen.board ? addSnowBoard(scene, sheet, layout.boardYs) : null;
+  return {
+    container: sheet.container,
+    texts: board === null ? texts : [...texts, ...board.texts],
+    board: board?.view ?? null,
+  };
 }
