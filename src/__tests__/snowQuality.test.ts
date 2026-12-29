@@ -49,9 +49,20 @@ describe('stepQuality', () => {
     expect(fast.ratio).toBe(1.5);
   });
 
-  it('measures a fresh window after each drop instead of dropping twice at once', () => {
+  it('measures a fresh window after each drop and steps again while the drop helps', () => {
     expect(run(frames(30, QUALITY_WINDOW + 10)).ratio).toBe(1.5);
-    expect(run(frames(30, QUALITY_WINDOW * 2)).ratio).toBe(1);
+    expect(run([...frames(30), ...frames(25)]).ratio).toBe(1);
+  });
+
+  it('goes back to the full ratio and stays there on a steady 30 fps cap, where dropping gains nothing', () => {
+    const capped = run(frames(1000 / 30, QUALITY_WINDOW * 2));
+    expect(capped.ratio).toBe(2);
+    expect(run(frames(1000 / 30, QUALITY_WINDOW * 5), capped).ratio).toBe(2);
+  });
+
+  it('keeps a drop that made frames faster even if they are still a little slow', () => {
+    expect(run([...frames(40), ...frames(30)]).ratio).toBe(1);
+    expect(run([...frames(40), ...frames(20)]).ratio).toBe(1.5);
   });
 
   it('ignores the long gap after a hidden tab comes back', () => {
