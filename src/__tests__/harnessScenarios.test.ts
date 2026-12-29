@@ -13,6 +13,7 @@ import {
 } from '../../tools/harness/scenarios';
 import { lobbyView } from '../core/lobbyView';
 import { LIST_ROWS } from '../ui/life/lobbyLayout';
+import { partnerLine } from '../ui/lifeEvent';
 
 describe('lobbyRooms', () => {
   it("fills every lobby section: the harness player's room, a friend's and an open one", () => {
@@ -63,9 +64,10 @@ describe('scenarioRoom', () => {
 
   it("reveals another player's first romance to the harness player", () => {
     const last = scenarioRoom('romance-watch').state?.last;
-    expect(last).toMatchObject({ player: 1, step: 0 });
-    expect(last?.event?.label).toBe('初めての恋人');
-    expect(last?.partnerName).toBeDefined();
+    if (last == null) throw new Error('no turn revealed');
+    expect(last).toMatchObject({ player: 1, partnerName: 'みずき', step: 0 });
+    expect(last.event?.label).toBe('初めての恋人');
+    expect(partnerLine(last)).toBe('みずき と つきあうことに');
   });
 
   it('reveals a break-up that still names who left', () => {
