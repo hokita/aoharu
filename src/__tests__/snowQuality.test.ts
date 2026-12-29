@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+
+import { nextPixelRatio, QUALITY_WINDOW, qualityStart, stepQuality } from '../snow3d/quality';
+
+const frames = (ms: number, count = QUALITY_WINDOW) => Array.from({ length: count }, () => ms);
+
+describe('nextPixelRatio', () => {
+  it('steps 2 down to 1.5, then to 1, when the mean frame is over 22 ms across 120 frames', () => {
+    expect(nextPixelRatio(frames(25), 2)).toBe(1.5);
+    expect(nextPixelRatio(frames(25), 1.5)).toBe(1);
+    expect(nextPixelRatio(frames(25), 1)).toBe(1);
+  });
+
+  it('keeps the ratio while frames are fast enough', () => {
+    expect(nextPixelRatio(frames(16.7), 2)).toBe(2);
+    expect(nextPixelRatio(frames(22), 2)).toBe(2);
+  });
+
+  it('waits for a full 120-frame window', () => {
+    expect(nextPixelRatio(frames(40, QUALITY_WINDOW - 1), 2)).toBe(2);
+  });
+
+  it('starts a phone whose screen is between the steps on the next step down', () => {
+    expect(nextPixelRatio(frames(25), 1.75)).toBe(1.5);
+    expect(nextPixelRatio(frames(25), 1.25)).toBe(1);
+  });
+});
+
+describe('stepQuality', () => {
+  const run = (dts: number[], start = qualityStart(2)) =>
+    dts.reduce((state, dt) => stepQuality(state, dt), start);
+
+  it('drops one step after 120 slow frames and never goes back up', () => {
+    const slow = run(frames(30));
+    expect(slow.ratio).toBe(1.5);
+    const fast = run(frames(10, QUALITY_WINDOW * 3), slow);
+    expect(fast.ratio).toBe(1.5);
+  });
+
+  it('measures a fresh window after each drop instead of dropping twice at once', () => {
+    expect(run(frames(30, QUALITY_WINDOW + 10)).ratio).toBe(1.5);
+    expect(run(frames(30, QUALITY_WINDOW * 2)).ratio).toBe(1);
+  });
+
+  it('ignores the long gap after a hidden tab comes back', () => {
+    expect(run([...frames(16.7, QUALITY_WINDOW - 1), 2000]).ratio).toBe(2);
+  });
+});

@@ -7,7 +7,7 @@ import { chaseCamera } from '../snow3d/slopeLayout';
 
 const carving: Ride = { ...initialRide(1), z: 60, vx: 7 };
 
-function ride(frames: Partial<MotionFrame>[], start = slopeFrameStart()) {
+function ride(frames: Partial<MotionFrame>[], start = slopeFrameStart(2)) {
   let state = start;
   let last: SlopeFrame | null = null;
   for (const frame of frames) {
@@ -54,6 +54,19 @@ describe('stepSlopeFrame', () => {
     );
     const steady = ride([{ phase: 'result', ride: crashed, still: true }], before.state);
     expect(shot.view.position).not.toEqual(steady.view.position);
+  });
+
+  it('lowers the pixel ratio after a stretch of slow frames', () => {
+    const fast = ride(
+      Array.from({ length: 200 }, () => ({ dtMs: 16 })),
+      slopeFrameStart(2),
+    );
+    expect(fast.pixelRatio).toBe(2);
+    const slow = ride(
+      Array.from({ length: 130 }, () => ({ dtMs: 30 })),
+      slopeFrameStart(2),
+    );
+    expect(slow.pixelRatio).toBe(1.5);
   });
 
   it('holds the camera steady after a crash with reduced motion', () => {
