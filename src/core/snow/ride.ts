@@ -58,8 +58,14 @@ function groundStep(ride: Ride, steer: Steer, dt: number): Ride {
   return { ...moved, y: Math.min(surface, climbed), crashed: crashes(ride.seed, x, z) };
 }
 
+function flightStep(ride: Ride, air: Air, dt: number): Ride {
+  const next = airStep(ride, air, dt);
+  if (next.air !== null || next.crashed) return next;
+  return { ...next, crashed: crashes(next.seed, next.x, next.z) };
+}
+
 function substep(ride: Ride, steer: Steer, dt: number): Ride {
-  return ride.air === null ? groundStep(ride, steer, dt) : airStep(ride, ride.air, dt);
+  return ride.air === null ? groundStep(ride, steer, dt) : flightStep(ride, ride.air, dt);
 }
 
 export function stepRide(ride: Ride, steer: Steer, dtMs: number): Ride {

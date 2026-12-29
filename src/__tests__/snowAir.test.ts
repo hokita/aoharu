@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { chunkAt } from '../core/snow/course';
-import { airSeconds, landingZ, type Ramp, rampAt, rampHeightAt } from '../core/snow/ramps';
+import { chunkAt, chunkIndexAt } from '../core/snow/course';
+import {
+  airSeconds,
+  landingZ,
+  type Ramp,
+  rampAt,
+  rampHeightAt,
+  speedAtZ,
+} from '../core/snow/ramps';
 import { initialRide, type Ride, type Steer, stepRide } from '../core/snow/ride';
 import {
   CARVE_RELEASE,
@@ -12,6 +19,7 @@ import {
   RAMP_HEIGHT,
   RAMP_LENGTH,
   RAMP_WIDTH,
+  RIDER_R,
   SPEED_GAIN,
   START_SPEED,
   STEP_MS,
@@ -126,6 +134,31 @@ describe('entering and leaving a kicker by its side', () => {
     const { landed, steps } = fly(off, 1);
     expect(steps).toBeGreaterThan(10);
     expect(landed).toMatchObject({ y: 0, air: null, crashed: false });
+  });
+
+  it('crashes when a fall off the side comes down on a rock', () => {
+    const seed = 3;
+    const kicker = [...Array(80).keys()]
+      .map((index) => rampAt(seed, index))
+      .find((found) => found !== null && Math.abs(found.z - 1160) < 0.5);
+    if (kicker === undefined || kicker === null) throw new Error('seed 3 has no kicker at 1,160 m');
+    const z = kicker.z - 0.5;
+    const t = (speedAtZ(z) - START_SPEED) / SPEED_GAIN;
+    const start: Ride = {
+      ...initialRide(seed),
+      t,
+      v: speedAtZ(z),
+      x: kicker.x + side - 0.05,
+      vx: CARVE_SPEED,
+      z,
+      y: rampHeightAt(kicker, kicker.x, z),
+    };
+    const { landed } = fly(start, 1);
+    const under = [-1, 0, 1]
+      .flatMap((offset) => chunkAt(seed, chunkIndexAt(landed.z) + offset))
+      .filter((o) => Math.hypot(o.x - landed.x, o.z - landed.z) < o.r + RIDER_R);
+    expect(under.map((o) => o.kind)).toEqual(['rock']);
+    expect(landed).toMatchObject({ y: 0, air: null, crashed: true });
   });
 
   it('never moves the rider more than one step of climb or fall on any side crossing', () => {
