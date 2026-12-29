@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  TRACK_POINTS,
+  TRACK_STEP_M,
+  type Track,
+  trackStart,
+  trackStep,
+  trackStrip,
+} from '../snow3d/boardTrack';
+
+function ride(track: Track, from: number, to: number, grounded = true): Track {
+  let next = track;
+  for (let z = from; z <= to; z += 0.1) next = trackStep(next, { x: Math.sin(z), z, grounded });
+  return next;
+}
+
+function quadArea(positions: Float32Array, quad: number): number {
+  const corner = (k: number) => {
+    const at = (quad * 4 + k) * 3;
+    return [positions[at], positions[at + 2]];
+  };
+  const [a, b, c, d] = [corner(0), corner(1), corner(2), corner(3)];
+  const triangle = (p: number[], q: number[], r: number[]) =>
+    Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2;
+  return triangle(a, b, c) + triangle(b, d, c);
+}
+
+describe('trackStep', () => {
+  it('lays a point every step behind the board', () => {
+    const track = ride(trackStart(), 0, 10);
+    const [head, next] = track.points;
+    expect(head.z).toBeCloseTo(10, 0);
+    expect(head.z - next.z).toBeGreaterThanOrEqual(TRACK_STEP_M - 1e-9);
+  });
+
+  it('keeps at most the track length', () => {
+    expect(ride(trackStart(), 0, 200).points.length).toBe(TRACK_POINTS);
+  });
+
+  it('lays nothing while the board is off the snow', () => {
+    const before = ride(trackStart(), 0, 10);
+    const flying = ride(before, 10.1, 20, false);
+    expect(flying.points).toEqual(before.points);
+  });
+
+  it('starts a new piece on landing instead of joining takeoff to landing', () => {
+    const landed = ride(ride(ride(trackStart(), 0, 10), 10.1, 20, false), 20.1, 25);
+    const strip = trackStrip(landed);
+    const gap = landed.points.findIndex((point) => point.z < 15);
+    expect(quadArea(strip.positions, gap - 1)).toBe(0);
+    expect(quadArea(strip.positions, gap - 2)).toBeGreaterThan(0);
+    expect(quadArea(strip.positions, gap)).toBeGreaterThan(0);
+  });
+
+  it('starts over when a new run begins back at the top', () => {
+    const restarted = ride(ride(trackStart(), 0, 50), 0, 1);
+    expect(Math.max(...restarted.points.map((point) => point.z))).toBeLessThan(2);
+  });
+});
+
+describe('trackStrip', () => {
+  it('draws one quad between each pair of points and nothing for an empty track', () => {
+    expect(trackStrip(trackStart()).quads).toBe(0);
+    const track = ride(trackStart(), 0, 5);
+    expect(trackStrip(track).quads).toBe(track.points.length - 1);
+  });
+});

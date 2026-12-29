@@ -1,7 +1,7 @@
-import type { Mesh, Scene } from 'three';
+import type { Scene } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
-import { VIEW_AHEAD } from '../core/snow/tuning';
+import { type BoardTrack, createBoardTrack } from './boardTrack';
 import { createSpray, placeSpray } from './effects';
 import { lookFor } from './look';
 import { applyPixelRatio } from './quality';
@@ -21,12 +21,12 @@ import {
 } from './slopeLayout';
 import {
   createForest,
-  createGround,
   createSlopeScene,
   disposeMeshes,
   type Forest,
   placeForest,
 } from './slopeProps';
+import { createSnowGround, type SnowGround } from './snowGround';
 import { createStage, type StageStats } from './stage';
 
 export interface SlopeView {
@@ -37,17 +37,20 @@ export interface SlopeView {
 
 export interface SlopeWorld {
   scene: Scene;
-  ground: Mesh;
+  ground: SnowGround;
+  track: BoardTrack | null;
   forest: Forest;
 }
 
 export function buildSlopeWorld(search: string): SlopeWorld {
   const look = lookFor(search);
   const scene = createSlopeScene();
-  const ground = createGround();
+  const ground = createSnowGround(look);
+  const track = look === 'stage1' ? createBoardTrack() : null;
   const forest = createForest(look);
-  scene.add(ground, forest.nearTrees, forest.farTrees, forest.rocks);
-  return { scene, ground, forest };
+  scene.add(ground.mesh, forest.nearTrees, forest.farTrees, forest.rocks);
+  if (track !== null) scene.add(track.mesh);
+  return { scene, ground, track, forest };
 }
 
 export function createSlopeView(
@@ -58,7 +61,7 @@ export function createSlopeView(
   search: string,
 ): SlopeView {
   const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
-  const { scene, ground, forest } = buildSlopeWorld(search);
+  const { scene, ground, track, forest } = buildSlopeWorld(search);
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
@@ -82,7 +85,8 @@ export function createSlopeView(
       rider.dropShadow(shadowUnder(ride));
       rider.group.position.set(ride.x, ride.y, -ride.z);
       placeRamps(ramps, visibleRamps(ride.seed, ride.z));
-      ground.position.z = -ride.z - VIEW_AHEAD / 2;
+      ground.follow(ride.z);
+      track?.update({ x: ride.x, z: ride.z, grounded: !ride.crashed });
       placeForest(
         forest,
         shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput),
@@ -95,6 +99,7 @@ export function createSlopeView(
     stats: () => stage.stats(),
     dispose() {
       rider.dispose();
+      ground.dispose();
       disposeMeshes(scene);
       stage.dispose();
     },

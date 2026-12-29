@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+
+import { HALF_WIDTH } from '../core/snow/tuning';
+import { bankHeight, groundOffset, SNOW_TEXTURE_SIZE, snowPixels } from '../snow3d/snowGround';
+
+describe('bankHeight', () => {
+  it('stays flat across the whole course', () => {
+    for (const x of [0, 2, -4, HALF_WIDTH, -HALF_WIDTH - 0.1]) expect(bankHeight(x)).toBe(0);
+  });
+
+  it('rises to a 0.6 m bank just past each edge and never dips below the snow', () => {
+    expect(bankHeight(HALF_WIDTH + 1)).toBeCloseTo(0.6);
+    expect(bankHeight(-HALF_WIDTH - 1)).toBeCloseTo(0.6);
+    for (let x = 0; x < 30; x += 0.25) {
+      expect(bankHeight(x)).toBeGreaterThanOrEqual(0);
+      expect(bankHeight(x)).toBeLessThanOrEqual(0.6 + 1e-9);
+    }
+  });
+});
+
+function pixel(pixels: Uint8Array, column: number, row: number): number[] {
+  const at = (row * SNOW_TEXTURE_SIZE + column) * 4;
+  return Array.from(pixels.slice(at, at + 3));
+}
+
+function columnStep(pixels: Uint8Array, left: number, right: number): number {
+  let sum = 0;
+  for (let row = 0; row < SNOW_TEXTURE_SIZE; row++) {
+    const a = pixel(pixels, left, row);
+    const b = pixel(pixels, right, row);
+    sum += a.reduce((total, value, k) => total + Math.abs(value - b[k]), 0);
+  }
+  return sum / SNOW_TEXTURE_SIZE;
+}
+
+describe('snowPixels', () => {
+  it('draws the same snow every time', () => {
+    expect(snowPixels()).toEqual(snowPixels());
+  });
+
+  it('is mostly near-white snow', () => {
+    const pixels = snowPixels();
+    let lightness = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      lightness += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 765;
+    expect(lightness / (pixels.length / 4)).toBeGreaterThan(0.9);
+  });
+
+  it('tiles without a seam where the right edge meets the left', () => {
+    const pixels = snowPixels();
+    const last = SNOW_TEXTURE_SIZE - 1;
+    const middle = SNOW_TEXTURE_SIZE / 2;
+    expect(columnStep(pixels, last, 0)).toBeLessThan(columnStep(pixels, middle, middle + 1) * 1.5);
+  });
+});
+
+describe('groundOffset', () => {
+  it('scrolls the same deep in the run as at the start', () => {
+    expect(groundOffset(8000.5)).toBeCloseTo(groundOffset(0.5), 6);
+    expect(groundOffset(4)).toBeCloseTo(0.5, 6);
+  });
+});

@@ -10,7 +10,8 @@ import { faceTexture } from '../../src/snow3d/rider/faceTexture';
 import { RIDER_PALETTE } from '../../src/snow3d/rider/parts';
 import { SPRAY_SEED } from '../../src/snow3d/slopeFrame';
 import { type CameraView, RIDER_SCALE } from '../../src/snow3d/slopeLayout';
-import { createGround, createSlopeScene, disposeMeshes } from '../../src/snow3d/slopeProps';
+import { createSlopeScene, disposeMeshes } from '../../src/snow3d/slopeProps';
+import { createSnowGround } from '../../src/snow3d/snowGround';
 import { createStage } from '../../src/snow3d/stage';
 
 interface RiderMotion {
@@ -64,12 +65,14 @@ export class RiderScene extends Phaser.Scene {
     const scene = createSlopeScene();
     const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
     rider.group.scale.setScalar(RIDER_SCALE);
-    scene.add(createGround(), rider.group);
+    const ground = createSnowGround('current');
+    scene.add(ground.mesh, rider.group);
     if (motion === undefined) rider.apply(pose, STILL);
     else scene.add(playMotion(rider, pose, motion));
     this.draw = () => stage.draw(scene, view);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       rider.dispose();
+      ground.dispose();
       disposeMeshes(scene);
       stage.dispose();
     });
