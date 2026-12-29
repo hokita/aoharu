@@ -16,16 +16,19 @@ export interface SlopeShot {
   ride: Ride;
   sheet?: SnowFlow;
   board?: SheetBoard;
+  pixelRatio?: number;
 }
 
 const HELD_FRAME = { phase: 'riding', steer: 0, dtMs: 0, frameMs: 16, still: false } as const;
-const SHEET_FRAME = { phase: 'result', steer: 0, dtMs: 16, frameMs: 16, still: false } as const;
+const SHEET_FRAME = { steer: 0, dtMs: 16, frameMs: 16, still: false } as const;
+const SHOT_PIXEL_RATIO = 2;
 
 export class SlopeShotScene extends Phaser.Scene {
   private ride: Ride | null = null;
   private view: SlopeView | null = null;
   private sheet: SnowFlow | null = null;
   private board: SheetBoard | null = null;
+  private pixelRatio = SHOT_PIXEL_RATIO;
 
   constructor() {
     super('SlopeShot');
@@ -35,6 +38,7 @@ export class SlopeShotScene extends Phaser.Scene {
     this.ride = data.ride ?? null;
     this.sheet = data.sheet ?? null;
     this.board = data.board ?? null;
+    this.pixelRatio = data.pixelRatio ?? SHOT_PIXEL_RATIO;
   }
 
   create(): void {
@@ -45,7 +49,7 @@ export class SlopeShotScene extends Phaser.Scene {
       host,
       this.game.canvas,
       { onLost: () => undefined },
-      2,
+      this.pixelRatio,
       window.location.search,
     );
     const screen = this.sheet === null ? null : screenFor(this.sheet);
@@ -69,7 +73,7 @@ export class SlopeShotScene extends Phaser.Scene {
 
   update(): void {
     if (this.ride === null) return;
-    const frame = this.sheet === null ? HELD_FRAME : SHEET_FRAME;
+    const frame = this.sheet === null ? HELD_FRAME : { ...SHEET_FRAME, phase: this.sheet.phase };
     this.view?.render({ ...frame, ride: this.ride }, visibleChunks(this.ride.seed, this.ride.z));
   }
 }
