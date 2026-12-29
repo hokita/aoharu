@@ -28,6 +28,16 @@ describe('stepSpray', () => {
     }
   });
 
+  it('throws no snow while the rider is in the air, and lets the chips already out fade', () => {
+    const carving = run(riding({ vx: 7 }), 300);
+    expect(carving.chips.length).toBeGreaterThan(0);
+    const flying = riding({ vx: 7, y: 1.2, air: { vy: 2 } });
+    expect(run(flying, 500).chips).toEqual([]);
+    const after = stepSpray(carving, flying, 16, seeded(3));
+    expect(after.chips.length).toBeLessThanOrEqual(carving.chips.length);
+    expect(run(flying, 2000, carving).chips).toEqual([]);
+  });
+
   it('throws more snow in a carve than running straight', () => {
     expect(run(riding({ vx: 7 }), 500).chips.length).toBeGreaterThan(
       run(riding({ vx: 0 }), 500).chips.length,
