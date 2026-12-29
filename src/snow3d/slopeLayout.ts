@@ -1,3 +1,4 @@
+import { crashShake } from '../core/snow/ambient';
 import type { Obstacle } from '../core/snow/course';
 import type { SnowPhase } from '../core/snow/flow';
 import type { Ride } from '../core/snow/ride';
@@ -111,4 +112,10 @@ export function wallTrees(z: number): Obstacle[] {
     }
   }
   return trees;
+}
+
+export function shakeView(view: CameraView, crashMs: number | null, still: boolean): CameraView {
+  const offset = crashShake(crashMs, still);
+  if (offset.every((v) => v === 0)) return view;
+  return { ...view, position: add(view.position, offset), target: add(view.target, offset) };
 }

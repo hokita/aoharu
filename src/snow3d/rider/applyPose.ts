@@ -9,7 +9,7 @@ import {
   RIDER_BONES,
   type Side,
 } from '../../core/snow/riderBones';
-import { type Spring, settleWind, stepSpring } from '../../core/snow/spring';
+import { settledTrail, stepTrail, type TrailState, trailAngles } from '../../core/snow/trail';
 import { add, type Vec3 } from '../../core/snow/vec';
 
 export interface RiderRig {
@@ -21,6 +21,7 @@ export interface PoseClock {
   tMs: number;
   dtMs: number;
   still: boolean;
+  steer: number;
 }
 
 const GOGGLES_UP = 0.7;
@@ -72,22 +73,13 @@ function poseSpine(rig: RiderRig, pose: PoseTarget, clock: PoseClock) {
   rig.bone('goggles').rotation.z = pose.gogglesUp ? GOGGLES_UP : 0;
 }
 
-function poseHair(rig: RiderRig, wind: number, clock: PoseClock) {
-  const sway = (rate: number, phase: number) =>
-    clock.still ? 0 : Math.sin(clock.tMs * rate + phase);
-  const tilt = rig.bone('head').rotation.z;
+function poseHair(rig: RiderRig, trail: TrailState) {
+  const { pony, scarf } = trailAngles(trail);
   for (const i of [0, 1] as const) {
-    const scarf = rig.bone(`scarf${i}`);
-    scarf.rotation.x =
-      -(i === 0 ? wind * 1.4 : wind * 0.15) + sway(0.009, i * 1.3) * 0.14 * (0.3 + wind);
-    scarf.rotation.z = i === 0 ? -0.2 - wind * 0.5 : -wind * 0.1;
+    rig.bone(`scarf${i}`).rotation.set(scarf[i][0], 0, scarf[i][1]);
   }
   for (const i of [0, 1, 2, 3] as const) {
-    const pony = rig.bone(`pony${i}`);
-    pony.rotation.x =
-      (i === 0 ? -wind * 0.9 : -wind * 0.12) + sway(0.006, i * 0.9) * 0.1 * (0.4 + wind);
-    pony.rotation.z =
-      (i === 0 ? -0.35 - wind * 0.9 - tilt * 0.8 : -0.06 - wind * 0.08) + sway(0.004, i) * 0.05;
+    rig.bone(`pony${i}`).rotation.set(pony[i][0], 0, pony[i][1]);
   }
 }
 
@@ -106,10 +98,18 @@ function waveOffset(pose: PoseTarget, clock: PoseClock): Vec3 {
   return [0, 0, Math.sin(clock.tMs * 0.007) * 0.06 * pose.wave];
 }
 
-export function applyPose(rig: RiderRig, pose: PoseTarget, clock: PoseClock, wind: Spring): Spring {
-  const nextWind = clock.still ? settleWind(pose.wind) : stepSpring(wind, pose.wind, clock.dtMs);
+export function applyPose(
+  rig: RiderRig,
+  pose: PoseTarget,
+  clock: PoseClock,
+  trail: TrailState,
+): TrailState {
   poseSpine(rig, pose, clock);
-  poseHair(rig, nextWind.value, clock);
+  const tilt = rig.bone('head').rotation.z;
+  const nextTrail = clock.still
+    ? settledTrail(pose.wind, clock.steer, tilt)
+    : stepTrail(trail, pose.wind, clock.steer, tilt, clock.dtMs);
+  poseHair(rig, nextTrail);
   poseBoard(rig, pose.boardPlanted);
   const root = rig.bone('root');
   root.updateMatrixWorld(true);
@@ -133,5 +133,5 @@ export function applyPose(rig: RiderRig, pose: PoseTarget, clock: PoseClock, win
       );
   }
   root.updateMatrixWorld(true);
-  return nextWind;
+  return nextTrail;
 }

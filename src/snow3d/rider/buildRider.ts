@@ -17,9 +17,11 @@ import {
   Uint16BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { breathPuffs } from '../../core/snow/ambient';
 import type { PoseTarget } from '../../core/snow/poseTarget';
 import { BOARD_LENGTH, type BoneName, RIDER_BONES } from '../../core/snow/riderBones';
-import type { Spring } from '../../core/snow/spring';
+import { TRAIL_START } from '../../core/snow/trail';
+import { createBreath, placeBreath } from '../effects';
 import { applyPose, type PoseClock, type RiderRig } from './applyPose';
 import { HEAD_R, HEAD_SCALE, HEAD_Y, RIDER_PARTS, type RiderPalette } from './parts';
 
@@ -36,6 +38,7 @@ const FACE_WIDTH = 1.35;
 const FACE_HEIGHT = 1.15;
 const SHADOW_INK = 0x1f2d4d;
 const SHADOW_OPACITY = 0.16;
+const MOUTH: [number, number, number] = [HEAD_R * 0.9, HEAD_Y - 0.11, 0];
 
 function buildSkeleton(): (name: BoneName) => Bone {
   const bones = new Map<BoneName, Bone>();
@@ -159,17 +162,22 @@ export function buildRider(
   const body = buildBody(bone, palette);
   const face = buildFace(maps.face);
   bone('head').add(face);
+  const breath = createBreath();
+  breath.name = 'breath';
+  breath.position.set(...MOUTH);
+  bone('head').add(breath);
   const board = buildBoard(maps.board);
   bone('root').add(board);
   const group = new Group();
   group.add(buildShadow(), body);
   const rig: RiderRig = { bone, board };
-  let wind: Spring = { value: 0, velocity: 0 };
+  let trail = TRAIL_START;
   return {
     ...rig,
     group,
     apply(pose, clock) {
-      wind = applyPose(rig, pose, clock, wind);
+      trail = applyPose(rig, pose, clock, trail);
+      placeBreath(breath, breathPuffs(clock.tMs, pose.gogglesUp && !clock.still));
     },
     dispose() {
       maps.face.dispose();

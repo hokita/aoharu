@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+
+import { seeded } from '../core/snow/random';
+import { initialRide, type Ride } from '../core/snow/ride';
+import { SPRAY_CAPACITY, SPRAY_START, type SprayInput, stepSpray } from '../core/snow/spray';
+
+const riding = (ride: Partial<Ride>, still = false): SprayInput => ({
+  phase: 'riding',
+  ride: { ...initialRide(1), z: 40, ...ride },
+  still,
+});
+
+function run(input: SprayInput, ms: number, state = SPRAY_START, rand = seeded(3)) {
+  let next = state;
+  for (let t = 0; t < ms; t += 16) next = stepSpray(next, input, 16, rand);
+  return next;
+}
+
+describe('stepSpray', () => {
+  it('never holds more than 40 chips through 10 s of hard carving', () => {
+    const rand = seeded(9);
+    let state = SPRAY_START;
+    for (let t = 0; t < 10_000; ) {
+      const dt = rand() * 50;
+      t += dt;
+      state = stepSpray(state, riding({ vx: 7 }), dt, rand);
+      expect(state.chips.length).toBeLessThanOrEqual(SPRAY_CAPACITY);
+    }
+  });
+
+  it('throws more snow in a carve than running straight', () => {
+    expect(run(riding({ vx: 7 }), 500).chips.length).toBeGreaterThan(
+      run(riding({ vx: 0 }), 500).chips.length,
+    );
+  });
+
+  it('throws the carve spray to the side of the turn', () => {
+    const right = run(riding({ vx: 7, x: 0 }), 300).chips;
+    expect(right.filter((chip) => chip.x > 0).length).toBeGreaterThan(right.length / 2);
+  });
+
+  it('lets every chip land and vanish within a second once the run stops', () => {
+    const carving = run(riding({ vx: 7 }), 500);
+    const after = run({ ...riding({ vx: 7 }), phase: 'title' }, 1000, carving);
+    expect(after.chips).toEqual([]);
+  });
+
+  it('bursts once when she crashes', () => {
+    const crash = { ...riding({ crashed: true }), phase: 'result' as const };
+    const first = stepSpray(SPRAY_START, crash, 16, seeded(1));
+    expect(first.chips.length).toBeGreaterThanOrEqual(20);
+    const again = run(crash, 2000, first);
+    expect(again.chips).toEqual([]);
+  });
+
+  it('throws no snow with reduced motion, crash included', () => {
+    expect(run(riding({ vx: 7 }, true), 500).chips).toEqual([]);
+    const crash = { ...riding({ crashed: true }, true), phase: 'result' as const };
+    expect(stepSpray(SPRAY_START, crash, 16, seeded(1)).chips).toEqual([]);
+  });
+});

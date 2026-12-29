@@ -1,3 +1,4 @@
+import { initialRide } from '../../src/core/snow/ride';
 import { POSES } from '../../src/core/snow/riderPose';
 import { scale, type Vec3 } from '../../src/core/snow/vec';
 import { HEIGHT, WIDTH } from '../../src/gameConfig';
@@ -13,6 +14,7 @@ const portraitFovMatching = (squareFovDeg: number) => {
   return (Math.atan(half) * 360) / Math.PI;
 };
 
+const SPOT = initialRide(1);
 const CLOSE_FOV = portraitFovMatching(PLAN_CLOSE_FOV);
 const FACE_FOV = portraitFovMatching(PLAN_FACE_FOV);
 
@@ -32,6 +34,21 @@ export const RIDER_SHOTS: Partial<Record<ScenarioName, RiderShot>> = {
   'snow-rider-face-title': {
     pose: POSES.title,
     view: close([0.58, 1.73, 0.65], [0, 1.62, 0], FACE_FOV),
+  },
+  'snow-rider-carve-spray': {
+    pose: POSES.carveRight,
+    view: close([1.6, 2.0, 3.4], [0.3, 0.6, 0.3]),
+    motion: { ms: 700, spray: { phase: 'riding', ride: { ...SPOT, vx: 7 }, still: false } },
+  },
+  'snow-rider-crash-burst': {
+    pose: POSES.crash,
+    view: close([1.2, 2.4, 3.8], [-0.4, 0.4, 0]),
+    motion: { ms: 200, spray: { phase: 'result', ride: { ...SPOT, crashed: true }, still: false } },
+  },
+  'snow-rider-breath': {
+    pose: POSES.title,
+    view: close([0.9, 1.75, 1.0], [0.15, 1.6, 0.1], FACE_FOV),
+    motion: { ms: 650, spray: { phase: 'title', ride: SPOT, still: false } },
   },
   'snow-rider-face-result': {
     pose: POSES.result,
