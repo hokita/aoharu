@@ -4,6 +4,7 @@ import { initialRide, type Ride } from '../core/snow/ride';
 import { BOARD_LENGTH, PLANTED_BOARD, shoulderOf, waistSideOf } from '../core/snow/riderBones';
 import {
   approachPose,
+  BLEND_MS,
   blendPose,
   POSES,
   type PoseTarget,
@@ -115,15 +116,23 @@ describe('blendPose', () => {
 describe('approachPose', () => {
   const from: PoseTarget = POSES.title;
   const to: PoseTarget = POSES.ride;
+  const gapAfter = (ms: number, fps: number) => {
+    const frames = Math.round((ms * fps) / 1000);
+    let pose = from;
+    for (let i = 0; i < frames; i++) pose = approachPose(pose, to, ms / frames);
+    return (pose.pelvisY - to.pelvisY) / (from.pelvisY - to.pelvisY);
+  };
 
-  it('reaches the target after 120 ms', () => {
-    expect(approachPose(from, to, 120)).toEqual(to);
+  it('closes the same share of the gap at 60 and 30 fps', () => {
+    expect(gapAfter(BLEND_MS, 60)).toBeCloseTo(gapAfter(BLEND_MS, 30), 6);
   });
 
-  it('moves part of the way in one frame', () => {
-    const next = approachPose(from, to, 1000 / 60);
-    expect(next.pelvisY).not.toBe(from.pelvisY);
-    expect(next.pelvisY).not.toBe(to.pelvisY);
+  it('leaves about a third of the gap after one blend time', () => {
+    expect(gapAfter(BLEND_MS, 60)).toBeCloseTo(Math.exp(-1), 6);
+  });
+
+  it('settles within 1% after five blend times', () => {
+    expect(gapAfter(5 * BLEND_MS, 60)).toBeLessThan(0.01);
   });
 
   it('switches the goggles, board and hand targets at once', () => {

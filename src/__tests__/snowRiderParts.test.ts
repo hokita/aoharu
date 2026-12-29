@@ -92,3 +92,19 @@ describe('rider.apply', () => {
     expect(rider.bone('root').rotation.y).toBeCloseTo(-0.32);
   });
 });
+
+describe('rider.apply secondary motion', () => {
+  const ponytailAt = (tMs: number, still: boolean) => {
+    const rider = build();
+    rider.apply(POSES.ride, { tMs, dtMs: 16, still });
+    return rider.bone('pony1').rotation.x;
+  };
+
+  it('sways the ponytail over time with motion on', () => {
+    expect(ponytailAt(100, false)).not.toBeCloseTo(ponytailAt(400, false), 4);
+  });
+
+  it('holds the ponytail still with reduced motion', () => {
+    expect(ponytailAt(100, true)).toBe(ponytailAt(400, true));
+  });
+});

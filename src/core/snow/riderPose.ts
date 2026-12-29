@@ -9,7 +9,7 @@ export { blendPose, type PoseTarget } from './poseTarget';
 
 export const CRASH_TUMBLE_MS = 600;
 export const RESULT_AFTER_CRASH_MS = 1400;
-const BLEND_MS = 120;
+export const BLEND_MS = 120;
 const TUCK_IDLE_MS = 600;
 const TUCK_SPEED = 18;
 
@@ -167,7 +167,7 @@ export function riderPose({ phase, ride, steerIdleMs, crashMs }: RiderPoseInput)
 
 export function approachPose(current: PoseTarget, target: PoseTarget, dtMs: number): PoseTarget {
   return {
-    ...blendPose(current, target, dtMs / BLEND_MS),
+    ...blendPose(current, target, 1 - Math.exp(-Math.max(dtMs, 0) / BLEND_MS)),
     hands: target.hands,
     boardPlanted: target.boardPlanted,
     gogglesUp: target.gogglesUp,
