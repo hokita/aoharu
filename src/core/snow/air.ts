@@ -1,7 +1,7 @@
 import { offCourse } from './collide';
 import { approach, speedAt } from './motion';
 import { launchSpeed, type Ramp } from './ramps';
-import { CARVE_RELEASE, GRAVITY, RAMP_HEIGHT, RAMP_WIDTH } from './tuning';
+import { CARVE_RELEASE, GRAVITY, RAMP_WIDTH } from './tuning';
 
 export interface Air {
   vy: number;
@@ -23,7 +23,11 @@ export function leavesLip(ramp: Ramp, fromZ: number, x: number, z: number): bool
 }
 
 export function takeoff<R extends Flying>(ride: R): R {
-  return { ...ride, y: RAMP_HEIGHT, air: { vy: launchSpeed(ride.v) } };
+  return { ...ride, air: { vy: launchSpeed(ride.v) } };
+}
+
+export function dropOff<R extends Flying>(ride: R): R {
+  return { ...ride, air: { vy: 0 } };
 }
 
 export function airStep<R extends Flying>(ride: R, air: Air, dt: number): R {

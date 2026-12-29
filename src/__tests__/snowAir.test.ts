@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { chunkAt } from '../core/snow/course';
-import { airSeconds, landingZ, type Ramp, rampAt } from '../core/snow/ramps';
+import { airSeconds, landingZ, type Ramp, rampAt, rampHeightAt } from '../core/snow/ramps';
 import { initialRide, type Ride, type Steer, stepRide } from '../core/snow/ride';
 import {
   CARVE_RELEASE,
@@ -31,7 +31,9 @@ function firstRamp(seed: number): Ramp {
 }
 
 function beforeLip(ramp: Ramp, seed = SEED, dx = 0): Ride {
-  return { ...initialRide(seed), t: T, x: ramp.x + dx, z: ramp.z - 0.05 };
+  const x = ramp.x + dx;
+  const z = ramp.z - 0.05;
+  return { ...initialRide(seed), t: T, x, z, y: rampHeightAt(ramp, x, z) };
 }
 
 function fly(ride: Ride, steer: Steer = 0): { landed: Ride; steps: number } {
@@ -65,10 +67,83 @@ describe('takeoff', () => {
     expect(stepRide(beforeLip(ramp, SEED, -1.3), 0, STEP_MS).air).toBeNull();
   });
 
-  it('rides up the kicker before the lip', () => {
-    const halfway = { ...beforeLip(ramp), z: ramp.z - RAMP_LENGTH / 2 - V * (STEP_MS / 1000) };
-    expect(stepRide(halfway, 0, STEP_MS).y).toBeCloseTo(RAMP_HEIGHT / 4, 1);
-    expect(stepRide({ ...halfway, x: ramp.x + 3 }, 0, STEP_MS).y).toBe(0);
+  it('rides up the kicker surface from its foot, even at top speed', () => {
+    for (const t of [T, 200]) {
+      let ride: Ride = { ...beforeLip(ramp), t, z: ramp.z - RAMP_LENGTH - 0.2, y: 0 };
+      while (ride.z < ramp.z - RAMP_LENGTH / 2) ride = stepRide(ride, 0, STEP_MS);
+      expect(Math.abs(ride.y - rampHeightAt(ramp, ride.x, ride.z))).toBeLessThan(0.02);
+    }
+    const beside = { ...beforeLip(ramp), x: ramp.x + 3, z: ramp.z - 2, y: 0 };
+    expect(stepRide(beside, 0, STEP_MS).y).toBe(0);
+  });
+});
+
+describe('entering and leaving a kicker by its side', () => {
+  const ramp = firstRamp(SEED);
+  const MAX_CLIMB_PER_STEP = 0.21;
+  const side = RAMP_WIDTH / 2;
+
+  function heights(start: Ride, steer: Steer, steps: number): Ride[] {
+    const path = [start];
+    for (let i = 0; i < steps; i++) path.push(stepRide(path[i], steer, STEP_MS));
+    return path;
+  }
+
+  it('climbs onto the surface over a few steps instead of popping up', () => {
+    const start = {
+      ...beforeLip(ramp),
+      x: ramp.x - side - 0.05,
+      vx: CARVE_SPEED,
+      z: ramp.z - 2.5,
+      y: 0,
+    };
+    const path = heights(start, 1, 10);
+    for (let i = 1; i < path.length; i++) {
+      expect(path[i].y - path[i - 1].y).toBeLessThanOrEqual(MAX_CLIMB_PER_STEP);
+      expect(path[i].y).toBeGreaterThanOrEqual(path[i - 1].y);
+    }
+    const on = path[path.length - 1];
+    expect(on.y).toBeCloseTo(rampHeightAt(ramp, on.x, on.z), 1);
+    expect(on.y).toBeGreaterThan(0.4);
+  });
+
+  it('launches from where the rider is when the lip corner is cut', () => {
+    const start = { ...beforeLip(ramp), x: ramp.x - side - 0.08, vx: CARVE_SPEED, y: 0 };
+    const next = stepRide(start, 1, STEP_MS);
+    expect(next.air?.vy).toBeCloseTo(LAUNCH_BASE + LAUNCH_PER_SPEED * V, 1);
+    expect(next.y).toBeLessThanOrEqual(MAX_CLIMB_PER_STEP);
+  });
+
+  it('falls off the side from its height instead of snapping to the snow', () => {
+    const z = ramp.z - 0.8;
+    const y = rampHeightAt(ramp, ramp.x, z);
+    const start = { ...beforeLip(ramp), x: ramp.x + side - 0.05, vx: CARVE_SPEED, z, y };
+    const off = stepRide(start, 1, STEP_MS);
+    expect(Math.abs(off.x - ramp.x)).toBeGreaterThan(side);
+    expect(off.air?.vy).toBeLessThanOrEqual(0);
+    expect(off.air?.vy).toBeGreaterThan(-0.5);
+    expect(y - off.y).toBeLessThan(0.05);
+    const { landed, steps } = fly(off, 1);
+    expect(steps).toBeGreaterThan(10);
+    expect(landed).toMatchObject({ y: 0, air: null, crashed: false });
+  });
+
+  it('never moves the rider more than one step of climb or fall on any side crossing', () => {
+    for (const fromLip of [0.3, 1, 2, 3, 4.5]) {
+      for (const direction of [-1, 1] as const) {
+        const start = {
+          ...beforeLip(ramp),
+          x: ramp.x - direction * (side + 0.3),
+          vx: direction * CARVE_SPEED,
+          z: ramp.z - fromLip,
+          y: 0,
+        };
+        const path = heights(start, direction, 30);
+        for (let i = 1; i < path.length; i++) {
+          expect(Math.abs(path[i].y - path[i - 1].y)).toBeLessThanOrEqual(MAX_CLIMB_PER_STEP);
+        }
+      }
+    }
   });
 });
 

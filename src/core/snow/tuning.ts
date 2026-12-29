@@ -26,6 +26,7 @@ export const VIEW_AHEAD = 110;
 export const RAMP_WIDTH = 2.4;
 export const RAMP_LENGTH = 5;
 export const RAMP_HEIGHT = 0.9;
+export const RAMP_CLIMB_PER_SPEED = 0.5;
 export const RAMP_FIRST_CHUNK = 5;
 export const RAMP_PERIOD = 7;
 export const RAMP_SLOTS = 4;

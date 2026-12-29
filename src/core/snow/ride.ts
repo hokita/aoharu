@@ -1,4 +1,4 @@
-import { type Air, airStep, leavesLip, takeoff } from './air';
+import { type Air, airStep, dropOff, leavesLip, takeoff } from './air';
 import { hitsObstacle, offCourse } from './collide';
 import { chunkAt, chunkIndexAt } from './course';
 import { approach, speedAt } from './motion';
@@ -8,6 +8,8 @@ import {
   CARVE_RELEASE,
   CARVE_SPEED,
   MAX_FRAME_MS,
+  RAMP_CLIMB_PER_SPEED,
+  RAMP_HEIGHT,
   START_SPEED,
   STEP_MS,
 } from './tuning';
@@ -47,9 +49,13 @@ function groundStep(ride: Ride, steer: Steer, dt: number): Ride {
   const z = ride.z + v * dt;
   const moved = { ...ride, t, v, vx, x, z };
   const ramp = rampAt(ride.seed, chunkIndexAt(z));
-  if (ramp !== null && leavesLip(ramp, ride.z, x, z)) return takeoff(moved);
-  const y = ramp === null ? 0 : rampHeightAt(ramp, x, z);
-  return { ...moved, y, crashed: crashes(ride.seed, x, z) };
+  const climbed = ride.y + RAMP_CLIMB_PER_SPEED * v * dt;
+  if (ramp !== null && leavesLip(ramp, ride.z, x, z)) {
+    return takeoff({ ...moved, y: Math.min(RAMP_HEIGHT, climbed) });
+  }
+  const surface = ramp === null ? 0 : rampHeightAt(ramp, x, z);
+  if (surface < ride.y) return dropOff(moved);
+  return { ...moved, y: Math.min(surface, climbed), crashed: crashes(ride.seed, x, z) };
 }
 
 function substep(ride: Ride, steer: Steer, dt: number): Ride {
