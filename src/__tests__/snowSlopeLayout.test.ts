@@ -9,6 +9,7 @@ import {
   chaseCamera,
   portraitCamera,
   RIDER_SCALE,
+  shakeView,
   shownObstacles,
   stepCamera,
   VIEW_BEHIND,
@@ -179,5 +180,22 @@ describe('shownObstacles', () => {
   it('keeps every obstacle while riding', () => {
     const blocking = [between(0.5)];
     expect(shownObstacles(blocking, { ...title, phase: 'riding' })).toEqual(blocking);
+  });
+});
+
+describe('shakeView', () => {
+  const view = chaseCamera({ ...initialRide(1), z: 50 });
+
+  it('moves the camera and its aim together during the shake', () => {
+    const shaken = shakeView(view, 40, false);
+    const moved = shaken.position.map((v, i) => v - view.position[i]);
+    const aimed = shaken.target.map((v, i) => v - view.target[i]);
+    expect(Math.hypot(...moved)).toBeGreaterThan(0);
+    for (const [i, v] of aimed.entries()) expect(v).toBeCloseTo(moved[i], 9);
+  });
+
+  it('leaves the view alone with reduced motion or after the shake', () => {
+    expect(shakeView(view, 40, true)).toEqual(view);
+    expect(shakeView(view, 500, false)).toEqual(view);
   });
 });

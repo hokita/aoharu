@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { PLAYER_PORT, SnowAudio } from '../audio/snowAudio';
 import { loadBest, saveBest } from '../core/highScore';
 import { visibleChunks } from '../core/snow/course';
 import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
@@ -33,6 +34,7 @@ export class SnowScene extends Phaser.Scene {
   private heldKeys: () => { left: boolean; right: boolean } = () => ({ left: false, right: false });
   private seed: number | undefined;
   private loadSlope: SlopeLoader = importSlope;
+  private readonly audio = new SnowAudio(PLAYER_PORT);
   private generation = 0;
   private readonly reducedMotion = reducedMotionReader(window);
 
@@ -60,6 +62,7 @@ export class SnowScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       touches.release();
+      this.audio.shutdown();
       document.removeEventListener('visibilitychange', onVisibility);
       this.view?.dispose();
       this.view = null;
@@ -74,6 +77,7 @@ export class SnowScene extends Phaser.Scene {
       this.dispatch({ type: 'tick', steer, dtMs: delta });
       this.hud.setText(formatMetres(scoreOf(this.state.ride)));
     }
+    this.audio.frame(this.state);
     if (this.state.phase === 'failed') return;
     const { phase, ride } = this.state;
     this.view?.render(
@@ -109,9 +113,10 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private dispatch(event: SnowEvent): void {
-    const before = this.state.phase;
+    const before = this.state;
     this.state = flow(this.state, event);
-    if (this.state.phase === before) return;
+    if (this.state.phase === before.phase) return;
+    this.audio.phaseChanged(before, this.state);
     if (this.state.phase === 'result') saveBest(SNOW_KEY, this.state.score);
     this.showScreen();
   }
@@ -128,6 +133,7 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private act(action: ScreenAction): void {
+    this.audio.action(action);
     if (action === 'start') this.start();
     else if (action === 'resume') this.dispatch({ type: 'resume' });
     else if (action === 'reload') window.location.reload();

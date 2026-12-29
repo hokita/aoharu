@@ -56,6 +56,9 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'snow-rider-result': 'Rider',
   'snow-rider-face-title': 'Rider',
   'snow-rider-face-result': 'Rider',
+  'snow-rider-carve-spray': 'Rider',
+  'snow-rider-crash-burst': 'Rider',
+  'snow-rider-breath': 'Rider',
 };
 
 const TAP_SETTLE_MS = 300;

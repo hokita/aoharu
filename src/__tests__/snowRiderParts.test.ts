@@ -1,4 +1,4 @@
-import { type Bone, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import { type Bone, InstancedMesh, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { BOARD_LENGTH, RIDER_BONES, shoulderOf } from '../core/snow/riderBones';
@@ -8,7 +8,7 @@ import { buildRider, type RiderView } from '../snow3d/rider/buildRider';
 import { RIDER_PALETTE, RIDER_PARTS } from '../snow3d/rider/parts';
 
 const build = () => buildRider(RIDER_PALETTE, { face: new Texture(), board: new Texture() });
-const STILL = { tMs: 0, dtMs: 16, still: true };
+const STILL = { tMs: 0, dtMs: 16, still: true, steer: 0 };
 
 function inRoot(rider: RiderView, bone: Bone): Vec3 {
   const world = bone.getWorldPosition(new Vector3());
@@ -94,18 +94,55 @@ describe('rider.apply', () => {
 });
 
 describe('rider.apply secondary motion', () => {
-  const ponytailAt = (tMs: number, still: boolean) => {
+  const ponytailOver = (still: boolean) => {
     const rider = build();
-    rider.apply(POSES.ride, { tMs, dtMs: 16, still });
-    return rider.bone('pony1').rotation.x;
+    const angles: number[] = [];
+    for (let tMs = 0; tMs <= 1000; tMs += 16) {
+      rider.apply(POSES.ride, { tMs, dtMs: 16, still, steer: 0 });
+      if (tMs === 496 || tMs === 992) angles.push(rider.bone('pony1').rotation.x);
+    }
+    return angles;
   };
 
   it('sways the ponytail over time with motion on', () => {
-    expect(ponytailAt(100, false)).not.toBeCloseTo(ponytailAt(400, false), 4);
+    const [early, late] = ponytailOver(false);
+    expect(early).not.toBeCloseTo(late, 4);
   });
 
   it('holds the ponytail still with reduced motion', () => {
-    expect(ponytailAt(100, true)).toBe(ponytailAt(400, true));
+    const [early, late] = ponytailOver(true);
+    expect(early).toBe(late);
+  });
+
+  it('swings the scarf with the steering', () => {
+    const scarfAfter = (steer: number) => {
+      const rider = build();
+      rider.apply(POSES.ride, { tMs: 0, dtMs: 16, still: true, steer });
+      return rider.bone('scarf0').rotation.z;
+    };
+    expect(scarfAfter(-1)).not.toBeCloseTo(scarfAfter(1), 3);
+  });
+});
+
+describe('rider breath', () => {
+  const puffsShown = (pose: PoseTarget, still: boolean) => {
+    const rider = build();
+    rider.apply(pose, { tMs: 600, dtMs: 16, still, steer: 0 });
+    let count = -1;
+    rider.group.traverse((node) => {
+      if (node instanceof InstancedMesh && node.name === 'breath') count = node.count;
+    });
+    return count;
+  };
+
+  it('puffs on the title and the result', () => {
+    expect(puffsShown(POSES.title, false)).toBe(3);
+    expect(puffsShown(POSES.result, false)).toBe(3);
+  });
+
+  it('does not puff while riding or with reduced motion', () => {
+    expect(puffsShown(POSES.ride, false)).toBe(0);
+    expect(puffsShown(POSES.title, true)).toBe(0);
   });
 });
 

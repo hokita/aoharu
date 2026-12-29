@@ -3,13 +3,20 @@ import type { ToneSpec } from './sfx';
 
 const BGM_VOLUME = 0.07;
 const BGM_NOTE_GAP = 0.02;
+export const HISS_MAX_GAIN = 0.06;
+const HISS_LOOP_S = 1;
+const HISS_FREQUENCY = 2800;
+const HISS_Q = 0.7;
+const HISS_SMOOTHING_S = 0.05;
 
 let ctx: AudioContext | null = null;
 
-export function unlockAudio(): void {
-  if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return;
+export function unlockAudio(): Promise<void> {
+  if (typeof window === 'undefined' || typeof AudioContext === 'undefined')
+    return Promise.resolve();
   ctx ??= new AudioContext();
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'running') return Promise.resolve();
+  return ctx.resume().catch(() => undefined);
 }
 
 export function audioReady(): boolean {
@@ -31,9 +38,45 @@ function sfxBus(ac: AudioContext): GainNode {
   return sfxOut;
 }
 
+interface HissVoice {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
+let hiss: HissVoice | null = null;
+
 export function stopSfx(): void {
+  hiss?.source.stop();
+  hiss = null;
   sfxOut?.disconnect();
   sfxOut = null;
+}
+
+function startHiss(ac: AudioContext): HissVoice {
+  const out = sfxBus(ac);
+  const buffer = ac.createBuffer(1, ac.sampleRate * HISS_LOOP_S, ac.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  const source = ac.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const filter = ac.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = HISS_FREQUENCY;
+  filter.Q.value = HISS_Q;
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0, ac.currentTime);
+  source.connect(filter).connect(gain).connect(out);
+  source.start();
+  return { source, gain };
+}
+
+export function setHiss(level: number): void {
+  const ac = context();
+  if (!ac) return;
+  hiss ??= startHiss(ac);
+  const target = Math.max(0, Math.min(1, level)) * HISS_MAX_GAIN;
+  hiss.gain.gain.setTargetAtTime(target, ac.currentTime, HISS_SMOOTHING_S);
 }
 
 function scheduleTone(

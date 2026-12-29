@@ -2,82 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as lifeSfx from '../audio/lifeSfx';
 import { bgmLoop, lifeBgmLoop, type Melody } from '../audio/music';
+import { HISS_MAX_GAIN } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-
-class FakeParam {
-  readonly events: { kind: 'set' | 'ramp'; value: number; time: number }[] = [];
-
-  setValueAtTime(value: number, time: number): this {
-    this.events.push({ kind: 'set', value, time });
-    return this;
-  }
-
-  exponentialRampToValueAtTime(value: number, time: number): this {
-    if (value <= 0) throw new RangeError('exponential ramp to zero');
-    this.events.push({ kind: 'ramp', value, time });
-    return this;
-  }
-}
-
-class FakeNode {
-  disconnected = false;
-
-  connect(destination: FakeNode): FakeNode {
-    return destination;
-  }
-  disconnect(): void {
-    this.disconnected = true;
-  }
-}
-
-class FakeOscillator extends FakeNode {
-  type = 'sine';
-  readonly frequency = new FakeParam();
-  started: number | null = null;
-  stopped: number | null = null;
-
-  start(time: number): void {
-    this.started = time;
-  }
-  stop(time: number): void {
-    this.stopped = time;
-  }
-}
-
-class FakeGain extends FakeNode {
-  readonly gain = new FakeParam();
-}
-
-class FakeAudioContext {
-  static last: FakeAudioContext | null = null;
-
-  state = 'running';
-  currentTime = 12.5;
-  readonly destination = new FakeNode();
-  readonly oscillators: FakeOscillator[] = [];
-  readonly gains: FakeGain[] = [];
-
-  constructor() {
-    FakeAudioContext.last = this;
-  }
-
-  createOscillator(): FakeOscillator {
-    const osc = new FakeOscillator();
-    this.oscillators.push(osc);
-    return osc;
-  }
-
-  createGain(): FakeGain {
-    const gain = new FakeGain();
-    this.gains.push(gain);
-    return gain;
-  }
-
-  resume(): void {
-    this.state = 'running';
-  }
-}
+import { SNOW_CUES } from '../audio/snowSfx';
+import { FakeAudioContext, type FakeGain } from './fakeAudioContext';
 
 const cues: Record<string, ToneSpec[]> = {
   FLAP,
@@ -100,13 +29,15 @@ const cues: Record<string, ToneSpec[]> = {
   WEDDING: lifeSfx.WEDDING,
   BABY: lifeSfx.BABY,
   RESULT_FANFARE: lifeSfx.RESULT_FANFARE,
+  ...SNOW_CUES,
 };
 
 let playSfx: (tones: ToneSpec[]) => void;
 let startBgm: (loop?: Melody) => void;
 let stopBgm: () => void;
 let stopSfx: () => void;
-let unlockAudio: () => void;
+let unlockAudio: () => Promise<void>;
+let setHiss: (level: number) => void;
 let audioReady: () => boolean;
 
 beforeEach(async () => {
@@ -114,7 +45,7 @@ beforeEach(async () => {
   FakeAudioContext.last = null;
   vi.stubGlobal('window', {});
   vi.stubGlobal('AudioContext', FakeAudioContext);
-  ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady } = await import(
+  ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady, setHiss } = await import(
     '../audio/player'
   ));
   unlockAudio();
@@ -193,6 +124,16 @@ describe('before a gesture', () => {
 
     unlockAudio();
 
+    expect(audioReady()).toBe(true);
+  });
+
+  it('resumes a context the system interrupted, and settles once it runs', async () => {
+    await unlockAudio();
+    const ac = FakeAudioContext.last;
+    if (ac === null) throw new Error('no AudioContext was built');
+    ac.state = 'interrupted';
+    expect(audioReady()).toBe(false);
+    await unlockAudio();
     expect(audioReady()).toBe(true);
   });
 
@@ -293,6 +234,57 @@ describe('stopSfx', () => {
 
     expect(ac.oscillators).toHaveLength(voices + lifeSfx.LAND.length);
     expect(ac.gains[gains].disconnected).toBe(false);
+  });
+});
+
+describe('setHiss', () => {
+  const context = () => {
+    const ac = FakeAudioContext.last;
+    if (ac === null) throw new Error('no AudioContext was built');
+    return ac;
+  };
+  const hissGain = () => {
+    const gain = context().gains.at(-1);
+    if (gain === undefined) throw new Error('no gain node was built');
+    return gain;
+  };
+
+  it('starts one looping noise voice at the asked level', () => {
+    setHiss(0.5);
+    expect(context().sources).toHaveLength(1);
+    expect(context().sources[0].loop).toBe(true);
+    expect(context().sources[0].started).not.toBeNull();
+    expect(hissGain().gain.events.at(-1)?.value).toBeCloseTo(0.5 * HISS_MAX_GAIN);
+  });
+
+  it('reuses the same voice as the level changes', () => {
+    setHiss(0.5);
+    setHiss(1);
+    setHiss(0);
+    expect(context().sources).toHaveLength(1);
+    expect(hissGain().gain.events.at(-1)?.value).toBe(0);
+  });
+
+  it('keeps the level within 0 and 1', () => {
+    setHiss(4);
+    expect(hissGain().gain.events.at(-1)?.value).toBeCloseTo(HISS_MAX_GAIN);
+  });
+
+  it('stops the noise voice with stopSfx, as the scene does on shutdown', () => {
+    setHiss(1);
+    const source = context().sources[0];
+    stopSfx();
+    expect(source.stopped).not.toBeNull();
+    setHiss(1);
+    expect(context().sources).toHaveLength(2);
+  });
+
+  it('starts nothing before a gesture', async () => {
+    vi.resetModules();
+    FakeAudioContext.last = null;
+    const player = await import('../audio/player');
+    player.setHiss(1);
+    expect(FakeAudioContext.last).toBeNull();
   });
 });
 

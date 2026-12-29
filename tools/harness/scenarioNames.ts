@@ -45,6 +45,9 @@ const SCREEN_SCENARIOS = [
   'snow-rider-result',
   'snow-rider-face-title',
   'snow-rider-face-result',
+  'snow-rider-carve-spray',
+  'snow-rider-crash-burst',
+  'snow-rider-breath',
 ] as const;
 
 export const SCENARIO_NAMES = [...ROOM_SCENARIOS, ...SCREEN_SCENARIOS] as const;
