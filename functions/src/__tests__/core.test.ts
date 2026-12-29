@@ -4,10 +4,14 @@ import { isValidScore, sanitizeName } from '../core';
 
 describe('isValidScore', () => {
   it.each([1, 500, 999])('accepts %d', (n) => {
-    expect(isValidScore(n)).toBe(true);
+    expect(isValidScore(n, 999)).toBe(true);
   });
   it.each([0, -1, 1000, 1.5, NaN, Infinity, '5', null, undefined, {}])('rejects %p', (v) => {
-    expect(isValidScore(v)).toBe(false);
+    expect(isValidScore(v, 999)).toBe(false);
+  });
+  it('takes the cap of the game', () => {
+    expect(isValidScore(99_999, 99_999)).toBe(true);
+    expect(isValidScore(100_000, 99_999)).toBe(false);
   });
 });
 

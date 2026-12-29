@@ -31,8 +31,12 @@ function callFunction(
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 
-async function startRun(token: string, startedMsAgo: number): Promise<string> {
-  const { status, body } = await callFunction('startRun', {}, {}, token);
+async function startRun(
+  token: string,
+  startedMsAgo: number,
+  request: object = {},
+): Promise<string> {
+  const { status, body } = await callFunction('startRun', request, {}, token);
   expect(status).toBe(200);
   const runId: string = body.result.runId;
   if (startedMsAgo > 0) {
@@ -208,5 +212,64 @@ describe('run tokens', () => {
     );
 
     expect(res.body.error).toEqual({ message: 'not your run', status: 'FAILED_PRECONDITION' });
+  });
+});
+
+describe('per-game runs', () => {
+  it('writes a snow score to the snow board and bests only', async () => {
+    const runId = await startRun(player.token, TEN_MINUTES_MS, { gameKey: 'snow' });
+
+    const res = await callFunction('submitScore', {
+      gameKey: 'snow',
+      score: 1240,
+      name: 'ゆき',
+      runId,
+    });
+
+    expect(res.status).toBe(200);
+    expect((await ownerGet('leaderboards/snow')).body.fields.entries.arrayValue.values).toEqual([
+      stored(player.uid, 'ゆき', 1240),
+    ]);
+    expect((await ownerGet(`scores/snow_all/entries/${player.uid}`)).body.fields.best).toEqual({
+      integerValue: '1240',
+    });
+    expect((await storedBoard()).status).toBe(404);
+    expect((await storedBest(player.uid)).status).toBe(404);
+  });
+
+  it('stores bird on a run started without a game, and refuses it for snow', async () => {
+    const runId = await startRun(player.token, TEN_MINUTES_MS);
+
+    expect((await ownerGet(`runs/${runId}`)).body.fields.gameKey).toEqual({ stringValue: 'bird' });
+    const res = await callFunction('submitScore', {
+      gameKey: 'snow',
+      score: 1240,
+      name: 'ゆき',
+      runId,
+    });
+    expect(res.body.error).toEqual({ message: 'wrong game', status: 'FAILED_PRECONDITION' });
+  });
+
+  it('rejects a snow score of 2,400 fifty seconds into the run', async () => {
+    const runId = await startRun(player.token, 50_000, { gameKey: 'snow' });
+
+    const res = await callFunction('submitScore', {
+      gameKey: 'snow',
+      score: 2400,
+      name: 'ゆき',
+      runId,
+    });
+
+    expect(res.body.error).toEqual({ message: 'too fast', status: 'FAILED_PRECONDITION' });
+    expect((await ownerGet('leaderboards/snow')).status).toBe(404);
+  });
+
+  it('refuses to start a run for a game it does not know', async () => {
+    const res = await callFunction('startRun', { gameKey: 'chess' });
+
+    expect(res).toEqual({
+      status: 400,
+      body: { error: { message: 'unknown game', status: 'INVALID_ARGUMENT' } },
+    });
   });
 });
