@@ -4,12 +4,15 @@ import {
   applyPixelRatio,
   nextPixelRatio,
   QUALITY_WINDOW,
+  type Quality,
   qualityStart,
+  renderTier,
   stageSettings,
   stepQuality,
 } from '../snow3d/quality';
 
 const frames = (ms: number, count = QUALITY_WINDOW) => Array.from({ length: count }, () => ms);
+const SETTLE = 200;
 
 describe('nextPixelRatio', () => {
   it('steps 2 down to 1.5, then to 1, when frames stay over 22 ms', () => {
@@ -58,18 +61,18 @@ describe('stepQuality', () => {
 
   it('measures a fresh window after each drop and steps again while the drop helps', () => {
     expect(run(frames(30, QUALITY_WINDOW + 10)).ratio).toBe(1.5);
-    expect(run([...frames(30), ...frames(25)]).ratio).toBe(1);
+    expect(run([...frames(30), SETTLE, ...frames(25)]).ratio).toBe(1);
   });
 
   it('goes back to the full ratio and stays there on a steady 30 fps cap, where dropping gains nothing', () => {
-    const capped = run(frames(1000 / 30, QUALITY_WINDOW * 2));
+    const capped = run([...frames(1000 / 30), SETTLE, ...frames(1000 / 30)]);
     expect(capped.ratio).toBe(2);
     expect(run(frames(1000 / 30, QUALITY_WINDOW * 5), capped).ratio).toBe(2);
   });
 
   it('keeps a drop that made frames faster even if they are still a little slow', () => {
-    expect(run([...frames(40), ...frames(30)]).ratio).toBe(1);
-    expect(run([...frames(40), ...frames(20)]).ratio).toBe(1.5);
+    expect(run([...frames(40), SETTLE, ...frames(30)]).ratio).toBe(1);
+    expect(run([...frames(40), SETTLE, ...frames(20)]).ratio).toBe(1.5);
   });
 
   it('ignores the long gap after a hidden tab comes back', () => {
@@ -110,5 +113,49 @@ describe('stageSettings', () => {
 
   it('keeps the device antialias when a lower start ratio is forced, like a phone that stepped down', () => {
     expect(stageSettings(2, 1)).toEqual({ pixelRatio: 1, antialias: true });
+  });
+});
+
+describe('stepQuality with shadows', () => {
+  const run = (dts: number[], start: Quality) =>
+    dts.reduce((state, dt) => stepQuality(state, dt), start);
+  const shadowed = () => qualityStart(2, { shadows: true });
+
+  it('tries shadows off at the full ratio when dropping to 1.5 gained nothing', () => {
+    const tried = run([...frames(25), SETTLE, ...frames(25)], shadowed());
+    expect([tried.ratio, tried.shadowsOff, tried.settled]).toEqual([2, true, false]);
+  });
+
+  it('keeps shadows off when that made frames faster', () => {
+    const kept = run([...frames(25), SETTLE, ...frames(25), SETTLE, ...frames(16.7)], shadowed());
+    expect([kept.ratio, kept.shadowsOff, kept.settled]).toEqual([2, true, false]);
+  });
+
+  it('goes back to the full ratio with shadows and stays when neither step helped', () => {
+    const settled = run([...frames(25), SETTLE, ...frames(25), SETTLE, ...frames(25)], shadowed());
+    expect([settled.ratio, settled.shadowsOff, settled.settled]).toEqual([2, false, true]);
+  });
+
+  it('settles on a failed drop without trying shadows when the look has none', () => {
+    const plain = run([...frames(25), SETTLE, ...frames(25)], qualityStart(2));
+    expect([plain.ratio, plain.shadowsOff, plain.settled]).toEqual([2, false, true]);
+  });
+
+  it('ignores the first frame after a change, where the new tier settles in', () => {
+    const dropped = run(frames(25), shadowed());
+    expect(stepQuality(dropped, SETTLE).frames).toEqual([]);
+    expect(stepQuality(stepQuality(dropped, SETTLE), 16.7).frames).toEqual([16.7]);
+  });
+});
+
+describe('renderTier', () => {
+  it('maps each ratio to its shadow map and material', () => {
+    expect(renderTier(2, false)).toEqual({ ratio: 2, shadowMap: 1024, standard: true });
+    expect(renderTier(1.5, false)).toEqual({ ratio: 1.5, shadowMap: 512, standard: true });
+    expect(renderTier(1, false)).toEqual({ ratio: 1, shadowMap: 0, standard: false });
+  });
+
+  it('keeps Standard but drops shadows when the quality trial turned them off', () => {
+    expect(renderTier(2, true)).toEqual({ ratio: 2, shadowMap: 0, standard: true });
   });
 });
