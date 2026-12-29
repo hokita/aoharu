@@ -14,10 +14,12 @@ import {
   PARTNER_NAMES,
   type Room,
   revealStep,
+  STAGES,
   START_STATS,
   startMatch,
 } from '@aoharu/life-core';
 import { type RoomSummary, roomSummary } from '../../src/core/lobbyView';
+import { luckDowngraded } from '../../src/ui/lifeEvent';
 
 import type { RoomScenario } from './scenarioNames';
 
@@ -176,16 +178,30 @@ function withFamilies(): Room {
 }
 
 const STRESSED = 120;
+const STRESSED_DRAWS = [0.1, 0.3, 0.5, 0.7, 0.9, 0.99];
 
-function stressedOnMyTurn(): Room {
-  const room = midGame();
+function stressedOnMyTurn(room: Room): Room {
   const state = room.state;
-  if (state === null || state.turn !== 0)
-    throw new Error('the mid-game room is not on the harness turn');
+  if (state === null || state.turn !== 0) throw new Error('the room is not on the harness turn');
   const players = state.players.map((player, index) =>
     index === 0 ? { ...player, stats: { ...player.stats, stress: STRESSED } } : player,
   );
   return { ...room, state: { ...state, players } };
+}
+
+function stressedRomance(): Room {
+  const inLove = quietTurns(settle(myRomance()), PLAYERS.length - 1);
+  const stressed = stressedOnMyTurn(inLove);
+  for (const draw of STRESSED_DRAWS) {
+    for (let roll = 1; roll <= 6; roll++) {
+      const room = spin(stressed, roll, draw, drawFor(PARTNER));
+      const state = room.state;
+      const last = state?.last;
+      if (state == null || last == null || last.partnerName === undefined) continue;
+      if (luckDowngraded(last, STAGES[state.stage].board[last.to])) return room;
+    }
+  }
+  throw new Error('no stressed spin lands on a downgraded romance');
 }
 
 const LONGEST_NAMES = [
@@ -237,13 +253,14 @@ const BUILDERS: Record<RoomScenario, () => Room> = {
   romance: myRomance,
   'romance-watch': watchedRomance,
   breakup: breakingUp,
+  'romance-stressed': stressedRomance,
   result: () => playToEnd(startMatch(seated(PLAYERS.length))),
   job: () => untilMyTurnTo(mustChoose),
   exam: () => untilMyTurnTo(mustExam),
   hand: holdingCards,
   'hand-target': holdingCards,
   status: withFamilies,
-  stressed: stressedOnMyTurn,
+  stressed: () => stressedOnMyTurn(midGame()),
 };
 
 export function scenarioRoom(name: RoomScenario): HostedRoom {

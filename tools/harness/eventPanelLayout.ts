@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { type Box, layoutProblems, type NamedBox } from './layoutProblems';
+import { CHIP_PAD } from '../../src/ui/lifeTextures';
+import { type Box, inset, layoutProblems, type NamedBox } from './layoutProblems';
 
 const EVENT_PANEL_TEXTURE = 'life-panel-event';
 
@@ -31,7 +32,7 @@ function shownButtons(inner: Phaser.GameObjects.Container): NamedBox[] {
   return inner.list
     .filter((child): child is Phaser.GameObjects.Image => child instanceof Phaser.GameObjects.Image)
     .filter((image) => image.visible && image.input?.enabled === true)
-    .map((image) => ({ name: `button ${image.texture.key}`, box: boxOf(image) }));
+    .map((image) => ({ name: `button ${image.texture.key}`, box: inset(boxOf(image), CHIP_PAD) }));
 }
 
 function shownTexts(inner: Phaser.GameObjects.Container): NamedBox[] {

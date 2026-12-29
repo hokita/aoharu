@@ -1,4 +1,11 @@
-import { canUseCards, isRenderable, mustChoose, mustExam, revealStep } from '@aoharu/life-core';
+import {
+  canUseCards,
+  isRenderable,
+  mustChoose,
+  mustExam,
+  revealStep,
+  STAGES,
+} from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import {
   isRoomScenario,
@@ -13,7 +20,7 @@ import {
 } from '../../tools/harness/scenarios';
 import { lobbyView } from '../core/lobbyView';
 import { LIST_ROWS } from '../ui/life/lobbyLayout';
-import { partnerLine } from '../ui/lifeEvent';
+import { luckDowngraded, partnerLine } from '../ui/lifeEvent';
 
 describe('lobbyRooms', () => {
   it("fills every lobby section: the harness player's room, a friend's and an open one", () => {
@@ -68,6 +75,15 @@ describe('scenarioRoom', () => {
     expect(last).toMatchObject({ player: 1, partnerName: 'みずき', step: 0 });
     expect(last.event?.label).toBe('初めての恋人');
     expect(partnerLine(last)).toBe('みずき と つきあうことに');
+  });
+
+  it('reveals a romance that stress downgraded, with the line and the stress note', () => {
+    const state = scenarioRoom('romance-stressed').state;
+    const last = state?.last;
+    if (state == null || last == null) throw new Error('no turn revealed');
+    expect(last).toMatchObject({ player: 0, step: 0 });
+    expect(partnerLine(last)).toMatch(/^みずき /);
+    expect(luckDowngraded(last, STAGES[state.stage].board[last.to])).toBe(true);
   });
 
   it('reveals a break-up that still names who left', () => {

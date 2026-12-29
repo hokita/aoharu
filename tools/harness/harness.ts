@@ -27,6 +27,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   romance: 'Life',
   'romance-watch': 'Life',
   breakup: 'Life',
+  'romance-stressed': 'Life',
   result: 'Life',
   'result-long': 'Life',
   job: 'Life',

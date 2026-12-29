@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Box, layoutProblems } from '../../tools/harness/layoutProblems';
+import { type Box, inset, layoutProblems } from '../../tools/harness/layoutProblems';
 
 const PANEL: Box = { left: 0, top: 0, right: 300, bottom: 300 };
 
@@ -36,6 +36,10 @@ describe('layoutProblems', () => {
         { name: '+40', box: at(100, 120, 150, 180) },
       ]),
     ).toEqual([]);
+  });
+
+  it('measures a padded texture by what it draws inside the padding', () => {
+    expect(inset(at(80, 160, 40, 260), 8)).toEqual(at(88, 152, 48, 252));
   });
 
   it('names a text that leaves the panel', () => {

@@ -10,6 +10,15 @@ export interface NamedBox {
   box: Box;
 }
 
+export function inset(box: Box, pad: number): Box {
+  return {
+    left: box.left + pad,
+    top: box.top + pad,
+    right: box.right - pad,
+    bottom: box.bottom - pad,
+  };
+}
+
 function overlap(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
