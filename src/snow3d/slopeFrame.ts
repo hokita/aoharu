@@ -13,6 +13,10 @@ import { type CameraView, shakeView, stepCamera, type ViewInput } from './slopeL
 
 export const SPRAY_SEED = 11;
 
+export interface SlopeFrameInput extends MotionFrame {
+  frameMs: number;
+}
+
 export interface SlopeFrameState {
   motion: RiderMotion;
   chase: number | null;
@@ -43,14 +47,14 @@ export function slopeFrameStart(pixelRatio: number): SlopeFrameState {
   };
 }
 
-export function stepSlopeFrame(state: SlopeFrameState, frame: MotionFrame): SlopeFrame {
+export function stepSlopeFrame(state: SlopeFrameState, frame: SlopeFrameInput): SlopeFrame {
   const { phase, ride, dtMs, still, steer } = frame;
   const tMs = state.tMs + dtMs;
   const motion = stepRiderMotion(state.motion, frame);
   const viewInput = { phase, ride, crashMs: motion.clock.crashMs };
   const spray = stepSpray(state.spray, frame, dtMs, state.rand);
   const shot = stepCamera(state.chase, viewInput, dtMs, still);
-  const quality = stepQuality(state.quality, dtMs);
+  const quality = stepQuality(state.quality, frame.frameMs);
   return {
     state: { motion, chase: shot.chase, tMs, spray, rand: state.rand, quality },
     pose: motion.pose,

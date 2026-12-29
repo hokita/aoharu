@@ -1,12 +1,11 @@
 import type { Obstacle } from '../core/snow/course';
-import type { MotionFrame } from '../core/snow/riderMotion';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
-import { slopeFrameStart, stepSlopeFrame } from './slopeFrame';
+import { type SlopeFrameInput, slopeFrameStart, stepSlopeFrame } from './slopeFrame';
 import { RIDER_SCALE, shownObstacles, wallTrees } from './slopeLayout';
 import {
   createForest,
@@ -18,7 +17,7 @@ import {
 import { createStage, type StageStats } from './stage';
 
 export interface SlopeView {
-  render(frame: MotionFrame, chunks: readonly (readonly Obstacle[])[]): void;
+  render(frame: SlopeFrameInput, chunks: readonly (readonly Obstacle[])[]): void;
   stats(): StageStats;
   dispose(): void;
 }

@@ -90,16 +90,23 @@ export class SnowScene extends Phaser.Scene {
     if (this.state.phase === 'failed') return;
     const { phase, ride } = this.state;
     this.view?.render(
-      { phase, ride, steer, dtMs: delta, still: this.reducedMotion() },
+      {
+        phase,
+        ride,
+        steer,
+        dtMs: delta,
+        frameMs: this.game.loop.rawDelta,
+        still: this.reducedMotion(),
+      },
       visibleChunks(ride.seed, ride.z),
     );
-    this.showStats(delta);
+    this.showStats(this.game.loop.rawDelta);
   }
 
-  private showStats(delta: number): void {
-    this.fps = stepFps(this.fps, delta);
+  private showStats(frameMs: number): void {
+    this.fps = stepFps(this.fps, frameMs);
     if (this.debugHud !== null && this.view !== null) {
-      this.debugHud.setText(debugLine(this.fps.fps, this.view.stats()));
+      this.debugHud.setText(debugLine(this.fps, this.view.stats()));
     }
   }
 

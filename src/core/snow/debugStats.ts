@@ -1,7 +1,12 @@
-export interface FpsMeter {
+export interface FpsReading {
+  fps: number | null;
+  worstMs: number | null;
+}
+
+export interface FpsMeter extends FpsReading {
   elapsedMs: number;
   frames: number;
-  fps: number | null;
+  longestMs: number;
 }
 
 export interface DrawStats {
@@ -12,16 +17,29 @@ export interface DrawStats {
 
 const SECOND_MS = 1000;
 
-export const FPS_START: FpsMeter = { elapsedMs: 0, frames: 0, fps: null };
+export const FPS_START: FpsMeter = {
+  elapsedMs: 0,
+  frames: 0,
+  longestMs: 0,
+  fps: null,
+  worstMs: null,
+};
 
-export function stepFps(meter: FpsMeter, dtMs: number): FpsMeter {
-  const elapsedMs = meter.elapsedMs + dtMs;
+export function stepFps(meter: FpsMeter, frameMs: number): FpsMeter {
+  const elapsedMs = meter.elapsedMs + frameMs;
   const frames = meter.frames + 1;
-  if (elapsedMs < SECOND_MS) return { elapsedMs, frames, fps: meter.fps };
-  return { elapsedMs: 0, frames: 0, fps: Math.round((frames * SECOND_MS) / elapsedMs) };
+  const longestMs = Math.max(meter.longestMs, frameMs);
+  if (elapsedMs < SECOND_MS) return { ...meter, elapsedMs, frames, longestMs };
+  return {
+    elapsedMs: 0,
+    frames: 0,
+    longestMs: 0,
+    fps: Math.round((frames * SECOND_MS) / elapsedMs),
+    worstMs: Math.round(longestMs),
+  };
 }
 
-export function debugLine(fps: number | null, stats: DrawStats): string {
+export function debugLine(reading: FpsReading, stats: DrawStats): string {
   const thousands = (stats.triangles / 1000).toFixed(1);
-  return `${fps ?? '—'} fps · ${stats.pixelRatio}x · ${stats.calls} calls · ${thousands}k tris`;
+  return `${reading.fps ?? '—'} fps · ${reading.worstMs ?? '—'} ms max · ${stats.pixelRatio}x · ${stats.calls} calls · ${thousands}k tris`;
 }
