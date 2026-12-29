@@ -23,6 +23,7 @@ import {
   RAMP_PERIOD,
   RAMP_SLOTS,
   RAMP_WIDTH,
+  RIDER_R,
   START_SPEED,
   VIEW_AHEAD,
 } from '../core/snow/tuning';
@@ -47,6 +48,7 @@ function obstaclesAround(seed: number, index: number): Obstacle[] {
 }
 
 const padEnd = (ramp: Ramp) => landingZ(ramp) + speedAtZ(ramp.z) * PAD_SECONDS;
+const reachesPad = (ramp: Ramp, o: Obstacle) => o.z - o.r - RIDER_R <= padEnd(ramp);
 const inBand = (ramp: Ramp, o: Obstacle) => Math.abs(o.x - ramp.x) <= CORRIDOR_HALF;
 
 describe('rampAt', () => {
@@ -110,12 +112,12 @@ describe('flight', () => {
 });
 
 describe('cleared zone', () => {
-  it('leaves no tree within 3.2 m of the kicker line from 11 m before the lip to the pad end', () => {
+  it('leaves no tree within 3.2 m of the kicker line that the rider could touch from 11 m before the lip to the pad end', () => {
     for (const seed of SEEDS) {
       for (const { index, ramp } of rampsOf(seed)) {
         const trees = obstaclesAround(seed, index).filter(
           (o) =>
-            o.kind === 'tree' && inBand(ramp, o) && o.z >= ramp.z - APPROACH && o.z <= padEnd(ramp),
+            o.kind === 'tree' && inBand(ramp, o) && o.z >= ramp.z - APPROACH && reachesPad(ramp, o),
         );
         expect(trees).toEqual([]);
       }
@@ -132,7 +134,7 @@ describe('cleared zone', () => {
           (o) => o.z >= ramp.z - APPROACH && o.z <= ramp.z + ROCK_FREE_PAST_LIP,
         );
         const onPad = rocks.filter(
-          (o) => o.z >= landingZ(ramp) - ROCK_FREE_BEFORE_LANDING && o.z <= padEnd(ramp),
+          (o) => o.z >= landingZ(ramp) - ROCK_FREE_BEFORE_LANDING && reachesPad(ramp, o),
         );
         expect([...onApproach, ...onPad]).toEqual([]);
       }

@@ -15,6 +15,7 @@ import {
   RAMP_PERIOD,
   RAMP_SLOTS,
   RAMP_WIDTH,
+  RIDER_R,
   RUNWAY,
   SPEED_GAIN,
   START_SPEED,
@@ -83,7 +84,8 @@ export function clearsObstacle(ramp: Ramp, obstacle: Placed): boolean {
   if (Math.abs(obstacle.x - ramp.x) > CORRIDOR_HALF + obstacle.r) return false;
   const landing = landingZ(ramp);
   const padEnd = landing + speedAtZ(ramp.z) * PAD_SECONDS;
-  if (obstacle.z < ramp.z - APPROACH_CLEAR || obstacle.z > padEnd) return false;
+  const nearEdge = obstacle.z - obstacle.r - RIDER_R;
+  if (obstacle.z < ramp.z - APPROACH_CLEAR || nearEdge > padEnd) return false;
   if (obstacle.kind === 'tree') return true;
   return (
     obstacle.z <= ramp.z + ROCK_FREE_PAST_LIP || obstacle.z >= landing - ROCK_FREE_BEFORE_LANDING
