@@ -1,8 +1,8 @@
 import { initialRide, type Ride, type Steer, scoreOf, stepRide } from './ride';
 import { STEP_MS } from './tuning';
 
-export const BOT_DECIDE_MS = 250;
-export const BOT_HORIZON_MS = 750;
+const BOT_DECIDE_MS = 250;
+const BOT_HORIZON_MS = 750;
 const MAX_RUN_MS = 10 * 60 * 1000;
 const CHOICES: readonly Steer[] = [0, -1, 1];
 
@@ -12,23 +12,25 @@ export interface BotRun {
   crashed: boolean;
 }
 
-function survivedMs(ride: Ride, steer: Steer): number {
+const HORIZON_STEPS = Math.round(BOT_HORIZON_MS / STEP_MS);
+
+function survivedSteps(ride: Ride, steer: Steer): number {
   let next = ride;
-  for (let ms = 0; ms < BOT_HORIZON_MS; ms += STEP_MS) {
+  for (let step = 0; step < HORIZON_STEPS; step++) {
     next = stepRide(next, steer, STEP_MS);
-    if (next.crashed) return ms;
+    if (next.crashed) return step;
   }
-  return BOT_HORIZON_MS;
+  return HORIZON_STEPS;
 }
 
 export function botSteer(ride: Ride): Steer {
   let best: Steer = 0;
-  let bestMs = -1;
+  let bestSteps = -1;
   for (const steer of CHOICES) {
-    const ms = survivedMs(ride, steer);
-    if (ms > bestMs) {
+    const steps = survivedSteps(ride, steer);
+    if (steps > bestSteps) {
       best = steer;
-      bestMs = ms;
+      bestSteps = steps;
     }
   }
   return best;

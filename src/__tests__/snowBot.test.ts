@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOT_DECIDE_MS, BOT_HORIZON_MS, botRun, botSteer } from '../core/snow/bot';
-import { initialRide } from '../core/snow/ride';
+import { botRun, botSteer } from '../core/snow/bot';
+import { initialRide, type Ride, stepRide } from '../core/snow/ride';
+import { STEP_MS } from '../core/snow/tuning';
+
+function straightUntil(seed: number, at: (crashAtMs: number) => number): Ride {
+  const path: Ride[] = [initialRide(seed)];
+  while (!path[path.length - 1].crashed) path.push(stepRide(path[path.length - 1], 0, STEP_MS));
+  const crashAtMs = (path.length - 1) * STEP_MS;
+  return path[Math.round(at(crashAtMs) / STEP_MS)];
+}
 
 const FIFTY_RUNS_MS = 20_000;
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1);
@@ -11,9 +19,10 @@ const median = (values: number[]) => {
 };
 
 describe('botSteer', () => {
-  it('reacts like a person, not a perfect player', () => {
-    expect(BOT_DECIDE_MS).toBe(250);
-    expect(BOT_HORIZON_MS).toBe(750);
+  it('sees a crash 0.70 s ahead and turns, but not one 0.76 s ahead', () => {
+    const crashAhead = (ms: number) => straightUntil(5, (crashAt) => crashAt - ms);
+    expect(botSteer(crashAhead(700))).not.toBe(0);
+    expect(botSteer(crashAhead(760))).toBe(0);
   });
 
   it('rides straight down an open runway', () => {
