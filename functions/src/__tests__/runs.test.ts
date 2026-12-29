@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
+import { GAME_BOARDS } from '../../../src/core/gameBoards';
 import { PIPE_SPACING_MIN, PIPE_SPEED } from '../../../src/core/tuning';
 import { GAME_RULES, MIN_MS_PER_PIPE, runProblem } from '../runs';
 
@@ -56,6 +56,12 @@ describe('runProblem per game', () => {
   it('rejects a bird token used for snow, and a snow token used for bird', () => {
     expect(runProblem(started, snow(100), after(600_000))).toBe('wrong game');
     expect(runProblem(snowRun, bird('u1', 3), after(600_000))).toBe('wrong game');
+  });
+
+  it('knows the games the client ranks, with the same score caps', () => {
+    const client = Object.values(GAME_BOARDS).map(({ gameKey, maxScore }) => [gameKey, maxScore]);
+    const server = Object.entries(GAME_RULES).map(([gameKey, rule]) => [gameKey, rule.maxScore]);
+    expect(server).toEqual(client);
   });
 
   it('caps bird at 999 and snow at 99,999', () => {
