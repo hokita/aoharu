@@ -22,7 +22,7 @@ export interface Stage {
   draw(scene: Scene, view: CameraView): void;
   compile(scene: Scene, view: CameraView): void;
   bakeEnvironment(dome: Mesh): Texture;
-  shadowMap: { autoUpdate: boolean };
+  shadowMap: { enabled: boolean; autoUpdate: boolean };
   setPixelRatio(ratio: number): void;
   stats(): StageStats;
   dispose(): void;
@@ -35,13 +35,11 @@ export function createStage(
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
   forcedRatio?: number,
-  { shadows = false } = {},
 ): Stage {
   const { pixelRatio, antialias } = stageSettings(window.devicePixelRatio, forcedRatio);
   const canvas = document.createElement('canvas');
   const renderer = new WebGLRenderer({ canvas, antialias });
   renderer.setPixelRatio(pixelRatio);
-  renderer.shadowMap.enabled = shadows;
   let ratio = pixelRatio;
   const layer = mountLayer(host, canvas, phaserCanvas, hooks);
   const camera = new PerspectiveCamera(1, 1, 0.1, VIEW_AHEAD + FAR_MARGIN);

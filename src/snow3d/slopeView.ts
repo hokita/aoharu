@@ -1,11 +1,17 @@
-import { type DirectionalLight, DoubleSide, type Scene } from 'three';
+import {
+  type DirectionalLight,
+  DoubleSide,
+  type InstancedMesh,
+  type Scene,
+  type Texture,
+} from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
 import type { Ride } from '../core/snow/ride';
 import { type BoardTrack, boardOnSnow, createBoardTrack } from './boardTrack';
 import { createSpray, placeSpray } from './effects';
 import { lookFor } from './look';
-import { applyPixelRatio, renderTier } from './quality';
+import { applyPixelRatio } from './quality';
 import { createRamps, placeRamps } from './ramps';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
@@ -29,7 +35,7 @@ import {
   placeForest,
 } from './slopeProps';
 import { createSnowGround, type SnowGround } from './snowGround';
-import { createStage, type StageStats } from './stage';
+import { createStage, type Stage, type StageStats } from './stage';
 
 export interface SlopeView {
   render(frame: SlopeFrameInput, chunks: readonly (readonly Obstacle[])[]): void;
@@ -44,6 +50,12 @@ export interface SlopeWorld {
   ground: SnowGround;
   track: BoardTrack | null;
   forest: Forest;
+  ramps: InstancedMesh;
+}
+
+export interface RiderMaps {
+  face: Texture;
+  board: Texture;
 }
 
 export function buildSlopeWorld(search: string): SlopeWorld {
@@ -58,9 +70,12 @@ export function buildSlopeWorld(search: string): SlopeWorld {
   const treeSkin = forest.nearTrees.material;
   if (shadows && !Array.isArray(treeSkin)) treeSkin.shadowSide = DoubleSide;
   ground.mesh.receiveShadow = shadows;
-  scene.add(ground.mesh, forest.nearTrees, forest.farTrees, forest.rocks);
+  const ramps = createRamps();
+  ramps.castShadow = shadows;
+  ramps.receiveShadow = shadows;
+  scene.add(ground.mesh, forest.nearTrees, forest.farTrees, forest.rocks, ramps);
   if (track !== null) scene.add(track.mesh);
-  return { scene, sun, shadows, ground, track, forest };
+  return { scene, sun, shadows, ground, track, forest, ramps };
 }
 
 export function followRide(world: SlopeWorld, ride: Ride): void {
@@ -75,16 +90,18 @@ export function createSlopeView(
   pixelRatio: number | undefined,
   search: string,
 ): SlopeView {
-  const world = buildSlopeWorld(search);
-  const stage = createStage(host, phaserCanvas, hooks, pixelRatio, { shadows: world.shadows });
-  const { scene, ground, forest } = world;
-  const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
+  return slopeViewOn(createStage(host, phaserCanvas, hooks, pixelRatio), buildSlopeWorld(search), {
+    face: faceTexture(),
+    board: boardTexture(),
+  });
+}
+
+export function slopeViewOn(stage: Stage, world: SlopeWorld, maps: RiderMaps): SlopeView {
+  const { scene, ground, forest, ramps } = world;
+  const rider = buildRider(RIDER_PALETTE, maps);
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
-  const ramps = createRamps();
-  scene.add(ramps, rider.group, spray);
-  ramps.castShadow = world.shadows;
-  ramps.receiveShadow = world.shadows;
+  scene.add(rider.group, spray);
   const lighting = world.shadows
     ? stage1Lighting(stage, { ...world, lit: [ground.mesh, forest.rocks, ramps] }, rider)
     : null;
@@ -113,7 +130,7 @@ export function createSlopeView(
         ride.z,
       );
       placeSpray(spray, next.chips);
-      lighting?.follow(ride, renderTier(next.pixelRatio, next.shadowsOff));
+      lighting?.follow(ride, next);
       applyPixelRatio(stage, next.pixelRatio);
       stage.draw(scene, next.view);
     },
