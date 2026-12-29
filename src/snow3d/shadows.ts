@@ -1,0 +1,50 @@
+import { DirectionalLight, Vector3 } from 'three';
+import type { Ride } from '../core/snow/ride';
+import { HALF_WIDTH } from '../core/snow/tuning';
+
+const SUN_FROM_TARGET = new Vector3(-10, 16, -6);
+const SUN_AIM_AHEAD = 14;
+const CASTERS_BEHIND = 3;
+const CASTERS_AHEAD = 35;
+const CASTERS_ACROSS = HALF_WIDTH + 3.4;
+const TALLEST_TREE = 4;
+const RIDER_TALL = 2.4;
+const DEPTH_MARGIN = 2;
+const EDGE_MARGIN = 0.5;
+const COURSE_AHEAD = new Vector3(0, 0, -1);
+
+export function createSun(): DirectionalLight {
+  const sun = new DirectionalLight(0xffffff, 1.4);
+  sun.shadow.camera.up.copy(COURSE_AHEAD);
+  return sun;
+}
+
+function casterCorners(ride: Ride): Vector3[] {
+  const top = Math.max(TALLEST_TREE, ride.y + RIDER_TALL);
+  const corners: Vector3[] = [];
+  for (const x of [-CASTERS_ACROSS, CASTERS_ACROSS])
+    for (const ahead of [-CASTERS_BEHIND, CASTERS_AHEAD])
+      for (const y of [0, top]) corners.push(new Vector3(x, y, -(ride.z + ahead)));
+  return corners;
+}
+
+export function placeSun(sun: DirectionalLight, ride: Ride): void {
+  const target = new Vector3(0, 0, -(ride.z + SUN_AIM_AHEAD));
+  sun.target.position.copy(target);
+  sun.position.copy(target).add(SUN_FROM_TARGET);
+  sun.target.updateMatrixWorld();
+  sun.updateMatrixWorld();
+  const camera = sun.shadow.camera;
+  camera.position.copy(sun.position);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+  const view = casterCorners(ride).map((corner) => corner.applyMatrix4(camera.matrixWorldInverse));
+  const span = (axis: 'x' | 'y' | 'z') => view.map((corner) => corner[axis]);
+  camera.left = Math.min(...span('x')) - EDGE_MARGIN;
+  camera.right = Math.max(...span('x')) + EDGE_MARGIN;
+  camera.bottom = Math.min(...span('y')) - EDGE_MARGIN;
+  camera.top = Math.max(...span('y')) + EDGE_MARGIN;
+  camera.near = Math.max(0.1, -Math.max(...span('z')) - DEPTH_MARGIN);
+  camera.far = -Math.min(...span('z')) + DEPTH_MARGIN;
+  camera.updateProjectionMatrix();
+}
