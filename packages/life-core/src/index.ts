@@ -12,6 +12,7 @@ export * from './jobs';
 export * from './leaderboard';
 export * from './limits';
 export * from './parse';
+export * from './partnerNames';
 export * from './romance';
 export * from './room';
 export * from './roomAction';
