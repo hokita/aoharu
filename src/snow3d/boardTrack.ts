@@ -9,7 +9,7 @@ const TRACK_TINT = 0xb9c9de;
 const TRACK_OPACITY = 0.55;
 const QUADS = TRACK_POINTS - 1;
 
-export interface TrackPoint {
+interface TrackPoint {
   x: number;
   z: number;
   piece: number;
