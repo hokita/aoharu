@@ -1,7 +1,15 @@
-import { LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial } from 'three';
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MeshLambertMaterial,
+  Raycaster,
+  Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { HALF_WIDTH } from '../core/snow/tuning';
+import { wallTrees } from '../snow3d/slopeLayout';
+import { createForest } from '../snow3d/slopeProps';
 import {
   bankHeight,
   createSnowGround,
@@ -76,5 +84,29 @@ describe('createSnowGround', () => {
     expect(map?.magFilter).toBe(LinearFilter);
     expect(map?.minFilter).toBe(LinearMipmapLinearFilter);
     ground.dispose();
+  });
+});
+
+function snowHeightAt(ground: ReturnType<typeof createSnowGround>, x: number): number {
+  ground.mesh.updateMatrixWorld();
+  const down = new Raycaster(new Vector3(x, 10, -40), new Vector3(0, -1, 0));
+  const [hit] = down.intersectObject(ground.mesh);
+  return hit.point.y;
+}
+
+describe('the banked snow under the wall trees', () => {
+  const ground = createSnowGround('stage1');
+  const forest = createForest('stage1');
+  const wallRows = [...new Set(wallTrees(0).map((tree) => tree.x))];
+
+  it('meets every wall tree at its trunk base, on both sides', () => {
+    expect(wallRows.length).toBeGreaterThanOrEqual(4);
+    for (const x of wallRows) expect(snowHeightAt(ground, x)).toBeCloseTo(forest.groundAt(x), 2);
+  });
+
+  it('draws the full 0.6 m bank and stays flat where the course is', () => {
+    expect(snowHeightAt(ground, HALF_WIDTH + 1)).toBeCloseTo(0.6, 2);
+    expect(snowHeightAt(ground, -HALF_WIDTH - 1)).toBeCloseTo(0.6, 2);
+    expect(snowHeightAt(ground, HALF_WIDTH + 0.1)).toBe(0);
   });
 });

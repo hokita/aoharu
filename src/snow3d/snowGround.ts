@@ -1,5 +1,7 @@
 import {
+  BufferGeometry,
   DataTexture,
+  Float32BufferAttribute,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
@@ -14,7 +16,7 @@ import type { Look } from './look';
 export const SNOW_TEXTURE_SIZE = 256;
 const GROUND_WIDTH = 60;
 const GROUND_LENGTH = 260;
-const BANK_COLUMNS = 40;
+const RISE_STEPS = 6;
 const TILE_M = 8;
 const BANK_START = HALF_WIDTH + 0.15;
 const BANK_PEAK = HALF_WIDTH + 1;
@@ -32,17 +34,32 @@ const PATTERN_SEED = 7;
 
 type Rgb = [number, number, number];
 
+interface BankPoint {
+  away: number;
+  height: number;
+}
+
 function smoothstep(k: number): number {
   return k * k * (3 - 2 * k);
 }
 
+const BANK_PROFILE: readonly BankPoint[] = [
+  ...Array.from({ length: RISE_STEPS + 1 }, (_, step) => ({
+    away: BANK_START + ((BANK_PEAK - BANK_START) * step) / RISE_STEPS,
+    height: BANK_HEIGHT * smoothstep(step / RISE_STEPS),
+  })),
+  { away: BANK_PEAK + BANK_SETTLE_M, height: BANK_REST },
+  { away: GROUND_WIDTH / 2, height: BANK_REST },
+];
+
 export function bankHeight(x: number): number {
   const away = Math.abs(x);
   if (away <= BANK_START) return 0;
-  if (away <= BANK_PEAK)
-    return BANK_HEIGHT * smoothstep((away - BANK_START) / (BANK_PEAK - BANK_START));
-  const settled = Math.min((away - BANK_PEAK) / BANK_SETTLE_M, 1);
-  return BANK_HEIGHT + (BANK_REST - BANK_HEIGHT) * settled;
+  const upper = BANK_PROFILE.findIndex((point) => point.away >= away);
+  if (upper === -1) return BANK_REST;
+  const low = BANK_PROFILE[upper - 1];
+  const high = BANK_PROFILE[upper];
+  return low.height + ((high.height - low.height) * (away - low.away)) / (high.away - low.away);
 }
 
 export function groundOffset(z: number): number {
@@ -123,11 +140,29 @@ export interface SnowGround {
   dispose(): void;
 }
 
-function bankedPlane(): PlaneGeometry {
-  const geometry = new PlaneGeometry(GROUND_WIDTH, GROUND_LENGTH, BANK_COLUMNS, 1);
-  geometry.rotateX(-Math.PI / 2);
-  const position = geometry.getAttribute('position');
-  for (let i = 0; i < position.count; i++) position.setY(i, bankHeight(position.getX(i)));
+function bankedPlane(): BufferGeometry {
+  const edges = BANK_PROFILE.map((point) => point.away);
+  const columns = [...edges.map((away) => -away).reverse(), ...edges];
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  for (const x of columns) {
+    for (const [z, v] of [
+      [-GROUND_LENGTH / 2, 1],
+      [GROUND_LENGTH / 2, 0],
+    ]) {
+      positions.push(x, bankHeight(x), z);
+      uvs.push(x / GROUND_WIDTH + 0.5, v);
+    }
+  }
+  const index: number[] = [];
+  for (let column = 0; column < columns.length - 1; column++) {
+    const far = column * 2;
+    index.push(far, far + 1, far + 2, far + 2, far + 1, far + 3);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
 }
