@@ -1,8 +1,6 @@
 import Phaser from 'phaser';
 import { PLAYER_PORT, SnowAudio } from '../audio/snowAudio';
-import { GAME_BOARDS } from '../core/gameBoards';
 import { loadBest, saveBest } from '../core/highScore';
-import { saveLastPlayed } from '../core/lastGame';
 import { visibleChunks } from '../core/snow/course';
 import { debugReadout, FPS_START, stepFps } from '../core/snow/debugStats';
 import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
@@ -63,7 +61,6 @@ export class SnowScene extends Phaser.Scene {
 
   create(): void {
     this.generation += 1;
-    saveLastPlayed(GAME_BOARDS.snow.gameKey);
     this.state = initialFlow(loadBest(SNOW_KEY));
     this.view = null;
     this.sheet = null;

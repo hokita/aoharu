@@ -11,9 +11,11 @@ const playerName = vi.hoisted(() => ({ stored: '', saved: [] as string[] }));
 const ensureGlyphs = vi.hoisted(() => vi.fn());
 
 const startRunOnline = vi.hoisted(() => vi.fn());
+const saveLastPlayed = vi.hoisted(() => vi.fn());
 
 vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline, startRunOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
+vi.mock('../core/lastGame', () => ({ saveLastPlayed }));
 vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
   savePlayerName: (name: string) => playerName.saved.push(name),
@@ -297,6 +299,17 @@ describe('gameRanking', () => {
       expect(startRunOnline.mock.calls).toEqual([[game.gameKey]]);
       expect(fetchTop.mock.calls).toEqual([[game.gameKey]]);
       expect(submitScoreOnline).toHaveBeenCalledWith(game.gameKey, 5, 'あお', 'run-1');
+    },
+  );
+
+  it.each([GAME_BOARDS.bird, GAME_BOARDS.snow])(
+    'remembers $gameKey as the game played last when its scene sets up ranking',
+    (game) => {
+      fetchTop.mockResolvedValue([]);
+
+      gameRanking(game, { render: vi.fn(), status: vi.fn() });
+
+      expect(saveLastPlayed.mock.calls).toEqual([[game.gameKey]]);
     },
   );
 });

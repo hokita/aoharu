@@ -8,9 +8,11 @@ const startRunOnline = vi.hoisted(() => vi.fn());
 const promptName = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
 const playerName = vi.hoisted(() => ({ stored: '' }));
+const saveLastPlayed = vi.hoisted(() => vi.fn());
 
 vi.mock('../firebase', () => ({ fetchTop, submitScoreOnline, startRunOnline }));
 vi.mock('../ui/nameInput', () => ({ promptName }));
+vi.mock('../core/lastGame', () => ({ saveLastPlayed }));
 vi.mock('../core/playerName', () => ({
   loadPlayerName: () => playerName.stored,
   savePlayerName: (name: string) => {
@@ -43,9 +45,10 @@ beforeEach(() => {
 });
 
 describe('SnowRanking', () => {
-  it('fetches the snow board once, when the scene opens', () => {
+  it('fetches the snow board once and remembers 白銀 as played last, when the scene opens', () => {
     ranking();
 
+    expect(saveLastPlayed.mock.calls).toEqual([['snow']]);
     expect(fetchTop.mock.calls).toEqual([['snow']]);
   });
 
