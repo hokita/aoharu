@@ -69,6 +69,35 @@ export async function ownerGet(path: string) {
   return { status: res.status, body: await res.json() };
 }
 
+type FirestoreValue = Record<string, unknown>;
+
+function firestoreValue(value: unknown): FirestoreValue {
+  if (value === null || value === undefined) return { nullValue: null };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  if (typeof value === 'string') return { stringValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(firestoreValue) } };
+  if (typeof value === 'object') return { mapValue: { fields: firestoreFields(value) } };
+  throw new Error(`cannot store ${typeof value} in the emulator`);
+}
+
+function firestoreFields(data: object): Record<string, FirestoreValue> {
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [key, firestoreValue(value)]),
+  );
+}
+
+export async function ownerSet(path: string, data: object) {
+  const res = await fetch(`${documentsUrl}/${path}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: firestoreFields(data) }),
+  });
+  expect(res.ok).toBe(true);
+}
+
 export async function ownerPatchInteger(path: string, field: string, value: number) {
   const res = await fetch(`${documentsUrl}/${path}?updateMask.fieldPaths=${field}`, {
     method: 'PATCH',
