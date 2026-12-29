@@ -8,7 +8,10 @@ const NOW = 1000;
 
 function revealing(): HostedRoom {
   const room = hostedRoom(playing([0, 'a'], [1, 'b']), { updatedAt: NOW });
-  return { ...room, ...applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5 }) };
+  return {
+    ...room,
+    ...applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 }),
+  };
 }
 
 describe('turnAllowed', () => {

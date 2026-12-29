@@ -145,7 +145,7 @@ describe('mustExam', () => {
   const atUniversity = (): LifeState => {
     let state = createLife(['あなた']);
     while (state.stage < UNIVERSITY_STAGE) {
-      state = reduce(state, { type: 'spin', roll: 6, draw: 0 });
+      state = reduce(state, { type: 'spin', roll: 6, draw: 0, nameDraw: 0 });
     }
     return state;
   };
@@ -178,14 +178,14 @@ describe('the exam action', () => {
   const atUniversity = (): LifeState => {
     let state = createLife(['あなた', 'あいて']);
     while (state.stage < UNIVERSITY_STAGE) {
-      state = reduce(state, { type: 'spin', roll: 6, draw: 0 });
+      state = reduce(state, { type: 'spin', roll: 6, draw: 0, nameDraw: 0 });
     }
     return state;
   };
 
   it('blocks a spin until it is answered', () => {
     const state = atUniversity();
-    expect(reduce(state, { type: 'spin', roll: 3, draw: 0 })).toBe(state);
+    expect(reduce(state, { type: 'spin', roll: 3, draw: 0, nameDraw: 0 })).toBe(state);
   });
 
   it('graduates a player who clears the bar and passes the turn on', () => {

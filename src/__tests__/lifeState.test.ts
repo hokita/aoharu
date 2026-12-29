@@ -30,6 +30,7 @@ describe('createLife', () => {
         job: null,
         graduated: null,
         partner: 'none',
+        partnerName: null,
         children: 0,
         cards: [],
         rollDelta: 0,

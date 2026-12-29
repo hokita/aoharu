@@ -61,6 +61,7 @@ describe('isMyTurn', () => {
       type: 'spin',
       roll: 2,
       draw: 0,
+      nameDraw: 0,
     });
 
     expect(isMyTurn(room, 'cid-a')).toBe(false);
@@ -70,7 +71,7 @@ describe('isMyTurn', () => {
   it('is false once the match is finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0, nameDraw: 0 });
       if (spun.state !== room.state) {
         room = spun;
         continue;

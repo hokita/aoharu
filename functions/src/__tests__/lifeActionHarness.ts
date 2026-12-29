@@ -36,7 +36,7 @@ const PATH = 'rooms/table';
 export const [uidA, uidB, uidC] = ['uidA', 'uidB', 'uidC'];
 export const EVENT_ROLL = STAGES[0].board.findIndex((square, at) => at > 0 && square.tier !== null);
 export const QUIET_ROLL = STAGES[0].board.findIndex((square, at) => at > 0 && square.tier === null);
-const rollDraw = (roll: number) => (roll - 1) / 6 + 0.01;
+export const rollDraw = (roll: number) => (roll - 1) / 6 + 0.01;
 
 const docs = () => {
   if (store.current === null) throw new Error('no store');
@@ -66,13 +66,19 @@ export const stored = (): HostedRoom => {
 export async function run(
   uid: string,
   action: Record<string, unknown>,
-  opts: { room?: HostedRoom | null; expectedSeq?: number; rolls?: number[] } = {},
+  opts: {
+    room?: HostedRoom | null;
+    expectedSeq?: number;
+    rolls?: number[];
+    fractions?: number[];
+  } = {},
 ) {
   if (opts.room !== undefined) {
     if (opts.room === null) docs().delete(PATH);
     else docs().set(PATH, opts.room);
   }
   if (opts.rolls !== undefined) draws.queue = opts.rolls.map(rollDraw);
+  if (opts.fractions !== undefined) draws.queue = [...opts.fractions];
   const current = parseHostedRoom(docs().get(PATH));
   const expectedSeq = opts.expectedSeq ?? current?.version ?? 0;
   const { seq } = await callLifeAction(uid, { roomId: 'table', expectedSeq, action });

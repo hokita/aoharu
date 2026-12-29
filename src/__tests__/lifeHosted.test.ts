@@ -21,7 +21,7 @@ describe('noPendingReveal', () => {
   });
 
   it('fails while an event spin is still revealing, and holds once it is closed', () => {
-    const spun = applySpin(table, { type: 'spin', roll: EVENT_ROLL, draw: 0 });
+    const spun = applySpin(table, { type: 'spin', roll: EVENT_ROLL, draw: 0, nameDraw: 0 });
     expect(spun.state?.last?.step).toBe(0);
     expect(noPendingReveal(spun)).toBe(false);
     expect(noPendingReveal(applyAdvance(spun))).toBe(true);

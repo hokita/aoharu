@@ -56,7 +56,7 @@ function settle(room: Room): Room {
 }
 
 function spin(room: Room, roll: number, draw: number): Room {
-  return applySpin(room, { type: 'spin', roll, draw });
+  return applySpin(room, { type: 'spin', roll, draw, nameDraw: 0 });
 }
 
 function firstChoosableJob(state: LifeState): string {

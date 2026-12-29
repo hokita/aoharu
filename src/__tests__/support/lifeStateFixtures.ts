@@ -20,8 +20,8 @@ export function roomFor(state: LifeState): Room {
   };
 }
 
-export function spin(state: LifeState, roll: number, draw = 0): LifeState {
-  return reduce(state, { type: 'spin', roll, draw });
+export function spin(state: LifeState, roll: number, draw = 0, nameDraw = 0): LifeState {
+  return reduce(state, { type: 'spin', roll, draw, nameDraw });
 }
 
 export function spinTimes(state: LifeState, roll: number, times: number): LifeState {

@@ -4,6 +4,7 @@ import { UNIVERSITY_STAGE } from './exam';
 import { jobById } from './jobs';
 import { trimToCodePoints } from './leaderboard';
 import { MAX_CHILDREN, MAX_TEXT_LENGTH, SEAT_COUNT, tooLong } from './limits';
+import { isPartnerName } from './partnerNames';
 import type { Room } from './room';
 import { STAGES } from './stages';
 import {
@@ -103,6 +104,7 @@ function hasValidLife(p: Fields): boolean {
     unsetOr(p.job, (job) => jobById(job) !== null) &&
     unsetOr(p.graduated, (graduated) => typeof graduated === 'boolean') &&
     absentOr(p.partner, (partner) => PARTNERS.some((known) => known === partner)) &&
+    unsetOr(p.partnerName, isPartnerName) &&
     absentOr(p.children, (children) => intIn(children, 0, MAX_CHILDREN))
   );
 }
@@ -164,7 +166,8 @@ function hasValidOutcome(l: Fields, playerCount: number): boolean {
     absentOr(l.bought, (bought) => cardById(bought) !== null) &&
     absentOr(l.shielded, (flag) => flag === true) &&
     absentOr(l.handFull, (flag) => flag === true) &&
-    absentOr(l.paid, (paid) => intIn(paid, 0, MAX_STAT_MAGNITUDE))
+    absentOr(l.paid, (paid) => intIn(paid, 0, MAX_STAT_MAGNITUDE)) &&
+    absentOr(l.partnerName, isPartnerName)
   );
 }
 

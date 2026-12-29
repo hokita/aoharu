@@ -37,7 +37,7 @@ describe('lifeAction checks the caller and the sequence', () => {
 
     expect(r.state?.last?.roll).toBeGreaterThanOrEqual(1);
     expect(r.state?.last?.roll).toBeLessThanOrEqual(6);
-    expect(serverDraws()).toBe(2);
+    expect(serverDraws()).toBe(3);
   });
 
   it('lands on the roll the server drew', async () => {

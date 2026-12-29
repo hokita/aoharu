@@ -36,11 +36,11 @@ describe('turnCount', () => {
   });
 
   it('counts a spin that lands on no event', () => {
-    expect(counted(match(), { type: 'spin', roll: QUIET_ROLL, draw: 0.5 })).toBe(1);
+    expect(counted(match(), { type: 'spin', roll: QUIET_ROLL, draw: 0.5, nameDraw: 0 })).toBe(1);
   });
 
   it('counts an event spin once, when its reveal completes', () => {
-    const spun = reduce(match(), { type: 'spin', roll: EVENT_ROLL, draw: 0.5 });
+    const spun = reduce(match(), { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 });
     const done = reduce(spun, { type: 'advance' });
 
     expect([spun.turnCount, done.turnCount]).toEqual([0, 1]);
@@ -70,7 +70,7 @@ describe('turnCount', () => {
       players: match().players.map((p, i) => (i === 0 ? p : { ...p, goal: true })),
     };
 
-    const spun = reduce(alone, { type: 'spin', roll: QUIET_ROLL, draw: 0.5 });
+    const spun = reduce(alone, { type: 'spin', roll: QUIET_ROLL, draw: 0.5, nameDraw: 0 });
 
     expect(spun.turn).toBe(0);
     expect(spun.turnCount).toBe(1);
@@ -96,7 +96,7 @@ describe('skip', () => {
   });
 
   it('does nothing while a reveal is pending or once the match is over', () => {
-    const revealing = reduce(match(), { type: 'spin', roll: EVENT_ROLL, draw: 0.5 });
+    const revealing = reduce(match(), { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 });
     const over = { ...match(), finished: true };
 
     expect(reduce(revealing, { type: 'skip' })).toBe(revealing);
