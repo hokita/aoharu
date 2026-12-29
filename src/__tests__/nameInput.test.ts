@@ -1,13 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  blockKeysOutside,
   PRESS_EVENTS,
   promptPlacementCss,
   RELEASE_EVENTS,
   swallowGameInput,
 } from '../ui/nameInput';
 
-type Handler = (event: { stopPropagation: () => void; code?: string }) => void;
+interface KeyDetail {
+  code?: string;
+  repeat?: boolean;
+  target?: unknown;
+}
+
+type Handler = (
+  event: KeyDetail & { stopPropagation: () => void; preventDefault: () => void },
+) => void;
 
 function fakeTarget() {
   const handlers: Record<string, Handler> = {};
@@ -16,8 +25,8 @@ function fakeTarget() {
     addEventListener(type: string, handler: Handler) {
       handlers[type] = handler;
     },
-    fire(type: string, code?: string) {
-      const event = { stopPropagation: vi.fn(), code };
+    fire(type: string, code?: string, detail: KeyDetail = {}) {
+      const event = { stopPropagation: vi.fn(), preventDefault: vi.fn(), code, ...detail };
       handlers[type](event);
       return event.stopPropagation.mock.calls.length > 0;
     },
@@ -105,5 +114,61 @@ describe('promptPlacementCss', () => {
     expect(promptPlacementCss('top')).toBe(
       'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 24px)',
     );
+  });
+});
+
+describe('blockKeysOutside', () => {
+  function fakeWindow() {
+    const listeners: { type: string; handler: Handler; capture: boolean }[] = [];
+    return {
+      listeners,
+      addEventListener(type: string, handler: Handler, capture: boolean) {
+        listeners.push({ type, handler, capture });
+      },
+      removeEventListener(type: string, handler: Handler) {
+        const at = listeners.findIndex((l) => l.type === type && l.handler === handler);
+        if (at >= 0) listeners.splice(at, 1);
+      },
+      fire(type: string, code: string, target: unknown) {
+        const event = { stopPropagation: vi.fn(), preventDefault: vi.fn(), code, target };
+        for (const listener of listeners.filter((l) => l.type === type)) listener.handler(event);
+        return event.stopPropagation.mock.calls.length > 0;
+      },
+    };
+  }
+  const inside = { name: 'input' };
+  const outside = { name: 'body' };
+  const overlay = { ...fakeTarget(), contains: (node: unknown) => node === inside };
+
+  it('stops a key pressed while focus is outside the prompt, before the game hears it', () => {
+    const win = fakeWindow();
+    blockKeysOutside(overlay, win, swallowGameInput(overlay));
+
+    expect(win.listeners.map((l) => l.capture)).toEqual([true, true]);
+    expect(win.fire('keydown', 'Space', outside)).toBe(true);
+    expect(win.fire('keyup', 'Space', outside)).toBe(true);
+  });
+
+  it('leaves keys inside the prompt to the prompt, so its own Enter handler still runs', () => {
+    const win = fakeWindow();
+    blockKeysOutside(overlay, win, swallowGameInput(overlay));
+
+    expect(win.fire('keydown', 'Enter', inside)).toBe(false);
+  });
+
+  it('lets through the release, outside the prompt, of a key held since before it opened', () => {
+    const win = fakeWindow();
+    blockKeysOutside(overlay, win, swallowGameInput(overlay));
+
+    expect(win.fire('keyup', 'ArrowLeft', outside)).toBe(false);
+  });
+
+  it('stops listening when the prompt closes', () => {
+    const win = fakeWindow();
+    const release = blockKeysOutside(overlay, win, swallowGameInput(overlay));
+
+    release();
+
+    expect(win.listeners).toEqual([]);
   });
 });

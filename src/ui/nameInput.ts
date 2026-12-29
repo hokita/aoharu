@@ -51,26 +51,36 @@ export const RELEASE_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
 interface SwallowedEvent {
   stopPropagation: () => void;
   code?: string;
+  target?: unknown;
 }
 
 interface EventTargetLike {
   addEventListener(type: string, handler: (event: SwallowedEvent) => void): void;
 }
 
-function swallowKeys(overlay: EventTargetLike): void {
-  const down = new Set<string | undefined>();
-  overlay.addEventListener('keydown', (event) => {
-    down.add(event.code);
-    event.stopPropagation();
-  });
-  overlay.addEventListener('keyup', (event) => {
-    if (down.delete(event.code)) event.stopPropagation();
-  });
+interface KeyGuard {
+  press(event: SwallowedEvent): void;
+  release(event: SwallowedEvent): void;
 }
 
-export function swallowGameInput(overlay: EventTargetLike): void {
+function keyGuard(): KeyGuard {
+  const down = new Set<string | undefined>();
+  return {
+    press(event) {
+      down.add(event.code);
+      event.stopPropagation();
+    },
+    release(event) {
+      if (down.delete(event.code)) event.stopPropagation();
+    },
+  };
+}
+
+export function swallowGameInput(overlay: EventTargetLike): KeyGuard {
   let pressed = false;
-  swallowKeys(overlay);
+  const keys = keyGuard();
+  overlay.addEventListener('keydown', keys.press);
+  overlay.addEventListener('keyup', keys.release);
 
   for (const type of PRESS_EVENTS) {
     overlay.addEventListener(type, (event) => {
@@ -85,6 +95,34 @@ export function swallowGameInput(overlay: EventTargetLike): void {
       pressed = false;
     });
   }
+  return keys;
+}
+
+interface KeySource {
+  addEventListener(type: string, handler: (event: SwallowedEvent) => void, capture: boolean): void;
+  removeEventListener(
+    type: string,
+    handler: (event: SwallowedEvent) => void,
+    capture: boolean,
+  ): void;
+}
+
+export function blockKeysOutside(
+  overlay: { contains(node: unknown): boolean },
+  source: KeySource,
+  keys: KeyGuard,
+): () => void {
+  const outside = (handle: (event: SwallowedEvent) => void) => (event: SwallowedEvent) => {
+    if (!overlay.contains(event.target)) handle(event);
+  };
+  const press = outside(keys.press);
+  const release = outside(keys.release);
+  source.addEventListener('keydown', press, true);
+  source.addEventListener('keyup', release, true);
+  return () => {
+    source.removeEventListener('keydown', press, true);
+    source.removeEventListener('keyup', release, true);
+  };
 }
 
 type PromptPlacement = 'center' | 'top';
@@ -116,7 +154,11 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     const palette = options.theme === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
 
     const overlay = document.createElement('div');
-    swallowGameInput(overlay);
+    const unblockKeys = blockKeysOutside(
+      { contains: (node) => node instanceof Node && overlay.contains(node) },
+      window,
+      swallowGameInput(overlay),
+    );
     overlay.style.cssText =
       `position:fixed;inset:0;z-index:1000;display:flex;${promptPlacementCss(options.placement)};` +
       `justify-content:center;background:${palette.overlayBg}`;
@@ -157,6 +199,7 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
 
     const finish = (value: string | null): void => {
       options.signal?.removeEventListener('abort', abort);
+      unblockKeys();
       overlay.remove();
       resolve(value);
     };
