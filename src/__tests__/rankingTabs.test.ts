@@ -15,6 +15,10 @@ describe('rankedGames', () => {
     expect(all.map((game) => game.gameKey)).toEqual(['bird', 'snow']);
     expect(all.every((game) => game.gameKey in GAME_BOARDS)).toBe(true);
   });
+
+  it('carries each game’s board, so a ranked game always has its score format', () => {
+    expect(all.map((game) => game.board)).toEqual([GAME_BOARDS.bird, GAME_BOARDS.snow]);
+  });
 });
 
 describe('openingGame', () => {

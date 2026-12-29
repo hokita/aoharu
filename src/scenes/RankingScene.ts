@@ -1,12 +1,11 @@
 import Phaser from 'phaser';
 import { isDebug } from '../core/debug';
-import { boardOf } from '../core/gameBoards';
 import { loadLastPlayed } from '../core/lastGame';
-import { openingGame, rankedGames, rankingHeader } from '../core/rankingTabs';
+import { openingGame, type RankedGame, rankedGames, rankingHeader } from '../core/rankingTabs';
 import { type BoardState, loadBoard, rankingView } from '../core/rankingView';
 import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
-import { GAMES, type GameEntry } from '../games';
+import { GAMES } from '../games';
 import { addRankingTabs } from '../ui/rankingTabsRow';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { addBackdropBlur } from '../ui/sheet/blur';
@@ -36,8 +35,8 @@ export class RankingScene extends Phaser.Scene {
   private request = 0;
   private board!: Sheet;
   private chrome!: Sheet;
-  private ranked: GameEntry[] = [];
-  private selected!: GameEntry;
+  private ranked: RankedGame[] = [];
+  private selected!: RankedGame;
   private opening: RankingSceneData = {};
 
   constructor() {
@@ -76,7 +75,7 @@ export class RankingScene extends Phaser.Scene {
     this.open(openingGame(this.ranked, this.opening.lastPlayed ?? loadLastPlayed()));
   }
 
-  private open(game: GameEntry): void {
+  private open(game: RankedGame): void {
     this.selected = game;
     this.chrome.container.removeAll(true);
     const header = rankingHeader(this.ranked, game);
@@ -120,7 +119,7 @@ export class RankingScene extends Phaser.Scene {
 
   private show(state: BoardState): void {
     this.board.container.removeAll(true);
-    const view = rankingView(state, boardOf(this.selected.gameKey)?.format ?? String);
+    const view = rankingView(state, this.selected.board.format);
     const texts = view.rows.flatMap((row, i) =>
       addRow(this, this.board, {
         y: ROWS_TOP + i * ROW_HEIGHT,
