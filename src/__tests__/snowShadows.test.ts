@@ -1,13 +1,9 @@
 import {
-  BoxGeometry,
   type DirectionalLight,
   DoubleSide,
   Frustum,
   HemisphereLight,
   Matrix4,
-  Mesh,
-  MeshLambertMaterial,
-  MeshStandardMaterial,
   PerspectiveCamera,
   Vector3,
 } from 'three';
@@ -15,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 
 import { initialRide, type Ride } from '../core/snow/ride';
 import { HALF_WIDTH } from '../core/snow/tuning';
-import { materialSwitch } from '../snow3d/materials';
 import { renderTier } from '../snow3d/quality';
 import { applyTier, blobShown, createSun, placeSun } from '../snow3d/shadows';
 import { chaseCamera } from '../snow3d/slopeLayout';
@@ -107,11 +102,10 @@ describe('applyTier', () => {
   const rig = () => {
     const sun = createSun();
     const shadowMap = { autoUpdate: true, needsUpdate: false };
-    const mesh = new Mesh(new BoxGeometry(), new MeshLambertMaterial());
-    return { sun, shadowMap, mesh, materials: materialSwitch([mesh]) };
+    return { sun, shadowMap };
   };
 
-  it('casts 1024 px shadows on Standard at ratio 2', () => {
+  it('casts 1024 px shadows at ratio 2', () => {
     const r = rig();
     applyTier(r, renderTier(2, false));
     expect([r.sun.shadow.intensity, r.shadowMap.autoUpdate, r.sun.shadow.mapSize.x]).toEqual([
@@ -119,7 +113,6 @@ describe('applyTier', () => {
       true,
       1024,
     ]);
-    expect(r.mesh.material).toBeInstanceOf(MeshStandardMaterial);
   });
 
   it('halves the shadow map at ratio 1.5', () => {
@@ -137,7 +130,6 @@ describe('applyTier', () => {
       0,
       false,
     ]);
-    expect(r.mesh.material).toBeInstanceOf(MeshLambertMaterial);
   });
 });
 
@@ -180,8 +172,10 @@ describe('the slope world’s light and shadows', () => {
     expect(Array.isArray(treeSkin) ? null : treeSkin.shadowSide).toBe(DoubleSide);
     expect(sun.color.getHex()).toBe(0xfff3e0);
     expect(hemisphere(world).color.getHex()).toBe(0xcfe2ff);
-    expect([sun.intensity, hemisphere(world).intensity, world.scene.environmentIntensity]).toEqual([
-      2.8, 0.6, 0.6,
+    expect([sun.intensity, hemisphere(world).intensity, world.scene.environment]).toEqual([
+      2.8,
+      0.6,
+      null,
     ]);
   });
 });
@@ -235,8 +229,7 @@ describe('shadow texels stay fixed to the slope', () => {
 
 describe('shadow edges', () => {
   const rig = () => {
-    const mesh = new Mesh(new BoxGeometry(), new MeshLambertMaterial());
-    return { sun: createSun(), shadowMap: { autoUpdate: true }, materials: materialSwitch([mesh]) };
+    return { sun: createSun(), shadowMap: { autoUpdate: true } };
   };
 
   it('blurs edges by the same width in metres on both shadow tiers, so 1024 px has no stair steps', () => {

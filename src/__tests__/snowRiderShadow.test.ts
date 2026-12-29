@@ -33,7 +33,8 @@ describe('rider in a lit scene', () => {
 
   it('casts from the body and the board only when asked', () => {
     const rider = build();
-    const casters = () => rider.litMeshes.map((mesh) => [mesh.name, mesh.castShadow]);
+    const casters = () =>
+      ['body', 'board'].map((name) => [name, rider.group.getObjectByName(name)?.castShadow]);
     expect(casters()).toEqual([
       ['body', false],
       ['board', false],

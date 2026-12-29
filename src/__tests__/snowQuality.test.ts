@@ -174,16 +174,16 @@ describe('stepQuality with shadows', () => {
 
 describe('renderTier', () => {
   it('maps each ratio to its shadow map and material', () => {
-    expect(renderTier(2, false)).toEqual({ ratio: 2, shadowMap: 1024, standard: true });
-    expect(renderTier(1.5, false)).toEqual({ ratio: 1.5, shadowMap: 512, standard: true });
-    expect(renderTier(1, false)).toEqual({ ratio: 1, shadowMap: 512, standard: false });
+    expect(renderTier(2, false)).toEqual({ ratio: 2, shadowMap: 1024 });
+    expect(renderTier(1.5, false)).toEqual({ ratio: 1.5, shadowMap: 512 });
+    expect(renderTier(1, false)).toEqual({ ratio: 1, shadowMap: 512 });
   });
 
   it('leaves shadows to the shadows-off step, so a 1x screen starts with them', () => {
-    expect(renderTier(1, true)).toEqual({ ratio: 1, shadowMap: 0, standard: false });
+    expect(renderTier(1, true)).toEqual({ ratio: 1, shadowMap: 0 });
   });
 
-  it('keeps Standard but drops shadows when the quality trial turned them off', () => {
-    expect(renderTier(2, true)).toEqual({ ratio: 2, shadowMap: 0, standard: true });
+  it('drops shadows at any ratio when the quality trial turned them off', () => {
+    expect(renderTier(2, true)).toEqual({ ratio: 2, shadowMap: 0 });
   });
 });

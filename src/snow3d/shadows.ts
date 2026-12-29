@@ -1,7 +1,6 @@
 import { DirectionalLight, Vector3 } from 'three';
 import type { Ride } from '../core/snow/ride';
 import { HALF_WIDTH } from '../core/snow/tuning';
-import type { MaterialSwitch } from './materials';
 import type { RenderTier } from './quality';
 
 const SUN_FROM_TARGET = new Vector3(-10, 16, -6);
@@ -86,7 +85,6 @@ export function blobShown(ride: Ride, tier: RenderTier): boolean {
 export interface ShadowRig {
   sun: DirectionalLight;
   shadowMap: { autoUpdate: boolean };
-  materials: MaterialSwitch;
 }
 
 export function applyTier(rig: ShadowRig, tier: RenderTier): void {
@@ -100,5 +98,4 @@ export function applyTier(rig: ShadowRig, tier: RenderTier): void {
     shadow.map?.dispose();
     shadow.map = null;
   }
-  rig.materials.use(tier.standard);
 }

@@ -26,7 +26,6 @@ export interface Quality {
 export interface RenderTier {
   ratio: number;
   shadowMap: 0 | 512 | 1024;
-  standard: boolean;
 }
 
 export function qualityStart(ratio: number, { shadows = false } = {}): Quality {
@@ -43,7 +42,7 @@ export function qualityStart(ratio: number, { shadows = false } = {}): Quality {
 
 export function renderTier(ratio: number, shadowsOff: boolean): RenderTier {
   const shadowMap = shadowsOff ? 0 : ratio >= MAX_RATIO ? 1024 : 512;
-  return { ratio, shadowMap, standard: ratio > LOW_RATIO };
+  return { ratio, shadowMap };
 }
 
 function tooSlow(frameTimes: readonly number[]): boolean {

@@ -1,4 +1,4 @@
-import { MeshLambertMaterial, MeshStandardMaterial, Texture } from 'three';
+import { Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { visibleChunks } from '../core/snow/course';
 import { initialRide, type Ride } from '../core/snow/ride';
@@ -24,51 +24,29 @@ function lit() {
   const world = buildSlopeWorld('?debug=true');
   const rider = buildRider(RIDER_PALETTE, maps());
   world.scene.add(rider.group);
-  const lighting = stage1Lighting(
-    stage,
-    { ...world, lit: [world.ground.mesh, world.ramps] },
-    rider,
-  );
+  const lighting = stage1Lighting(stage, world, rider);
   return { stage, world, rider, lighting };
 }
 
 const blobVisible = (rider: RiderView) => rider.group.getObjectByName('shadow')?.visible;
-const groundMaterial = (world: ReturnType<typeof buildSlopeWorld>) => world.ground.mesh.material;
 
 describe('stage 1 lighting, wired to a stage', () => {
-  it('turns the shadow map on before compiling, and compiles Standard and Lambert once each', () => {
+  it('turns the shadow map on, then compiles the scene once, all on Lambert', () => {
     const { stage } = lit();
-    expect(stage.compiles).toHaveLength(2);
-    expect(stage.compiles.every((compile) => compile.shadowMapOn)).toBe(true);
-    const variants = stage.compiles.map(({ materials }) => [
-      materials.includes('MeshStandardMaterial'),
-      materials.includes('MeshLambertMaterial'),
-    ]);
-    expect(variants).toContainEqual([true, true]);
-    expect(stage.compiles.map(({ materials }) => materials)).not.toEqual([
-      stage.compiles[0].materials,
-      stage.compiles[0].materials,
-    ]);
+    expect(stage.compiles).toHaveLength(1);
+    expect(stage.compiles[0].shadowMapOn).toBe(true);
+    expect(stage.compiles[0].materials).not.toContain('MeshStandardMaterial');
   });
 
-  it('lights the scene with the baked sky and frees it on dispose', () => {
-    const { stage, world, lighting } = lit();
-    expect(world.scene.environment).toBe(stage.baked[0]);
-    let freed = false;
-    stage.baked[0].addEventListener('dispose', () => {
-      freed = true;
-    });
-    lighting.dispose();
-    expect(freed).toBe(true);
+  it('lights the scene with the sun and sky light alone, no environment map', () => {
+    expect(lit().world.scene.environment).toBeNull();
   });
 
   it('applies every tier change, not only the first', () => {
     const { stage, world, lighting } = lit();
     lighting.follow(ridingAt(500), RATIO_2);
-    expect(groundMaterial(world)).toBeInstanceOf(MeshStandardMaterial);
     expect([world.sun.shadow.intensity, stage.shadowMap.autoUpdate]).toEqual([1, true]);
     lighting.follow(ridingAt(501), LOWEST);
-    expect(groundMaterial(world)).toBeInstanceOf(MeshLambertMaterial);
     expect([world.sun.shadow.intensity, stage.shadowMap.autoUpdate]).toEqual([0, false]);
   });
 
@@ -118,10 +96,10 @@ describe('the slope view on a stage', () => {
   it('builds no lighting without ?debug=true: no shadow map, no compile, no sky light', () => {
     const { stage, world, view } = show('');
     render(view, ridingAt(500));
-    expect([stage.shadowMap.enabled, stage.compiles.length, stage.baked.length]).toEqual([
+    expect([stage.shadowMap.enabled, stage.compiles.length, world.scene.environment]).toEqual([
       false,
       0,
-      0,
+      null,
     ]);
     expect([world.ramps.castShadow, world.ramps.receiveShadow, world.sun.castShadow]).toEqual([
       false,

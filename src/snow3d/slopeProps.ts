@@ -23,7 +23,6 @@ const FOG_NEAR = 35;
 const STAGE1_SUN = 0xfff3e0;
 const STAGE1_SUN_INTENSITY = 2.8;
 const STAGE1_SKY_INTENSITY = 0.6;
-const STAGE1_ENVIRONMENT_INTENSITY = 0.6;
 const STAGE1_SKY_LIGHT = 0xcfe2ff;
 
 export const NEAR_TREES_M = 35;
@@ -166,6 +165,5 @@ export function createSlopeScene(look: Look): SlopeScene {
   scene.fog = new Fog(SKY_COLOR, FOG_NEAR, VIEW_AHEAD);
   const { sky, sun } = SLOPE_LIGHTS[look]();
   scene.add(sky, sun, sun.target);
-  if (look === 'stage1') scene.environmentIntensity = STAGE1_ENVIRONMENT_INTENSITY;
   return { scene, sun };
 }

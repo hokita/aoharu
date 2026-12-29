@@ -1,16 +1,8 @@
-import {
-  type Mesh,
-  PerspectiveCamera,
-  PMREMGenerator,
-  Scene,
-  type Texture,
-  WebGLRenderer,
-} from 'three';
+import { PerspectiveCamera, type Scene, WebGLRenderer } from 'three';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { mountLayer } from './layer';
 import { stageSettings } from './quality';
 import type { CameraView } from './slopeLayout';
-import { disposeMeshes } from './slopeProps';
 
 export interface StageStats {
   pixelRatio: number;
@@ -21,7 +13,6 @@ export interface StageStats {
 export interface Stage {
   draw(scene: Scene, view: CameraView): void;
   compile(scene: Scene, view: CameraView): void;
-  bakeEnvironment(dome: Mesh): Texture;
   shadowMap: { enabled: boolean; autoUpdate: boolean };
   setPixelRatio(ratio: number): void;
   stats(): StageStats;
@@ -62,13 +53,6 @@ export function createStage(
     compile(scene, view) {
       aim(view);
       renderer.compile(scene, camera);
-    },
-    bakeEnvironment(dome) {
-      const baker = new PMREMGenerator(renderer);
-      const environment = baker.fromScene(new Scene().add(dome)).texture;
-      baker.dispose();
-      disposeMeshes(dome);
-      return environment;
     },
     shadowMap: renderer.shadowMap,
     setPixelRatio(next) {

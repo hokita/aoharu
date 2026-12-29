@@ -102,9 +102,7 @@ export function slopeViewOn(stage: Stage, world: SlopeWorld, maps: RiderMaps): S
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
   scene.add(rider.group, spray);
-  const lighting = world.shadows
-    ? stage1Lighting(stage, { ...world, lit: [ground.mesh, forest.rocks, ramps] }, rider)
-    : null;
+  const lighting = world.shadows ? stage1Lighting(stage, world, rider) : null;
   let state = slopeFrameStart(stage.stats().pixelRatio, { shadows: world.shadows });
 
   return {
@@ -136,7 +134,6 @@ export function slopeViewOn(stage: Stage, world: SlopeWorld, maps: RiderMaps): S
     },
     stats: () => stage.stats(),
     dispose() {
-      lighting?.dispose();
       rider.dispose();
       ground.dispose();
       disposeMeshes(scene);
