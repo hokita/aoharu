@@ -9,6 +9,7 @@ import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
 import { repaintWhenLoaded } from '../ui/sheet/text';
 import { addDistanceHud } from '../ui/snowHud';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
+import { bindSnowKeys } from './snowKeys';
 
 export type SlopeLoader = () => Promise<{ createSlopeView: typeof createSlopeView }>;
 
@@ -22,17 +23,12 @@ const TOUCHES = 2;
 const SEED_RANGE = 2 ** 31;
 const importSlope: SlopeLoader = () => import('../snow3d/slopeView');
 
-interface SteerKeys {
-  left: Phaser.Input.Keyboard.Key[];
-  right: Phaser.Input.Keyboard.Key[];
-}
-
 export class SnowScene extends Phaser.Scene {
   private state: SnowFlow = initialFlow(null);
   private view: SlopeView | null = null;
   private sheet: SnowSheet | null = null;
   private hud!: Phaser.GameObjects.Text;
-  private keys: SteerKeys = { left: [], right: [] };
+  private heldKeys: () => { left: boolean; right: boolean } = () => ({ left: false, right: false });
   private seed: number | undefined;
   private loadSlope: SlopeLoader = importSlope;
   private generation = 0;
@@ -136,12 +132,7 @@ export class SnowScene extends Phaser.Scene {
   private bindKeys(): void {
     const keyboard = this.input.keyboard;
     if (keyboard === null) return;
-    const { LEFT, RIGHT, A, D, SPACE } = Phaser.Input.Keyboard.KeyCodes;
-    this.keys = {
-      left: [keyboard.addKey(LEFT), keyboard.addKey(A)],
-      right: [keyboard.addKey(RIGHT), keyboard.addKey(D)],
-    };
-    keyboard.addKey(SPACE).on('down', () => {
+    this.heldKeys = bindSnowKeys(keyboard, () => {
       if (this.state.phase === 'paused') this.act('resume');
       else if (this.state.phase === 'title' || this.state.phase === 'result') this.act('start');
     });
@@ -149,9 +140,6 @@ export class SnowScene extends Phaser.Scene {
 
   private steer() {
     const touches = this.input.manager.pointers.filter((pointer) => pointer.isDown);
-    return steerFrom(touches, {
-      left: this.keys.left.some((key) => key.isDown),
-      right: this.keys.right.some((key) => key.isDown),
-    });
+    return steerFrom(touches, this.heldKeys());
   }
 }

@@ -17,6 +17,7 @@
     "test:emulator": "vitest run --config vitest.emulator.config.ts",
     "harness": "vite --config tools/harness/vite.config.ts",
     "shots": "node tools/harness/shots.ts",
+    "check:leave-snow": "node tools/harness/leaveSnow.ts",
     "check:functions-bundle": "bash scripts/check-functions-bundle.sh"
   },
   "dependencies": {
