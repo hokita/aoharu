@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { type TouchSource, trackTouches } from '../scenes/snowTouches';
 
-type Listener = (event: { touches: ArrayLike<{ pageX: number }> }) => void;
+type Point = { pageX: number };
+type Listener = (event: { touches: ArrayLike<Point>; targetTouches: ArrayLike<Point> }) => void;
 
 function fakeCanvas() {
   const listeners = new Map<string, Listener>();
@@ -14,8 +15,9 @@ function fakeCanvas() {
       if (listeners.get(type) === listener) listeners.delete(type);
     },
   };
-  const fire = (type: string, xs: number[]) =>
-    listeners.get(type)?.({ touches: xs.map((pageX) => ({ pageX })) });
+  const points = (xs: number[]) => xs.map((pageX) => ({ pageX }));
+  const fire = (type: string, xs: number[], elsewhere: number[] = []) =>
+    listeners.get(type)?.({ touches: points([...elsewhere, ...xs]), targetTouches: points(xs) });
   return { canvas, listeners, fire };
 }
 
@@ -38,6 +40,16 @@ describe('trackTouches', () => {
     fire('touchend', [700]);
     expect(touches.points()).toEqual([{ x: 350 }]);
     fire('touchcancel', []);
+    expect(touches.points()).toEqual([]);
+  });
+
+  it('ignores a finger outside the canvas, also once the canvas finger lifts', () => {
+    const { canvas, fire } = fakeCanvas();
+    const touches = trackTouches(canvas, half);
+    const margin = [900];
+    fire('touchstart', [100], margin);
+    expect(touches.points()).toEqual([{ x: 50 }]);
+    fire('touchend', [], margin);
     expect(touches.points()).toEqual([]);
   });
 

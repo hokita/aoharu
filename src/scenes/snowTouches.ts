@@ -1,7 +1,7 @@
 const TOUCH_EVENTS = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
 
 interface TouchList {
-  touches: ArrayLike<{ pageX: number }>;
+  targetTouches: ArrayLike<{ pageX: number }>;
 }
 
 export interface TouchSource {
@@ -19,7 +19,7 @@ export function trackTouches(
 ): { points(): { x: number }[]; release(): void } {
   let points: { x: number }[] = [];
   const update = (event: TouchList) => {
-    points = Array.from(event.touches, (touch) => ({ x: toGameX(touch.pageX) }));
+    points = Array.from(event.targetTouches, (touch) => ({ x: toGameX(touch.pageX) }));
   };
   for (const type of TOUCH_EVENTS) source.addEventListener(type, update, { passive: true });
   return {
