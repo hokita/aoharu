@@ -96,11 +96,21 @@ function rowObjects() {
   return {
     pawn: fakePawn(),
     name,
-    job: fakeText(),
+    job: Object.assign(fakeText(), {
+      y: 0,
+      setY(y: number) {
+        this.y = y;
+        return this;
+      },
+    }),
     lines: [fakeText(), fakeText()],
     badges: fakeBadges(),
+    slots: { family: FAMILY_Y, job: JOB_Y },
   };
 }
+
+const FAMILY_Y = 294;
+const JOB_Y = 316;
 
 const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
 
@@ -174,6 +184,26 @@ describe('paintStatusRow', () => {
 
     expect(name.text).toBe(`▶ ${'Ｗ'.repeat(12)}（あなた）`);
     expect(name.width).toBeLessThanOrEqual(WIDTH - 24 - 72);
+  });
+
+  it('draws the job on its own line under the family line', () => {
+    const objects = rowObjects();
+
+    paintStatusRow(objects, statusRows(stateOf({ ...married, job: 'doctor' }), seated, null)[0]);
+
+    expect(objects.job).toMatchObject({ text: '医者', y: JOB_Y, visible: true });
+  });
+
+  it('moves the job up into the family line when there is no family to draw', () => {
+    const objects = rowObjects();
+    paintStatusRow(objects, statusRows(stateOf({ ...married, job: 'doctor' }), seated, null)[0]);
+
+    paintStatusRow(
+      objects,
+      statusRows(stateOf({ ...player('ひろ'), job: 'doctor' }), seated, null)[0],
+    );
+
+    expect(objects.job).toMatchObject({ text: '医者', y: FAMILY_Y, visible: true });
   });
 
   it('hides the badges of a name that has none', () => {

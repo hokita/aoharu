@@ -128,8 +128,9 @@ interface StatusRowObjects {
     setVisible(visible: boolean): unknown;
   };
   name: Label & { readonly width: number; readonly x: number; setFontSize(size: number): unknown };
-  job: Label;
+  job: Label & { setY(y: number): unknown };
   lines: Label[];
+  slots: Pick<StatusRowLines, 'family' | 'job'>;
   badges: {
     show(badges: Badge[]): number;
     setX(x: number): unknown;
@@ -160,6 +161,7 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
   row.badges.setVisible(stripWidth > 0);
   row.pawn.setTexture(PAWN_TEXTURES[view.seat]).setVisible(true);
   row.job.setText(view.job).setVisible(true);
+  row.job.setY(stripWidth > 0 ? row.slots.job : row.slots.family);
   row.lines.forEach((line, half) => {
     line.setText(view.lines[half] ?? '').setVisible(true);
   });
@@ -178,6 +180,7 @@ function buildRow(scene: Phaser.Scene, row: number) {
     badgeLayer: badges.container,
     lines: lines.stats.map((y) => text(y, TYPE.body, mute)),
     job: text(lines.job, TYPE.caption, mute).setVisible(false),
+    slots: lines,
   };
 }
 

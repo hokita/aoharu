@@ -46,6 +46,12 @@ describe('statusRowLines', () => {
     },
   );
 
+  it('keeps the job clear of the stats when it moves up into an empty family line', () => {
+    const { stats, family } = statusRowLines(0);
+
+    expect(family - stats[1]).toBeGreaterThanOrEqual((TYPE.body + TYPE.caption) / 2 + LINE_GAP);
+  });
+
   it('ends the fourth row by y 720', () => {
     expect(statusRowLines(SEAT_COUNT - 1).bottom).toBe(STATUS_ROWS_BOTTOM);
     expect(STATUS_ROWS_BOTTOM).toBeLessThanOrEqual(720);
