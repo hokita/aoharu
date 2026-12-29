@@ -1,13 +1,15 @@
 import type { Obstacle } from '../core/snow/course';
+import { visibleRamps } from '../core/snow/ramps';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
 import { applyPixelRatio } from './quality';
+import { createRamps, placeRamps } from './ramps';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
 import { type SlopeFrameInput, slopeFrameStart, stepSlopeFrame } from './slopeFrame';
-import { RIDER_SCALE, shownObstacles, wallTrees } from './slopeLayout';
+import { RIDER_SCALE, riderPitch, shadowUnder, shownObstacles, wallTrees } from './slopeLayout';
 import {
   createForest,
   createGround,
@@ -36,7 +38,8 @@ export function createSlopeView(
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
-  scene.add(ground, forest.foliage, forest.trunks, forest.rocks, rider.group, spray);
+  const ramps = createRamps();
+  scene.add(ground, forest.foliage, forest.trunks, forest.rocks, ramps, rider.group, spray);
   let state = slopeFrameStart(stage.stats().pixelRatio);
 
   return {
@@ -44,8 +47,10 @@ export function createSlopeView(
       const next = stepSlopeFrame(state, frame);
       state = next.state;
       const { ride } = frame;
-      rider.apply(next.pose, next.clock);
-      rider.group.position.set(ride.x, 0, -ride.z);
+      rider.apply({ ...next.pose, pitch: next.pose.pitch + riderPitch(ride) }, next.clock);
+      rider.dropShadow(shadowUnder(ride));
+      rider.group.position.set(ride.x, ride.y, -ride.z);
+      placeRamps(ramps, visibleRamps(ride.seed, ride.z));
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput));
       placeSpray(spray, next.chips);

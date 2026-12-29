@@ -60,6 +60,17 @@ describe('flow while riding', () => {
     expect(flow(paused, { type: 'resume' }).phase).toBe('riding');
   });
 
+  it('pauses in mid-air and resumes the same jump', () => {
+    const airborne = { ...riding().ride, t: 10, z: 190, y: 1.4, air: { vy: 2.5 } };
+    const paused = flow({ ...riding(), ride: airborne }, { type: 'hidden' });
+    expect(flow(paused, { type: 'tick', steer: 0, dtMs: 5000 }).ride).toEqual(airborne);
+    const resumed = flow(paused, { type: 'resume' });
+    expect(resumed.ride).toEqual(airborne);
+    const next = flow(resumed, { type: 'tick', steer: 0, dtMs: FRAME_MS }).ride;
+    expect(next.air?.vy).toBeLessThan(2.5);
+    expect(next.y).toBeGreaterThan(1.4);
+  });
+
   it('ignores hidden outside a run', () => {
     const state = title();
     expect(flow(state, { type: 'hidden' })).toBe(state);

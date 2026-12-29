@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-29):** waiting for review. Nothing is implemented. J1–J8 in §6 are open, each with a recommended answer. Phase 3 of the snowboard plan (ranking) stays paused and is not touched here.
+**Status (2026-12-29):** the orchestrator approved J1–J8 as recommended on 2026-12-29. Tasks 1 and 2 (gameplay) go ahead now, in parallel with 白銀 3D quality stage 1 (another worker). Task 3 (air poses, effects, sound) waits until quality stage 1's smoother-rider PR merges, because both change the rider. Phase 3 of the snowboard plan (ranking) stays paused and is not touched here.
 
 **Goal:** Add kickers to the 白銀 course. Riding over one launches the rider, holding a side in the air spins the board, a clean landing adds bonus metres to the score, and a landing caught mid-rotation ends the run.
 
@@ -114,6 +114,19 @@ The prototype draws the kicker body and lip as two instanced meshes; Task 1 merg
 
 The bands hold, with the instant median 112 m under its ceiling. If Task 1 lands above 1,500 m, lower `CORRIDOR_HALF` first, then `PAD_SECONDS`. Task 2 makes the bot's look-ahead run to touchdown while airborne, so a choice that would land mid-rotation counts as a crash.
 
+**Headroom on top of quality stage 1.** Stage 1 (snow-capped trees, real shadows, standard materials, sky, tracks) lands before Task 3 and sets the new baseline; its budget is the other worker's to state. What this plan adds on top, with kickers casting and receiving shadows:
+
+| | Without shadows (today) | With a shadow pass (stage 1) |
+|---|---|---|
+| Draw calls with a kicker in view | +1 | +2 (colour and shadow pass) |
+| Triangles, 2 kickers in view | +0.1k | +0.2k |
+| Textures, lights, render targets | 0 | 0 |
+| Spin, landing burst, readout | 0 calls (rider yaw, the existing 40-chip pool, one Phaser text) | same |
+
+Measured on a rough stand-in for stage 1 built in the prototype (1,024 px shadow map, standard materials, snow caps; not the other worker's design): the dense frame at 1,005 m drew 16 calls and 22.6k triangles without kickers and 20 calls and 22.8k with one, where the prototype kicker is two meshes (4 calls); Task 1 ships it as one mesh (2 calls). The stand-in already exceeds the 20k-triangle budget before kickers, because the shadow pass draws the forest a second time; that is a stage 1 sizing question, not a kicker cost.
+
+Three things this plan needs from stage 1: the shadow camera must cover a rider up to 5 m above the snow (3.0 m apex plus her height) and a kicker 30 m ahead; snow tracks must stop while `ride.air !== null`; and once real shadows exist the blob-shadow drop from Task 1 (`shadowUnder`, `dropShadow`) is deleted with the blob. With real shadows the kicker reads by its own cast shadow and its coral lip, so its body can use the ground's snow material instead of the pale blue used today.
+
 **Rollout.** 白銀 is `unreleased: true` (`src/games.ts`), so the menu shows it only with `?debug=true`. Each PR deploys on merge to `main` (`.github/workflows/deploy.yml`) and is visible only at `https://aoharu-34d5b0.web.app/?debug=true`. No extra flag. Task 1 alone is a complete state (kickers and straight jumps), so there is no half-working deploy between PRs.
 
 ## 6. Open decisions (recommended answer first)
@@ -123,7 +136,7 @@ The bands hold, with the instant median 112 m under its ceiling. If Task 1 lands
 | J1 | What starts a jump | **Riding over a kicker, automatically** | No new gesture; the thumb keeps steering up to the lip | No jump-timing skill, and no jump without a kicker. Alternative: hold both halves to crouch and release to pop, which needs two thumbs |
 | J2 | Trick input | **Hold a side in the air to spin; letting go finishes to the nearest half-turn; a hold carried over the lip does not spin** | Same input as steering, one thumb, and the bot landed 261 of 261 jumps with it | One trick axis only. Re-pressing costs about 0.15 s of airtime. Alternatives: swipes (clash with a held carve), an on-screen trick button (needs a second thumb) |
 | J3 | Trick set for v1 | **Spins only: 180, 360, 540, 720, either direction** | Small, readable from behind, needs no new pose rig | No grabs or flips. A grab would need a second input, so it is not one-handed; revisit after playtests |
-| J4 | Bad landing | **More than 30° off a half-turn ends the run** | You asked for a crash on a bad landing; the finish-to-nearest rule makes it avoidable by letting go early | Harsh for a first try. Alternative: lose the bonus and keep riding, which removes the risk that makes a 540 worth more |
+| J4 | Bad landing | **More than 30° off a half-turn ends the run** | The orchestrator's brief asked for a crash on a bad landing (the user did not specify it); the finish-to-nearest rule makes it avoidable by letting go early | Harsh for a first try. Alternative: lose the bonus and keep riding, which removes the risk that makes a 540 worth more |
 | J5 | How tricks score | **Bonus metres added to the one score (+10 / +20 / +40 / +80)** | Keeps D5's unit and the `1,240 m` board rows; at a median run about 10 kickers pass, so a 360 on each is worth about 16% of a score and a 540 on each about 33% | "Metres" stops meaning pure distance, and D6's server rule must change in Phase 3 (§4). Alternatives: a separate points score (changes D5 and the board), or unscored tricks (no reason to risk them) |
 | J6 | Where kickers go | **On the safe lane, one per 140 m block, corridor and landing pad cleared** | Always reachable and always landable | Past about 1,100 m the lane is the only gap, so some kickers cannot be avoided (a straight jump is always safe). Clearing raised the bot's median distance by 13% |
 | J7 | Obstacles while airborne | **No obstacle collisions in the air; rocks stay under the flight path, trees are cleared from it** | Flying over rocks is the visible reward for taking a kicker, and nothing is drawn passing through a tree | A kicker is a safe second. Alternative: trees still collide in the air, which punishes the 1.2 m drift the player cannot steer |
@@ -138,6 +151,7 @@ Small details decided as the recommended option (listed for review): the readout
 | `src/core/snow/lane.ts` (new) | `laneCentre`, moved out of `course.ts` so ramps and obstacles share it |
 | `src/core/snow/ramps.ts` (new) | Where kickers are, flight length, cleared zones, kicker surface height |
 | `src/core/snow/air.ts` (new) | Takeoff, the airborne substep, touchdown |
+| `src/core/snow/motion.ts` (new) | `approach` and the speed formula, shared by ground and air steps |
 | `src/core/snow/tricks.ts` (new, Task 2) | Spin stepping, landing check, bonus table, readout text |
 | `src/core/snow/ride.ts`, `course.ts`, `tuning.ts`, `bot.ts`, `flow.ts`, `screens.ts`, `spray.ts`, `riderPose.ts` | Modified |
 | `src/snow3d/ramps.ts` (new) | Kicker instanced mesh |
@@ -151,7 +165,7 @@ Small details decided as the recommended option (listed for review): the readout
 ### Task 1: Kickers and straight jumps
 
 **Files:**
-- Create: `src/core/snow/lane.ts`, `src/core/snow/ramps.ts`, `src/core/snow/air.ts`, `src/snow3d/ramps.ts`, `tools/harness/SlopeShotScene.ts`, `tools/harness/snowRides.ts`
+- Create: `src/core/snow/lane.ts`, `src/core/snow/ramps.ts`, `src/core/snow/air.ts`, `src/core/snow/motion.ts`, `src/snow3d/ramps.ts`, `tools/harness/SlopeShotScene.ts`, `tools/harness/snowRides.ts`
 - Modify: `src/core/snow/course.ts`, `ride.ts`, `tuning.ts`, `collide.ts` (unchanged API), `src/snow3d/slopeView.ts`, `slopeLayout.ts`, `rider/buildRider.ts`, `tools/harness/scenarioNames.ts`, `harness.ts`
 - Test: `src/__tests__/snowRamps.test.ts`, `snowAir.test.ts`, `snowCourse.test.ts`, `snowRide.test.ts`, `snowBot.test.ts`, `snowSlopeLayout.test.ts`, `snowFlow.test.ts`, `harnessSnowRides.test.ts`
 
@@ -162,9 +176,10 @@ Small details decided as the recommended option (listed for review): the readout
 - `speedAtZ(z: number): number`, `launchSpeed(v: number): number`, `airSeconds(v: number): number`, `landingZ(ramp: Ramp): number`
 - `clearsObstacle(ramp: Ramp, obstacle: Obstacle): boolean`, `rampHeightAt(ramp: Ramp, x: number, z: number): number`
 - `Ride` gains `y: number` and `air: Air | null` with `interface Air { vy: number }`; `initialRide` sets `y: 0, air: null`
-- `takeoff(ride: Ride, ramp: Ramp): Ride`, `airStep(ride: Ride, steer: Steer, dt: number): Ride` in `air.ts`
+- `leavesLip(ramp: Ramp, fromZ: number, x: number, z: number): boolean`, `takeoff(ride: Ride): Ride`, `airStep(ride: Ride, air: Air, dt: number): Ride` in `air.ts`; `approach` and `speedAt(seconds)` in `motion.ts`
+- `shadowUnder(ride: Ride): { drop: number; scale: number }`, `riderPitch(ride: Ride): number` in `slopeLayout.ts`; `RiderView.dropShadow(under)`
 - `createRamps(): InstancedMesh`, `placeRamps(mesh: InstancedMesh, ramps: readonly Ramp[]): void`
-- `rideAt(seed: number, script: readonly { untilMs: number; steer: Steer }[], ms: number): Ride` (harness)
+- `kickerRide(seed: number, sinceTakeoffMs: number): Ride` (harness: steers onto the first kicker and returns the ride that many ms from takeoff)
 - Harness scenarios `snow-ramp`, `snow-air`
 
 - [ ] **Step 1: Failing core tests.**
@@ -212,7 +227,7 @@ it('rides up the kicker surface: y is 0.9 * k² at fraction k of its length', ..
 - [ ] **Step 2:** `pnpm vitest run src/__tests__/snowRamps.test.ts src/__tests__/snowAir.test.ts` → FAIL (modules missing).
 - [ ] **Step 3: Implement the core.** `ramps.ts` and `air.ts` with the §3 constants in `tuning.ts`. `buildChunk` filters its obstacles with `clearsObstacle` for the ramps of chunks `index − 3 … index + 1`. `substep` delegates to `airStep` while `ride.air !== null`, otherwise runs the ground step, sets `y` from `rampHeightAt`, and calls `takeoff` when `ride.z < ramp.z ≤ z` and `|x − ramp.x| ≤ RAMP_WIDTH / 2`. In Task 1 `airStep` ignores `steer` and every touchdown is clean.
 - [ ] **Step 4:** Core tests PASS. If a bot band fails, tune `CORRIDOR_HALF` then `PAD_SECONDS` (§5) and record the new numbers in the PR.
-- [ ] **Step 5: Failing view tests.** `snowSlopeLayout.test.ts`: `chaseCamera` of a ride at `y = 2` in the air sits 1.0 m higher and aims 1.5 m higher than at `y = 0`; on the ground it is unchanged. `harnessSnowRides.test.ts`: `rideAt(SNOW_SEEDS.jumps, script, AIR_SHOT_MS).air` is not null and `rideAt(..., RAMP_SHOT_MS)` has a ramp 10–20 m ahead.
+- [ ] **Step 5: Failing view tests.** `snowSlopeLayout.test.ts`: `chaseCamera` of a ride at `y = 2` sits 1.0 m higher and aims 1.5 m higher than at `y = 0`, and is the same just before and just after the lip. `harnessSnowRides.test.ts`: `kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS).air` is not null and `kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS)` has a kicker 10–20 m ahead.
 - [ ] **Step 6: Implement the view.** `src/snow3d/ramps.ts`: one `InstancedMesh` (capacity 8) of an extruded quadratic wedge with the lip band in vertex colours. `slopeView.render` places `visibleRamps`, sets `rider.group.position.y = ride.y`, pitches the rider with the kicker slope, and keeps the blob shadow on the snow while airborne (shadow y offset `−ride.y / RIDER_SCALE`, shrinking with height). `SlopeShotScene` draws one given `Ride` with the production `createSlopeView` and HUD builders.
 - [ ] **Step 7:** `pnpm test && pnpm lint && pnpm knip && pnpm check:size && pnpm run build && pnpm check:chunks` → all green. `pnpm shots` writes `snow-ramp.png` and `snow-air.png`; existing `snow-*` shots differ only where trees were cleared (list them in the PR).
 - [ ] **Step 8:** Commit `feat(snow): kickers in the seeded course and straight jumps`. Open the PR with as-is/to-be shots of `snow-run` at the same seed, `snow-ramp`, `snow-air`, the bot table and the `?debug=true` draw numbers.
@@ -283,6 +298,9 @@ it('fits four title lines and three result lines inside the sheet', ...);
 - [ ] **Step 5:** Commit `feat(snow): air and spin poses, landing burst and jump sounds`. PR with the close-ups.
 
 ### After Task 3: device check (user, no PR)
+
+Task 3 starts only after quality stage 1's smoother-rider PR is on `main`, and is rebased onto it.
+
 
 On an iPhone in Safari at `/?debug=true`: three runs with at least one 360. Report the fps readout during a jump, whether a one-thumb 360 is comfortable, and whether the 30° landing window feels fair. Tuning follow-ups go in one small PR.
 

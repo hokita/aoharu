@@ -15,9 +15,10 @@ import { KitScene } from './KitScene';
 import { RiderScene } from './RiderScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
 import { RIDER_SHOTS } from './riderShots';
+import { SlopeShotScene } from './SlopeShotScene';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
-import { SNOW_HOLD_MS, SNOW_SCENE_DATA } from './snowScenarios';
+import { SLOPE_SHOTS, SNOW_HOLD_MS, SNOW_SCENE_DATA } from './snowScenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
@@ -49,6 +50,8 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'snow-run-ratio1': 'Snow',
   'snow-result': 'Snow',
   'snow-failed': 'Snow',
+  'snow-ramp': 'SlopeShot',
+  'snow-air': 'SlopeShot',
   'snow-rider-idle': 'Rider',
   'snow-rider-carve-right': 'Rider',
   'snow-rider-carve-left': 'Rider',
@@ -88,6 +91,7 @@ const SCENES = {
   Friends: FriendsScene,
   Snow: SnowScene,
   Rider: RiderScene,
+  SlopeShot: SlopeShotScene,
 };
 
 function startScene(game: Phaser.Game, key: string, taps: Tap[], data: object, holdMs = 0): void {
@@ -128,7 +132,8 @@ function boot(): void {
     if (scenario === null) startScene(game, 'Menu', [], {});
     else {
       const taps = SCENARIO_TAPS[scenario] ?? [];
-      const data = SNOW_SCENE_DATA[scenario] ?? RIDER_SHOTS[scenario] ?? {};
+      const data =
+        SNOW_SCENE_DATA[scenario] ?? SLOPE_SHOTS[scenario] ?? RIDER_SHOTS[scenario] ?? {};
       startScene(game, SCENE_OF[scenario], taps, data, SNOW_HOLD_MS[scenario]);
     }
   });

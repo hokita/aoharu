@@ -3,7 +3,7 @@ import type { Obstacle } from '../core/snow/course';
 import type { SnowPhase } from '../core/snow/flow';
 import type { Ride } from '../core/snow/ride';
 import { RESULT_AFTER_CRASH_MS } from '../core/snow/riderPose';
-import { HALF_WIDTH, TREE_R, VIEW_AHEAD } from '../core/snow/tuning';
+import { HALF_WIDTH, RAMP_HEIGHT, RAMP_LENGTH, TREE_R, VIEW_AHEAD } from '../core/snow/tuning';
 import { add, lerp, type Vec3 } from '../core/snow/vec';
 
 export interface CameraView {
@@ -18,6 +18,10 @@ const CHASE_FOV = 55;
 const CAMERA_HEIGHT = 5.6;
 const CAMERA_BACK = 8.2;
 const LOOK_AHEAD = 11;
+const CAMERA_RISE = 0.5;
+const AIM_RISE = 0.75;
+const SHADOW_SHRINK_PER_METRE = 0.25;
+const LIP_PITCH = Math.atan((2 * RAMP_HEIGHT) / RAMP_LENGTH);
 const PORTRAIT_FOV = 40;
 const PORTRAIT_EYE: Vec3 = [4.6, 1.7, 5.0];
 const PORTRAIT_AIM: Vec3 = [-0.3, 0.35, -0.3];
@@ -28,8 +32,8 @@ const WALL_ROWS: readonly number[] = [HALF_WIDTH + 0.9, HALF_WIDTH + 2.4];
 
 export function chaseCamera(ride: Ride): CameraView {
   return {
-    position: [ride.x, CAMERA_HEIGHT, -ride.z + CAMERA_BACK],
-    target: [ride.x, 0, -ride.z - LOOK_AHEAD],
+    position: [ride.x, CAMERA_HEIGHT + ride.y * CAMERA_RISE, -ride.z + CAMERA_BACK],
+    target: [ride.x, ride.y * AIM_RISE, -ride.z - LOOK_AHEAD],
     fov: CHASE_FOV,
   };
 }
@@ -118,4 +122,15 @@ export function shakeView(view: CameraView, crashMs: number | null, still: boole
   const offset = crashShake(crashMs, still);
   if (offset.every((v) => v === 0)) return view;
   return { ...view, position: add(view.position, offset), target: add(view.target, offset) };
+}
+
+export function shadowUnder(ride: Ride): { drop: number; scale: number } {
+  if (ride.air === null) return { drop: 0, scale: 1 };
+  const drop = ride.y / RIDER_SCALE;
+  return { drop, scale: 1 / (1 + drop * SHADOW_SHRINK_PER_METRE) };
+}
+
+export function riderPitch(ride: Ride): number {
+  if (ride.air === null) return Math.atan((2 * Math.sqrt(ride.y * RAMP_HEIGHT)) / RAMP_LENGTH);
+  return Math.max(-LIP_PITCH, Math.min(LIP_PITCH, Math.atan2(ride.air.vy, ride.v)));
 }
