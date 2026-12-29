@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { WIDTH } from '../gameConfig';
-import { afterText } from '../ui/life/badgeStrip';
 import { type Badge, familyBadges } from '../ui/life/badges';
 import { fitStatusName, paintStatusRow, statusRows } from '../ui/life/panels/status';
 import { TYPE } from '../ui/typeScale';
@@ -34,16 +33,16 @@ describe('statusRows', () => {
     expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら']);
   });
 
-  it('draws the family badges beside the name, not inside it', () => {
+  it('draws the family badges apart from the name, naming the partner', () => {
     const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
-    const dating = { ...player('ひろ'), partner: 'dating' as const };
+    const dating = { ...player('ひろ'), partner: 'dating' as const, partnerName: 'なぎさ' };
 
     const rows = statusRows(stateOf(dating, married), seated, 1);
 
     expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら（あなた）']);
     expect(rows.map((row) => row.badges)).toEqual([
-      familyBadges('dating', 0),
-      familyBadges('married', 2),
+      familyBadges('dating', 0, 'なぎさ'),
+      familyBadges('married', 2, null),
     ]);
   });
 
@@ -97,11 +96,21 @@ function rowObjects() {
   return {
     pawn: fakePawn(),
     name,
-    job: fakeText(),
+    job: Object.assign(fakeText(), {
+      y: 0,
+      setY(y: number) {
+        this.y = y;
+        return this;
+      },
+    }),
     lines: [fakeText(), fakeText()],
     badges: fakeBadges(),
+    slots: { family: FAMILY_Y, job: JOB_Y },
   };
 }
+
+const FAMILY_Y = 294;
+const JOB_Y = 316;
 
 const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
 
@@ -146,20 +155,17 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
-  it('sets the family badges right after the name', () => {
+  it('starts the family badges at the left edge of the name', () => {
     const objects = rowObjects();
+    objects.name.x = 72;
     const [view] = statusRows(stateOf(married), seated, null);
 
     paintStatusRow(objects, view);
 
-    expect(objects.badges).toMatchObject({
-      shown: view.badges,
-      x: afterText(objects.name.x, NAME_WIDTH),
-      visible: true,
-    });
+    expect(objects.badges).toMatchObject({ shown: view.badges, x: 72, visible: true });
   });
 
-  it('keeps the badges of the longest name, marked as yours and on turn, inside the sheet', () => {
+  it('gives a long name the whole line even when the player has a family', () => {
     const objects = rowObjects();
     let fontSize: number = TYPE.label;
     const name = Object.assign(fakeText(), {
@@ -171,13 +177,33 @@ describe('paintStatusRow', () => {
       },
     });
     Object.defineProperty(name, 'width', { get: () => name.text.length * fontSize });
-    const longest = { ...married, name: 'Ｗ'.repeat(10) };
+    const longest = { ...married, name: 'Ｗ'.repeat(12) };
     const [view] = statusRows(stateOf(longest), seated, 0);
 
     paintStatusRow({ ...objects, name }, view);
 
-    expect(name.text.endsWith('（あなた）')).toBe(true);
-    expect(objects.badges.x + STRIP_WIDTH).toBeLessThanOrEqual(WIDTH - 24);
+    expect(name.text).toBe(`▶ ${'Ｗ'.repeat(12)}（あなた）`);
+    expect(name.width).toBeLessThanOrEqual(WIDTH - 24 - 72);
+  });
+
+  it('draws the job on its own line under the family line', () => {
+    const objects = rowObjects();
+
+    paintStatusRow(objects, statusRows(stateOf({ ...married, job: 'doctor' }), seated, null)[0]);
+
+    expect(objects.job).toMatchObject({ text: '医者', y: JOB_Y, visible: true });
+  });
+
+  it('moves the job up into the family line when there is no family to draw', () => {
+    const objects = rowObjects();
+    paintStatusRow(objects, statusRows(stateOf({ ...married, job: 'doctor' }), seated, null)[0]);
+
+    paintStatusRow(
+      objects,
+      statusRows(stateOf({ ...player('ひろ'), job: 'doctor' }), seated, null)[0],
+    );
+
+    expect(objects.job).toMatchObject({ text: '医者', y: FAMILY_Y, visible: true });
   });
 
   it('hides the badges of a name that has none', () => {

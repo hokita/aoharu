@@ -163,10 +163,10 @@ function holdingCards(): Room {
 }
 
 const FAMILIES = [
-  { partner: 'married', children: 2 },
-  { partner: 'dating', children: 0 },
-  { partner: 'married', children: 0 },
-  { partner: 'none', children: 0 },
+  { partner: 'married', partnerName: 'ひなた', children: 2, job: 'doctor' },
+  { partner: 'dating', partnerName: 'なぎさ', children: 0 },
+  { partner: 'married', partnerName: 'そら', children: 0 },
+  { partner: 'none', partnerName: null, children: 0, job: 'artist' },
 ] as const;
 
 function withFamilies(): Room {

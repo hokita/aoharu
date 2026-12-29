@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-29):** approved by the user on 2026-12-29 with the recommended option for every decision, D1–D9 (§5). The request was "Life game girlfriend random name feature, plan." D1 (gender-neutral names, keeping 恋人) was chosen over the literal "girlfriend". PR 1 (Tasks 1–3) is in progress. PRs 2 and 3 follow, one at a time.
+**Status (2026-12-29):** approved by the user on 2026-12-29 with the recommended option for every decision, D1–D9 (§5). The request was "Life game girlfriend random name feature, plan." D1 (gender-neutral names, keeping 恋人) was chosen over the literal "girlfriend". Done with PR 3: PR 1 (Tasks 1–3) merged as #163 `febecd2`, PR 2 (Task 4) as #165 `ec0a9dd`, and PR 3 (Task 5) is #168, the last task. Two layouts differ from the task text, and each PR lists why under Decisions:
+- **Task 4:** the stat grid moves down 4 and the label up 4 for every event, instead of the stat row moving 28 only when a line shows.
+- **Task 5:** the family line sits under the stats with the job below it. A row with no family line draws the job in its place.
 
 **Goal:** When a player in 人生ゲーム gets a partner, the server gives that partner a random given name. Every player in the room sees the name on the romance events (start, dates, break-up, wedding, baby), on the status sheet and on the result sheet.
 

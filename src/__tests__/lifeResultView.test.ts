@@ -45,6 +45,14 @@ describe('resultLines', () => {
     expect(textures.slice(0, 2)).toEqual(['life-icon-ring', 'life-icon-baby']);
     expect(textures).toContain(AWARD_ICONS.money);
   });
+
+  it('names the partner on the partner badge', () => {
+    const dating = { ...rich('さくら', 900), partner: 'dating' as const, partnerName: 'みずき' };
+
+    const [first] = resultLines(stateOf(dating, rich('ひろ', 100)), null, seatOf);
+
+    expect(first.entry.badges[0].label).toBe('みずき');
+  });
 });
 
 describe('resultLines with a tie', () => {
