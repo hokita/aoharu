@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { playSfx, setHiss, stopSfx, unlockAudio } from '../audio/player';
+import { carveHiss, snowCues } from '../audio/snowSfx';
 import { loadBest, saveBest } from '../core/highScore';
 import { visibleChunks } from '../core/snow/course';
 import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
@@ -60,6 +62,7 @@ export class SnowScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       touches.release();
+      stopSfx();
       document.removeEventListener('visibilitychange', onVisibility);
       this.view?.dispose();
       this.view = null;
@@ -74,6 +77,7 @@ export class SnowScene extends Phaser.Scene {
       this.dispatch({ type: 'tick', steer, dtMs: delta });
       this.hud.setText(formatMetres(scoreOf(this.state.ride)));
     }
+    setHiss(carveHiss(this.state.phase === 'riding', this.state.ride.vx));
     if (this.state.phase === 'failed') return;
     const { phase, ride } = this.state;
     this.view?.render(
@@ -109,9 +113,10 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private dispatch(event: SnowEvent): void {
-    const before = this.state.phase;
+    const before = this.state;
     this.state = flow(this.state, event);
-    if (this.state.phase === before) return;
+    if (this.state.phase === before.phase) return;
+    for (const cue of snowCues(before, this.state)) playSfx(cue);
     if (this.state.phase === 'result') saveBest(SNOW_KEY, this.state.score);
     this.showScreen();
   }
@@ -135,6 +140,7 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private start(): void {
+    unlockAudio();
     this.hud.setText(formatMetres(0));
     this.dispatch({ type: 'start', seed: this.seed ?? Math.floor(Math.random() * SEED_RANGE) });
   }
