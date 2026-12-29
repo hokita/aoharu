@@ -9,7 +9,7 @@ const airborne = (y: number, vy: number): Ride => ({
   ...grounded,
   v: 12,
   y,
-  air: { vy, spin: 0, armed: true },
+  air: { vy, spin: 0, armed: true, launched: true },
 });
 
 describe('chaseCamera in a jump', () => {
@@ -47,7 +47,9 @@ describe('shadowUnder', () => {
 describe('riderYaw', () => {
   it('turns the rider with the spin and faces downhill on the ground', () => {
     expect(riderYaw(grounded)).toBe(0);
-    expect(riderYaw({ ...airborne(1, 0), air: { vy: 0, spin: -2, armed: true } })).toBe(-2);
+    expect(
+      riderYaw({ ...airborne(1, 0), air: { vy: 0, spin: -2, armed: true, launched: true } }),
+    ).toBe(-2);
   });
 });
 

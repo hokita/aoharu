@@ -8,6 +8,7 @@ export interface Air {
   vy: number;
   spin: number;
   armed: boolean;
+  launched: boolean;
 }
 
 type Steer = -1 | 0 | 1;
@@ -30,11 +31,11 @@ export function leavesLip(ramp: Ramp, fromZ: number, x: number, z: number): bool
 }
 
 export function takeoff<R extends Flying>(ride: R, steer: Steer): R {
-  return { ...ride, air: { vy: launchSpeed(ride.v), spin: 0, armed: steer === 0 } };
+  return { ...ride, air: { vy: launchSpeed(ride.v), spin: 0, armed: steer === 0, launched: true } };
 }
 
-export function dropOff<R extends Flying>(ride: R, steer: Steer): R {
-  return { ...ride, air: { vy: 0, spin: 0, armed: steer === 0 } };
+export function dropOff<R extends Flying>(ride: R): R {
+  return { ...ride, air: { vy: 0, spin: 0, armed: false, launched: false } };
 }
 
 function touchdown<R extends Flying>(ride: R, spin: number): R {

@@ -24,6 +24,7 @@ const ROUNDING_SLACK = 1e-9;
 const nearestHalfTurn = (spin: number) => Math.round(spin / HALF_TURN) * HALF_TURN;
 
 export function stepSpin(air: Air, steer: -1 | 0 | 1, dt: number): Air {
+  if (!air.launched) return air;
   if (!air.armed) return steer === 0 ? { ...air, armed: true } : air;
   if (steer !== 0) return { ...air, spin: air.spin - steer * SPIN_RATE * dt };
   return { ...air, spin: approach(air.spin, nearestHalfTurn(air.spin), SPIN_RATE * dt) };

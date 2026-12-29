@@ -66,7 +66,7 @@ describe('flow while riding', () => {
       t: 10,
       z: 190,
       y: 1.4,
-      air: { vy: 2.5, spin: 1, armed: true },
+      air: { vy: 2.5, spin: 1, armed: true, launched: true },
     };
     const paused = flow({ ...riding(), ride: airborne }, { type: 'hidden' });
     expect(flow(paused, { type: 'tick', steer: 0, dtMs: 5000 }).ride).toEqual(airborne);

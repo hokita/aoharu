@@ -69,7 +69,7 @@ function groundStep(ride: Ride, steer: Steer, dt: number): Ride {
     return takeoff({ ...moved, y: Math.min(RAMP_HEIGHT, climbed) }, steer);
   }
   const surface = ramp === null ? 0 : rampHeightAt(ramp, x, z);
-  if (surface < ride.y) return dropOff(moved, steer);
+  if (surface < ride.y) return dropOff(moved);
   return { ...moved, y: Math.min(surface, climbed), crashed: crashes(ride.seed, x, z) };
 }
 

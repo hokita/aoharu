@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Air } from '../core/snow/air';
 import { steerFrom } from '../core/snow/flow';
-import { type Ramp, rampAt } from '../core/snow/ramps';
+import { type Ramp, rampAt, rampHeightAt } from '../core/snow/ramps';
 import {
   distanceOf,
   initialRide,
@@ -19,11 +19,18 @@ import {
   trickBonus,
   trickReadout,
 } from '../core/snow/tricks';
-import { LAND_TOLERANCE, SPIN_RATE, STEP_MS, TRICK_BONUS } from '../core/snow/tuning';
+import {
+  CARVE_SPEED,
+  LAND_TOLERANCE,
+  RAMP_WIDTH,
+  SPIN_RATE,
+  STEP_MS,
+  TRICK_BONUS,
+} from '../core/snow/tuning';
 
 const DT = STEP_MS / 1000;
 const deg = (degrees: number) => (degrees * Math.PI) / 180;
-const armed = (spin = 0): Air => ({ vy: 0, spin, armed: true });
+const armed = (spin = 0): Air => ({ vy: 0, spin, armed: true, launched: true });
 
 function hold(air: Air, steer: Steer, seconds: number): Air {
   let next = air;
@@ -45,7 +52,7 @@ const aboutToLand = (spin: number): Ride => ({
   ...beforeLip,
   z: ramp.z + 8,
   y: 0.02,
-  air: { vy: -5, spin, armed: true },
+  air: { vy: -5, spin, armed: true, launched: true },
 });
 
 describe('stepSpin', () => {
@@ -56,12 +63,12 @@ describe('stepSpin', () => {
   });
 
   it('does not spin on a hold carried over the lip', () => {
-    const carried: Air = { vy: 0, spin: 0, armed: false };
+    const carried: Air = { vy: 0, spin: 0, armed: false, launched: true };
     expect(hold(carried, 1, 0.3)).toEqual(carried);
   });
 
   it('arms on the first released step, then spins', () => {
-    const released = stepSpin({ vy: 0, spin: 0, armed: false }, 0, DT);
+    const released = stepSpin({ vy: 0, spin: 0, armed: false, launched: true }, 0, DT);
     expect(released).toMatchObject({ spin: 0, armed: true });
     expect(stepSpin(released, 1, DT).spin).toBeCloseTo(-SPIN_RATE * DT);
   });
@@ -80,7 +87,7 @@ describe('stepSpin', () => {
   });
 
   it('leaves the vertical speed alone', () => {
-    expect(stepSpin({ vy: 3.5, spin: 0, armed: true }, 1, DT).vy).toBe(3.5);
+    expect(stepSpin({ vy: 3.5, spin: 0, armed: true, launched: true }, 1, DT).vy).toBe(3.5);
   });
 });
 
@@ -142,6 +149,27 @@ describe('a jump with a spin', () => {
     const landed = stepRide(aboutToLand(deg(-175)), 1, STEP_MS);
     expect(landed).toMatchObject({ crashed: false, bonus: 10 });
     expect(stepRide(landed, 1, STEP_MS).vx).toBeGreaterThan(0);
+  });
+
+  it('never spins in a fall off the side of the kicker, whatever is pressed', () => {
+    const z = ramp.z - 0.8;
+    const start = {
+      ...beforeLip,
+      x: ramp.x + RAMP_WIDTH / 2 - 0.05,
+      vx: CARVE_SPEED,
+      z,
+      y: rampHeightAt(ramp, ramp.x, z),
+    };
+    let ride = stepRide(start, 0, STEP_MS);
+    expect(ride.air).not.toBeNull();
+    const presses: Steer[] = [0, 0, -1, -1, -1, -1, -1, -1];
+    for (const steer of presses) {
+      if (ride.air === null) break;
+      expect(ride.air.spin).toBe(0);
+      ride = stepRide(ride, steer, STEP_MS);
+    }
+    while (ride.air !== null) ride = stepRide(ride, -1, STEP_MS);
+    expect(ride).toMatchObject({ crashed: false, bonus: 0 });
   });
 
   it('adds the bonus to the score and leaves the distance alone', () => {
