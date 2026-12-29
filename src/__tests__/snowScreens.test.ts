@@ -23,7 +23,12 @@ describe('screenFor', () => {
   it('shows the title with the best distance', () => {
     expect(screenFor(loaded(1580))).toEqual({
       heading: '白銀',
-      lines: ['山をくだれ、どこまでも', '画面の左右をおして まがる', 'ベスト 1,580 m'],
+      lines: [
+        '山をくだれ、どこまでも',
+        '画面の左右をおして まがる',
+        'ジャンプ中は おして スピン',
+        'ベスト 1,580 m',
+      ],
       primary: { label: 'すべる', action: 'start' },
       back: true,
     });
@@ -33,6 +38,7 @@ describe('screenFor', () => {
     expect(screenFor(loaded(null))?.lines).toEqual([
       '山をくだれ、どこまでも',
       '画面の左右をおして まがる',
+      'ジャンプ中は おして スピン',
     ]);
   });
 
@@ -48,6 +54,30 @@ describe('screenFor', () => {
       text: { label: 'メニューへ', action: 'menu' },
       back: false,
     });
+  });
+
+  it('breaks the score into distance and tricks when tricks paid', () => {
+    const state = result(434, 1580, false);
+    const withTricks = { ...state, ride: { ...state.ride, z: 414.9, bonus: 20 } };
+    expect(screenFor(withTricks)?.lines).toEqual([
+      'きょり 414 m ＋ トリック 20 m',
+      'ベスト 1,580 m',
+    ]);
+    expect(screenFor(state)?.lines).toEqual(['ベスト 1,580 m']);
+  });
+
+  it('names a landing caught mid-spin as the cause, above the breakdown and best', () => {
+    const state = result(434, 1580, false);
+    const missed = { ...state, ride: { ...state.ride, z: 414.9, bonus: 20, missed: 1.75 } };
+    expect(screenFor(missed)?.lines).toEqual([
+      'スピンの とちゅうで ちゃくち',
+      'きょり 414 m ＋ トリック 20 m',
+      'ベスト 1,580 m',
+    ]);
+  });
+
+  it('has every glyph the trick readout and breakdown use', () => {
+    for (const glyph of '360 +20 m＋きょりトリック') expect(SNOW_GLYPHS).toContain(glyph);
   });
 
   it('celebrates a new best', () => {

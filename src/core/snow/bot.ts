@@ -1,4 +1,4 @@
-import { initialRide, type Ride, type Steer, scoreOf, stepRide } from './ride';
+import { distanceOf, initialRide, type Ride, type Steer, stepRide } from './ride';
 import { STEP_MS } from './tuning';
 
 const BOT_DECIDE_MS = 250;
@@ -8,9 +8,10 @@ const MAX_RUN_MS = 10 * 60 * 1000;
 const CHOICES: readonly Steer[] = [0, -1, 1];
 
 export interface BotRun {
-  metres: number;
+  distance: number;
   seconds: number;
   crashed: boolean;
+  badLanding: boolean;
 }
 
 const HORIZON_STEPS = Math.round(BOT_HORIZON_MS / STEP_MS);
@@ -43,10 +44,13 @@ export function botRun(seed: number, reactionMs = BOT_REACTION_MS): BotRun {
   const pending: { at: number; steer: Steer }[] = [];
   let ride = initialRide(seed);
   let steer: Steer = 0;
+  let badLanding = false;
   for (let step = 0; step * STEP_MS < MAX_RUN_MS && !ride.crashed; step++) {
     if (step % decideEvery === 0) pending.push({ at: step + lag, steer: botSteer(ride) });
     while (pending.length > 0 && pending[0].at <= step) steer = pending.shift()?.steer ?? steer;
+    const wasFlying = ride.air !== null;
     ride = stepRide(ride, steer, STEP_MS);
+    badLanding = wasFlying && ride.air === null && ride.crashed;
   }
-  return { metres: scoreOf(ride), seconds: ride.t, crashed: ride.crashed };
+  return { distance: distanceOf(ride), seconds: ride.t, crashed: ride.crashed, badLanding };
 }

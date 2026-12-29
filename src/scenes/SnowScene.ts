@@ -7,10 +7,12 @@ import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../
 import { formatMetres } from '../core/snow/metres';
 import { scoreOf } from '../core/snow/ride';
 import { type ScreenAction, screenFor } from '../core/snow/screens';
+import { type TrickReadout, trickReadout } from '../core/snow/tricks';
 import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
-import { addDebugHud, addDistanceHud } from '../ui/snowHud';
+import { addDebugHud, addDistanceHud, addTrickHud } from '../ui/snowHud';
+import { trickHudPainter } from '../ui/snowHudLook';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
 import { blockTouchSelection } from '../ui/touchSelection';
 import { bindSnowKeys } from './snowKeys';
@@ -33,6 +35,7 @@ export class SnowScene extends Phaser.Scene {
   private view: SlopeView | null = null;
   private sheet: SnowSheet | null = null;
   private hud!: Phaser.GameObjects.Text;
+  private showTrick!: (readout: TrickReadout | null) => void;
   private touchPoints: () => { x: number }[] = () => [];
   private heldKeys: () => { left: boolean; right: boolean } = () => ({ left: false, right: false });
   private seed: number | undefined;
@@ -60,6 +63,7 @@ export class SnowScene extends Phaser.Scene {
     this.view = null;
     this.sheet = null;
     this.hud = addDistanceHud(this);
+    this.showTrick = trickHudPainter(addTrickHud(this));
     this.fps = FPS_START;
     this.debugHud = null;
     const touches = trackTouches(this.game.canvas, (pageX) => this.scale.transformX(pageX));
@@ -89,6 +93,7 @@ export class SnowScene extends Phaser.Scene {
       this.dispatch({ type: 'tick', steer, dtMs: delta });
       this.hud.setText(formatMetres(scoreOf(this.state.ride)));
     }
+    this.showTrick(this.state.phase === 'riding' ? trickReadout(this.state.ride) : null);
     this.audio.frame(this.state);
     if (this.state.phase === 'failed') return;
     const { phase, ride } = this.state;

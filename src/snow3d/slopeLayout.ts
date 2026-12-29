@@ -130,6 +130,12 @@ export function shadowUnder(ride: Ride): { drop: number; scale: number } {
   return { drop, scale: 1 / (1 + drop * SHADOW_SHRINK_PER_METRE) };
 }
 
+export function riderYaw(input: ViewInput): number {
+  const { ride } = input;
+  if (ride.air !== null) return ride.air.spin;
+  return ride.missed !== null && chasing(input) ? ride.missed : 0;
+}
+
 export function riderPitch(ride: Ride): number {
   if (ride.air === null) return Math.atan((2 * Math.sqrt(ride.y * RAMP_HEIGHT)) / RAMP_LENGTH);
   return Math.max(-LIP_PITCH, Math.min(LIP_PITCH, Math.atan2(ride.air.vy, ride.v)));

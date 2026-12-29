@@ -11,7 +11,14 @@ import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
 import { RIDER_PALETTE } from './rider/parts';
 import { type SlopeFrameInput, slopeFrameStart, stepSlopeFrame } from './slopeFrame';
-import { RIDER_SCALE, riderPitch, shadowUnder, shownObstacles, wallTrees } from './slopeLayout';
+import {
+  RIDER_SCALE,
+  riderPitch,
+  riderYaw,
+  shadowUnder,
+  shownObstacles,
+  wallTrees,
+} from './slopeLayout';
 import {
   createForest,
   createGround,
@@ -64,7 +71,14 @@ export function createSlopeView(
       const next = stepSlopeFrame(state, frame);
       state = next.state;
       const { ride } = frame;
-      rider.apply({ ...next.pose, pitch: next.pose.pitch + riderPitch(ride) }, next.clock);
+      rider.apply(
+        {
+          ...next.pose,
+          pitch: next.pose.pitch + riderPitch(ride),
+          yaw: next.pose.yaw + riderYaw(next.viewInput),
+        },
+        next.clock,
+      );
       rider.dropShadow(shadowUnder(ride));
       rider.group.position.set(ride.x, ride.y, -ride.z);
       placeRamps(ramps, visibleRamps(ride.seed, ride.z));

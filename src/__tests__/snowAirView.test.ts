@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { initialRide, type Ride } from '../core/snow/ride';
 import { RAMP_HEIGHT, RAMP_LENGTH } from '../core/snow/tuning';
-import { chaseCamera, RIDER_SCALE, riderPitch, shadowUnder } from '../snow3d/slopeLayout';
+import { chaseCamera, RIDER_SCALE, riderPitch, riderYaw, shadowUnder } from '../snow3d/slopeLayout';
 
 const grounded: Ride = { ...initialRide(1), x: 1, z: 300 };
-const airborne = (y: number, vy: number): Ride => ({ ...grounded, v: 12, y, air: { vy } });
+const airborne = (y: number, vy: number): Ride => ({
+  ...grounded,
+  v: 12,
+  y,
+  air: { vy, spin: 0, armed: true, launched: true },
+});
 
 describe('chaseCamera in a jump', () => {
   it('rises half the rider height and aims three quarters of it higher', () => {
@@ -36,6 +41,25 @@ describe('shadowUnder', () => {
     expect(high.drop).toBeCloseTo(2.6 / RIDER_SCALE);
     expect(high.scale).toBeLessThan(low.scale);
     expect(high.scale).toBeGreaterThan(0.5);
+  });
+});
+
+describe('riderYaw', () => {
+  const missed: Ride = { ...grounded, crashed: true, missed: 1.75 };
+
+  it('keeps the board at the angle of a missed landing through the crash tumble', () => {
+    expect(riderYaw({ phase: 'riding', ride: missed, crashMs: 0 })).toBe(1.75);
+    expect(riderYaw({ phase: 'result', ride: missed, crashMs: 1399 })).toBe(1.75);
+  });
+
+  it('faces the camera in the result portrait after a missed landing', () => {
+    expect(riderYaw({ phase: 'result', ride: missed, crashMs: 1400 })).toBe(0);
+  });
+
+  it('turns the rider with the spin and faces downhill on the ground', () => {
+    expect(riderYaw({ phase: 'riding', ride: grounded, crashMs: null })).toBe(0);
+    const spinning = { ...airborne(1, 0), air: { vy: 0, spin: -2, armed: true, launched: true } };
+    expect(riderYaw({ phase: 'riding', ride: spinning, crashMs: null })).toBe(-2);
   });
 });
 

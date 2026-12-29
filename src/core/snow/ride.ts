@@ -3,6 +3,7 @@ import { hitsObstacle, offCourse } from './collide';
 import { chunkAt, chunkIndexAt } from './course';
 import { approach, speedAt } from './motion';
 import { rampAt, rampHeightAt } from './ramps';
+import type { Landing } from './tricks';
 import {
   CARVE_ACCEL,
   CARVE_RELEASE,
@@ -28,10 +29,26 @@ export interface Ride {
   seed: number;
   y: number;
   air: Air | null;
+  bonus: number;
+  landed: Landing | null;
+  missed: number | null;
 }
 
 export function initialRide(seed: number): Ride {
-  return { t: 0, x: 0, vx: 0, z: 0, v: START_SPEED, crashed: false, seed, y: 0, air: null };
+  return {
+    t: 0,
+    x: 0,
+    vx: 0,
+    z: 0,
+    v: START_SPEED,
+    crashed: false,
+    seed,
+    y: 0,
+    air: null,
+    bonus: 0,
+    landed: null,
+    missed: null,
+  };
 }
 
 function crashes(seed: number, x: number, z: number): boolean {
@@ -51,21 +68,21 @@ function groundStep(ride: Ride, steer: Steer, dt: number): Ride {
   const ramp = rampAt(ride.seed, chunkIndexAt(z));
   const climbed = ride.y + RAMP_CLIMB_PER_SPEED * v * dt;
   if (ramp !== null && leavesLip(ramp, ride.z, x, z)) {
-    return takeoff({ ...moved, y: Math.min(RAMP_HEIGHT, climbed) });
+    return takeoff({ ...moved, y: Math.min(RAMP_HEIGHT, climbed) }, steer);
   }
   const surface = ramp === null ? 0 : rampHeightAt(ramp, x, z);
   if (surface < ride.y) return dropOff(moved);
   return { ...moved, y: Math.min(surface, climbed), crashed: crashes(ride.seed, x, z) };
 }
 
-function flightStep(ride: Ride, air: Air, dt: number): Ride {
-  const next = airStep(ride, air, dt);
+function flightStep(ride: Ride, air: Air, steer: Steer, dt: number): Ride {
+  const next = airStep(ride, air, steer, dt);
   if (next.air !== null || next.crashed) return next;
   return { ...next, crashed: crashes(next.seed, next.x, next.z) };
 }
 
 function substep(ride: Ride, steer: Steer, dt: number): Ride {
-  return ride.air === null ? groundStep(ride, steer, dt) : flightStep(ride, ride.air, dt);
+  return ride.air === null ? groundStep(ride, steer, dt) : flightStep(ride, ride.air, steer, dt);
 }
 
 export function stepRide(ride: Ride, steer: Steer, dtMs: number): Ride {
@@ -79,6 +96,10 @@ export function stepRide(ride: Ride, steer: Steer, dtMs: number): Ride {
   return next;
 }
 
-export function scoreOf(ride: Ride): number {
+export function distanceOf(ride: Ride): number {
   return Math.floor(ride.z);
+}
+
+export function scoreOf(ride: Ride): number {
+  return distanceOf(ride) + ride.bonus;
 }

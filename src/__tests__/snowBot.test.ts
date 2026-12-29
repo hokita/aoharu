@@ -39,7 +39,7 @@ describe('botRun', () => {
   it('ends a run with a crash and a distance', () => {
     const run = botRun(3);
     expect(run.crashed).toBe(true);
-    expect(run.metres).toBeGreaterThan(0);
+    expect(run.distance).toBeGreaterThan(0);
     expect(run.seconds).toBeGreaterThan(0);
   });
 
@@ -47,7 +47,7 @@ describe('botRun', () => {
     'keeps the instant bot between 600 and 1,500 m at the median over seeds 1-50, none under 40 s',
     () => {
       const runs = SEEDS.map((seed) => botRun(seed, 0));
-      const m = median(runs.map((run) => run.metres));
+      const m = median(runs.map((run) => run.distance));
       expect(m).toBeGreaterThanOrEqual(600);
       expect(m).toBeLessThanOrEqual(1500);
       expect(Math.min(...runs.map((run) => run.seconds))).toBeGreaterThanOrEqual(40);
@@ -67,9 +67,20 @@ describe('botRun', () => {
     FIFTY_RUNS_MS,
   );
 
+  it(
+    'never ends a run on a landing caught mid-rotation over seeds 1-50',
+    () => {
+      for (const reactionMs of [0, 200]) {
+        const badLandings = SEEDS.filter((seed) => botRun(seed, reactionMs).badLanding);
+        expect(badLandings).toEqual([]);
+      }
+    },
+    FIFTY_RUNS_MS * 2,
+  );
+
   it('reacts later with a delay, so the same seed can end differently', () => {
     const differs = SEEDS.slice(0, 10).some(
-      (seed) => botRun(seed, 0).metres !== botRun(seed, 200).metres,
+      (seed) => botRun(seed, 0).distance !== botRun(seed, 200).distance,
     );
     expect(differs).toBe(true);
   });

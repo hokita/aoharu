@@ -1,5 +1,6 @@
 import type { SnowFlow } from './flow';
 import { formatMetres } from './metres';
+import { distanceOf, type Ride } from './ride';
 
 export type ScreenAction = 'start' | 'resume' | 'reload' | 'menu';
 
@@ -20,6 +21,11 @@ const COPY = {
   title: '白銀',
   tagline: '山をくだれ、どこまでも',
   hint: '画面の左右をおして まがる',
+  spinHint: 'ジャンプ中は おして スピン',
+  distance: 'きょり',
+  tricks: 'トリック',
+  missed: 'スピンの とちゅうで ちゃくち',
+  plus: '＋',
   best: 'ベスト',
   start: 'すべる',
   rode: 'すべった',
@@ -36,7 +42,7 @@ const COPY = {
 } as const;
 
 export const BACK_LABEL = COPY.back;
-export const SNOW_GLYPHS = `${Object.values(COPY).join('')}0123456789, m`;
+export const SNOW_GLYPHS = `${Object.values(COPY).join('')}0123456789, m+`;
 
 const bestLine = (best: number) => `${COPY.best} ${formatMetres(best)}`;
 
@@ -44,17 +50,27 @@ function titleScreen(state: SnowFlow): Screen {
   const best = state.best === null ? [] : [bestLine(state.best)];
   return {
     heading: COPY.title,
-    lines: [COPY.tagline, COPY.hint, ...best],
+    lines: [COPY.tagline, COPY.hint, COPY.spinHint, ...best],
     primary: { label: COPY.start, action: 'start' },
     back: true,
   };
+}
+
+function breakdown(ride: Ride): string[] {
+  if (ride.bonus === 0) return [];
+  const distance = `${COPY.distance} ${formatMetres(distanceOf(ride))}`;
+  return [`${distance} ${COPY.plus} ${COPY.tricks} ${formatMetres(ride.bonus)}`];
+}
+
+function cause(ride: Ride): string[] {
+  return ride.missed === null ? [] : [COPY.missed];
 }
 
 function resultScreen(state: SnowFlow): Screen {
   const best = state.newBest || state.best === null ? COPY.newBest : bestLine(state.best);
   return {
     heading: `${formatMetres(state.score)} ${COPY.rode}`,
-    lines: [best],
+    lines: [...cause(state.ride), ...breakdown(state.ride), best],
     primary: { label: COPY.again, action: 'start' },
     text: { label: COPY.toMenu, action: 'menu' },
     back: false,
