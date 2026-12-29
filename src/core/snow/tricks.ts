@@ -51,8 +51,8 @@ export function trickReadout(ride: {
 }): TrickReadout | null {
   if (ride.air !== null) {
     const turns = halfTurns(ride.air.spin);
-    if (turns === 0) return null;
-    return { text: degrees(turns), tone: landsClean(ride.air.spin) ? 'safe' : 'turning' };
+    if (!landsClean(ride.air.spin)) return { text: degrees(Math.max(turns, 1)), tone: 'turning' };
+    return turns === 0 ? null : { text: degrees(turns), tone: 'safe' };
   }
   const { landed } = ride;
   if (landed === null || landed.turns === 0 || ride.t - landed.t >= READOUT_SECONDS) return null;

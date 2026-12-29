@@ -191,10 +191,20 @@ describe('a jump with a spin', () => {
 describe('trickReadout', () => {
   const flying = (spin: number): Ride => ({ ...aboutToLand(spin), y: 1.5 });
 
-  it('shows nothing on the ground or in a straight jump', () => {
+  it('shows nothing on the ground or while a landing would still be straight', () => {
     expect(trickReadout(beforeLip)).toBeNull();
     expect(trickReadout(flying(0))).toBeNull();
-    expect(trickReadout(flying(deg(60)))).toBeNull();
+    expect(trickReadout(flying(deg(29)))).toBeNull();
+    expect(trickReadout(flying(deg(-29)))).toBeNull();
+  });
+
+  it('warns from 30 degrees, where a landing would already crash, naming the 180 ahead', () => {
+    for (const degrees of [31, 45, 60, 89, -31, -89]) {
+      expect(trickReadout(flying(deg(degrees))), `${degrees}`).toEqual({
+        text: '180',
+        tone: 'turning',
+      });
+    }
   });
 
   it('names the trick a landing now would count, and whether it would hold', () => {
