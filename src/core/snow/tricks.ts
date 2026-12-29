@@ -21,12 +21,15 @@ const HALF_TURN = Math.PI;
 const HALF_TURN_DEGREES = 180;
 const ROUNDING_SLACK = 1e-9;
 
+export const MAX_HALF_TURNS = TRICK_BONUS.length - 1;
+const FULL_SPIN = MAX_HALF_TURNS * HALF_TURN;
+
 const nearestHalfTurn = (spin: number) => Math.round(spin / HALF_TURN) * HALF_TURN;
 
 export function stepSpin(air: Air, steer: -1 | 0 | 1, dt: number): Air {
   if (!air.launched) return air;
   if (!air.armed) return steer === 0 ? { ...air, armed: true } : air;
-  if (steer !== 0) return { ...air, spin: air.spin - steer * SPIN_RATE * dt };
+  if (steer !== 0) return { ...air, spin: approach(air.spin, -steer * FULL_SPIN, SPIN_RATE * dt) };
   return { ...air, spin: approach(air.spin, nearestHalfTurn(air.spin), SPIN_RATE * dt) };
 }
 
@@ -39,7 +42,7 @@ export function landsClean(spin: number): boolean {
 }
 
 export function trickBonus(turns: number): number {
-  return TRICK_BONUS[Math.min(turns, TRICK_BONUS.length - 1)];
+  return TRICK_BONUS[Math.min(turns, MAX_HALF_TURNS)];
 }
 
 const degrees = (turns: number) => `${turns * HALF_TURN_DEGREES}`;

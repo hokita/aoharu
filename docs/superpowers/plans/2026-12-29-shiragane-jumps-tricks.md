@@ -43,7 +43,7 @@
 |---|---|---|
 | Course | Trees and rocks only | A kicker every 80–200 m from 140 m on, 2.4 m wide, coral lip. Trees are cleared around the flight path and the landing |
 | Riding over a kicker | n/a | The rider launches. Airtime 0.9 s at 140 m, 1.0 s at 500 m, 1.1 s at 1,000 m, 1.3 s from 1,983 m (top speed) |
-| Input in the air | n/a | Hold left or right half (← → / A D): the board spins that way at 540°/s. Let go: it finishes to the nearest half-turn |
+| Input in the air | n/a | Hold left or right half (← → / A D): the board spins that way at 612°/s. Let go: it finishes to the nearest half-turn |
 | Landing | n/a | Within 30° of a half-turn: clean. Otherwise the run ends with the existing crash |
 | Score | `floor(distance)` | `floor(distance) + trick bonus`, still shown as `1,240 m` |
 | HUD | Distance | Distance, the trick you would land now (`360`), and after landing `360 +20 m` for 1.4 s |
@@ -58,8 +58,8 @@ Images are on the plan page (as-is from an unmodified copy of `4a47064`, to-be f
 |---|---|---|---|
 | Ground | Hold left / right half | ← → or A D | Carve, unchanged |
 | Kicker | Ride over it | same | Automatic takeoff |
-| Air | Hold left / right half | ← → or A D | Spin left / right at 540°/s |
-| Air | Let go, or both halves | no key, or both | Board turns to the nearest half-turn at 540°/s |
+| Air | Hold left / right half | ← → or A D | Spin left / right at 612°/s |
+| Air | Let go, or both halves | no key, or both | Board turns to the nearest half-turn at 612°/s |
 | Any | — | Space | Start, retry, resume (unchanged) |
 
 A hold that started on the ground does not spin: the spin arms when the core sees `steer === 0` once in the air (immediately if the thumb was already up at the lip). Lateral speed is not steerable in the air; it decays at `CARVE_RELEASE` (20 m/s²), so the drift is at most 1.2 m.
@@ -73,7 +73,7 @@ A hold that started on the ground does not spin: the spin arms when the core see
 | Takeoff | Crossing the lip line within the kicker's width, on the ground. `vy = 2.6 + 0.24·v`, start height 0.9 m | `LAUNCH_BASE`, `LAUNCH_PER_SPEED` |
 | Gravity | 14 m/s² | `GRAVITY` |
 | Forward speed | Same formula as on the ground, so `z(t)` does not depend on input | — |
-| Spin | 540°/s while armed and held; released, toward the nearest half-turn at 540°/s | `SPIN_RATE` |
+| Spin | 612°/s while armed and held; released, toward the nearest half-turn at 612°/s. The board stops at 720° however long the side is held | `SPIN_RATE` |
 | Clean landing | Spin within 30° of a half-turn at touchdown | `LAND_TOLERANCE` |
 | Bad landing | `crashed = true`, no bonus for that jump. The ride keeps the landing angle in `missed`; the board stays at that angle through the 1.4 s crash tumble and the result sheet's first line is `スピンの とちゅうで ちゃくち` (PR #176 review, finding 1) | — |
 | Bonus | 0 half-turns +0, 180 +10 m, 360 +20 m, 540 +40 m, 720 and above +80 m | `TRICK_BONUS` |
@@ -82,7 +82,7 @@ A hold that started on the ground does not spin: the spin arms when the core see
 | Kicker sides | The rider's height never jumps. Entering from the side climbs to the surface at 0.5 m per metre travelled (the surface's steepest slope is 0.36). Leaving the side at height becomes a fall from that height with vertical speed 0, through the air step. Crossing the lip inside the width while still climbing launches at full speed from the current height (PR #174 review, finding 1) | `RAMP_CLIMB_PER_SPEED` |
 | Carve spray | None while airborne; chips already out fade (PR #174 review, finding 3) | — |
 
-Reachable tricks follow from airtime × 540°/s minus the 30° tolerance, measured on PR #176: a 360 fits every jump; a 540 fits from 13.3 m/s (about 320 m) with a press on the first airborne step, and tolerates a 150 ms late press from about 1,000 m; a 720 fits only at top speed (lip past about 2,020 m) with the press on the first airborne step at 60 Hz, and one step later the landing fails. Whether to keep the +80 tier that tight is an open tuning question for the user (PR #176 review, finding 2); nothing is changed for it yet.
+Reachable tricks, measured on the 720 retune PR (2026-12-29) with the side held until touchdown: at 10–12 m/s a press on the first airborne step lands a 540; from about 19 m/s (about 1,090 m) it lands a 720; at top speed (24 m/s, past about 1,980 m) a press up to 150 ms late lands the 720 and one 200 ms late does not. The user asked for that 100–150 ms window on 2026-12-29 (PR #176 review, finding 2); before, at 540°/s, the 720 needed the press on the first airborne step. `SPIN_RATE` went from 3π to 3.4π (540 → 612°/s), and the spin now stops at 720° so a full-flight hold at top speed cannot overshoot it. A hold that reaches touchdown between two tricks still ends the run, as before; letting go finishes to the nearest half-turn.
 
 Because `z(t)` is independent of input, the generator knows the speed at each lip (`v = min(√(100 + 0.24·z), 24)`) and so the landing point, without simulating.
 
@@ -254,7 +254,7 @@ it('rides up the kicker surface: y is 0.9 * k² at fraction k of its length', ..
 - [ ] **Step 1: Failing tests.**
 
 ```ts
-it('spins 540°/s toward the held side once armed', () => {
+it('spins 612°/s toward the held side once armed', () => {
   const air = stepSpin({ vy: 0, spin: 0, armed: true }, 1, 0.5);
   expect(air.spin).toBeCloseTo(-Math.PI * 1.5);
 });

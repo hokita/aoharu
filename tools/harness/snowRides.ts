@@ -29,12 +29,18 @@ function towardKicker(ride: Ride): Steer {
 }
 
 const HELD_TO_TOUCHDOWN_MS = 5000;
+const LATE_PRESS_MS = 400;
 
 export function missedLandingRide(seed: number): Ride {
-  return kickerRide(seed, HELD_TO_TOUCHDOWN_MS, HELD_TO_TOUCHDOWN_MS);
+  return kickerRide(seed, HELD_TO_TOUCHDOWN_MS, HELD_TO_TOUCHDOWN_MS, LATE_PRESS_MS);
 }
 
-export function kickerRide(seed: number, sinceTakeoffMs: number, spinHoldMs = 0): Ride {
+export function kickerRide(
+  seed: number,
+  sinceTakeoffMs: number,
+  spinHoldMs = 0,
+  pressAfterMs = 0,
+): Ride {
   const path: Ride[] = [initialRide(seed)];
   let takeoff = -1;
   const wanted = () => takeoff + Math.round(sinceTakeoffMs / STEP_MS);
@@ -44,7 +50,9 @@ export function kickerRide(seed: number, sinceTakeoffMs: number, spinHoldMs = 0)
     if (last.crashed || last.t * 1000 > GIVE_UP_MS) {
       throw new Error(`seed ${seed} does not reach ${sinceTakeoffMs} ms from its first takeoff`);
     }
-    const spinning = takeoff >= 0 && (path.length - takeoff) * STEP_MS < spinHoldMs;
+    const airborneMs = (path.length - takeoff) * STEP_MS;
+    const spinning =
+      takeoff >= 0 && airborneMs >= pressAfterMs && airborneMs < pressAfterMs + spinHoldMs;
     const steer = takeoff < 0 ? towardKicker(last) : spinning ? 1 : 0;
     const next = stepRide(last, steer, STEP_MS);
     if (takeoff < 0 && next.air !== null) takeoff = path.length;
