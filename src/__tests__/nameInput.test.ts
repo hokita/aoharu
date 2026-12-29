@@ -117,6 +117,27 @@ describe('promptPlacementCss', () => {
   });
 });
 
+describe('swallowGameInput with a key held from the game', () => {
+  it('stops its repeats but lets its release through, so the game sees the key go up', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    expect(target.fire('keydown', 'ArrowLeft', { repeat: true })).toBe(true);
+    expect(target.fire('keydown', 'ArrowLeft', { repeat: true })).toBe(true);
+    expect(target.fire('keyup', 'ArrowLeft')).toBe(false);
+  });
+
+  it('still swallows the release of a key that was pressed in the overlay and then repeated', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    target.fire('keydown', 'KeyA');
+    target.fire('keydown', 'KeyA', { repeat: true });
+
+    expect(target.fire('keyup', 'KeyA')).toBe(true);
+  });
+});
+
 describe('blockKeysOutside', () => {
   function fakeWindow() {
     const listeners: { type: string; handler: Handler; capture: boolean }[] = [];
@@ -170,5 +191,14 @@ describe('blockKeysOutside', () => {
     release();
 
     expect(win.listeners).toEqual([]);
+  });
+
+  it('stops the repeats of a key held since before the prompt opened, and lets its release out', () => {
+    const win = fakeWindow();
+    blockKeysOutside(overlay, win, swallowGameInput(overlay));
+
+    overlay.fire('keydown', 'ArrowLeft', { repeat: true });
+
+    expect(win.fire('keyup', 'ArrowLeft', outside)).toBe(false);
   });
 });

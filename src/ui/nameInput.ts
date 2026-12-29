@@ -50,6 +50,8 @@ export const RELEASE_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
 
 interface SwallowedEvent {
   stopPropagation: () => void;
+  preventDefault: () => void;
+  repeat?: boolean;
   code?: string;
   target?: unknown;
 }
@@ -67,7 +69,9 @@ function keyGuard(): KeyGuard {
   const down = new Set<string | undefined>();
   return {
     press(event) {
-      down.add(event.code);
+      const heldSinceBefore = event.repeat === true && !down.has(event.code);
+      if (heldSinceBefore) event.preventDefault();
+      else down.add(event.code);
       event.stopPropagation();
     },
     release(event) {
