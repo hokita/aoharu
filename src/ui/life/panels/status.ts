@@ -34,6 +34,31 @@ const ROW_HEIGHT = 128;
 const PAWN_X = SHEET_INSET + 16;
 const TEXT_LEFT = SHEET_INSET + 48;
 const NAME_RIGHT = WIDTH - SHEET_INSET;
+const DIVIDER_LIFT = 4;
+export const STATUS_ROWS_BOTTOM = ROWS_TOP + SEAT_COUNT * ROW_HEIGHT;
+
+export interface StatusRowLines {
+  top: number;
+  pawn: number;
+  name: number;
+  stats: [number, number];
+  family: number;
+  job: number;
+  bottom: number;
+}
+
+export function statusRowLines(row: number): StatusRowLines {
+  const top = ROWS_TOP + row * ROW_HEIGHT;
+  return {
+    top,
+    pawn: top + 40,
+    name: top + 16,
+    stats: [top + 42, top + 64],
+    family: top + 86,
+    job: top + 108,
+    bottom: top + ROW_HEIGHT,
+  };
+}
 
 export interface StatusName {
   lead: string;
@@ -141,28 +166,25 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
 }
 
 function buildRow(scene: Phaser.Scene, row: number) {
-  const top = ROWS_TOP + row * ROW_HEIGHT;
-  const badges = buildBadgeStrip(scene, 0, top + 86);
+  const lines = statusRowLines(row);
+  const badges = buildBadgeStrip(scene, 0, lines.family);
   const { ink, mute } = SURFACES.paper;
   const text = (y: number, size: TypeStep, color: string) =>
     sheetText(scene, TEXT_LEFT, y, '', size, color).setOrigin(0, 0.5);
   return {
-    pawn: scene.add
-      .image(PAWN_X, top + 40, PAWN_TEXTURES[0])
-      .setScale(0.8)
-      .setVisible(false),
-    name: text(top + 16, TYPE.label, ink),
+    pawn: scene.add.image(PAWN_X, lines.pawn, PAWN_TEXTURES[0]).setScale(0.8).setVisible(false),
+    name: text(lines.name, TYPE.label, ink),
     badges: badges.strip,
     badgeLayer: badges.container,
-    lines: [0, 1].map((line) => text(top + 42 + line * 22, TYPE.body, mute)),
-    job: text(top + 108, TYPE.caption, mute).setVisible(false),
+    lines: lines.stats.map((y) => text(y, TYPE.body, mute)),
+    job: text(lines.job, TYPE.caption, mute).setVisible(false),
   };
 }
 
 function drawRowRules(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
   const rules = scene.add.graphics();
   for (let row = 1; row < SEAT_COUNT; row++) {
-    const y = ROWS_TOP + row * ROW_HEIGHT - 4;
+    const y = statusRowLines(row).top - DIVIDER_LIFT;
     drawDivider(rules, { left: SHEET_INSET, right: WIDTH - SHEET_INSET, y }, 'paper');
   }
   return rules;

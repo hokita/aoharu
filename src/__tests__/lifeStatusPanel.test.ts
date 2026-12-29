@@ -145,7 +145,7 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
-  it('starts the family badges on their own line, under the start of the name', () => {
+  it('starts the family badges at the left edge of the name', () => {
     const objects = rowObjects();
     objects.name.x = 72;
     const [view] = statusRows(stateOf(married), seated, null);
