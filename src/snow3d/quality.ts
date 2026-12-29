@@ -46,3 +46,12 @@ export function stepQuality(quality: Quality, dtMs: number): Quality {
   if (ratio === quality.ratio) return { ...quality, frames, trial: null };
   return { ratio, frames: [], trial: { from: quality.ratio, meanMs }, settled: false };
 }
+
+export interface PixelRatioTarget {
+  stats(): { pixelRatio: number };
+  setPixelRatio(ratio: number): void;
+}
+
+export function applyPixelRatio(target: PixelRatioTarget, ratio: number): void {
+  if (target.stats().pixelRatio !== ratio) target.setPixelRatio(ratio);
+}

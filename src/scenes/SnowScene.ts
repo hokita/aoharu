@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { PLAYER_PORT, SnowAudio } from '../audio/snowAudio';
-import { isDebug } from '../core/debug';
 import { loadBest, saveBest } from '../core/highScore';
 import { visibleChunks } from '../core/snow/course';
-import { debugLine, FPS_START, stepFps } from '../core/snow/debugStats';
+import { debugReadout, FPS_START, stepFps } from '../core/snow/debugStats';
 import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
 import { formatMetres } from '../core/snow/metres';
 import { scoreOf } from '../core/snow/ride';
@@ -61,7 +60,7 @@ export class SnowScene extends Phaser.Scene {
     this.sheet = null;
     this.hud = addDistanceHud(this);
     this.fps = FPS_START;
-    this.debugHud = isDebug(window.location.search) ? addDebugHud(this) : null;
+    this.debugHud = null;
     const touches = trackTouches(this.game.canvas, (pageX) => this.scale.transformX(pageX));
     this.touchPoints = touches.points;
     this.bindKeys();
@@ -105,9 +104,11 @@ export class SnowScene extends Phaser.Scene {
 
   private showStats(frameMs: number): void {
     this.fps = stepFps(this.fps, frameMs);
-    if (this.debugHud !== null && this.view !== null) {
-      this.debugHud.setText(debugLine(this.fps, this.view.stats()));
-    }
+    if (this.view === null) return;
+    const text = debugReadout(window.location.search, this.fps, this.view.stats());
+    if (text === null) return;
+    this.debugHud ??= addDebugHud(this);
+    this.debugHud.setText(text);
   }
 
   private async mountSlope(generation: number): Promise<void> {

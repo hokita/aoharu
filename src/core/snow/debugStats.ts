@@ -1,3 +1,5 @@
+import { isDebug } from '../debug';
+
 export interface FpsReading {
   fps: number | null;
   worstMs: number | null;
@@ -42,4 +44,8 @@ export function stepFps(meter: FpsMeter, frameMs: number): FpsMeter {
 export function debugLine(reading: FpsReading, stats: DrawStats): string {
   const thousands = (stats.triangles / 1000).toFixed(1);
   return `${reading.fps ?? '—'} fps · ${reading.worstMs ?? '—'} ms max · ${stats.pixelRatio}x · ${stats.calls} calls · ${thousands}k tris`;
+}
+
+export function debugReadout(search: string, reading: FpsReading, stats: DrawStats): string | null {
+  return isDebug(search) ? debugLine(reading, stats) : null;
 }

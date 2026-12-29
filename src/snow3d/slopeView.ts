@@ -1,6 +1,7 @@
 import type { Obstacle } from '../core/snow/course';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
+import { applyPixelRatio } from './quality';
 import { boardTexture } from './rider/boardGraphic';
 import { buildRider } from './rider/buildRider';
 import { faceTexture } from './rider/faceTexture';
@@ -48,7 +49,7 @@ export function createSlopeView(
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput));
       placeSpray(spray, next.chips);
-      if (next.pixelRatio !== stage.stats().pixelRatio) stage.setPixelRatio(next.pixelRatio);
+      applyPixelRatio(stage, next.pixelRatio);
       stage.draw(scene, next.view);
     },
     stats: () => stage.stats(),

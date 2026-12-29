@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { debugLine, FPS_START, stepFps } from '../core/snow/debugStats';
+import { debugLine, debugReadout, FPS_START, stepFps } from '../core/snow/debugStats';
 
 describe('stepFps', () => {
   it('counts the frames drawn in each second', () => {
@@ -39,5 +39,23 @@ describe('debugLine', () => {
     expect(debugLine({ fps: null, worstMs: null }, { pixelRatio: 2, calls: 0, triangles: 0 })).toBe(
       '— fps · — ms max · 2x · 0 calls · 0.0k tris',
     );
+  });
+});
+
+describe('debugReadout', () => {
+  const reading = { fps: 60, worstMs: 17 };
+  const stats = { pixelRatio: 2, calls: 9, triangles: 8000 };
+
+  it('shows the line only with ?debug=true', () => {
+    expect(debugReadout('?debug=true', reading, stats)).toBe(
+      '60 fps · 17 ms max · 2x · 9 calls · 8.0k tris',
+    );
+  });
+
+  it('shows nothing to players without the flag, or with any other value', () => {
+    expect(debugReadout('', reading, stats)).toBeNull();
+    expect(debugReadout('?debug=false', reading, stats)).toBeNull();
+    expect(debugReadout('?debug=1', reading, stats)).toBeNull();
+    expect(debugReadout('?s=snow-run', reading, stats)).toBeNull();
   });
 });

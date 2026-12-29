@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { nextPixelRatio, QUALITY_WINDOW, qualityStart, stepQuality } from '../snow3d/quality';
+import {
+  applyPixelRatio,
+  nextPixelRatio,
+  QUALITY_WINDOW,
+  qualityStart,
+  stepQuality,
+} from '../snow3d/quality';
 
 const frames = (ms: number, count = QUALITY_WINDOW) => Array.from({ length: count }, () => ms);
 
@@ -67,5 +73,30 @@ describe('stepQuality', () => {
 
   it('ignores the long gap after a hidden tab comes back', () => {
     expect(run([...frames(16.7, QUALITY_WINDOW - 1), 2000]).ratio).toBe(2);
+  });
+});
+
+describe('applyPixelRatio', () => {
+  const fakeStage = (pixelRatio: number) => {
+    const calls: number[] = [];
+    return {
+      calls,
+      stats: () => ({ pixelRatio }),
+      setPixelRatio: (ratio: number) => {
+        calls.push(ratio);
+      },
+    };
+  };
+
+  it('sets the stage to the frame ratio when it differs', () => {
+    const stage = fakeStage(2);
+    applyPixelRatio(stage, 1.5);
+    expect(stage.calls).toEqual([1.5]);
+  });
+
+  it('leaves the stage alone when the ratio is unchanged', () => {
+    const stage = fakeStage(1.5);
+    applyPixelRatio(stage, 1.5);
+    expect(stage.calls).toEqual([]);
   });
 });
