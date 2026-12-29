@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { speedAt } from '../../../src/core/snow/motion';
 import { rampAt } from '../../../src/core/snow/ramps';
+import { trickBonus } from '../../../src/core/snow/tricks';
 import {
   CHUNK_LENGTH,
   MAX_SPEED,
@@ -75,6 +76,11 @@ describe('maxSnowScore', () => {
 
   it('never refuses the stepped client ride with 80 m on every kicker passed, token 10 s late, seeds 1-50, to 600 s', () => {
     expect(firstShortfall()).toBeNull();
+  });
+
+  it('never pays more for one landing than the limit allows per kicker, whatever the spin', () => {
+    const paid = Array.from({ length: 64 }, (_, halfTurns) => trickBonus(halfTurns));
+    expect(Math.max(...paid)).toBe(BONUS_PER_KICKER);
   });
 
   it('allows nothing before the run could have started', () => {
