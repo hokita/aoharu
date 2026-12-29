@@ -134,6 +134,26 @@ describe('stepCamera', () => {
   });
 });
 
+describe('stepCamera after a retry', () => {
+  const crashed = { ...initialRide(1), z: 196, crashed: true };
+  const settled = stepCamera(null, { phase: 'result', ride: crashed, crashMs: 5000 }, FRAME_MS);
+  const fresh = initialRide(2);
+  const riding = { phase: 'riding' as const, ride: fresh, crashMs: null };
+
+  it('keeps her on screen from the first frame of the new run', () => {
+    let camera = settled;
+    for (let frame = 0; frame < 30; frame++) {
+      camera = stepCamera(camera.chase, riding, FRAME_MS);
+      const y = screenY(camera.view, [fresh.x, 1, -fresh.z]);
+      expect(Math.abs(y)).toBeLessThan(1);
+    }
+  });
+
+  it('cuts straight to the chase camera with reduced motion', () => {
+    expect(stepCamera(settled.chase, riding, FRAME_MS, true).view).toEqual(chaseCamera(fresh));
+  });
+});
+
 describe('shownObstacles', () => {
   const ride = { ...initialRide(1), x: 5.5, z: 80 };
   const view = portraitCamera(ride);

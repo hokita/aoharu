@@ -86,10 +86,12 @@ export function stepCamera(
   chase: number | null,
   input: ViewInput,
   dtMs: number,
+  still = false,
 ): { chase: number; view: CameraView } {
   const goal = chasing(input) ? 1 : 0;
   const step = Math.max(dtMs, 0) / VIEW_TURN_MS;
-  const next = chase === null ? goal : chase + Math.max(-step, Math.min(step, goal - chase));
+  const next =
+    chase === null || still ? goal : chase + Math.max(-step, Math.min(step, goal - chase));
   if (next === 1) return { chase: next, view: chaseCamera(input.ride) };
   if (next === 0) return { chase: next, view: portraitCamera(input.ride) };
   return {

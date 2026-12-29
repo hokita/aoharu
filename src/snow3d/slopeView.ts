@@ -83,7 +83,7 @@ export function createSlopeView(
       ground.position.z = -ride.z - VIEW_AHEAD / 2;
       const viewInput = { phase, ride, crashMs: clock.crashMs };
       placeForest(forest, shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], viewInput));
-      const shot = stepCamera(chase, viewInput, dtMs);
+      const shot = stepCamera(chase, viewInput, dtMs, still);
       chase = shot.chase;
       aim(shot.view);
       renderer.render(scene, camera);
