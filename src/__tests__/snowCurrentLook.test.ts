@@ -33,7 +33,7 @@ function tints(geometry: BufferGeometry): Color[] {
 
 function expectSameCorners(actual: number[], expected: number[]) {
   expect(actual).toHaveLength(expected.length);
-  actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 5));
+  for (const [i, value] of actual.entries()) expect(value).toBeCloseTo(expected[i], 5);
 }
 
 describe('the look without ?debug=true stays the look on main', () => {
@@ -43,9 +43,9 @@ describe('the look without ?debug=true stays the look on main', () => {
     const trunk = corners(new CylinderGeometry(0.14, 0.18, 0.6, 6).translate(0, 0.3, 0));
     expectSameCorners(corners(tree), [...cone, ...trunk]);
     const coneVertices = cone.length / 3;
-    tints(tree).forEach((tint, i) =>
-      expect(tint.getHex()).toBe((i < coneVertices ? MAIN_PINE : MAIN_TRUNK).getHex()),
-    );
+    for (const [i, tint] of tints(tree).entries()) {
+      expect(tint.getHex()).toBe((i < coneVertices ? MAIN_PINE : MAIN_TRUNK).getHex());
+    }
   });
 
   it('draws main’s grey dodecahedron rock, seated and squashed as on main', () => {
