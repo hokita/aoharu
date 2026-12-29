@@ -1,7 +1,13 @@
 import Phaser from 'phaser';
+import { isDebug } from '../core/debug';
+import { boardOf } from '../core/gameBoards';
+import { loadLastPlayed } from '../core/lastGame';
+import { openingGame, rankedGames, rankingHeader } from '../core/rankingTabs';
 import { type BoardState, loadBoard, rankingView } from '../core/rankingView';
 import { fetchTop } from '../firebase';
 import { HEIGHT, WIDTH } from '../gameConfig';
+import { GAMES, type GameEntry } from '../games';
+import { addRankingTabs } from '../ui/rankingTabsRow';
 import { reducedMotionReader } from '../ui/reducedMotion';
 import { addBackdropBlur } from '../ui/sheet/blur';
 import { addBackLink, addButton, addHeading, addRow, BUTTON_HEIGHT } from '../ui/sheet/controls';
@@ -12,7 +18,6 @@ import { repaintWhenLoaded, sheetText } from '../ui/sheet/text';
 import { drawTitleArt, loadTitleArt, TITLE_ART_KEY } from '../ui/titleArt';
 import { TYPE } from '../ui/typeScale';
 
-const BIRD_KEY = 'bird';
 const SHEET_TOP = 420;
 const HEADING_Y = SHEET_TOP + 64;
 const ROWS_TOP = SHEET_TOP + 116;
@@ -21,12 +26,26 @@ const FOOT_GAP = 24;
 const PLAY_Y = HEIGHT - FOOT_GAP - BUTTON_HEIGHT;
 const RETRY_Y = ROWS_TOP + 96;
 
+export interface RankingSceneData {
+  debug?: boolean;
+  lastPlayed?: string;
+}
+
 export class RankingScene extends Phaser.Scene {
   private generation = 0;
+  private request = 0;
   private board!: Sheet;
+  private chrome!: Sheet;
+  private ranked: GameEntry[] = [];
+  private selected!: GameEntry;
+  private opening: RankingSceneData = {};
 
   constructor() {
     super('Ranking');
+  }
+
+  init(data: RankingSceneData): void {
+    this.opening = data;
   }
 
   preload(): void {
@@ -44,19 +63,37 @@ export class RankingScene extends Phaser.Scene {
       this.fade(blur);
     });
     const sheet = buildSheet(this, SHEET_TOP, 'glass');
-    const texts = [
-      addBackLink(this, sheet, SHEET_TOP + 12, 'メニュー', () => this.scene.start('Menu')).label,
-      addHeading(this, sheet, HEADING_Y, '青鳥 トップ5'),
-      addButton(this, sheet, {
-        y: PLAY_Y,
-        label: '青鳥であそぶ',
-        kind: 'primary',
-        onTap: () => this.scene.start('Bird'),
-      }).label,
-    ];
+    const back = addBackLink(this, sheet, SHEET_TOP + 12, 'メニュー', () =>
+      this.scene.start('Menu'),
+    );
+    this.chrome = { ...sheet, container: this.add.container(0, 0) };
     this.board = { ...sheet, container: this.add.container(0, 0) };
-    sheet.container.add(this.board.container);
+    sheet.container.add([this.chrome.container, this.board.container]);
     this.fade(sheet.container);
+    this.repaint([back.label]);
+    const debug = this.opening.debug ?? isDebug(window.location.search);
+    this.ranked = rankedGames(GAMES, debug);
+    this.open(openingGame(this.ranked, this.opening.lastPlayed ?? loadLastPlayed()));
+  }
+
+  private open(game: GameEntry): void {
+    this.selected = game;
+    this.chrome.container.removeAll(true);
+    const header = rankingHeader(this.ranked, game);
+    const texts = addRankingTabs(this, this.chrome, HEADING_Y, header, (gameKey) =>
+      this.open(openingGame(this.ranked, gameKey)),
+    );
+    if (header.heading !== null) {
+      texts.push(addHeading(this, this.chrome, HEADING_Y, header.heading));
+    }
+    texts.push(
+      addButton(this, this.chrome, {
+        y: PLAY_Y,
+        label: header.play,
+        kind: 'primary',
+        onTap: () => this.scene.start(game.sceneKey),
+      }).label,
+    );
     this.repaint(texts);
     void this.fetchBoard();
   }
@@ -67,10 +104,13 @@ export class RankingScene extends Phaser.Scene {
 
   private fetchBoard(): Promise<void> {
     const generation = this.generation;
+    this.request += 1;
+    const request = this.request;
+    const { gameKey } = this.selected;
     return loadBoard(
-      () => fetchTop(BIRD_KEY),
+      () => fetchTop(gameKey),
       (state) => this.show(state),
-      () => this.isCurrent(generation),
+      () => this.isCurrent(generation) && request === this.request,
     );
   }
 
@@ -80,7 +120,7 @@ export class RankingScene extends Phaser.Scene {
 
   private show(state: BoardState): void {
     this.board.container.removeAll(true);
-    const view = rankingView(state);
+    const view = rankingView(state, boardOf(this.selected.gameKey)?.format ?? String);
     const texts = view.rows.flatMap((row, i) =>
       addRow(this, this.board, {
         y: ROWS_TOP + i * ROW_HEIGHT,

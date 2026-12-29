@@ -31,6 +31,8 @@ const SCREEN_SCENARIOS = [
   'menu',
   'ranking',
   'bird',
+  'ranking-tabs',
+  'ranking-snow',
   'friends',
   'kit',
   'kit-paper',

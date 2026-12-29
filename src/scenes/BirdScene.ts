@@ -5,6 +5,7 @@ import { intersects, type Rect } from '../core/collision';
 import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
 import { GAME_BOARDS } from '../core/gameBoards';
 import { saveBest } from '../core/highScore';
+import { saveLastPlayed } from '../core/lastGame';
 import {
   createPipes,
   type PipesState,
@@ -101,6 +102,7 @@ export class BirdScene extends Phaser.Scene {
 
     this.ranking = gameRanking(GAME_BOARDS.bird, this.panel);
     this.resetRun();
+    saveLastPlayed(GAME_BOARDS.bird.gameKey);
   }
 
   update(time: number, delta: number): void {
