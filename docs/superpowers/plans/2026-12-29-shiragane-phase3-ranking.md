@@ -93,19 +93,19 @@ maxSnowScore   = floor(maxDistance(s)) + 80 · maxKickers(maxDistance(s))
 
 The speed depends only on ride time and the ride clock never runs faster than real time (`dt` is clamped to 50 ms, and a pause stops it), so `maxDistance(elapsed)` is an upper bound whatever the player does. `80` is the largest entry of `TRICK_BONUS`. The 10 s grace covers a token stamped late (Review Focus 2).
 
-| Ride time | Furthest distance | Kickers on it (most, seeds 1–50) | Largest reachable bonus | Best honest score | Server limit | Limit ÷ best | Old limit (24 m/s) |
+| Ride time | Furthest distance | Kickers on it (most, seeds 1–50) | Best honest score at 540°/s (main) | Best honest score at 612°/s (PR #179) | Server limit | Limit ÷ best (612°/s) | Old limit (24 m/s) |
 |---|---|---|---|---|---|---|---|
-| 30 s | 354 m | 2 | 60 m | 414 | 736 | 1.78 | 720 |
-| 60 s | 816 m | 5 | 180 m | 996 | 1,554 | 1.56 | 1,440 |
-| 90 s | 1,386 m | 9 | 340 m | 1,726 | 2,480 | 1.44 | 2,160 |
-| 120 s | 2,063 m | 14 | 540 m | 2,603 | 3,583 | 1.38 | 2,880 |
-| 180 s | 3,503 m | 25 | 960 m | 4,463 | 5,903 | 1.32 | **4,320** |
-| 300 s | 6,383 m | 45 | 1,780 m | 8,163 | 10,383 | 1.27 | **7,200** |
-| 600 s | 13,583 m | 97 | 3,860 m | 17,443 | 21,743 | 1.25 | **14,400** |
+| 30 s | 354 m | 2 | 414 | 434 | 736 | 1.70 | 720 |
+| 60 s | 816 m | 5 | 996 | 1,016 | 1,554 | 1.53 | 1,440 |
+| 90 s | 1,386 m | 9 | 1,726 | 1,826 | 2,480 | 1.36 | 2,160 |
+| 120 s | 2,063 m | 14 | 2,603 | 2,903 | 3,583 | 1.23 | **2,880** |
+| 180 s | 3,503 m | 25 | 4,463 | 5,223 | 5,903 | 1.13 | **4,320** |
+| 300 s | 6,383 m | 45 | 8,163 | 9,703 | 10,383 | 1.07 | **7,200** |
+| 600 s | 13,583 m | 97 | 17,443 | 21,063 | 21,743 | 1.03 | **14,400** |
 
-Bold: the old limit is below the best honest score. "Largest reachable bonus" assumes every kicker is taken and the spin starts on the first airborne step: a 360 (+20 m) fits every jump, a 540 (+40 m) fits from 13.3 m/s (about 320 m down the course), and a 720 (+80 m) does not fit in any jump with today's tuning (it needs 690° and the longest jump gives 681°). Measured on #176 `395ec46`. For scale: the tuning bot's longest run in seeds 1–50 is 7,943 m in 365 s past 56 kickers, and it never spins, so its bonus is 0.
+Bold: the old limit is below the best honest score. "Best honest" assumes every kicker is taken with the best trick its airtime allows. At 540°/s (measured on #176 `395ec46`, press on the first airborne step) that is a 360 on every jump and a 540 from 13.3 m/s. At 612°/s (measured on PR #179 `a2aa88f`, best of 16 press delays per kicker) it is a 540 from the first kicker and a 720 from about 19 m/s, so the best honest score comes within 3% of the limit on a 600 s run. The limit still cannot be passed honestly: it allows 80 m, the largest entry of `TRICK_BONUS`, for every kicker block the distance reaches, whatever the spin rate. For scale: the tuning bot's longest run in seeds 1–50 is 7,943 m in 365 s past 56 kickers, and it never spins, so its bonus is 0.
 
-What the rule stops: a score sent sooner than the course allows, a replayed or borrowed token, a 青鳥 token used for 白銀. What it does not stop: a script that waits the right time and sends the limit (25–78% above the best honest score in the table). That is the same bar as 青鳥 today (D6).
+What the rule stops: a score sent sooner than the course allows, a replayed or borrowed token, a 青鳥 token used for 白銀. What it does not stop: a script that waits the right time and sends the limit (25–78% above the best honest score at 540°/s, 3–70% at 612°/s). That is the same bar as 青鳥 today (D6).
 
 The cap of 99,999 is reached after 69 minutes of distance alone.
 
