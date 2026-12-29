@@ -183,3 +183,50 @@ describe('the slope world’s light and shadows', () => {
     ]);
   });
 });
+
+describe('shadow texels stay fixed to the slope', () => {
+  const ON_SLOPE = new Vector3(1.3, 0, -510.7);
+  const texelPhase = (sun: DirectionalLight, mapSize: number) => {
+    const camera = sun.shadow.camera;
+    const clip = ON_SLOPE.clone()
+      .applyMatrix4(camera.matrixWorldInverse)
+      .applyMatrix4(camera.projectionMatrix);
+    return [clip.x, clip.y].map((ndc) => {
+      const texel = (ndc * 0.5 + 0.5) * mapSize;
+      return texel - Math.floor(texel);
+    });
+  };
+  const circularGap = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+
+  for (const mapSize of [1024, 512]) {
+    it(`samples a slope point at the same sub-texel spot wherever the rider is, at ${mapSize} px`, () => {
+      const sun = createSun();
+      sun.shadow.mapSize.set(mapSize, mapSize);
+      const rides: Ride[] = [
+        { ...initialRide(1), z: 500 },
+        { ...initialRide(1), z: 500.013 },
+        { ...initialRide(1), z: 500.21, x: 0.37 },
+        { ...airborne({ ...initialRide(1), z: 503.97, x: -2.1 }, 2.7) },
+      ];
+      const phases = rides.map((ride) => {
+        placeSun(sun, ride);
+        return texelPhase(sun, mapSize);
+      });
+      for (const [x, y] of phases.slice(1)) {
+        expect(circularGap(x, phases[0][0])).toBeLessThan(0.002);
+        expect(circularGap(y, phases[0][1])).toBeLessThan(0.002);
+      }
+    });
+  }
+
+  it('keeps the box one size on the ground and in the air, so texels do not change size mid-jump', () => {
+    const sun = createSun();
+    const size = (ride: Ride) => {
+      placeSun(sun, ride);
+      const c = sun.shadow.camera;
+      return [c.right - c.left, c.top - c.bottom];
+    };
+    const grounded = size({ ...initialRide(1), z: 500 });
+    expect(size(airborne({ ...initialRide(1), z: 900 }, 3.5))).toEqual(grounded);
+  });
+});
