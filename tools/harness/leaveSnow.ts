@@ -49,7 +49,15 @@ const typesIntoTextFields: Check = {
   },
 };
 
-const CHECKS: Check[] = [typesIntoTextFields];
+const keepsOneTouchPointer: Check = {
+  name: 'the game still tracks one touch pointer',
+  async run(browser) {
+    const total = await evaluate(browser, 'window.game.input.pointersTotal');
+    return total === 1 ? null : `pointersTotal is ${String(total)}, expected 1`;
+  },
+};
+
+const CHECKS: Check[] = [typesIntoTextFields, keepsOneTouchPointer];
 
 async function visitSnowAndLeave(browser: Browser, url: string): Promise<void> {
   await browser.send('Page.navigate', { url: `${url}?s=snow-title` });

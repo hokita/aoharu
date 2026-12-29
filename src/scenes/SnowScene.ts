@@ -10,6 +10,7 @@ import { repaintWhenLoaded } from '../ui/sheet/text';
 import { addDistanceHud } from '../ui/snowHud';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
 import { bindSnowKeys } from './snowKeys';
+import { trackTouches } from './snowTouches';
 
 export type SlopeLoader = () => Promise<{ createSlopeView: typeof createSlopeView }>;
 
@@ -19,7 +20,6 @@ export interface SnowSceneData {
 }
 
 const SNOW_KEY = 'snow';
-const TOUCHES = 2;
 const SEED_RANGE = 2 ** 31;
 const importSlope: SlopeLoader = () => import('../snow3d/slopeView');
 
@@ -28,6 +28,7 @@ export class SnowScene extends Phaser.Scene {
   private view: SlopeView | null = null;
   private sheet: SnowSheet | null = null;
   private hud!: Phaser.GameObjects.Text;
+  private touchPoints: () => { x: number }[] = () => [];
   private heldKeys: () => { left: boolean; right: boolean } = () => ({ left: false, right: false });
   private seed: number | undefined;
   private loadSlope: SlopeLoader = importSlope;
@@ -48,13 +49,15 @@ export class SnowScene extends Phaser.Scene {
     this.view = null;
     this.sheet = null;
     this.hud = addDistanceHud(this);
-    if (this.input.manager.pointersTotal < TOUCHES) this.input.addPointer(1);
+    const touches = trackTouches(this.game.canvas, (pageX) => this.scale.transformX(pageX));
+    this.touchPoints = touches.points;
     this.bindKeys();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') this.dispatch({ type: 'hidden' });
     };
     document.addEventListener('visibilitychange', onVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      touches.release();
       document.removeEventListener('visibilitychange', onVisibility);
       this.view?.dispose();
       this.view = null;
@@ -139,7 +142,8 @@ export class SnowScene extends Phaser.Scene {
   }
 
   private steer() {
-    const touches = this.input.manager.pointers.filter((pointer) => pointer.isDown);
-    return steerFrom(touches, this.heldKeys());
+    const mouse = this.input.mousePointer;
+    const pressed = mouse?.isDown ? [...this.touchPoints(), mouse] : this.touchPoints();
+    return steerFrom(pressed, this.heldKeys());
   }
 }
