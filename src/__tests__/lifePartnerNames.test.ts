@@ -41,16 +41,10 @@ describe('isPartnerName', () => {
     expect(isPartnerName('あいうえおか')).toBe(true);
   });
 
-  it.each([
-    '',
-    'Mizuki',
-    '美月',
-    'ミズキ',
-    'あいうえおかき',
-    3,
-    null,
-    undefined,
-  ])('rejects %j', (value) => {
-    expect(isPartnerName(value)).toBe(false);
-  });
+  it.each(['', 'Mizuki', '美月', 'ミズキ', 'あいうえおかき', 3, null, undefined])(
+    'rejects %j',
+    (value) => {
+      expect(isPartnerName(value)).toBe(false);
+    },
+  );
 });

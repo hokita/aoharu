@@ -9,9 +9,18 @@ import {
   shieldOf,
 } from '../cards';
 import { JOB_STAGE, type Job, jobById } from '../jobs';
-import { childrenOf, heartPool, partnerOf, type RomanceEvent, romancePool } from '../romance';
+import { drawPartnerName } from '../partnerNames';
+import {
+  childrenOf,
+  heartPool,
+  partnerNameAfter,
+  partnerNameOf,
+  partnerOf,
+  type RomanceEvent,
+  romancePool,
+} from '../romance';
 import { STAGES } from '../stages';
-import type { LifeState, Player, TurnLog } from '../state';
+import type { LifeAction, LifeState, Player, TurnLog } from '../state';
 import { applyEffects } from '../stats';
 import { mustChoose } from './choose';
 import { mustExam } from './exam';
@@ -28,6 +37,14 @@ interface Deal {
   dealt: Card | null;
   handFull: boolean;
 }
+
+interface Courtship {
+  romance: RomanceEvent;
+  kept: string | null;
+  logged: string | null;
+}
+
+type SpinAction = Extract<LifeAction, { type: 'spin' }>;
 
 function pick<T>(pool: T[], draw: number): T {
   return pool[Math.min(pool.length - 1, Math.floor(draw * pool.length))];
@@ -98,25 +115,50 @@ function payday(state: LifeState, player: Player, to: number, job: Job | null): 
   return paid;
 }
 
-function moveTo(
-  player: Player,
-  to: number,
-  paid: number,
-  landing: Landing,
-  dealt: Card | null,
-): Player {
-  const { event, romance, shielded } = landing;
-  const earned = paid > 0 ? applyEffects(player.stats, { money: paid }) : player.stats;
+function takenNames(state: LifeState, index: number): string[] {
+  const partners = state.players.flatMap((p, i) => {
+    const name = i === index ? null : partnerNameOf(p);
+    return name === null ? [] : [name];
+  });
+  return [...partners, ...state.players.map((p) => p.name)];
+}
+
+function courtship(
+  state: LifeState,
+  index: number,
+  romance: RomanceEvent | null,
+  nameDraw: number,
+): Courtship | null {
+  if (romance === null) return null;
+  const current = partnerNameOf(state.players[index]);
+  const kept = partnerNameAfter(romance, current, () =>
+    drawPartnerName(nameDraw, takenNames(state, index)),
+  );
+  return { romance, kept, logged: romance.sets === 'none' ? current : kept };
+}
+
+function romanceFields(player: Player, { romance, kept }: Courtship) {
+  return {
+    partner: romance.sets,
+    partnerName: kept,
+    children: childrenOf(player) + romance.babies,
+  };
+}
+
+function moveTo(player: Player, move: Move): Player {
+  const { event, shielded } = move.landing;
+  const { dealt } = move.deal;
+  const earned = move.paid > 0 ? applyEffects(player.stats, { money: move.paid }) : player.stats;
   return {
     ...player,
-    position: to,
+    position: move.to,
     stats: event ? applyEffects(earned, event.effects) : earned,
-    goal: to === GOAL_INDEX,
+    goal: move.to === GOAL_INDEX,
     rollDelta: 0,
     forcedRoll: null,
     shield: shielded ? false : shieldOf(player),
     ...(dealt ? { cards: [...handOf(player), dealt.id] } : {}),
-    ...(romance ? { partner: romance.sets, children: childrenOf(player) + romance.babies } : {}),
+    ...(move.courtship ? romanceFields(player, move.courtship) : {}),
   };
 }
 
@@ -140,6 +182,7 @@ interface Move {
   paid: number;
   landing: Landing;
   deal: Deal;
+  courtship: Courtship | null;
 }
 
 function spinLog(move: Move, advancedFrom: number | null, seq: number): TurnLog {
@@ -158,38 +201,35 @@ function spinLog(move: Move, advancedFrom: number | null, seq: number): TurnLog 
     ...(dealt ? { bought: dealt.id } : {}),
     ...(handFull ? { handFull: true as const } : {}),
     ...(move.paid > 0 ? { paid: move.paid } : {}),
+    ...(move.courtship?.logged ? { partnerName: move.courtship.logged } : {}),
     seq,
   };
 }
 
-function plan(state: LifeState, rolled: number, draw: number): Move {
+function plan(state: LifeState, { roll: rolled, draw, nameDraw }: SpinAction): Move {
   const index = state.turn;
   const player = state.players[index];
   const roll = Math.max(1, (forcedRollOf(player) ?? rolled) + rollDeltaOf(player));
   const to = Math.min(player.position + roll, GOAL_INDEX);
   const job = employed(state, player) ? jobById(player.job) : null;
+  const landing = land(state, player, to, draw, job);
   return {
     index,
     from: player.position,
     roll,
     to,
     paid: payday(state, player, to, job),
-    landing: land(state, player, to, draw, job),
+    landing,
     deal: deal(state, player, to, draw),
+    courtship: courtship(state, index, landing.romance, nameDraw),
   };
 }
 
-export function spinTurn(state: LifeState, rolled: number, draw: number): LifeState {
+export function spinTurn(state: LifeState, action: SpinAction): LifeState {
   if (state.finished || mustChoose(state) || mustExam(state)) return state;
 
-  const move = plan(state, rolled, draw);
-  const moved = moveTo(
-    state.players[move.index],
-    move.to,
-    move.paid,
-    move.landing,
-    move.deal.dealt,
-  );
+  const move = plan(state, action);
+  const moved = moveTo(state.players[move.index], move);
   const others = move.landing.event?.others;
   const landed = state.players.map((p, i) =>
     i === move.index ? moved : others ? { ...p, stats: applyEffects(p.stats, others) } : p,

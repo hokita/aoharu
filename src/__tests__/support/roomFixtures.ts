@@ -26,6 +26,7 @@ export function player(name: string, stats = START_STATS): Player {
     job: null,
     graduated: null,
     partner: 'none',
+    partnerName: null,
     children: 0,
     cards: [],
     rollDelta: 0,
@@ -65,7 +66,7 @@ export function lastLike(overrides: Record<string, unknown>): Record<string, unk
 }
 
 export function spun(): Room {
-  return applySpin(playing([0, 'a'], [1, 'b']), { type: 'spin', roll: 3, draw: 0.5 });
+  return applySpin(playing([0, 'a'], [1, 'b']), { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 });
 }
 
 export function atJobStage(...claims: [number, string, string?][]): Room {

@@ -203,7 +203,12 @@ describe('startMatch', () => {
 
 describe('applySpin', () => {
   it('moves the acting player through the reducer', () => {
-    const room = applySpin(playing([0, 'cid-a']), { type: 'spin', roll: 3, draw: 0.5 });
+    const room = applySpin(playing([0, 'cid-a']), {
+      type: 'spin',
+      roll: 3,
+      draw: 0.5,
+      nameDraw: 0,
+    });
 
     expect(room.state?.players[0].position).toBe(3);
   });
@@ -211,25 +216,25 @@ describe('applySpin', () => {
   it('is a no-op in the lobby', () => {
     const room = lobbyWith([0, 'cid-a']);
 
-    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5 })).toBe(room);
+    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 })).toBe(room);
   });
 
   it('preserves version', () => {
     const room = { ...playing([0, 'cid-a']), version: 9 };
 
-    expect(applySpin(room, { type: 'spin', roll: 1, draw: 0 }).version).toBe(9);
+    expect(applySpin(room, { type: 'spin', roll: 1, draw: 0, nameDraw: 0 }).version).toBe(9);
   });
 
   it('is a no-op on a null state', () => {
     const room = { ...playing([0, 'cid-a']), state: null };
 
-    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5 })).toBe(room);
+    expect(applySpin(room, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 })).toBe(room);
   });
 
   it('carries a names array even when the room it came from had none', () => {
     const legacy = parsedRoom({ ...playing([0, 'cid-a']), names: undefined });
 
-    expect(applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5 }).names).toEqual([
+    expect(applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 }).names).toEqual([
       null,
       null,
       null,
@@ -252,7 +257,7 @@ describe('applySpin', () => {
       },
     };
 
-    const next = applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5 });
+    const next = applySpin(legacy, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 });
 
     expect(next.state?.turn).toBe(1);
     expect(next.state?.players[1].goal).toBe(false);
@@ -274,7 +279,7 @@ describe('applySpin', () => {
       },
     };
 
-    const next = applySpin(room, { type: 'spin', roll: 3, draw: 0.5 });
+    const next = applySpin(room, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 });
 
     expect(next.state?.turn).toBe(0);
     expect(next.state?.players[1].goal).toBe(true);

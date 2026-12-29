@@ -250,7 +250,7 @@ describe('board controls follow the server rules', () => {
 
   function revealingFor(clientId: string): LifeTable {
     const started = playing([0, 'cid-a'], [2, 'cid-c']);
-    const revealed = applySpin(started, { type: 'spin', roll: EVENT_ROLL, draw: 0.5 });
+    const revealed = applySpin(started, { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 });
     return { ...createTable(), room: revealed, state: revealed.state, clientId, rendered: true };
   }
 

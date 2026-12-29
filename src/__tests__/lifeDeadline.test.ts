@@ -35,7 +35,10 @@ function playing(over: Partial<HostedRoom> = {}): HostedRoom {
 
 function revealing(over: Partial<HostedRoom> = {}): HostedRoom {
   const room = playing(over);
-  return { ...room, ...applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5 }) };
+  return {
+    ...room,
+    ...applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 }),
+  };
 }
 
 const withMove = (room: HostedRoom, next: Room): HostedRoom => ({ ...room, ...next });
@@ -54,8 +57,14 @@ describe('nextDeadline', () => {
   it('starts a fresh deadline for a new reveal and for every finished turn', () => {
     const room = playing();
     const now = T + 5_000;
-    const spun = withMove(room, applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5 }));
-    const quiet = withMove(room, applySpin(room, { type: 'spin', roll: QUIET_ROLL, draw: 0.5 }));
+    const spun = withMove(
+      room,
+      applySpin(room, { type: 'spin', roll: EVENT_ROLL, draw: 0.5, nameDraw: 0 }),
+    );
+    const quiet = withMove(
+      room,
+      applySpin(room, { type: 'spin', roll: QUIET_ROLL, draw: 0.5, nameDraw: 0 }),
+    );
 
     expect(nextDeadline(room, spun, now)).toBe(now + TURN_MS);
     expect(nextDeadline(room, quiet, now)).toBe(now + TURN_MS);
@@ -87,7 +96,10 @@ describe('nextDeadline', () => {
     const room = { ...base, state: alone };
     const now = T + 30_000;
 
-    const spun = withMove(room, applySpin(room, { type: 'spin', roll: QUIET_ROLL, draw: 0.5 }));
+    const spun = withMove(
+      room,
+      applySpin(room, { type: 'spin', roll: QUIET_ROLL, draw: 0.5, nameDraw: 0 }),
+    );
     const renewed = nextDeadline(room, spun, now);
 
     expect(spun.state?.turn).toBe(0);

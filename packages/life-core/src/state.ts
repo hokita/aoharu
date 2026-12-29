@@ -28,6 +28,7 @@ export interface Player {
   job: string | null;
   graduated: boolean | null;
   partner: Partner;
+  partnerName: string | null;
   children: number;
   cards: string[];
   rollDelta: number;
@@ -54,6 +55,7 @@ export interface TurnLog {
   shielded?: true;
   handFull?: true;
   paid?: number;
+  partnerName?: string;
   seq?: number;
 }
 
@@ -68,7 +70,7 @@ export interface LifeState {
 }
 
 export type LifeAction =
-  | { type: 'spin'; roll: number; draw: number }
+  | { type: 'spin'; roll: number; draw: number; nameDraw: number }
   | { type: 'rest' }
   | { type: 'advance' }
   | { type: 'choose'; job: string }
@@ -88,6 +90,7 @@ export function createLife(names: string[]): LifeState {
       job: null,
       graduated: null,
       partner: 'none',
+      partnerName: null,
       children: 0,
       cards: [],
       rollDelta: 0,
@@ -115,7 +118,7 @@ function applied(state: LifeState, action: LifeAction): LifeState {
   if (action.type === 'buy') return buyCard(state, action.draw);
   if (action.type === 'play') return playCard(state, action);
   if (action.type === 'skip') return skipTurn(state);
-  return spinTurn(state, action.roll, action.draw);
+  return spinTurn(state, action);
 }
 
 const revealDone = (state: LifeState) => state.last === null || revealStep(state.last) >= 2;

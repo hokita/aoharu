@@ -250,7 +250,7 @@ describe('parseRoom and seq', () => {
     const room = playing([0, 'cid-a']);
     const atTop = { ...room, state: { ...liveState(room), seq: SEQ_CEILING - 1 } };
 
-    const wrapped = applySpin(atTop, { type: 'spin', roll: 3, draw: 0.5 });
+    const wrapped = applySpin(atTop, { type: 'spin', roll: 3, draw: 0.5, nameDraw: 0 });
 
     expect(wrapped.state?.seq).toBe(0);
     expect(renders(wrapped)).toBe(true);

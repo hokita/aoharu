@@ -175,6 +175,7 @@ describe('parseRoom and the last turn log', () => {
       type: 'spin',
       roll: 1,
       draw: 0,
+      nameDraw: 0,
     });
 
     expect(room.state?.last?.event).not.toBeNull();

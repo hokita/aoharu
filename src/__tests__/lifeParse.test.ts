@@ -140,7 +140,7 @@ describe('parseRoom', () => {
   it('is true once the match has finished', () => {
     let room = playing([0, 'cid-a']);
     while (room.state?.finished === false) {
-      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0 });
+      const spun = applySpin(room, { type: 'spin', roll: 6, draw: 0, nameDraw: 0 });
       if (spun.state !== room.state) {
         room = spun;
         continue;

@@ -76,7 +76,9 @@ function join(room: HostedRoom, uid: string, action: { seat: number; name: strin
 
 function played(room: HostedRoom, action: RoomAction, random: () => number): Room {
   if (action.type === 'spin') {
-    return applySpin(room, { type: 'spin', roll: rollRoulette(random), draw: random() });
+    const roll = rollRoulette(random);
+    const draw = random();
+    return applySpin(room, { type: 'spin', roll, draw, nameDraw: random() });
   }
   if (action.type === 'advance') return applyAdvance(room);
   if (action.type === 'choose') return applyChoose(room, action.job);
