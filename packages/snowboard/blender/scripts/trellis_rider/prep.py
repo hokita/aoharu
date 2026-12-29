@@ -59,3 +59,14 @@ def model_input(pixels, limit=MODEL_INPUT_LIMIT):
     region = pixels[top:bottom, left:right, :3] * mask[top:bottom, left:right, None]
     square[oy:oy + bottom - top, ox:ox + right - left] = region
     return resize(square, limit, limit) if side > limit else square
+
+
+def cutout(pixels, padding):
+    mask = foreground(pixels)
+    top, bottom, left, right = bounding_box(mask)
+    height, width = pixels.shape[:2]
+    top, left = max(top - padding, 0), max(left - padding, 0)
+    bottom, right = min(bottom + padding, height), min(right + padding, width)
+    rgba = pixels[top:bottom, left:right, :4].copy()
+    rgba[..., 3] = mask[top:bottom, left:right]
+    return rgba

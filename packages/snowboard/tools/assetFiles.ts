@@ -16,6 +16,8 @@ export const GENERATED_DIR = join(BLENDER_DIR, 'generated');
 export const TRELLIS_INPUT = join(BLENDER_DIR, 'out/reference/front.png');
 export const TRELLIS_GLB = join(GENERATED_DIR, 'rider.trellis.glb');
 export const TRELLIS_RECORD = join(GENERATED_DIR, 'rider.trellis.json');
+export const MESHY_DIR = join(BLENDER_DIR, 'meshy');
+export const MESHY_MANIFEST = join(MESHY_DIR, 'manifest.json');
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

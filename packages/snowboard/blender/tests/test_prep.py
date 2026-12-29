@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from trellis_rider.prep import crop_view, foreground, model_input
+from trellis_rider.prep import crop_view, cutout, foreground, model_input
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -63,3 +63,19 @@ class CropViewTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CutoutTest(unittest.TestCase):
+    def test_tight_crop_with_transparent_background_and_padding(self):
+        image = cutout(sheet(), padding=5)
+        self.assertEqual(image.shape, (90, 40, 4))
+        self.assertEqual(float(image[0, 0, 3]), 0.0)
+        self.assertEqual(float(image[10, 10, 3]), 1.0)
+        self.assertTrue(np.allclose(image[10, 10, :3], (0.2, 0.3, 0.5)))
+        self.assertEqual(float(image[50, 15, 3]), 1.0, 'an inner background-coloured patch stays opaque')
+
+    def test_keeps_the_sheet_scale(self):
+        big = np.ones((1400, 300, 4), dtype=np.float32)
+        big[..., :3] = GREY
+        big[100:1300, 100:200, :3] = 0.1
+        self.assertEqual(cutout(big, padding=0).shape, (1200, 100, 4))
