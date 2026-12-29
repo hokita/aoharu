@@ -1,8 +1,9 @@
+import type { Mesh, Scene } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { createSpray, placeSpray } from './effects';
-import type { Look } from './look';
+import { lookFor } from './look';
 import { applyPixelRatio } from './quality';
 import { createRamps, placeRamps } from './ramps';
 import { boardTexture } from './rider/boardGraphic';
@@ -16,6 +17,7 @@ import {
   createGround,
   createSlopeScene,
   disposeMeshes,
+  type Forest,
   placeForest,
 } from './slopeProps';
 import { createStage, type StageStats } from './stage';
@@ -26,22 +28,35 @@ export interface SlopeView {
   dispose(): void;
 }
 
+export interface SlopeWorld {
+  scene: Scene;
+  ground: Mesh;
+  forest: Forest;
+}
+
+export function buildSlopeWorld(search: string): SlopeWorld {
+  const look = lookFor(search);
+  const scene = createSlopeScene();
+  const ground = createGround();
+  const forest = createForest(look);
+  scene.add(ground, forest.nearTrees, forest.farTrees, forest.rocks);
+  return { scene, ground, forest };
+}
+
 export function createSlopeView(
   host: HTMLElement,
   phaserCanvas: HTMLCanvasElement,
   hooks: { onLost(): void },
-  pixelRatio?: number,
-  look: Look = 'current',
+  pixelRatio: number | undefined,
+  search: string,
 ): SlopeView {
   const stage = createStage(host, phaserCanvas, hooks, pixelRatio);
-  const scene = createSlopeScene();
-  const ground = createGround();
-  const forest = createForest(look);
+  const { scene, ground, forest } = buildSlopeWorld(search);
   const rider = buildRider(RIDER_PALETTE, { face: faceTexture(), board: boardTexture() });
   rider.group.scale.setScalar(RIDER_SCALE);
   const spray = createSpray();
   const ramps = createRamps();
-  scene.add(ground, forest.nearTrees, forest.farTrees, forest.rocks, ramps, rider.group, spray);
+  scene.add(ramps, rider.group, spray);
   let state = slopeFrameStart(stage.stats().pixelRatio);
 
   return {
