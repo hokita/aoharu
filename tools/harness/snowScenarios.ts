@@ -1,4 +1,5 @@
 import { flow, initialFlow } from '../../src/core/snow/flow';
+import { scoreOf } from '../../src/core/snow/ride';
 import { RESULT_AFTER_CRASH_MS } from '../../src/core/snow/riderPose';
 import { screenFor } from '../../src/core/snow/screens';
 import type { SnowSceneData } from '../../src/scenes/SnowScene';
@@ -6,7 +7,15 @@ import { BUTTON_HEIGHT } from '../../src/ui/sheet/controls';
 import { snowSheetLayout } from '../../src/ui/snowSheetLayout';
 import type { SlopeShot } from './SlopeShotScene';
 import type { ScenarioName } from './scenarioNames';
-import { AIR_SHOT_MS, kickerRide, RAMP_SHOT_MS } from './snowRides';
+import {
+  AIR_SHOT_MS,
+  kickerRide,
+  LANDED_SHOT_MS,
+  RAMP_SHOT_MS,
+  SPIN_HOLD_MS,
+  SPIN_SAFE_SHOT_MS,
+  SPIN_SHOT_MS,
+} from './snowRides';
 import { SNOW_SEEDS, straightCrashMs } from './snowSeeds';
 
 const SLOPE_LOAD_MS = 2500;
@@ -30,7 +39,24 @@ export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
   'snow-failed': { loadSlope: () => Promise.reject(new Error('harness: the slope chunk 404s')) },
 };
 
+const spun = (ms: number) => kickerRide(SNOW_SEEDS.jumps, ms, SPIN_HOLD_MS);
+const endedAfterTrick = { ...spun(LANDED_SHOT_MS), crashed: true };
+const PREVIOUS_BEST = 1580;
+
 export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
   'snow-ramp': { ride: kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS) },
   'snow-air': { ride: kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS) },
+  'snow-spin': { ride: spun(SPIN_SHOT_MS) },
+  'snow-spin-safe': { ride: spun(SPIN_SAFE_SHOT_MS) },
+  'snow-landed': { ride: spun(LANDED_SHOT_MS) },
+  'snow-result-tricks': {
+    ride: endedAfterTrick,
+    sheet: {
+      phase: 'result',
+      ride: endedAfterTrick,
+      best: PREVIOUS_BEST,
+      score: scoreOf(endedAfterTrick),
+      newBest: false,
+    },
+  },
 };

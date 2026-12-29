@@ -1,19 +1,26 @@
 import Phaser from 'phaser';
 import { visibleChunks } from '../../src/core/snow/course';
+import type { SnowFlow } from '../../src/core/snow/flow';
 import { formatMetres } from '../../src/core/snow/metres';
 import { type Ride, scoreOf } from '../../src/core/snow/ride';
+import { screenFor } from '../../src/core/snow/screens';
+import { trickReadout } from '../../src/core/snow/tricks';
 import { createSlopeView, type SlopeView } from '../../src/snow3d/slopeView';
-import { addDistanceHud } from '../../src/ui/snowHud';
+import { addDistanceHud, addTrickHud, showTrick } from '../../src/ui/snowHud';
+import { buildSnowSheet } from '../../src/ui/snowSheets';
 
 export interface SlopeShot {
   ride: Ride;
+  sheet?: SnowFlow;
 }
 
 const HELD_FRAME = { phase: 'riding', steer: 0, dtMs: 0, frameMs: 16, still: false } as const;
+const SHEET_FRAME = { phase: 'result', steer: 0, dtMs: 16, frameMs: 16, still: false } as const;
 
 export class SlopeShotScene extends Phaser.Scene {
   private ride: Ride | null = null;
   private view: SlopeView | null = null;
+  private sheet: SnowFlow | null = null;
 
   constructor() {
     super('SlopeShot');
@@ -21,6 +28,7 @@ export class SlopeShotScene extends Phaser.Scene {
 
   init(data: Partial<SlopeShot>): void {
     this.ride = data.ride ?? null;
+    this.sheet = data.sheet ?? null;
   }
 
   create(): void {
@@ -34,9 +42,13 @@ export class SlopeShotScene extends Phaser.Scene {
       2,
       window.location.search,
     );
-    addDistanceHud(this)
-      .setVisible(true)
-      .setText(formatMetres(scoreOf(this.ride)));
+    const screen = this.sheet === null ? null : screenFor(this.sheet);
+    if (screen === null) {
+      addDistanceHud(this)
+        .setVisible(true)
+        .setText(formatMetres(scoreOf(this.ride)));
+      showTrick(addTrickHud(this), trickReadout(this.ride));
+    } else buildSnowSheet(this, screen, () => undefined);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.view?.dispose();
       this.view = null;
@@ -45,9 +57,7 @@ export class SlopeShotScene extends Phaser.Scene {
 
   update(): void {
     if (this.ride === null) return;
-    this.view?.render(
-      { ...HELD_FRAME, ride: this.ride },
-      visibleChunks(this.ride.seed, this.ride.z),
-    );
+    const frame = this.sheet === null ? HELD_FRAME : SHEET_FRAME;
+    this.view?.render({ ...frame, ride: this.ride }, visibleChunks(this.ride.seed, this.ride.z));
   }
 }
