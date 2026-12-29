@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as lifeSfx from '../audio/lifeSfx';
 import { bgmLoop, lifeBgmLoop, type Melody } from '../audio/music';
-import { HISS_MAX_GAIN } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-import { SNOW_CUES } from '../audio/snowSfx';
 import { FakeAudioContext, type FakeGain } from './fakeAudioContext';
 
 const cues: Record<string, ToneSpec[]> = {
@@ -29,7 +27,6 @@ const cues: Record<string, ToneSpec[]> = {
   WEDDING: lifeSfx.WEDDING,
   BABY: lifeSfx.BABY,
   RESULT_FANFARE: lifeSfx.RESULT_FANFARE,
-  ...SNOW_CUES,
 };
 
 let playSfx: (tones: ToneSpec[]) => void;
@@ -37,7 +34,6 @@ let startBgm: (loop?: Melody) => void;
 let stopBgm: () => void;
 let stopSfx: () => void;
 let unlockAudio: () => Promise<void>;
-let setHiss: (level: number) => void;
 let audioReady: () => boolean;
 
 beforeEach(async () => {
@@ -45,7 +41,7 @@ beforeEach(async () => {
   FakeAudioContext.last = null;
   vi.stubGlobal('window', {});
   vi.stubGlobal('AudioContext', FakeAudioContext);
-  ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady, setHiss } = await import(
+  ({ playSfx, startBgm, stopBgm, stopSfx, unlockAudio, audioReady } = await import(
     '../audio/player'
   ));
   unlockAudio();
@@ -234,57 +230,6 @@ describe('stopSfx', () => {
 
     expect(ac.oscillators).toHaveLength(voices + lifeSfx.LAND.length);
     expect(ac.gains[gains].disconnected).toBe(false);
-  });
-});
-
-describe('setHiss', () => {
-  const context = () => {
-    const ac = FakeAudioContext.last;
-    if (ac === null) throw new Error('no AudioContext was built');
-    return ac;
-  };
-  const hissGain = () => {
-    const gain = context().gains.at(-1);
-    if (gain === undefined) throw new Error('no gain node was built');
-    return gain;
-  };
-
-  it('starts one looping noise voice at the asked level', () => {
-    setHiss(0.5);
-    expect(context().sources).toHaveLength(1);
-    expect(context().sources[0].loop).toBe(true);
-    expect(context().sources[0].started).not.toBeNull();
-    expect(hissGain().gain.events.at(-1)?.value).toBeCloseTo(0.5 * HISS_MAX_GAIN);
-  });
-
-  it('reuses the same voice as the level changes', () => {
-    setHiss(0.5);
-    setHiss(1);
-    setHiss(0);
-    expect(context().sources).toHaveLength(1);
-    expect(hissGain().gain.events.at(-1)?.value).toBe(0);
-  });
-
-  it('keeps the level within 0 and 1', () => {
-    setHiss(4);
-    expect(hissGain().gain.events.at(-1)?.value).toBeCloseTo(HISS_MAX_GAIN);
-  });
-
-  it('stops the noise voice with stopSfx, as the scene does on shutdown', () => {
-    setHiss(1);
-    const source = context().sources[0];
-    stopSfx();
-    expect(source.stopped).not.toBeNull();
-    setHiss(1);
-    expect(context().sources).toHaveLength(2);
-  });
-
-  it('starts nothing before a gesture', async () => {
-    vi.resetModules();
-    FakeAudioContext.last = null;
-    const player = await import('../audio/player');
-    player.setHiss(1);
-    expect(FakeAudioContext.last).toBeNull();
   });
 });
 

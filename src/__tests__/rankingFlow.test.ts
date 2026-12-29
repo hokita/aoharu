@@ -252,22 +252,7 @@ describe('RankingFlow records every valid run', () => {
   });
 });
 
-describe('RankingFlow for another game', () => {
-  it('fetches and submits a snow run under snow, above the bird cap', async () => {
-    const { flow, view } = flowOver(Promise.resolve([]), undefined, GAME_BOARDS.snow);
-    promptName.mockResolvedValue('ゆき');
-    submitScoreOnline.mockResolvedValue({ qualified: true, entries: [entry('ゆき', 1240)] });
-
-    await flow.run(1240, always);
-
-    expect(fetchTop).toHaveBeenCalledWith('snow');
-    expect(submitScoreOnline).toHaveBeenCalledWith('snow', 1240, 'ゆき', 'run-1');
-    expect(view.render).toHaveBeenLastCalledWith([entry('ゆき', 1240)], {
-      name: 'ゆき',
-      score: 1240,
-    });
-  });
-
+describe('RankingFlow for 青鳥', () => {
   it('skips a bird score above 999', async () => {
     const { flow } = flowOver(Promise.resolve([]));
 
@@ -284,51 +269,26 @@ describe('RankingFlow for another game', () => {
 });
 
 describe('gameRanking', () => {
-  it.each([GAME_BOARDS.bird, GAME_BOARDS.snow])(
-    'starts the run, fetches and submits under the one game it is given: $gameKey',
-    async (game) => {
-      fetchTop.mockResolvedValue([]);
-      startRunOnline.mockResolvedValue(token);
-      promptName.mockResolvedValue('あお');
-      submitScoreOnline.mockResolvedValue({ qualified: true, entries: [entry('あお', 5)] });
-      const { runs, flow } = gameRanking(game, { render: vi.fn(), status: vi.fn() });
-
-      runs.next();
-      await flow.run(5, always);
-
-      expect(startRunOnline.mock.calls).toEqual([[game.gameKey]]);
-      expect(fetchTop.mock.calls).toEqual([[game.gameKey]]);
-      expect(submitScoreOnline).toHaveBeenCalledWith(game.gameKey, 5, 'あお', 'run-1');
-    },
-  );
-
-  it.each([GAME_BOARDS.bird, GAME_BOARDS.snow])(
-    'remembers $gameKey as the game played last when its scene sets up ranking',
-    (game) => {
-      fetchTop.mockResolvedValue([]);
-
-      gameRanking(game, { render: vi.fn(), status: vi.fn() });
-
-      expect(saveLastPlayed.mock.calls).toEqual([[game.gameKey]]);
-    },
-  );
-});
-
-describe('gameRanking with a prompt look', () => {
-  it('opens the name prompt where and how the game asks', async () => {
+  it('starts the run, fetches and submits under the one game it is given', async () => {
     fetchTop.mockResolvedValue([]);
     startRunOnline.mockResolvedValue(token);
-    promptName.mockResolvedValue(null);
-    const look = { placement: 'top', theme: 'day' } as const;
-    const { runs, flow } = gameRanking(
-      GAME_BOARDS.snow,
-      { render: vi.fn(), status: vi.fn() },
-      look,
-    );
+    promptName.mockResolvedValue('あお');
+    submitScoreOnline.mockResolvedValue({ qualified: true, entries: [entry('あお', 5)] });
+    const { runs, flow } = gameRanking(GAME_BOARDS.bird, { render: vi.fn(), status: vi.fn() });
 
     runs.next();
     await flow.run(5, always);
 
-    expect(promptName).toHaveBeenCalledWith({ value: '', placement: 'top', theme: 'day' });
+    expect(startRunOnline.mock.calls).toEqual([['bird']]);
+    expect(fetchTop.mock.calls).toEqual([['bird']]);
+    expect(submitScoreOnline).toHaveBeenCalledWith('bird', 5, 'あお', 'run-1');
+  });
+
+  it('remembers bird as the game played last when its scene sets up ranking', () => {
+    fetchTop.mockResolvedValue([]);
+
+    gameRanking(GAME_BOARDS.bird, { render: vi.fn(), status: vi.fn() });
+
+    expect(saveLastPlayed.mock.calls).toEqual([['bird']]);
   });
 });

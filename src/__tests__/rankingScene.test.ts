@@ -17,7 +17,6 @@ const loadLastPlayed = vi.hoisted(() => vi.fn());
 const sceneStart = vi.hoisted(() => vi.fn());
 const buttons = vi.hoisted((): ButtonOptions[] => []);
 const rows = vi.hoisted((): RowOptions[] => []);
-const selectTab = vi.hoisted((): ((gameKey: string) => void)[] => []);
 
 vi.mock('phaser', () => {
   const part: () => undefined = new Proxy(() => undefined, {
@@ -53,18 +52,6 @@ vi.mock('../ui/sheet/controls', () => ({
     return [];
   },
 }));
-vi.mock('../ui/rankingTabsRow', () => ({
-  addRankingTabs: (
-    _scene: unknown,
-    _sheet: unknown,
-    _y: number,
-    _header: unknown,
-    onSelect: (gameKey: string) => void,
-  ) => {
-    selectTab.push(onSelect);
-    return [];
-  },
-}));
 vi.mock('../ui/sheet/text', () => ({ repaintWhenLoaded: vi.fn(), sheetText: vi.fn() }));
 vi.mock('../ui/sheet/blur', () => ({ addBackdropBlur: () => [] }));
 vi.mock('../ui/sheet/entrance', () => ({ fadeIn: vi.fn() }));
@@ -78,27 +65,19 @@ vi.mock('../ui/reducedMotion', () => ({ reducedMotionReader: () => () => false }
 const { RankingScene } = await import('../scenes/RankingScene');
 
 const BIRD: Entry[] = [{ uid: 'a', name: 'そら', score: 42, at: 0 }];
-const SNOW: Entry[] = [{ uid: 'b', name: 'ゆき', score: 2140, at: 0 }];
 
 function answers() {
-  const waiting = new Map<string, (entries: Entry[]) => void>();
+  const waiting: ((entries: Entry[]) => void)[] = [];
   fetchTop.mockImplementation(
-    (gameKey: string) =>
+    () =>
       new Promise<Entry[]>((resolve) => {
-        waiting.set(gameKey, resolve);
+        waiting.push(resolve);
       }),
   );
-  return async (gameKey: string, entries: Entry[]) => {
-    waiting.get(gameKey)?.(entries);
+  return async (entries: Entry[]) => {
+    waiting.shift()?.(entries);
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
-}
-
-function opened(lastPlayed?: string) {
-  const scene = new RankingScene();
-  scene.init({ debug: true, lastPlayed });
-  scene.create();
-  return scene;
 }
 
 function shownRows(): string[] {
@@ -109,76 +88,41 @@ beforeEach(() => {
   vi.clearAllMocks();
   buttons.length = 0;
   rows.length = 0;
-  selectTab.length = 0;
   loadLastPlayed.mockReturnValue(null);
-  vi.stubGlobal('window', { location: { search: '' } });
+  vi.stubGlobal('window', { location: { search: '?debug=true' } });
 });
 
-describe('RankingScene tabs', () => {
-  it('ignores an answer for the tab the player has left', async () => {
+describe('RankingScene', () => {
+  it('opens on 青鳥 even in debug when storage still names 白銀 as played last', async () => {
     const answer = answers();
-    opened();
-
-    selectTab[0]('snow');
-    await answer('snow', SNOW);
-    rows.length = 0;
-    await answer('bird', BIRD);
-
-    expect(shownRows()).toEqual([]);
-  });
-
-  it('shows the answer for the tab the player is on, in that game’s units', async () => {
-    const answer = answers();
-    opened();
-
-    selectTab[0]('snow');
-    await answer('snow', SNOW);
-
-    expect(shownRows()).toEqual(['1  ゆき 2,140 m']);
-  });
-
-  it('shows the rows it already has for a tab while it reads them again', async () => {
-    const answer = answers();
-    opened();
-    await answer('bird', BIRD);
-    selectTab[0]('snow');
-    await answer('snow', SNOW);
-    rows.length = 0;
-
-    selectTab[selectTab.length - 1]('bird');
-
-    expect(shownRows()).toEqual(['1  そら 42']);
-    expect(fetchTop.mock.calls).toEqual([['bird'], ['snow'], ['bird']]);
-  });
-
-  it('replaces the rows it had with the new answer', async () => {
-    const answer = answers();
-    opened();
-    await answer('bird', BIRD);
-    selectTab[0]('snow');
-    selectTab[selectTab.length - 1]('bird');
-    rows.length = 0;
-
-    await answer('bird', [{ uid: 'c', name: 'りん', score: 77, at: 0 }]);
-
-    expect(shownRows()).toEqual(['1  りん 77']);
-  });
-
-  it('opens on the game played last, read from storage', () => {
-    answers();
     loadLastPlayed.mockReturnValue('snow');
 
-    opened();
+    new RankingScene().create();
+    await answer(BIRD);
 
-    expect(fetchTop.mock.calls).toEqual([['snow']]);
+    expect(fetchTop.mock.calls).toEqual([['bird']]);
+    expect(shownRows()).toEqual(['1  そら 42']);
   });
 
-  it('starts the selected game from the play button', () => {
+  it('shows the rows it already has on a second visit while it reads them again', async () => {
+    const answer = answers();
+    const scene = new RankingScene();
+    scene.create();
+    await answer(BIRD);
+    rows.length = 0;
+
+    scene.create();
+
+    expect(shownRows()).toEqual(['1  そら 42']);
+    expect(fetchTop.mock.calls).toEqual([['bird'], ['bird']]);
+  });
+
+  it('starts 青鳥 from the play button', () => {
     answers();
-    opened('snow');
+    new RankingScene().create();
 
     buttons.find((button) => button.kind === 'primary')?.onTap();
 
-    expect(sceneStart.mock.calls).toEqual([['Snow']]);
+    expect(sceneStart.mock.calls).toEqual([['Bird']]);
   });
 });

@@ -6,11 +6,10 @@ import { loadBoard, RANKING_ROWS, rankingView } from '../core/rankingView';
 const entry = (name: string, score: number): Entry => ({ name, score, at: 0 });
 
 describe('rankingView', () => {
-  it('formats 白銀 rows as 2,140 m and 青鳥 rows as 42', () => {
-    const snow = rankingView([entry('ゆき', 2140)], GAME_BOARDS.snow.format);
+  it('formats 青鳥 rows as plain numbers: 42', () => {
     const bird = rankingView([entry('そら', 42)], GAME_BOARDS.bird.format);
 
-    expect([snow.rows[0].score, bird.rows[0].score]).toEqual(['2,140 m', '42']);
+    expect(bird.rows[0].score).toBe('42');
   });
 
   it('holds a placeholder in every row while the board loads', () => {

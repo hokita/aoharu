@@ -1,7 +1,6 @@
 import type Phaser from 'phaser';
 import type { GameEntry } from '../games';
 import { BIRD_TEXTURE, ensureBirdTexture } from './birdTexture';
-import { addBoardIcon } from './boardTexture';
 import type { MenuLink } from './menuPlates';
 import { drawChevron } from './sheet/shapes';
 import { RADIUS, SURFACES } from './sheet/surface';
@@ -25,7 +24,6 @@ function gameIcon(scene: Phaser.Scene, entry: GameEntry, y: number): Phaser.Game
     ensureBirdTexture(scene);
     return scene.add.sprite(ICON_X, y, BIRD_TEXTURE);
   }
-  if (entry.icon === 'board') return addBoardIcon(scene, ICON_X, y, entry.accent);
   return scene.add
     .image(ICON_X, y, DIE_ICON_KEY)
     .setDisplaySize(GAME_ICON_SIZE, GAME_ICON_SIZE)
