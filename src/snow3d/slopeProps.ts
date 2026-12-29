@@ -21,7 +21,9 @@ import { bankHeight } from './snowGround';
 const OBSTACLE_CAPACITY = 400;
 const FOG_NEAR = 35;
 const STAGE1_SUN = 0xfff3e0;
-const STAGE1_SUN_INTENSITY = 1.6;
+const STAGE1_SUN_INTENSITY = 2.8;
+const STAGE1_SKY_INTENSITY = 0.6;
+const STAGE1_ENVIRONMENT_INTENSITY = 0.6;
 const STAGE1_SKY_LIGHT = 0xcfe2ff;
 
 export const NEAR_TREES_M = 35;
@@ -154,7 +156,7 @@ const SLOPE_LIGHTS: Record<Look, () => { sky: HemisphereLight; sun: DirectionalL
     const sun = createSun();
     sun.color.set(STAGE1_SUN);
     sun.intensity = STAGE1_SUN_INTENSITY;
-    return { sky: new HemisphereLight(STAGE1_SKY_LIGHT, SNOW_BOUNCE, 2.2), sun };
+    return { sky: new HemisphereLight(STAGE1_SKY_LIGHT, SNOW_BOUNCE, STAGE1_SKY_INTENSITY), sun };
   },
 };
 
@@ -164,5 +166,6 @@ export function createSlopeScene(look: Look): SlopeScene {
   scene.fog = new Fog(SKY_COLOR, FOG_NEAR, VIEW_AHEAD);
   const { sky, sun } = SLOPE_LIGHTS[look]();
   scene.add(sky, sun, sun.target);
+  if (look === 'stage1') scene.environmentIntensity = STAGE1_ENVIRONMENT_INTENSITY;
   return { scene, sun };
 }

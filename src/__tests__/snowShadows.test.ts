@@ -178,5 +178,8 @@ describe('the slope world’s light and shadows', () => {
     expect(Array.isArray(treeSkin) ? null : treeSkin.shadowSide).toBe(DoubleSide);
     expect(sun.color.getHex()).toBe(0xfff3e0);
     expect(hemisphere(world).color.getHex()).toBe(0xcfe2ff);
+    expect([sun.intensity, hemisphere(world).intensity, world.scene.environmentIntensity]).toEqual([
+      2.8, 0.6, 0.6,
+    ]);
   });
 });
