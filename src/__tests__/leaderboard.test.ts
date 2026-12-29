@@ -3,7 +3,6 @@ import {
   type Entry,
   glyphsOf,
   highlightIndexOf,
-  MAX_SCORE,
   qualifies,
   sanitizeName,
   trimToCodePoints,
@@ -11,59 +10,65 @@ import {
 import { describe, expect, it } from 'vitest';
 
 const e = (name: string, score: number): Entry => ({ name, score, at: 0 });
+const BIRD_MAX = 999;
 
 describe('qualifies', () => {
+  it('takes the cap of the game', () => {
+    expect(qualifies([], 1240, 'me', 99_999)).toBe(true);
+    expect(qualifies([], 100_000, 'me', 99_999)).toBe(false);
+  });
+
   const fullBoard = [e('a', 50), e('b', 40), e('c', 30), e('d', 20), e('e', 10)];
 
   it('any positive score qualifies on a board with fewer than five entries', () => {
-    expect(qualifies([], 1, 'me')).toBe(true);
-    expect(qualifies([e('a', 99)], 1, 'me')).toBe(true);
+    expect(qualifies([], 1, 'me', BIRD_MAX)).toBe(true);
+    expect(qualifies([e('a', 99)], 1, 'me', BIRD_MAX)).toBe(true);
   });
 
   it('beating fifth place qualifies', () => {
-    expect(qualifies(fullBoard, 11, 'me')).toBe(true);
+    expect(qualifies(fullBoard, 11, 'me', BIRD_MAX)).toBe(true);
   });
 
   it('matching fifth place does not qualify (existing entry wins the tie)', () => {
-    expect(qualifies(fullBoard, 10, 'me')).toBe(false);
+    expect(qualifies(fullBoard, 10, 'me', BIRD_MAX)).toBe(false);
   });
 
   it('below fifth place does not qualify', () => {
-    expect(qualifies(fullBoard, 9, 'me')).toBe(false);
+    expect(qualifies(fullBoard, 9, 'me', BIRD_MAX)).toBe(false);
   });
 
   it('zero never qualifies', () => {
-    expect(qualifies([], 0, 'me')).toBe(false);
+    expect(qualifies([], 0, 'me', BIRD_MAX)).toBe(false);
   });
 
   it('accepts a score at the server maximum', () => {
-    expect(qualifies([], MAX_SCORE, 'me')).toBe(true);
+    expect(qualifies([], BIRD_MAX, 'me', BIRD_MAX)).toBe(true);
   });
 
   it('refuses a score the server would reject, rather than prompting in vain', () => {
-    expect(qualifies([], MAX_SCORE + 1, 'me')).toBe(false);
+    expect(qualifies([], BIRD_MAX + 1, 'me', BIRD_MAX)).toBe(false);
   });
 
   const mine = (score: number): Entry => ({ ...e('me', score), uid: 'me' });
 
   it('does not qualify a run that only matches or trails my own row', () => {
     const board = [mine(80), e('b', 70), e('c', 60), e('d', 50), e('e', 40)];
-    expect(qualifies(board, 50, 'me')).toBe(false);
-    expect(qualifies(board, 80, 'me')).toBe(false);
+    expect(qualifies(board, 50, 'me', BIRD_MAX)).toBe(false);
+    expect(qualifies(board, 80, 'me', BIRD_MAX)).toBe(false);
   });
 
   it('does not qualify a repeat run below my best on a board with fewer than five players', () => {
-    expect(qualifies([mine(30), e('b', 20)], 12, 'me')).toBe(false);
+    expect(qualifies([mine(30), e('b', 20)], 12, 'me', BIRD_MAX)).toBe(false);
   });
 
   it('qualifies beating my own best, which replaces my row rather than taking another', () => {
     const board = [mine(80), e('b', 70), e('c', 60), e('d', 50), e('e', 40)];
-    expect(qualifies(board, 81, 'me')).toBe(true);
+    expect(qualifies(board, 81, 'me', BIRD_MAX)).toBe(true);
   });
 
   it('judges the cut without my own row once I beat my best', () => {
     const board = [e('a', 70), e('b', 60), e('c', 50), e('d', 40), mine(10)];
-    expect(qualifies(board, 20, 'me')).toBe(true);
+    expect(qualifies(board, 20, 'me', BIRD_MAX)).toBe(true);
   });
 
   it("treats another player's row with my name as someone else", () => {
@@ -74,7 +79,7 @@ describe('qualifies', () => {
       e('d', 40),
       { ...e('me', 30), uid: 'other' },
     ];
-    expect(qualifies(board, 30, 'me')).toBe(false);
+    expect(qualifies(board, 30, 'me', BIRD_MAX)).toBe(false);
   });
 });
 

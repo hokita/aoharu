@@ -1,10 +1,5 @@
-import {
-  BIRD_GAME_KEY,
-  type Entry,
-  glyphsOf,
-  type Submission,
-  submissionFor,
-} from '@aoharu/life-core';
+import { type Entry, glyphsOf, type Submission, submissionFor } from '@aoharu/life-core';
+import type { GameBoard } from '../core/gameBoards';
 import { loadPlayerName, savePlayerName } from '../core/playerName';
 import { fetchTop, type StartedRun, submitScoreOnline } from '../firebase';
 import { ensureGlyphs } from './fontReady';
@@ -27,19 +22,22 @@ function promptFor(submission: Submission, stored: string): NamePromptOptions {
   return submission === 'name' ? { label: NAME_LABEL, value: stored } : { value: stored };
 }
 
-function fetchBoard(): Promise<Entry[]> {
-  const board = fetchTop(BIRD_GAME_KEY);
+function fetchBoard(gameKey: string): Promise<Entry[]> {
+  const board = fetchTop(gameKey);
   board.catch(() => {});
   return board;
 }
 
 export class RankingFlow {
-  private board = fetchBoard();
+  private board: Promise<Entry[]>;
 
   constructor(
+    private readonly game: GameBoard,
     private readonly view: RankingView,
     private readonly runs: Runs,
-  ) {}
+  ) {
+    this.board = fetchBoard(game.gameKey);
+  }
 
   async run(score: number, current: () => boolean): Promise<void> {
     const ready = await this.open(current);
@@ -48,7 +46,7 @@ export class RankingFlow {
     const [entries, started] = ready;
     this.view.render(entries);
     const stored = loadPlayerName();
-    const submission = submissionFor(entries, started.uid, score, stored);
+    const submission = submissionFor(entries, started.uid, score, stored, this.game.maxScore);
     if (submission === 'skip') return;
 
     const name = submission === 'silent' ? stored : await promptName(promptFor(submission, stored));
@@ -65,7 +63,7 @@ export class RankingFlow {
       ready = await Promise.all([pending, this.runs.current()]);
     } catch {
       if (current()) this.view.status('ランキングを取得できませんでした');
-      if (this.board === pending) this.board = fetchBoard();
+      if (this.board === pending) this.board = fetchBoard(this.game.gameKey);
       return null;
     }
     if (!current()) return null;
@@ -82,7 +80,7 @@ export class RankingFlow {
     current: () => boolean,
   ): Promise<void> {
     try {
-      const result = await submitScoreOnline(BIRD_GAME_KEY, score, name, runId);
+      const result = await submitScoreOnline(this.game.gameKey, score, name, runId);
       if (!current()) return;
       this.board = Promise.resolve(result.entries);
       await ensureGlyphs(glyphsOf(result.entries));
