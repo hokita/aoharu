@@ -1,0 +1,157 @@
+import Phaser from 'phaser';
+import { loadBest, saveBest } from '../core/highScore';
+import { visibleChunks } from '../core/snow/course';
+import { flow, initialFlow, type SnowEvent, type SnowFlow, steerFrom } from '../core/snow/flow';
+import { formatMetres } from '../core/snow/metres';
+import { scoreOf } from '../core/snow/ride';
+import { type ScreenAction, screenFor } from '../core/snow/screens';
+import type { createSlopeView, SlopeView } from '../snow3d/slopeView';
+import { repaintWhenLoaded } from '../ui/sheet/text';
+import { addDistanceHud } from '../ui/snowHud';
+import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
+
+export type SlopeLoader = () => Promise<{ createSlopeView: typeof createSlopeView }>;
+
+export interface SnowSceneData {
+  seed?: number;
+  loadSlope?: SlopeLoader;
+}
+
+const SNOW_KEY = 'snow';
+const TOUCHES = 2;
+const SEED_RANGE = 2 ** 31;
+const importSlope: SlopeLoader = () => import('../snow3d/slopeView');
+
+interface SteerKeys {
+  left: Phaser.Input.Keyboard.Key[];
+  right: Phaser.Input.Keyboard.Key[];
+}
+
+export class SnowScene extends Phaser.Scene {
+  private state: SnowFlow = initialFlow(null);
+  private view: SlopeView | null = null;
+  private sheet: SnowSheet | null = null;
+  private hud!: Phaser.GameObjects.Text;
+  private keys: SteerKeys = { left: [], right: [] };
+  private seed: number | undefined;
+  private loadSlope: SlopeLoader = importSlope;
+  private generation = 0;
+
+  constructor() {
+    super('Snow');
+  }
+
+  init(data: SnowSceneData): void {
+    this.seed = data.seed;
+    this.loadSlope = data.loadSlope ?? importSlope;
+  }
+
+  create(): void {
+    this.generation += 1;
+    this.state = initialFlow(loadBest(SNOW_KEY));
+    this.view = null;
+    this.sheet = null;
+    this.hud = addDistanceHud(this);
+    if (this.input.manager.pointersTotal < TOUCHES) this.input.addPointer(1);
+    this.bindKeys();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') this.dispatch({ type: 'hidden' });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      this.view?.dispose();
+      this.view = null;
+    });
+    this.showScreen();
+    void this.mountSlope(this.generation);
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.state.phase === 'riding') {
+      this.dispatch({ type: 'tick', steer: this.steer(), dtMs: delta });
+      this.hud.setText(formatMetres(scoreOf(this.state.ride)));
+    }
+    if (this.state.phase === 'failed') return;
+    this.view?.render(this.state.ride, visibleChunks(this.state.ride.seed, this.state.ride.z));
+  }
+
+  private async mountSlope(generation: number): Promise<void> {
+    const host = this.game.canvas.parentElement;
+    let slope: Awaited<ReturnType<SlopeLoader>>;
+    try {
+      slope = await this.loadSlope();
+    } catch {
+      if (this.isCurrent(generation)) this.dispatch({ type: 'loadFailed' });
+      return;
+    }
+    if (!this.isCurrent(generation)) return;
+    try {
+      if (host === null) throw new Error('the game canvas has no parent element');
+      this.view = slope.createSlopeView(host, this.game.canvas, {
+        onLost: () => this.dispatch({ type: 'lost' }),
+      });
+    } catch {
+      this.dispatch({ type: 'unsupported' });
+      return;
+    }
+    this.dispatch({ type: 'loaded' });
+  }
+
+  private isCurrent(generation: number): boolean {
+    return this.sys.isActive() && generation === this.generation;
+  }
+
+  private dispatch(event: SnowEvent): void {
+    const before = this.state.phase;
+    this.state = flow(this.state, event);
+    if (this.state.phase === before) return;
+    if (this.state.phase === 'result') saveBest(SNOW_KEY, this.state.score);
+    this.showScreen();
+  }
+
+  private showScreen(): void {
+    this.sheet?.container.destroy();
+    this.sheet = null;
+    this.hud.setVisible(this.state.phase === 'riding');
+    const screen = screenFor(this.state);
+    if (screen === null) return;
+    this.sheet = buildSnowSheet(this, screen, (action) => this.act(action));
+    const generation = this.generation;
+    repaintWhenLoaded(this.sheet.texts, () => this.isCurrent(generation));
+  }
+
+  private act(action: ScreenAction): void {
+    if (action === 'start') this.start();
+    else if (action === 'resume') this.dispatch({ type: 'resume' });
+    else if (action === 'reload') window.location.reload();
+    else this.scene.start('Menu');
+  }
+
+  private start(): void {
+    this.hud.setText(formatMetres(0));
+    this.dispatch({ type: 'start', seed: this.seed ?? Math.floor(Math.random() * SEED_RANGE) });
+  }
+
+  private bindKeys(): void {
+    const keyboard = this.input.keyboard;
+    if (keyboard === null) return;
+    const { LEFT, RIGHT, A, D, SPACE } = Phaser.Input.Keyboard.KeyCodes;
+    this.keys = {
+      left: [keyboard.addKey(LEFT), keyboard.addKey(A)],
+      right: [keyboard.addKey(RIGHT), keyboard.addKey(D)],
+    };
+    keyboard.addKey(SPACE).on('down', () => {
+      if (this.state.phase === 'paused') this.act('resume');
+      else if (this.state.phase === 'title' || this.state.phase === 'result') this.act('start');
+    });
+  }
+
+  private steer() {
+    const touches = this.input.manager.pointers.filter((pointer) => pointer.isDown);
+    return steerFrom(touches, {
+      left: this.keys.left.some((key) => key.isDown),
+      right: this.keys.right.some((key) => key.isDown),
+    });
+  }
+}

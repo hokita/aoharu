@@ -20,3 +20,4 @@ export const LANE_FREQ_MIN = 0.2;
 export const LANE_FREQ_MAX = 0.38;
 export const STEP_MS = 1000 / 60;
 export const MAX_FRAME_MS = 50;
+export const VIEW_AHEAD = 110;

@@ -1,10 +1,9 @@
 import type { Obstacle } from '../core/snow/course';
 import type { Ride } from '../core/snow/ride';
-import { HALF_WIDTH, TREE_R } from '../core/snow/tuning';
+import { HALF_WIDTH, TREE_R, VIEW_AHEAD } from '../core/snow/tuning';
 
 export type Vec3 = [number, number, number];
 
-export const VIEW_AHEAD = 110;
 export const VIEW_BEHIND = 10;
 const CAMERA_HEIGHT = 5.6;
 const CAMERA_BACK = 8.2;

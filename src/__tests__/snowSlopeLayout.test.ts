@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { initialRide } from '../core/snow/ride';
-import { HALF_WIDTH, TREE_R } from '../core/snow/tuning';
-import { chaseCamera, VIEW_AHEAD, VIEW_BEHIND, wallTrees } from '../snow3d/slopeLayout';
+import { HALF_WIDTH, TREE_R, VIEW_AHEAD } from '../core/snow/tuning';
+import { chaseCamera, VIEW_BEHIND, wallTrees } from '../snow3d/slopeLayout';
 
 describe('chaseCamera', () => {
   it('sits 5.6 m up and 8.2 m behind the rider, looking 11 m ahead', () => {

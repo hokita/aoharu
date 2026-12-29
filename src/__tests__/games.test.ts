@@ -47,4 +47,19 @@ describe('GAMES', () => {
   it('gives 人生ゲーム the die icon', () => {
     expect(GAMES.find((game) => game.gameKey === 'life')?.icon).toBe('die');
   });
+
+  it('lists 白銀 as an unreleased snowboard game shown only in debug', () => {
+    const snow = GAMES.find((game) => game.gameKey === 'snow');
+    expect(snow).toEqual({
+      title: '白銀',
+      tagline: '山をくだれ、どこまでも',
+      sceneKey: 'Snow',
+      gameKey: 'snow',
+      accent: 0x5ec8d8,
+      icon: 'board',
+      unreleased: true,
+    });
+    expect(visibleGames(GAMES, false).map((g) => g.gameKey)).not.toContain('snow');
+    expect(visibleGames(GAMES, true).map((g) => g.gameKey)).toContain('snow');
+  });
 });

@@ -49,7 +49,7 @@ describe('checkChunks', () => {
 
   it('fails when three reaches a chunk the page loads up front', () => {
     const leaked = { ...main, code: `phaser;${THREE_CODE}` };
-    expect(checkChunks([leaked], ['main-A1.js'], LIMIT).problems).toEqual([
+    expect(checkChunks([leaked, snow], ['main-A1.js'], LIMIT).problems).toEqual([
       'main-A1.js loads up front and contains three',
     ]);
   });
@@ -61,10 +61,9 @@ describe('checkChunks', () => {
     ]);
   });
 
-  it('says so when no chunk holds three yet', () => {
-    expect(checkChunks([main], ['main-A1.js'], LIMIT).report).toEqual([
-      'main: no three',
-      'snow chunk: not built (nothing imports the slope view yet)',
+  it('fails when no lazy chunk holds three, so the snow chunk went missing', () => {
+    expect(checkChunks([main], ['main-A1.js'], LIMIT).problems).toEqual([
+      'no lazy chunk contains three: the snow chunk is missing',
     ]);
   });
 });

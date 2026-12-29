@@ -2,6 +2,7 @@ import { EXAM_GLYPHS, JOB_GLYPHS, LIFE_GLYPHS, ROMANCE_GLYPHS } from '@aoharu/li
 import Phaser from 'phaser';
 import { isDebug } from './core/debug';
 import { createLoopWatchdog } from './core/loopWatchdog';
+import { SNOW_GLYPHS } from './core/snow/screens';
 import { CANVAS_OPTIONS, HEIGHT, WIDTH } from './gameConfig';
 import { BirdScene } from './scenes/BirdScene';
 import { FriendsScene } from './scenes/FriendsScene';
@@ -10,6 +11,7 @@ import { LifeRoomScene } from './scenes/LifeRoomScene';
 import { LifeScene } from './scenes/LifeScene';
 import { MenuScene } from './scenes/MenuScene';
 import { RankingScene } from './scenes/RankingScene';
+import { SnowScene } from './scenes/SnowScene';
 import { REWARD_DISMISS_LABEL, REWARD_MESSAGE, REWARD_PROMPT_LABEL } from './ui/birdOverlays';
 import { showCrashNotice } from './ui/crashNotice';
 import { BOLD_FACE, FACE } from './ui/fontReady';
@@ -50,6 +52,7 @@ function boot(): void {
       LifeRoomScene,
       RankingScene,
       FriendsScene,
+      SnowScene,
     ],
   });
 
@@ -69,7 +72,7 @@ Promise.race([
           'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
           `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +
           (isDebug(window.location.search)
-            ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS
+            ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS + SNOW_GLYPHS
             : ''),
       )
       .catch(() => undefined),

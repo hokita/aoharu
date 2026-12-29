@@ -8,12 +8,13 @@ import { LifeRoomScene } from '../../src/scenes/LifeRoomScene';
 import { LifeScene } from '../../src/scenes/LifeScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
 import { RankingScene } from '../../src/scenes/RankingScene';
+import { SnowScene } from '../../src/scenes/SnowScene';
 import { FACE } from '../../src/ui/fontReady';
 import { KitScene } from './KitScene';
 import { HARNESS_READY_ATTRIBUTE } from './ready';
-import { SlopeScene } from './SlopeScene';
 import { parseScenarioName, type ScenarioName } from './scenarioNames';
 import { HARNESS_NAME, HARNESS_ROOM_ID } from './scenarios';
+import { SNOW_SCENE_DATA } from './snowScenarios';
 import { SCENARIO_TAPS, type Tap } from './taps';
 
 const SCENE_OF: Record<ScenarioName, string> = {
@@ -36,7 +37,10 @@ const SCENE_OF: Record<ScenarioName, string> = {
   friends: 'Friends',
   kit: 'Kit',
   'kit-paper': 'Kit',
-  slope: 'Slope',
+  'snow-title': 'Snow',
+  'snow-run': 'Snow',
+  'snow-result': 'Snow',
+  'snow-failed': 'Snow',
 };
 
 const TAP_SETTLE_MS = 300;
@@ -63,19 +67,19 @@ const SCENES = {
   Kit: KitScene,
   Ranking: RankingScene,
   Friends: FriendsScene,
-  Slope: SlopeScene,
+  Snow: SnowScene,
 };
 
-function startScene(game: Phaser.Game, key: string, taps: Tap[]): void {
-  game.scene.start(key, { roomId: HARNESS_ROOM_ID });
+function startScene(game: Phaser.Game, key: string, taps: Tap[], data: object): void {
+  game.scene.start(key, { roomId: HARNESS_ROOM_ID, ...data });
   const pending = [...taps];
-  let nextTapAt = 0;
+  let nextTapAt = performance.now() + (pending[0]?.afterMs ?? 0);
   const tapThenMarkReady = () => {
     if (!game.scene.isActive(key) || performance.now() < nextTapAt) return;
     const next = pending.shift();
     if (next !== undefined) {
       tap(game.scene.getScene(key), next);
-      nextTapAt = performance.now() + TAP_SETTLE_MS;
+      nextTapAt = performance.now() + TAP_SETTLE_MS + (pending[0]?.afterMs ?? 0);
       return;
     }
     document.documentElement.setAttribute(HARNESS_READY_ATTRIBUTE, key);
@@ -97,8 +101,11 @@ function boot(): void {
   const scenario = parseScenarioName(new URLSearchParams(location.search).get('s'));
   game.events.once(Phaser.Core.Events.READY, () => {
     for (const [key, scene] of Object.entries(SCENES)) game.scene.add(key, scene, false);
-    if (scenario === null) startScene(game, 'Menu', []);
-    else startScene(game, SCENE_OF[scenario], SCENARIO_TAPS[scenario] ?? []);
+    if (scenario === null) startScene(game, 'Menu', [], {});
+    else {
+      const taps = SCENARIO_TAPS[scenario] ?? [];
+      startScene(game, SCENE_OF[scenario], taps, SNOW_SCENE_DATA[scenario] ?? {});
+    }
   });
 }
 

@@ -6,11 +6,13 @@ import {
 } from '../../src/ui/life/layout';
 import { LOBBY_LAYOUT } from '../../src/ui/life/lobbyLayout';
 import type { ScenarioName } from './scenarioNames';
+import { SNOW_START_TAP } from './snowScenarios';
 
 export interface Tap {
   x: number;
   y: number;
   wheel?: number;
+  afterMs?: number;
 }
 
 const CARDS_BUTTON: Tap = { x: CARDS_BUTTON_X, y: BUTTON_ROW_Y };
@@ -25,4 +27,6 @@ export const SCENARIO_TAPS: Partial<Record<ScenarioName, Tap[]>> = {
   'lobby-next': [LOBBY_OPEN_TAB, LOBBY_SCROLL_DOWN, LOBBY_SCROLL_DOWN, LOBBY_SCROLL_DOWN],
   status: [STAT_CARD],
   'status-long': [STAT_CARD],
+  'snow-run': [SNOW_START_TAP],
+  'snow-result': [SNOW_START_TAP],
 };

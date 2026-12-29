@@ -4,7 +4,7 @@ export interface GameEntry {
   sceneKey: string;
   gameKey: string;
   accent: number;
-  icon: 'bird' | 'die' | 'disc';
+  icon: 'bird' | 'die' | 'disc' | 'board';
   unreleased?: boolean;
 }
 
@@ -24,6 +24,15 @@ export const GAMES: GameEntry[] = [
     gameKey: 'life',
     accent: 0xffb347,
     icon: 'die',
+    unreleased: true,
+  },
+  {
+    title: '白銀',
+    tagline: '山をくだれ、どこまでも',
+    sceneKey: 'Snow',
+    gameKey: 'snow',
+    accent: 0x5ec8d8,
+    icon: 'board',
     unreleased: true,
   },
 ];

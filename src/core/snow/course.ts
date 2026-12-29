@@ -13,6 +13,7 @@ import {
   RUNWAY,
   TREE_R,
   TREE_SHARE,
+  VIEW_AHEAD,
 } from './tuning';
 
 export interface Obstacle {
@@ -62,4 +63,10 @@ export function chunkAt(seed: number, index: number): Obstacle[] {
     const z = start + r + next() * (CHUNK_LENGTH - 2 * r);
     return { x: obstacleX(lane, r, next()), z, r, kind };
   });
+}
+
+export function visibleChunks(seed: number, z: number): Obstacle[][] {
+  const first = chunkIndexAt(z) - 1;
+  const last = chunkIndexAt(z + VIEW_AHEAD) + 1;
+  return Array.from({ length: last - first + 1 }, (_, i) => chunkAt(seed, first + i));
 }
