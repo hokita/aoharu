@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-
+import { initialRide, type Ride } from '../core/snow/ride';
 import {
+  boardOnSnow,
   createBoardTrack,
   TRACK_POINTS,
   TRACK_STEP_M,
@@ -77,5 +78,24 @@ describe('createBoardTrack', () => {
     track.update({ x: 0, z: 1, grounded: true });
     track.update({ x: 0, z: 2, grounded: true });
     expect(track.mesh.visible).toBe(true);
+  });
+});
+
+describe('boardOnSnow', () => {
+  const riding: Ride = { ...initialRide(1), x: 1, z: 300 };
+
+  it('carves while the board runs on the snow', () => {
+    expect(boardOnSnow(riding)).toBe(true);
+  });
+
+  it('lifts the track while the board climbs a kicker, flies or has crashed', () => {
+    expect(boardOnSnow({ ...riding, y: 0.4 })).toBe(false);
+    expect(
+      boardOnSnow({ ...riding, y: 2, air: { vy: 3, spin: 0, armed: true, launched: true } }),
+    ).toBe(false);
+    expect(
+      boardOnSnow({ ...riding, y: 0, air: { vy: -6, spin: 0, armed: true, launched: true } }),
+    ).toBe(false);
+    expect(boardOnSnow({ ...riding, crashed: true })).toBe(false);
   });
 });

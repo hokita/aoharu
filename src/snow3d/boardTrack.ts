@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial } from 'three';
+import type { Ride } from '../core/snow/ride';
 
 export const TRACK_POINTS = 90;
 export const TRACK_STEP_M = 0.35;
@@ -25,6 +26,10 @@ export interface TrackInput {
   x: number;
   z: number;
   grounded: boolean;
+}
+
+export function boardOnSnow(ride: Ride): boolean {
+  return !ride.crashed && ride.air === null && ride.y === 0;
 }
 
 export function trackStart(): Track {

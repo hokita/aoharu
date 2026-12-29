@@ -1,7 +1,7 @@
 import type { Scene } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import { visibleRamps } from '../core/snow/ramps';
-import { type BoardTrack, createBoardTrack } from './boardTrack';
+import { type BoardTrack, boardOnSnow, createBoardTrack } from './boardTrack';
 import { createSpray, placeSpray } from './effects';
 import { lookFor } from './look';
 import { applyPixelRatio } from './quality';
@@ -86,7 +86,7 @@ export function createSlopeView(
       rider.group.position.set(ride.x, ride.y, -ride.z);
       placeRamps(ramps, visibleRamps(ride.seed, ride.z));
       ground.follow(ride.z);
-      track?.update({ x: ride.x, z: ride.z, grounded: !ride.crashed });
+      track?.update({ x: ride.x, z: ride.z, grounded: boardOnSnow(ride) });
       placeForest(
         forest,
         shownObstacles([...chunks.flat(), ...wallTrees(ride.z)], next.viewInput),
