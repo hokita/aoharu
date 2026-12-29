@@ -28,8 +28,8 @@ const WALL_ROWS: readonly number[] = [HALF_WIDTH + 0.9, HALF_WIDTH + 2.4];
 
 export function chaseCamera(ride: Ride): CameraView {
   return {
-    position: [0, CAMERA_HEIGHT, -ride.z + CAMERA_BACK],
-    target: [0, 0, -ride.z - LOOK_AHEAD],
+    position: [ride.x, CAMERA_HEIGHT, -ride.z + CAMERA_BACK],
+    target: [ride.x, 0, -ride.z - LOOK_AHEAD],
     fov: CHASE_FOV,
   };
 }
