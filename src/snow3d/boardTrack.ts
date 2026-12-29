@@ -9,6 +9,7 @@ const TRACK_LIFT = 0.015;
 const TRACK_TINT = 0xb9c9de;
 const TRACK_OPACITY = 0.55;
 const QUADS = TRACK_POINTS - 1;
+const FADE_POINTS = 3;
 
 interface TrackPoint {
   x: number;
@@ -88,6 +89,17 @@ export function trackStrip(track: Track): TrackStrip {
   return { positions, quads };
 }
 
+function fadeFromBoard(): BufferAttribute {
+  const rgba = new Float32Array(QUADS * 4 * 4).fill(1);
+  for (let quad = 0; quad < QUADS; quad++) {
+    for (let corner = 0; corner < 4; corner++) {
+      const point = quad + (corner < 2 ? 0 : 1);
+      rgba[(quad * 4 + corner) * 4 + 3] = Math.min(1, point / FADE_POINTS);
+    }
+  }
+  return new BufferAttribute(rgba, 4);
+}
+
 export interface BoardTrack {
   mesh: Mesh;
   update(input: TrackInput): void;
@@ -97,6 +109,7 @@ export function createBoardTrack(): BoardTrack {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(new Float32Array(QUADS * 4 * 3), 3);
   geometry.setAttribute('position', position);
+  geometry.setAttribute('color', fadeFromBoard());
   const index: number[] = [];
   for (let quad = 0; quad < QUADS; quad++) {
     const a = quad * 4;
@@ -107,6 +120,7 @@ export function createBoardTrack(): BoardTrack {
     color: TRACK_TINT,
     transparent: true,
     opacity: TRACK_OPACITY,
+    vertexColors: true,
     side: DoubleSide,
     forceSinglePass: true,
     depthWrite: false,

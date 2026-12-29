@@ -188,3 +188,17 @@ describe('the board track upload', () => {
     expect(position.version).toBeGreaterThan(uploads);
   });
 });
+
+describe('the board track end at the board', () => {
+  it('fades in from the board instead of ending in a hard edge', () => {
+    const track = createBoardTrack();
+    for (let z = 0; z <= 4; z += 0.1) track.update({ x: 0, z, grounded: true });
+    const tint = track.mesh.geometry.getAttribute('color');
+    const alphaOfPoint = (point: number) => tint.getW(point === 0 ? 0 : (point - 1) * 4 + 2);
+    expect(alphaOfPoint(0)).toBe(0);
+    expect(alphaOfPoint(1)).toBeGreaterThan(0);
+    expect(alphaOfPoint(1)).toBeLessThan(alphaOfPoint(2));
+    expect(alphaOfPoint(3)).toBe(1);
+    expect(alphaOfPoint(10)).toBe(1);
+  });
+});
