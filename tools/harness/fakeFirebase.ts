@@ -24,7 +24,7 @@ const params = new URLSearchParams(location.search);
 const scenario = parseScenarioName(params.get('s'));
 const signInPending = params.get('signin') === 'pending';
 const lobbyOffline = params.get('lobby') === 'offline';
-const board = params.get('board');
+const board = scenario === 'snow-result-prompt' ? 'empty' : params.get('board');
 let room: HostedRoom | null =
   scenario !== null && isRoomScenario(scenario) ? scenarioRoom(scenario) : null;
 const listeners = new Set<(room: HostedRoom | null) => void>();

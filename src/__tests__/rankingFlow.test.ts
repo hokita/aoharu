@@ -300,3 +300,22 @@ describe('gameRanking', () => {
     },
   );
 });
+
+describe('gameRanking with a prompt look', () => {
+  it('opens the name prompt where and how the game asks', async () => {
+    fetchTop.mockResolvedValue([]);
+    startRunOnline.mockResolvedValue(token);
+    promptName.mockResolvedValue(null);
+    const look = { placement: 'top', theme: 'day' } as const;
+    const { runs, flow } = gameRanking(
+      GAME_BOARDS.snow,
+      { render: vi.fn(), status: vi.fn() },
+      look,
+    );
+
+    runs.next();
+    await flow.run(5, always);
+
+    expect(promptName).toHaveBeenCalledWith({ value: '', placement: 'top', theme: 'day' });
+  });
+});

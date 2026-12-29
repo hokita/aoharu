@@ -30,8 +30,12 @@ if (startY === null) throw new Error('the snow title has no start button');
 
 export const SNOW_START_TAP = { x: 210, y: startY + BUTTON_HEIGHT / 2, afterMs: SLOPE_LOAD_MS };
 
+const RESULT_HOLD_MS =
+  straightCrashMs(SNOW_SEEDS.crashesEarly) + RESULT_AFTER_CRASH_MS + CAMERA_TURN_MS;
+
 export const SNOW_HOLD_MS: Partial<Record<ScenarioName, number>> = {
-  'snow-result': straightCrashMs(SNOW_SEEDS.crashesEarly) + RESULT_AFTER_CRASH_MS + CAMERA_TURN_MS,
+  'snow-result': RESULT_HOLD_MS,
+  'snow-result-prompt': RESULT_HOLD_MS,
 };
 
 export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
@@ -39,6 +43,7 @@ export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
   'snow-run': { seed: SNOW_SEEDS.survivesStraight },
   'snow-run-ratio1': { seed: SNOW_SEEDS.survivesStraight, pixelRatio: 1 },
   'snow-result': { seed: SNOW_SEEDS.crashesEarly },
+  'snow-result-prompt': { seed: SNOW_SEEDS.crashesEarly },
   'snow-failed': { loadSlope: () => Promise.reject(new Error('harness: the slope chunk 404s')) },
 };
 

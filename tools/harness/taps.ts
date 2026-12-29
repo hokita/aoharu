@@ -30,4 +30,5 @@ export const SCENARIO_TAPS: Partial<Record<ScenarioName, Tap[]>> = {
   'snow-run': [SNOW_START_TAP],
   'snow-run-ratio1': [SNOW_START_TAP],
   'snow-result': [SNOW_START_TAP],
+  'snow-result-prompt': [SNOW_START_TAP],
 };

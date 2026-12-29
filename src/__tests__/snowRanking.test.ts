@@ -86,7 +86,7 @@ describe('SnowRanking', () => {
     snow.resultShown(sheet, 500);
     await elapse();
 
-    expect(promptName).toHaveBeenCalledWith({ value: 'あおはる' });
+    expect(promptName).toHaveBeenCalledWith({ value: 'あおはる', placement: 'top', theme: 'day' });
     expect(sheet.render).toHaveBeenLastCalledWith(ranked, { name: 'あおはる', score: 500 });
   });
 

@@ -87,11 +87,23 @@ export function swallowGameInput(overlay: EventTargetLike): void {
   }
 }
 
-export interface NamePromptOptions {
+type PromptPlacement = 'center' | 'top';
+
+export interface PromptLook {
+  theme?: NamePromptTheme;
+  placement?: PromptPlacement;
+}
+
+export interface NamePromptOptions extends PromptLook {
   label?: string;
   value?: string;
   signal?: AbortSignal;
-  theme?: NamePromptTheme;
+}
+
+export function promptPlacementCss(placement: PromptPlacement | undefined): string {
+  return placement === 'top'
+    ? 'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 24px)'
+    : 'align-items:center';
 }
 
 export function promptName(options: NamePromptOptions = {}): Promise<string | null> {
@@ -106,7 +118,7 @@ export function promptName(options: NamePromptOptions = {}): Promise<string | nu
     const overlay = document.createElement('div');
     swallowGameInput(overlay);
     overlay.style.cssText =
-      'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;' +
+      `position:fixed;inset:0;z-index:1000;display:flex;${promptPlacementCss(options.placement)};` +
       `justify-content:center;background:${palette.overlayBg}`;
 
     const panel = document.createElement('div');

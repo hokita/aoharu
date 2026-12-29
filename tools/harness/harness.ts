@@ -50,6 +50,7 @@ const SCENE_OF: Record<ScenarioName, string> = {
   'snow-run': 'Snow',
   'snow-run-ratio1': 'Snow',
   'snow-result': 'Snow',
+  'snow-result-prompt': 'Snow',
   'snow-failed': 'Snow',
   'snow-ramp': 'SlopeShot',
   'snow-air': 'SlopeShot',

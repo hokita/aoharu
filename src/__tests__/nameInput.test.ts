@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { PRESS_EVENTS, RELEASE_EVENTS, swallowGameInput } from '../ui/nameInput';
+import {
+  PRESS_EVENTS,
+  promptPlacementCss,
+  RELEASE_EVENTS,
+  swallowGameInput,
+} from '../ui/nameInput';
 
 type Handler = (event: { stopPropagation: () => void; code?: string }) => void;
 
@@ -87,5 +92,18 @@ describe('swallowGameInput for keys', () => {
     expect(target.fire('keyup', 'ArrowLeft')).toBe(false);
     expect(target.fire('keyup', 'Space')).toBe(true);
     expect(target.fire('keyup', 'Space')).toBe(false);
+  });
+});
+
+describe('promptPlacementCss', () => {
+  it('centres the prompt unless told otherwise', () => {
+    expect(promptPlacementCss(undefined)).toBe('align-items:center');
+    expect(promptPlacementCss('center')).toBe('align-items:center');
+  });
+
+  it('puts the prompt at the top, below the safe area, so it leaves the lower half free', () => {
+    expect(promptPlacementCss('top')).toBe(
+      'align-items:flex-start;padding-top:calc(env(safe-area-inset-top, 0px) + 24px)',
+    );
   });
 });

@@ -2,6 +2,8 @@ import { GAME_BOARDS } from '../core/gameBoards';
 import { RESULT_AFTER_CRASH_MS } from '../core/snow/riderPose';
 import { type GameRanking, gameRanking, type RankingView } from './gameRanking';
 
+const PROMPT_ABOVE_SHEET = { placement: 'top', theme: 'day' } as const;
+
 type Later = (ms: number, run: () => void) => void;
 
 export class SnowRanking {
@@ -16,7 +18,7 @@ export class SnowRanking {
       render: (entries, highlight) => this.shown?.render(entries, highlight),
       status: (text) => this.shown?.status(text),
     };
-    this.ranking = gameRanking(GAME_BOARDS.snow, showing);
+    this.ranking = gameRanking(GAME_BOARDS.snow, showing, PROMPT_ABOVE_SHEET);
   }
 
   rideStarted(): void {

@@ -38,6 +38,7 @@ const SCREEN_SCENARIOS = [
   'snow-run',
   'snow-run-ratio1',
   'snow-result',
+  'snow-result-prompt',
   'snow-failed',
   'snow-ramp',
   'snow-air',
