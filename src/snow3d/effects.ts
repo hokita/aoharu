@@ -7,11 +7,10 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import type { Puff } from '../core/snow/ambient';
+import { BREATH_PUFFS, type Puff } from '../core/snow/ambient';
 import { type Chip, SPRAY_CAPACITY } from '../core/snow/spray';
 
 const SNOW = 0xffffff;
-const BREATH_PUFFS = 3;
 const BREATH_OPACITY = 0.45;
 
 function instanced(material: MeshLambertMaterial | MeshBasicMaterial, capacity: number) {

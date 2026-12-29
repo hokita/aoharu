@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as lifeSfx from '../audio/lifeSfx';
 import { bgmLoop, lifeBgmLoop, type Melody } from '../audio/music';
+import { HISS_MAX_GAIN } from '../audio/player';
 import type { ToneSpec } from '../audio/sfx';
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
-import { HISS_MAX_GAIN, SNOW_CUES } from '../audio/snowSfx';
+import { SNOW_CUES } from '../audio/snowSfx';
 import { FakeAudioContext, type FakeGain } from './fakeAudioContext';
 
 const cues: Record<string, ToneSpec[]> = {

@@ -7,7 +7,7 @@ export interface Puff {
 
 export const BREATH_EVERY_MS = 2500;
 export const CRASH_SHAKE_MS = 200;
-const PUFFS = 3;
+export const BREATH_PUFFS = 3;
 const PUFF_GAP_MS = 150;
 const PUFF_LIFE_MS = 900;
 const SHAKE_AMPLITUDE = 0.12;
@@ -26,7 +26,7 @@ function puffAt(ageMs: number, index: number): Puff | null {
 export function breathPuffs(tMs: number, show: boolean): Puff[] {
   if (!show) return [];
   const cycle = tMs % BREATH_EVERY_MS;
-  return Array.from({ length: PUFFS }, (_, i) => puffAt(cycle - i * PUFF_GAP_MS, i)).filter(
+  return Array.from({ length: BREATH_PUFFS }, (_, i) => puffAt(cycle - i * PUFF_GAP_MS, i)).filter(
     (puff): puff is Puff => puff !== null,
   );
 }

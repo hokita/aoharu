@@ -2,8 +2,6 @@ import type { SnowFlow } from '../core/snow/flow';
 import { CARVE_SPEED } from '../core/snow/tuning';
 import type { ToneSpec } from './sfx';
 
-export const HISS_MAX_GAIN = 0.06;
-
 export const START: ToneSpec[] = [
   { time: 0, duration: 0.1, freqStart: 440, freqEnd: 660, wave: 'triangle', gain: 0.18 },
   { time: 0.1, duration: 0.18, freqStart: 660, freqEnd: 990, wave: 'triangle', gain: 0.16 },

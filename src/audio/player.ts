@@ -1,9 +1,9 @@
 import { bgmLoop, type Melody } from './music';
 import type { ToneSpec } from './sfx';
-import { HISS_MAX_GAIN } from './snowSfx';
 
 const BGM_VOLUME = 0.07;
 const BGM_NOTE_GAP = 0.02;
+export const HISS_MAX_GAIN = 0.06;
 const HISS_LOOP_S = 1;
 const HISS_FREQUENCY = 2800;
 const HISS_Q = 0.7;
