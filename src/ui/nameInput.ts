@@ -48,12 +48,29 @@ export const PRESS_EVENTS = ['mousedown', 'touchstart'] as const;
 
 export const RELEASE_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
 
+interface SwallowedEvent {
+  stopPropagation: () => void;
+  code?: string;
+}
+
 interface EventTargetLike {
-  addEventListener(type: string, handler: (event: { stopPropagation: () => void }) => void): void;
+  addEventListener(type: string, handler: (event: SwallowedEvent) => void): void;
+}
+
+function swallowKeys(overlay: EventTargetLike): void {
+  const down = new Set<string | undefined>();
+  overlay.addEventListener('keydown', (event) => {
+    down.add(event.code);
+    event.stopPropagation();
+  });
+  overlay.addEventListener('keyup', (event) => {
+    if (down.delete(event.code)) event.stopPropagation();
+  });
 }
 
 export function swallowGameInput(overlay: EventTargetLike): void {
   let pressed = false;
+  swallowKeys(overlay);
 
   for (const type of PRESS_EVENTS) {
     overlay.addEventListener(type, (event) => {

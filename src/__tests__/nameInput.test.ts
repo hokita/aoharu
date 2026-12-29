@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PRESS_EVENTS, RELEASE_EVENTS, swallowGameInput } from '../ui/nameInput';
 
-type Handler = (event: { stopPropagation: () => void }) => void;
+type Handler = (event: { stopPropagation: () => void; code?: string }) => void;
 
 function fakeTarget() {
   const handlers: Record<string, Handler> = {};
@@ -11,8 +11,8 @@ function fakeTarget() {
     addEventListener(type: string, handler: Handler) {
       handlers[type] = handler;
     },
-    fire(type: string) {
-      const event = { stopPropagation: vi.fn() };
+    fire(type: string, code?: string) {
+      const event = { stopPropagation: vi.fn(), code };
       handlers[type](event);
       return event.stopPropagation.mock.calls.length > 0;
     },
@@ -59,5 +59,33 @@ describe('swallowGameInput', () => {
     target.fire('mouseup');
 
     expect(target.fire('mouseup')).toBe(false);
+  });
+});
+
+describe('swallowGameInput for keys', () => {
+  it('stops a key pressed in the overlay, so Space in a name does not reach the game', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    expect(target.fire('keydown', 'Space')).toBe(true);
+    expect(target.fire('keyup', 'Space')).toBe(true);
+  });
+
+  it('lets through the release of a key the game saw go down before the overlay opened', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    expect(target.fire('keyup', 'ArrowLeft')).toBe(false);
+  });
+
+  it('pairs releases with presses key by key', () => {
+    const target = fakeTarget();
+    swallowGameInput(target);
+
+    target.fire('keydown', 'Space');
+
+    expect(target.fire('keyup', 'ArrowLeft')).toBe(false);
+    expect(target.fire('keyup', 'Space')).toBe(true);
+    expect(target.fire('keyup', 'Space')).toBe(false);
   });
 });
