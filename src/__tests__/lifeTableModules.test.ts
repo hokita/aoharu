@@ -1,4 +1,4 @@
-import type { LifeState } from '@aoharu/life-core';
+import type { LifeState, TurnLog } from '@aoharu/life-core';
 import { applyAdvance, applySpin, STAGES, START_STATS, UNIVERSITY_STAGE } from '@aoharu/life-core';
 import { describe, expect, it, vi } from 'vitest';
 import { EventReveal } from '../ui/life/table/eventReveal';
@@ -242,6 +242,32 @@ describe('EventReveal', () => {
     new EventReveal(tableAt(twoPlayers()), event).owner(twoPlayers(), 1);
 
     expect(event.showOwner).toHaveBeenCalledWith('さくら のイベント', PLAYER_TEXT_CSS[2]);
+  });
+
+  it('passes the partner line from the log to the landing', () => {
+    const event = {
+      showOwner: vi.fn(),
+      showLanding: vi.fn(),
+      showStats: vi.fn(),
+      showButton: vi.fn(),
+    };
+    const log: TurnLog = {
+      player: 0,
+      roll: 2,
+      from: 0,
+      to: 2,
+      event: { label: '初めての恋人', effects: { beauty: 40 } },
+      advancedFrom: null,
+      step: 0,
+      partnerName: 'みずき',
+    };
+    const state = { ...twoPlayers(), last: log };
+
+    new EventReveal(tableAt(state), event).content(log, state);
+
+    expect(event.showLanding).toHaveBeenCalledWith(
+      expect.objectContaining({ label: '初めての恋人', line: 'みずき と つきあうことに' }),
+    );
   });
 });
 

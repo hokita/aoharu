@@ -2,7 +2,7 @@ import { applyEffects, START_STATS, STAT_KEYS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
 import { OverlayPanel } from '../ui/life/overlay';
 import { GAIN, LOSS } from '../ui/life/panelStyle';
-import { EventPanel, statCellCenter } from '../ui/life/panels/event';
+import { EventPanel, STRESS_NOTE_Y, statCellCenter } from '../ui/life/panels/event';
 import { DAY_INK_CSS } from '../ui/lifeChrome';
 import { TIER_GLOW, TIER_THEME } from '../ui/lifeTheme';
 import { fakeFxScene } from './support/fakeFxScene';
@@ -112,7 +112,7 @@ describe('EventPanel.showLanding', () => {
   it('shows the tier icon and band, the label and the stress note', () => {
     const { parts, event } = setup();
 
-    event.showLanding({ tier: 'great', stressNote: true, label: 'たからくじ' });
+    event.showLanding({ tier: 'great', stressNote: true, label: 'たからくじ', line: null });
 
     expect(parts.icon).toMatchObject({
       texture: TIER_THEME.great.icon,
@@ -126,15 +126,52 @@ describe('EventPanel.showLanding', () => {
 
   it('hides the icon and band for a square with no tier', () => {
     const { parts, event } = setup();
-    event.showLanding({ tier: 'good', stressNote: false, label: 'a' });
+    event.showLanding({ tier: 'good', stressNote: false, label: 'a', line: null });
 
-    event.showLanding({ tier: null, stressNote: false, label: 'b' });
+    event.showLanding({ tier: null, stressNote: false, label: 'b', line: null });
 
     expect([parts.icon.visible, parts.band.visible, parts.stressNote.visible]).toEqual([
       false,
       false,
       false,
     ]);
+  });
+});
+
+describe('EventPanel.showLanding with a partner line', () => {
+  const romance = { tier: 'great' as const, label: '初めての恋人' };
+
+  it('shows the partner line under the label', () => {
+    const { parts, event } = setup();
+
+    event.showLanding({ ...romance, stressNote: false, line: 'みずき と つきあうことに' });
+
+    expect(parts.line).toMatchObject({ text: 'みずき と つきあうことに', visible: true });
+  });
+
+  it('hides the line when there is none', () => {
+    const { parts, event } = setup();
+    event.showLanding({ ...romance, stressNote: false, line: 'みずき と つきあうことに' });
+
+    event.showLanding({ ...romance, stressNote: false, line: null });
+
+    expect(parts.line.visible).toBe(false);
+  });
+
+  it('keeps the stress note under the label when there is no line', () => {
+    const { parts, event } = setup();
+
+    event.showLanding({ ...romance, stressNote: true, line: null });
+
+    expect(parts.stressNote.y).toBe(STRESS_NOTE_Y.underLabel);
+  });
+
+  it('moves the stress note under the stats when the line takes its place', () => {
+    const { parts, event } = setup();
+
+    event.showLanding({ ...romance, stressNote: true, line: 'みずき と つきあうことに' });
+
+    expect(parts.stressNote).toMatchObject({ visible: true, y: STRESS_NOTE_Y.underStats });
   });
 });
 

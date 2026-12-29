@@ -4,6 +4,10 @@ export const ROOM_SCENARIOS = [
   'room',
   'game',
   'event',
+  'romance',
+  'romance-watch',
+  'breakup',
+  'romance-stressed',
   'result',
   'result-long',
   'job',
@@ -14,6 +18,14 @@ export const ROOM_SCENARIOS = [
   'status-long',
   'stressed',
 ] as const;
+
+export const EVENT_PANEL_SCENARIOS: readonly ScenarioName[] = [
+  'event',
+  'romance',
+  'romance-watch',
+  'breakup',
+  'romance-stressed',
+];
 
 const SCREEN_SCENARIOS = [
   'menu',

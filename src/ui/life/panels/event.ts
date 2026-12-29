@@ -22,8 +22,10 @@ const BURSTS: Partial<Record<Tier, { emitter: 'star' | 'puff'; count: number }>>
 const GRID_COLUMNS = 2;
 const GRID_LABEL_X = [-150, 10];
 const GRID_DELTA_X = [-10, 150];
-const GRID_ROW_Y = [-16, 14, 44];
+const GRID_ROW_Y = [-12, 18, 48];
 const ICON_Y = -116;
+const EVENT_TEXT_Y = { label: -66, line: -42 } as const;
+export const STRESS_NOTE_Y = { underLabel: -38, underStats: 78 } as const;
 const FLIP_TILT = -10;
 const FLIP_DURATION = 420;
 
@@ -50,6 +52,10 @@ interface Icon extends Showable {
   setTint(tint: number): Icon;
 }
 
+interface Movable extends Showable {
+  setY(y: number): Movable;
+}
+
 interface Spinner extends Showable {
   setAngle(angle: number): Showable;
 }
@@ -59,7 +65,8 @@ export interface EventParts {
   icon: Icon;
   band: Icon;
   label: Label;
-  stressNote: Showable;
+  line: Label;
+  stressNote: Movable;
   statCells: { value: Label; delta: Label }[];
   others: Label;
   next: Hittable & Showable;
@@ -75,6 +82,7 @@ export interface LandingView {
   tier: Tier | null;
   stressNote: boolean;
   label: string;
+  line: string | null;
 }
 
 export class EventPanel {
@@ -92,7 +100,7 @@ export class EventPanel {
     this.parts.owner.setColor(color);
   }
 
-  showLanding({ tier, stressNote, label }: LandingView): void {
+  showLanding({ tier, stressNote, label, line }: LandingView): void {
     const { icon, band } = this.parts;
     if (tier) {
       icon.setTexture(TIER_THEME[tier].icon).setTint(TIER_THEME[tier].iconTint).setVisible(true);
@@ -101,8 +109,11 @@ export class EventPanel {
       icon.setVisible(false);
       band.setVisible(false);
     }
-    this.parts.stressNote.setVisible(stressNote);
+    this.parts.stressNote
+      .setY(line === null ? STRESS_NOTE_Y.underLabel : STRESS_NOTE_Y.underStats)
+      .setVisible(stressNote);
     this.parts.label.setText(label);
+    this.parts.line.setText(line ?? '').setVisible(line !== null);
   }
 
   showStats(stats: Stats, event: LifeEvent | null): void {
@@ -229,10 +240,14 @@ function buildHeading(scene: Phaser.Scene, bandTexture: (tier: Tier) => string) 
     owner: scene.add.text(0, -152, '', { ...TEXT_STYLE, fontSize: px(TYPE.label) }).setOrigin(0.5),
     icon: scene.add.image(0, ICON_Y, TIER_THEME.good.icon).setDisplaySize(44, 44),
     label: scene.add
-      .text(0, -62, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), align: 'center' })
+      .text(0, EVENT_TEXT_Y.label, '', { ...TEXT_STYLE, fontSize: px(TYPE.label), align: 'center' })
       .setOrigin(0.5),
+    line: scene.add
+      .text(0, EVENT_TEXT_Y.line, '', { ...TEXT_STYLE, fontSize: px(TYPE.body), align: 'center' })
+      .setOrigin(0.5)
+      .setVisible(false),
     stressNote: scene.add
-      .text(0, -38, STRESS_NOTE, { ...TEXT_STYLE, fontSize: px(TYPE.caption) })
+      .text(0, STRESS_NOTE_Y.underLabel, STRESS_NOTE, { ...TEXT_STYLE, fontSize: px(TYPE.caption) })
       .setOrigin(0.5)
       .setColor(LOSS)
       .setVisible(false),
@@ -259,6 +274,7 @@ export function buildEventPanel(scene: Phaser.Scene, onNext: () => void): EventP
     heading.owner,
     heading.icon,
     heading.label,
+    heading.line,
     heading.stressNote,
     ...statCells.flatMap((cell) => [cell.value, cell.delta]),
     others,

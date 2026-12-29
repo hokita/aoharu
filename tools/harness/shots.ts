@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { type Browser, openBrowser, sleep } from './cdp.ts';
 import { HARNESS_READY_ATTRIBUTE } from './ready.ts';
-import { SCENARIO_NAMES, type ScenarioName } from './scenarioNames.ts';
+import { EVENT_PANEL_SCENARIOS, SCENARIO_NAMES, type ScenarioName } from './scenarioNames.ts';
 
 const VIEWPORT = { width: 420, height: 912, deviceScaleFactor: 2, mobile: true };
 const DEBUG_PORT = 9333;
@@ -36,6 +36,21 @@ async function shoot(browser: Browser, url: string, scenario: ScenarioName): Pro
   return Buffer.from(data, 'base64');
 }
 
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+async function eventLayoutProblems(browser: Browser, scenario: ScenarioName): Promise<string[]> {
+  const { result } = await browser.send('Runtime.evaluate', {
+    expression: 'window.harnessEventLayout()',
+    returnByValue: true,
+  });
+  const problems: unknown =
+    typeof result === 'object' && result !== null && 'value' in result ? result.value : null;
+  if (!isTextList(problems)) return [`${scenario}: no event panel on screen`];
+  return problems.map((problem) => `${scenario}: ${problem}`);
+}
+
 async function main(outDir: string): Promise<void> {
   const server = await createServer({
     configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
@@ -49,11 +64,16 @@ async function main(outDir: string): Promise<void> {
     await browser.send('Runtime.enable');
     await browser.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
     mkdirSync(outDir, { recursive: true });
+    const problems: string[] = [];
     for (const scenario of SCENARIO_NAMES) {
       const file = join(outDir, `${scenario}.png`);
       writeFileSync(file, await shoot(browser, url, scenario));
       process.stdout.write(`wrote ${file}\n`);
+      if (EVENT_PANEL_SCENARIOS.includes(scenario)) {
+        problems.push(...(await eventLayoutProblems(browser, scenario)));
+      }
     }
+    if (problems.length > 0) throw new Error(`event panel layout:\n${problems.join('\n')}`);
   } finally {
     browser.close();
     await server.close();
