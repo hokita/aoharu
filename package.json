@@ -18,6 +18,7 @@
     "harness": "vite --config tools/harness/vite.config.ts",
     "shots": "node tools/harness/shots.ts",
     "check:leave-snow": "node tools/harness/leaveSnow.ts",
+    "check:snow-select": "node tools/harness/snowSelect.ts",
     "check:functions-bundle": "bash scripts/check-functions-bundle.sh"
   },
   "dependencies": {

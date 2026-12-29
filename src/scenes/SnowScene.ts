@@ -12,6 +12,7 @@ import { reducedMotionReader } from '../ui/reducedMotion';
 import { repaintWhenLoaded } from '../ui/sheet/text';
 import { addDebugHud, addDistanceHud } from '../ui/snowHud';
 import { buildSnowSheet, type SnowSheet } from '../ui/snowSheets';
+import { blockTouchSelection } from '../ui/touchSelection';
 import { bindSnowKeys } from './snowKeys';
 import { trackTouches } from './snowTouches';
 
@@ -63,6 +64,8 @@ export class SnowScene extends Phaser.Scene {
     this.debugHud = null;
     const touches = trackTouches(this.game.canvas, (pageX) => this.scale.transformX(pageX));
     this.touchPoints = touches.points;
+    const root = this.game.canvas.parentElement;
+    const releaseSelection = root === null ? null : blockTouchSelection(root);
     this.bindKeys();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') this.dispatch({ type: 'hidden' });
@@ -70,6 +73,7 @@ export class SnowScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       touches.release();
+      releaseSelection?.();
       this.audio.shutdown();
       document.removeEventListener('visibilitychange', onVisibility);
       this.view?.dispose();
