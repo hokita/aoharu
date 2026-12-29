@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const startRunOnline = vi.hoisted(() => vi.fn());
 const fetchTop = vi.hoisted(() => vi.fn());
+const saveLastPlayed = vi.hoisted(() => vi.fn());
 
 vi.mock('phaser', () => {
   const part: () => undefined = new Proxy(() => undefined, {
@@ -26,6 +27,7 @@ vi.mock('phaser', () => {
   return { default: { Scene, Scenes: { Events: { SHUTDOWN: 'shutdown' } } } };
 });
 vi.mock('../firebase', () => ({ startRunOnline, fetchTop, submitScoreOnline: vi.fn() }));
+vi.mock('../core/lastGame', () => ({ saveLastPlayed }));
 vi.mock('../audio/player', () => ({
   playSfx: vi.fn(),
   startBgm: vi.fn(),
@@ -48,6 +50,7 @@ describe('BirdScene', () => {
 
     scene.create();
 
+    expect(saveLastPlayed.mock.calls).toEqual([['bird']]);
     expect(startRunOnline.mock.calls).toEqual([['bird']]);
   });
 
