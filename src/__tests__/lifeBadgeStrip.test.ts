@@ -1,13 +1,6 @@
 import { LIFE_GLYPHS } from '@aoharu/life-core';
 import { describe, expect, it } from 'vitest';
-import {
-  afterText,
-  BADGE_GAP,
-  BADGE_SIZE,
-  BadgeStrip,
-  countLabel,
-  NAME_GAP,
-} from '../ui/life/badgeStrip';
+import { BADGE_GAP, BADGE_SIZE, BadgeStrip, countLabel, LABEL_GAP } from '../ui/life/badgeStrip';
 
 const CHAR_WIDTH = 10;
 
@@ -104,6 +97,21 @@ describe('BadgeStrip', () => {
     expect(width).toBe(2 * BADGE_SIZE + countWidth + BADGE_GAP);
   });
 
+  it('writes the partner name after its icon in place of a count', () => {
+    const { icons, counts, view } = strip();
+
+    const width = view.show([{ texture: 'heart', count: 1, label: 'みずき' }, one('award')]);
+    const nameWidth = 'みずき'.length * CHAR_WIDTH;
+
+    expect([counts[0].text, counts[0].x, counts[0].visible]).toEqual([
+      'みずき',
+      BADGE_SIZE + LABEL_GAP,
+      true,
+    ]);
+    expect(icons[1].x).toBe(BADGE_SIZE + LABEL_GAP + nameWidth + BADGE_GAP);
+    expect(width).toBe(2 * BADGE_SIZE + LABEL_GAP + nameWidth + BADGE_GAP);
+  });
+
   it('hides everything and takes no width when there is nothing to show', () => {
     const { icons, counts, view } = strip();
     view.show([{ texture: 'baby', count: 2 }]);
@@ -118,12 +126,6 @@ describe('BadgeStrip', () => {
     view.show([one('a'), one('b'), one('c')]);
 
     expect(icons.map((icon) => icon.texture)).toEqual(['a', 'b']);
-  });
-});
-
-describe('afterText', () => {
-  it('starts the badges one gap after left-aligned text', () => {
-    expect(afterText(24, 120)).toBe(24 + 120 + NAME_GAP);
   });
 });
 

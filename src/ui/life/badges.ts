@@ -4,6 +4,7 @@ import { HEART_THEME, STAT_ICONS } from '../lifeTheme';
 export interface Badge {
   texture: string;
   count: number;
+  label?: string;
 }
 
 export const AWARD_ICONS: Record<AwardId, string> = {
@@ -26,10 +27,12 @@ const FAMILY_SLOTS = 2;
 
 export const MAX_BADGES = FAMILY_SLOTS + AWARDS.length;
 
-export function familyBadges(partner: Partner, children: number): Badge[] {
+export function familyBadges(partner: Partner, children: number, name: string | null): Badge[] {
   const badges: Badge[] = [];
   const partnerIcon = PARTNER_ICONS[partner];
-  if (partnerIcon !== null) badges.push({ texture: partnerIcon, count: 1 });
+  if (partnerIcon !== null) {
+    badges.push({ texture: partnerIcon, count: 1, ...(name === null ? {} : { label: name }) });
+  }
   const kids = childrenOf({ children });
   if (kids > 0) badges.push({ texture: 'life-icon-baby', count: kids });
   return badges;

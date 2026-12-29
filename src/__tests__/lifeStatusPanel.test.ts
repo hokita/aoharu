@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { WIDTH } from '../gameConfig';
-import { afterText } from '../ui/life/badgeStrip';
 import { type Badge, familyBadges } from '../ui/life/badges';
 import { fitStatusName, paintStatusRow, statusRows } from '../ui/life/panels/status';
 import { TYPE } from '../ui/typeScale';
@@ -34,16 +33,16 @@ describe('statusRows', () => {
     expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら']);
   });
 
-  it('draws the family badges beside the name, not inside it', () => {
+  it('draws the family badges apart from the name, naming the partner', () => {
     const married = { ...player('さくら'), partner: 'married' as const, children: 2 };
-    const dating = { ...player('ひろ'), partner: 'dating' as const };
+    const dating = { ...player('ひろ'), partner: 'dating' as const, partnerName: 'なぎさ' };
 
     const rows = statusRows(stateOf(dating, married), seated, 1);
 
     expect(rows.map((row) => row.name)).toEqual(['▶ ひろ', 'さくら（あなた）']);
     expect(rows.map((row) => row.badges)).toEqual([
-      familyBadges('dating', 0),
-      familyBadges('married', 2),
+      familyBadges('dating', 0, 'なぎさ'),
+      familyBadges('married', 2, null),
     ]);
   });
 
@@ -146,20 +145,17 @@ describe('paintStatusRow', () => {
     expect(objects.lines.map((line) => line.visible)).toEqual([true, true]);
   });
 
-  it('sets the family badges right after the name', () => {
+  it('starts the family badges on their own line, under the start of the name', () => {
     const objects = rowObjects();
+    objects.name.x = 72;
     const [view] = statusRows(stateOf(married), seated, null);
 
     paintStatusRow(objects, view);
 
-    expect(objects.badges).toMatchObject({
-      shown: view.badges,
-      x: afterText(objects.name.x, NAME_WIDTH),
-      visible: true,
-    });
+    expect(objects.badges).toMatchObject({ shown: view.badges, x: 72, visible: true });
   });
 
-  it('keeps the badges of the longest name, marked as yours and on turn, inside the sheet', () => {
+  it('gives a long name the whole line even when the player has a family', () => {
     const objects = rowObjects();
     let fontSize: number = TYPE.label;
     const name = Object.assign(fakeText(), {
@@ -171,13 +167,13 @@ describe('paintStatusRow', () => {
       },
     });
     Object.defineProperty(name, 'width', { get: () => name.text.length * fontSize });
-    const longest = { ...married, name: 'Ｗ'.repeat(10) };
+    const longest = { ...married, name: 'Ｗ'.repeat(12) };
     const [view] = statusRows(stateOf(longest), seated, 0);
 
     paintStatusRow({ ...objects, name }, view);
 
-    expect(name.text.endsWith('（あなた）')).toBe(true);
-    expect(objects.badges.x + STRIP_WIDTH).toBeLessThanOrEqual(WIDTH - 24);
+    expect(name.text).toBe(`▶ ${'Ｗ'.repeat(12)}（あなた）`);
+    expect(name.width).toBeLessThanOrEqual(WIDTH - 24 - 72);
   });
 
   it('hides the badges of a name that has none', () => {

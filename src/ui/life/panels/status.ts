@@ -2,6 +2,7 @@ import type { LifeState } from '@aoharu/life-core';
 import {
   childrenOf,
   jobById,
+  partnerNameOf,
   partnerOf,
   type Room,
   SEAT_COUNT,
@@ -20,7 +21,7 @@ import { drawDivider } from '../../sheet/shapes';
 import { SURFACES } from '../../sheet/surface';
 import { sheetText } from '../../sheet/text';
 import { TYPE, type TypeStep } from '../../typeScale';
-import { afterText, buildBadgeStrip, NAME_GAP } from '../badgeStrip';
+import { buildBadgeStrip } from '../badgeStrip';
 import { type Badge, familyBadges } from '../badges';
 import { buildSheetOverlay, liveHittable, OverlayPanel } from '../overlay';
 import { STAT_COLUMNS } from '../panelStyle';
@@ -29,7 +30,7 @@ const SHEET_TOP = 96;
 const BACK_Y = SHEET_TOP + 12;
 const HEADING_Y = SHEET_TOP + 60;
 const ROWS_TOP = SHEET_TOP + 112;
-const ROW_HEIGHT = 104;
+const ROW_HEIGHT = 128;
 const PAWN_X = SHEET_INSET + 16;
 const TEXT_LEFT = SHEET_INSET + 48;
 const NAME_RIGHT = WIDTH - SHEET_INSET;
@@ -56,7 +57,7 @@ export function statusRows(state: LifeState, room: Room, mine: number | null): S
     return {
       name: `${turn}${player.name}${you}`,
       nameParts: { lead: turn, player: player.name, tail: you },
-      badges: familyBadges(partnerOf(player), childrenOf(player)),
+      badges: familyBadges(partnerOf(player), childrenOf(player), partnerNameOf(player)),
       seat: seatOfPlayer(room, index) ?? index,
       job: jobById(player.job)?.label ?? '',
       lines: [0, 1].map((half) =>
@@ -121,17 +122,16 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
     return;
   }
   const stripWidth = row.badges.show(view.badges);
-  const reserved = stripWidth === 0 ? 0 : NAME_GAP + stripWidth;
   const measure = (text: string, size: TypeStep) => {
     row.name.setFontSize(size);
     repaintText(row.name, text);
     return row.name.width;
   };
-  const fitted = fitStatusName(view.nameParts, measure, NAME_RIGHT - row.name.x - reserved);
+  const fitted = fitStatusName(view.nameParts, measure, NAME_RIGHT - row.name.x);
   row.name.setFontSize(fitted.size);
   repaintText(row.name, fitted.text);
   row.name.setColor(PLAYER_TEXT_CSS[view.seat]).setVisible(true);
-  row.badges.setX(afterText(row.name.x, row.name.width));
+  row.badges.setX(row.name.x);
   row.badges.setVisible(stripWidth > 0);
   row.pawn.setTexture(PAWN_TEXTURES[view.seat]).setVisible(true);
   row.job.setText(view.job).setVisible(true);
@@ -142,7 +142,7 @@ export function paintStatusRow(row: StatusRowObjects, view: StatusRowView | unde
 
 function buildRow(scene: Phaser.Scene, row: number) {
   const top = ROWS_TOP + row * ROW_HEIGHT;
-  const badges = buildBadgeStrip(scene, 0, top + 16);
+  const badges = buildBadgeStrip(scene, 0, top + 86);
   const { ink, mute } = SURFACES.paper;
   const text = (y: number, size: TypeStep, color: string) =>
     sheetText(scene, TEXT_LEFT, y, '', size, color).setOrigin(0, 0.5);
@@ -155,7 +155,7 @@ function buildRow(scene: Phaser.Scene, row: number) {
     badges: badges.strip,
     badgeLayer: badges.container,
     lines: [0, 1].map((line) => text(top + 42 + line * 22, TYPE.body, mute)),
-    job: text(top + 86, TYPE.caption, mute).setVisible(false),
+    job: text(top + 108, TYPE.caption, mute).setVisible(false),
   };
 }
 

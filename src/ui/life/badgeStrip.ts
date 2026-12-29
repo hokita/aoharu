@@ -6,7 +6,7 @@ import { TEXT_STYLE } from './panelStyle';
 
 export const BADGE_SIZE = 18;
 export const BADGE_GAP = 4;
-export const NAME_GAP = 6;
+export const LABEL_GAP = 4;
 
 const UNSET_TEXTURE = '__WHITE';
 
@@ -67,17 +67,19 @@ export class BadgeStrip {
         .setX(x)
         .setVisible(true);
       x += BADGE_SIZE;
-      if (badge.count > 1) {
+      if (badge.label !== undefined) {
+        count
+          .setText(badge.label)
+          .setX(x + LABEL_GAP)
+          .setVisible(true);
+        x += LABEL_GAP + count.width;
+      } else if (badge.count > 1) {
         count.setText(countLabel(badge.count)).setX(x).setVisible(true);
         x += count.width;
       } else count.setVisible(false);
     });
     return x;
   }
-}
-
-export function afterText(textLeft: number, textWidth: number): number {
-  return textLeft + textWidth + NAME_GAP;
 }
 
 export function buildBadgeStrip(scene: Phaser.Scene, x: number, y: number) {

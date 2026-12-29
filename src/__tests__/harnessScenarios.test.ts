@@ -139,6 +139,19 @@ describe('scenarioRoom', () => {
     expect(families).toContainEqual(['none', 0]);
   });
 
+  it.each(['status', 'status-long'] as const)('names every partner in %s', (name) => {
+    const players = scenarioRoom(name).state?.players ?? [];
+
+    expect(players.map((player) => [player.partner ?? 'none', player.partnerName ?? null])).toEqual(
+      [
+        ['married', 'ひなた'],
+        ['dating', 'なぎさ'],
+        ['married', 'そら'],
+        ['none', null],
+      ],
+    );
+  });
+
   it('gives every scenario a positive version so the scene treats it as live', () => {
     for (const name of ROOM_SCENARIOS) {
       expect(scenarioRoom(name).version).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
 import type { LifeState } from '@aoharu/life-core';
-import { childrenOf, jobById, partnerOf, rankPlayers } from '@aoharu/life-core';
+import { childrenOf, jobById, partnerNameOf, partnerOf, rankPlayers } from '@aoharu/life-core';
 import type { ResultRow } from '../../lifeResult';
 import { RANK_MEDAL_TINTS } from '../../lifeTheme';
 import { TYPE, type TypeStep } from '../../typeScale';
@@ -28,7 +28,7 @@ export function resultLines(
         rank,
         name: standing.name,
         badges: [
-          ...familyBadges(partnerOf(ranked), childrenOf(ranked)),
+          ...familyBadges(partnerOf(ranked), childrenOf(ranked), partnerNameOf(ranked)),
           ...awardBadges(standing.awards),
         ],
         total: standing.total,
