@@ -111,8 +111,10 @@ export interface StartedRun {
   runId: string;
 }
 
-export async function startRunOnline(): Promise<StartedRun> {
-  const { runId } = await callAuthed<Record<string, never>, { runId: string }>('startRun', {});
+export async function startRunOnline(gameKey: string): Promise<StartedRun> {
+  const { runId } = await callAuthed<{ gameKey: string }, { runId: string }>('startRun', {
+    gameKey,
+  });
   return { uid: await currentUid(), runId };
 }
 

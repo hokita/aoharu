@@ -3,6 +3,7 @@ import { playSfx, startBgm, stopBgm, stopSfx, unlockAudio } from '../audio/playe
 import { FLAP, GAME_OVER, SCORE } from '../audio/sfx';
 import { intersects, type Rect } from '../core/collision';
 import { createFlight, type FlightState, flap, step as flightStep, tiltOf } from '../core/flight';
+import { GAME_BOARDS } from '../core/gameBoards';
 import { saveBest } from '../core/highScore';
 import {
   createPipes,
@@ -38,8 +39,8 @@ import {
   type RewardOverlay,
   revealGameOver,
 } from '../ui/birdOverlays';
-import { RankingFlow } from '../ui/birdRanking';
 import { BIRD_TEXTURE, ensureBirdTexture } from '../ui/birdTexture';
+import { RankingFlow } from '../ui/gameRanking';
 import { TYPE } from '../ui/typeScale';
 
 type Phase = 'ready' | 'playing' | 'gameOver';
@@ -57,7 +58,7 @@ export class BirdScene extends Phaser.Scene {
   private panel!: GameOverPanel;
   private reward!: RewardOverlay;
   private ranking!: RankingFlow;
-  private readonly runs = runTicket(startRunOnline);
+  private readonly runs = runTicket(() => startRunOnline(GAME_BOARDS.bird.gameKey));
   private runId = 0;
 
   constructor() {
@@ -103,7 +104,7 @@ export class BirdScene extends Phaser.Scene {
 
     this.resetRun();
 
-    this.ranking = new RankingFlow(this.panel, this.runs);
+    this.ranking = new RankingFlow(GAME_BOARDS.bird, this.panel, this.runs);
   }
 
   update(time: number, delta: number): void {

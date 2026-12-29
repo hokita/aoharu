@@ -1,7 +1,5 @@
-export const BIRD_GAME_KEY = 'bird';
 const TOP_N = 5;
 export const MAX_NAME_LENGTH = 10;
-export const MAX_SCORE = 999;
 
 export interface Entry {
   name: string;
@@ -10,8 +8,8 @@ export interface Entry {
   uid?: string;
 }
 
-export function qualifies(entries: Entry[], score: number, uid: string): boolean {
-  if (score < 1 || score > MAX_SCORE) return false;
+export function qualifies(entries: Entry[], score: number, uid: string, maxScore: number): boolean {
+  if (score < 1 || score > maxScore) return false;
   const held = entries.find((entry) => entry.uid === uid);
   if (held !== undefined && held.score >= score) return false;
   const others = entries
@@ -64,9 +62,10 @@ export function submissionFor(
   uid: string,
   score: number,
   storedName: string,
+  maxScore: number,
 ): Submission {
-  if (!Number.isInteger(score) || score < 1 || score > MAX_SCORE) return 'skip';
-  if (qualifies(entries, score, uid)) return 'ranked';
+  if (!Number.isInteger(score) || score < 1 || score > maxScore) return 'skip';
+  if (qualifies(entries, score, uid, maxScore)) return 'ranked';
   return sanitizeName(storedName) === null ? 'name' : 'silent';
 }
 
