@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { speedAt } from '../../../src/core/snow/motion';
 import { rampAt } from '../../../src/core/snow/ramps';
 import {
   CHUNK_LENGTH,
@@ -8,29 +9,52 @@ import {
   RAMP_PERIOD,
   SPEED_GAIN,
   START_SPEED,
+  STEP_MS,
   TRICK_BONUS,
 } from '../../../src/core/snow/tuning';
 import { BONUS_PER_KICKER, GRACE_MS, maxSnowScore, SNOW_COURSE } from '../snowRules';
 
-const rideDistance = (seconds: number) => {
-  const toTop = (MAX_SPEED - START_SPEED) / SPEED_GAIN;
-  const accelerating = Math.min(seconds, toTop);
-  const cruising = Math.max(seconds - toTop, 0);
-  return START_SPEED * accelerating + (SPEED_GAIN * accelerating ** 2) / 2 + MAX_SPEED * cruising;
-};
+const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1);
+const SWEEP_STEPS = (600 * 1000) / STEP_MS;
 
-function kickersBefore(seed: number, distance: number): number {
-  let count = 0;
-  for (let index = 0; index * CHUNK_LENGTH < distance; index++) {
+function lipsOf(seed: number, upTo: number): number[] {
+  const lips: number[] = [];
+  for (let index = 0; index * CHUNK_LENGTH < upTo; index++) {
     const ramp = rampAt(seed, index);
-    if (ramp !== null && ramp.z < distance) count += 1;
+    if (ramp !== null) lips.push(ramp.z);
   }
-  return count;
+  return lips;
+}
+
+interface Shortfall {
+  seed: number;
+  seconds: number;
+  honest: number;
+  limit: number;
+}
+
+function firstShortfall(): Shortfall | null {
+  const dt = STEP_MS / 1000;
+  const lips = SEEDS.map((seed) => lipsOf(seed, MAX_SPEED * 600));
+  const passed = SEEDS.map(() => 0);
+  let t = 0;
+  let z = 0;
+  for (let step = 1; step <= SWEEP_STEPS; step++) {
+    t += dt;
+    z += speedAt(t) * dt;
+    const limit = maxSnowScore(step * STEP_MS - GRACE_MS);
+    for (const [i, seed] of SEEDS.entries()) {
+      while (passed[i] < lips[i].length && lips[i][passed[i]] < z) passed[i] += 1;
+      const honest = Math.floor(z) + BONUS_PER_KICKER * passed[i];
+      if (honest > limit) return { seed, seconds: t, honest, limit };
+    }
+  }
+  return null;
 }
 
 describe('maxSnowScore', () => {
-  it('allows 736 m at 30 s, 5,903 m at 180 s and 10,383 m at 300 s', () => {
-    expect([30, 180, 300].map((s) => maxSnowScore(s * 1000))).toEqual([736, 5903, 10383]);
+  it('allows 736 m at 30 s, 5,904 m at 180 s and 10,384 m at 300 s', () => {
+    expect([30, 180, 300].map((s) => maxSnowScore(s * 1000))).toEqual([736, 5904, 10384]);
   });
 
   it('uses the speed curve and kicker spacing the client ships', () => {
@@ -49,17 +73,8 @@ describe('maxSnowScore', () => {
     expect(BONUS_PER_KICKER).toBe(Math.max(...TRICK_BONUS));
   });
 
-  it('never allows less than the distance plus 80 m per kicker passed, seeds 1-50, to 600 s', () => {
-    for (let seconds = 0; seconds <= 600; seconds += 10) {
-      const distance = rideDistance(seconds);
-      for (let seed = 1; seed <= 50; seed++) {
-        const honest = Math.floor(distance) + BONUS_PER_KICKER * kickersBefore(seed, distance);
-        expect(
-          maxSnowScore(seconds * 1000 - GRACE_MS),
-          `${seed} at ${seconds} s`,
-        ).toBeGreaterThanOrEqual(honest);
-      }
-    }
+  it('never refuses the stepped client ride with 80 m on every kicker passed, token 10 s late, seeds 1-50, to 600 s', () => {
+    expect(firstShortfall()).toBeNull();
   });
 
   it('allows nothing before the run could have started', () => {

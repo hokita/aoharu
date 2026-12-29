@@ -28,5 +28,5 @@ export function maxSnowScore(elapsedMs: number): number {
   const seconds = (elapsedMs + GRACE_MS) / 1000;
   if (seconds <= 0) return 0;
   const distance = furthestDistance(seconds);
-  return Math.floor(distance) + BONUS_PER_KICKER * mostKickers(distance);
+  return Math.ceil(distance) + BONUS_PER_KICKER * mostKickers(distance);
 }
