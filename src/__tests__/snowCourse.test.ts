@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { chunkAt, chunkStart, type Obstacle } from '../core/snow/course';
+import {
+  chunkAt,
+  chunkIndexAt,
+  chunkStart,
+  type Obstacle,
+  visibleChunks,
+} from '../core/snow/course';
 import { seeded } from '../core/snow/random';
 import { HALF_WIDTH, LANE_WIDTH, RIDER_R } from '../core/snow/tuning';
 
@@ -100,5 +106,19 @@ describe('chunkAt', () => {
         expect(sharedWidth(here, next)).toBeGreaterThanOrEqual(RIDER_R * 2);
       }
     }
+  });
+});
+
+describe('visibleChunks', () => {
+  it('returns the chunks from just behind the rider to past the fog line', () => {
+    const chunks = visibleChunks(4, 500);
+    const index = chunkIndexAt(500);
+    expect(chunks[0]).toEqual(chunkAt(4, index - 1));
+    const lastStart = chunkStart(index - 1 + chunks.length - 1);
+    expect(lastStart).toBeGreaterThanOrEqual(500 + 110);
+  });
+
+  it('returns no obstacles behind the start', () => {
+    expect(visibleChunks(4, 0)[0]).toEqual([]);
   });
 });

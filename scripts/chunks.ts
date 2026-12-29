@@ -38,15 +38,13 @@ export function checkChunks(chunks: Chunk[], eager: string[], limitBytes: number
   const lazy = withThree.filter((chunk) => !eager.includes(chunk.name));
   const limit = `${limitBytes / 1024} kB`;
   const problems = [
+    ...(lazy.length === 0 ? ['no lazy chunk contains three: the snow chunk is missing'] : []),
     ...leaked.map((chunk) => `${chunk.name} loads up front and contains three`),
     ...lazy
       .filter((chunk) => chunk.gzipBytes > limitBytes)
       .map((chunk) => `${chunk.name}: ${kb(chunk.gzipBytes)} gzip is over the ${limit} limit`),
   ];
   const sizes = lazy.map((chunk) => `${chunk.name}: ${kb(chunk.gzipBytes)} gzip (limit ${limit})`);
-  const report = [
-    leaked.length === 0 ? 'main: no three' : 'main: contains three',
-    ...(sizes.length > 0 ? sizes : ['snow chunk: not built (nothing imports the slope view yet)']),
-  ];
+  const report = [leaked.length === 0 ? 'main: no three' : 'main: contains three', ...sizes];
   return { problems, report };
 }

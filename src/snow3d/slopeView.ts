@@ -9,10 +9,10 @@ import {
 } from 'three';
 import type { Obstacle } from '../core/snow/course';
 import type { Ride } from '../core/snow/ride';
-import { CARVE_SPEED } from '../core/snow/tuning';
+import { CARVE_SPEED, VIEW_AHEAD } from '../core/snow/tuning';
 import { SKY_COLOR } from '../gameConfig';
 import { mountLayer } from './layer';
-import { chaseCamera, VIEW_AHEAD, wallTrees } from './slopeLayout';
+import { chaseCamera, wallTrees } from './slopeLayout';
 import {
   createForest,
   createGround,
