@@ -27,7 +27,13 @@ export class SlopeShotScene extends Phaser.Scene {
     const host = this.game.canvas.parentElement;
     if (host === null || this.ride === null)
       throw new Error('the slope shot needs a ride and a host');
-    this.view = createSlopeView(host, this.game.canvas, { onLost: () => undefined }, 2);
+    this.view = createSlopeView(
+      host,
+      this.game.canvas,
+      { onLost: () => undefined },
+      2,
+      window.location.search,
+    );
     addDistanceHud(this)
       .setVisible(true)
       .setText(formatMetres(scoreOf(this.ride)));

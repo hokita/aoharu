@@ -1,9 +1,7 @@
 import {
+  type BufferGeometry,
   Color,
-  ConeGeometry,
-  CylinderGeometry,
   DirectionalLight,
-  DodecahedronGeometry,
   Fog,
   HemisphereLight,
   InstancedMesh,
@@ -16,36 +14,71 @@ import {
 import type { Obstacle } from '../core/snow/course';
 import { VIEW_AHEAD } from '../core/snow/tuning';
 import { SKY_COLOR } from '../gameConfig';
+import type { Look } from './look';
+import { farTree, nearTree, plainRock, plainTree, snowyRock } from './propGeometry';
 
 const SNOW = 0xffffff;
-const PINE = 0x2f7d4f;
-const TRUNK = 0x6b4a32;
-const ROCK = 0x8a96a8;
 const OBSTACLE_CAPACITY = 400;
 const FOG_NEAR = 35;
 const GROUND_SIZE: [number, number] = [60, 260];
 
+export const NEAR_TREES_M = 35;
+
 export interface Forest {
-  foliage: InstancedMesh;
-  trunks: InstancedMesh;
+  nearTrees: InstancedMesh;
+  farTrees: InstancedMesh;
   rocks: InstancedMesh;
+  nearMeters: number;
+  rockSeat: RockSeat;
 }
 
-const faceted = (color: number) => new MeshLambertMaterial({ color, flatShading: true });
+interface RockSeat {
+  lift: number;
+  squash: number;
+}
+
+interface ForestShapes {
+  nearTree: BufferGeometry;
+  farTree: BufferGeometry;
+  rock: BufferGeometry;
+  nearMeters: number;
+  rockSeat: RockSeat;
+}
+
+const FOREST_SHAPES: Record<Look, () => ForestShapes> = {
+  current: () => ({
+    nearTree: plainTree(),
+    farTree: plainTree(),
+    rock: plainRock(),
+    nearMeters: Number.POSITIVE_INFINITY,
+    rockSeat: { lift: 0.2, squash: 0.55 },
+  }),
+  stage1: () => ({
+    nearTree: nearTree(),
+    farTree: farTree(),
+    rock: snowyRock(),
+    nearMeters: NEAR_TREES_M,
+    rockSeat: { lift: 0.15, squash: 0.72 },
+  }),
+};
+
+const vertexFaceted = () => new MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 export function createGround(): Mesh {
   const geometry = new PlaneGeometry(...GROUND_SIZE).rotateX(-Math.PI / 2);
   return new Mesh(geometry, new MeshLambertMaterial({ color: SNOW }));
 }
 
-export function createForest(): Forest {
-  const foliage = new ConeGeometry(0.85, 2.6, 7).translate(0, 1.85, 0);
-  const trunk = new CylinderGeometry(0.14, 0.18, 0.6, 6).translate(0, 0.3, 0);
-  const rock = new DodecahedronGeometry(0.8, 0);
+export function createForest(look: Look): Forest {
+  const shapes = FOREST_SHAPES[look]();
+  const instanced = (geometry: BufferGeometry) =>
+    movingWindow(new InstancedMesh(geometry, vertexFaceted(), OBSTACLE_CAPACITY));
   return {
-    foliage: movingWindow(new InstancedMesh(foliage, faceted(PINE), OBSTACLE_CAPACITY)),
-    trunks: movingWindow(new InstancedMesh(trunk, faceted(TRUNK), OBSTACLE_CAPACITY)),
-    rocks: movingWindow(new InstancedMesh(rock, faceted(ROCK), OBSTACLE_CAPACITY)),
+    nearTrees: instanced(shapes.nearTree),
+    farTrees: instanced(shapes.farTree),
+    rocks: instanced(shapes.rock),
+    nearMeters: shapes.nearMeters,
+    rockSeat: shapes.rockSeat,
   };
 }
 
@@ -69,14 +102,20 @@ function setInstances(mesh: InstancedMesh, obstacles: Obstacle[], shape: (o: Obj
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-export function placeForest(forest: Forest, obstacles: readonly Obstacle[]): void {
+export function placeForest(forest: Forest, obstacles: readonly Obstacle[], riderZ: number): void {
   const trees = obstacles.filter((o) => o.kind === 'tree');
+  const isNear = (o: Obstacle) => o.z < riderZ + forest.nearMeters;
   const rocks = obstacles.filter((o) => o.kind === 'rock');
-  setInstances(forest.foliage, trees, () => {});
-  setInstances(forest.trunks, trees, () => {});
+  const { lift, squash } = forest.rockSeat;
+  setInstances(forest.nearTrees, trees.filter(isNear), () => {});
+  setInstances(
+    forest.farTrees,
+    trees.filter((o) => !isNear(o)),
+    () => {},
+  );
   setInstances(forest.rocks, rocks, (dummy) => {
-    dummy.position.y = 0.2;
-    dummy.scale.set(1, 0.55, 1);
+    dummy.position.y = lift;
+    dummy.scale.set(1, squash, 1);
   });
 }
 

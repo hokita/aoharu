@@ -134,6 +134,7 @@ export class SnowScene extends Phaser.Scene {
           onLost: () => this.dispatch({ type: 'lost' }),
         },
         this.pixelRatio,
+        window.location.search,
       );
     } catch {
       this.dispatch({ type: 'unsupported' });
