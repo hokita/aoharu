@@ -72,9 +72,12 @@ describe('chunkAt', () => {
     expect(chunkAt(7, 30)).not.toEqual(chunkAt(8, 30));
   });
 
-  it('holds 3 obstacles at the start and 9 from 1,200 m on', () => {
-    expect(chunkAt(1, 0)).toHaveLength(3);
-    expect(chunkAt(1, 60)).toHaveLength(9);
+  it('opens with clear snow and holds 9 obstacles from about 1,430 m on', () => {
+    expect(chunkAt(1, 0)).toHaveLength(0);
+    expect(chunkAt(1, 3)).toHaveLength(0);
+    expect(chunkAt(1, 4)).toHaveLength(1);
+    expect(chunkAt(1, 69)).toHaveLength(9);
+    expect(chunkAt(1, 70)).toHaveLength(9);
     expect(chunkAt(1, 200)).toHaveLength(9);
   });
 
