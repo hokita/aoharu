@@ -8,7 +8,6 @@ import {
   Mesh,
   MeshLambertMaterial,
   Object3D,
-  PlaneGeometry,
   Scene,
 } from 'three';
 import type { Obstacle } from '../core/snow/course';
@@ -16,11 +15,10 @@ import { VIEW_AHEAD } from '../core/snow/tuning';
 import { SKY_COLOR } from '../gameConfig';
 import type { Look } from './look';
 import { farTree, nearTree, plainRock, plainTree, snowyRock } from './propGeometry';
+import { bankHeight } from './snowGround';
 
-const SNOW = 0xffffff;
 const OBSTACLE_CAPACITY = 400;
 const FOG_NEAR = 35;
-const GROUND_SIZE: [number, number] = [60, 260];
 
 export const NEAR_TREES_M = 35;
 
@@ -30,6 +28,7 @@ export interface Forest {
   rocks: InstancedMesh;
   nearMeters: number;
   rockSeat: RockSeat;
+  groundAt(x: number): number;
 }
 
 interface RockSeat {
@@ -43,6 +42,7 @@ interface ForestShapes {
   rock: BufferGeometry;
   nearMeters: number;
   rockSeat: RockSeat;
+  groundAt(x: number): number;
 }
 
 const FOREST_SHAPES: Record<Look, () => ForestShapes> = {
@@ -52,6 +52,7 @@ const FOREST_SHAPES: Record<Look, () => ForestShapes> = {
     rock: plainRock(),
     nearMeters: Number.POSITIVE_INFINITY,
     rockSeat: { lift: 0.2, squash: 0.55 },
+    groundAt: () => 0,
   }),
   stage1: () => ({
     nearTree: nearTree(),
@@ -59,15 +60,11 @@ const FOREST_SHAPES: Record<Look, () => ForestShapes> = {
     rock: snowyRock(),
     nearMeters: NEAR_TREES_M,
     rockSeat: { lift: 0.15, squash: 0.72 },
+    groundAt: bankHeight,
   }),
 };
 
 const vertexFaceted = () => new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-
-export function createGround(): Mesh {
-  const geometry = new PlaneGeometry(...GROUND_SIZE).rotateX(-Math.PI / 2);
-  return new Mesh(geometry, new MeshLambertMaterial({ color: SNOW }));
-}
 
 export function createForest(look: Look): Forest {
   const shapes = FOREST_SHAPES[look]();
@@ -79,6 +76,7 @@ export function createForest(look: Look): Forest {
     rocks: instanced(shapes.rock),
     nearMeters: shapes.nearMeters,
     rockSeat: shapes.rockSeat,
+    groundAt: shapes.groundAt,
   };
 }
 
@@ -87,11 +85,16 @@ function movingWindow(mesh: InstancedMesh): InstancedMesh {
   return mesh;
 }
 
-function setInstances(mesh: InstancedMesh, obstacles: Obstacle[], shape: (o: Object3D) => void) {
+function setInstances(
+  mesh: InstancedMesh,
+  obstacles: Obstacle[],
+  groundAt: (x: number) => number,
+  shape: (o: Object3D) => void,
+) {
   const dummy = new Object3D();
   const placed = obstacles.slice(0, mesh.instanceMatrix.count);
   placed.forEach((o, i) => {
-    dummy.position.set(o.x, 0, -o.z);
+    dummy.position.set(o.x, groundAt(o.x), -o.z);
     dummy.rotation.set(0, o.x * 7 + o.z, 0);
     dummy.scale.set(1, 1, 1);
     shape(dummy);
@@ -107,14 +110,16 @@ export function placeForest(forest: Forest, obstacles: readonly Obstacle[], ride
   const isNear = (o: Obstacle) => o.z < riderZ + forest.nearMeters;
   const rocks = obstacles.filter((o) => o.kind === 'rock');
   const { lift, squash } = forest.rockSeat;
-  setInstances(forest.nearTrees, trees.filter(isNear), () => {});
+  const { groundAt } = forest;
+  setInstances(forest.nearTrees, trees.filter(isNear), groundAt, () => {});
   setInstances(
     forest.farTrees,
     trees.filter((o) => !isNear(o)),
+    groundAt,
     () => {},
   );
-  setInstances(forest.rocks, rocks, (dummy) => {
-    dummy.position.y = lift;
+  setInstances(forest.rocks, rocks, groundAt, (dummy) => {
+    dummy.position.y += lift;
     dummy.scale.set(1, squash, 1);
   });
 }

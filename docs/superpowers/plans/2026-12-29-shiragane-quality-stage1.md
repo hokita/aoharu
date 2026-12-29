@@ -22,6 +22,17 @@
 - The user's decisions relayed by t16 on 2026-12-29.
 - Fable reviews of the plan and of #175, folded in below.
 
+## User decisions (2026-12-29, relayed by t16)
+
+| Decision | What it changes |
+|---|---|
+| Lean to the richer-looking option, not the cheaper one, as long as the iPhone gate can be met; slow phones get the quality tiers | Applies to stage 1 and every later visual change |
+| MeshStandardMaterial where it helps the look, Lambert on the lowest tier | Task 4 |
+| Banks: stronger now, with a steeper face and a shaded face, so they frame the course from the chase camera | Task 2: 0.8 m over 0.6 m, face shaded #aec4e0 by slope |
+| Board track: keep it long; trim only points no camera ever draws | Task 2: 17 points (5.6 m), 2 m past the farthest point any camera draws (3.45 m) |
+| Blob shadow stays visible in the air on every tier | Task 4 |
+| Build shadows (task 4) next; the user checks on an iPhone right after it | Order: 2, 4, iPhone check, 3, 5, 6 |
+
 ## Decisions
 
 | Decision | Why | Given up |
@@ -46,18 +57,18 @@ Sources and method:
 | Today | 9 | 8.5k at 860 m, 10.2k at 8,000 m | none | 1.5 ms |
 | T1 trees | 2 (same) | near 47 × 38 + far 88 × 20 = 3.5k at 860 m (today 5.1k) | near trees +1 call | |
 | T1 rocks | 1 (same) | 9 × 36 = 0.3k at 860 m, ~1.0k at 8,000 m | +1 call | |
-| T2 ground, banks | 1 (same) | 80 (today 2) | receives only | |
-| T2 board tracks | +1 | ≤ 178 | none | measured: +1 call |
+| T2 ground, banks | 1 (same) | 34 (today 2) | receives only | one vertex column per bank breakpoint |
+| T2 board tracks | +1 | ≤ 32 | none | measured: +1 call |
 | T3 sky, mountains | +1 | 400 | none | |
 | T4 shadows | — | — | 1024² / 512² / off | +0.4 ms at ratio 2 in the prototype |
 | T4 Standard on ground, rocks, rider | 0 | 0 | — | measured in PR 4 |
 | T5 rider | 0 | body 2,572 → 2,744 (body + face + board ≤ 3,200, existing test) | body + board +2 calls | |
-| **Stage 1, ratio 2** | **15** | **about 13.6k at 860 m, about 15.7k peak at 8,000 m** | included | to re-measure in PR 4 |
+| **Stage 1, ratio 2** | **15** | **about 13.4k at 860 m, about 15.5k peak at 8,000 m** | included | to re-measure in PR 4 |
 | Stage 1, ratio 1 | 12 | about 8.0k at 860 m | none | |
 
-The totals come from the measured prototype (14.2k / 17.3k with 52-triangle near trees), less 14 triangles per near tree in both passes; PR 4 measures them.
+The totals come from the measured prototype (14.2k / 17.3k with 52-triangle near trees), less 14 triangles per near tree in both passes, 46 for the ground and 146 for the shorter track; PR 4 measures them.
 
-**Headroom for kickers (t5n):** the budget is 20k triangles. Kickers add +2 calls and +0.2k, and the same again if they cast shadows: 19 calls, about 16.1k at the peak, which leaves **about 3.9k triangles** and 1 call under 20.
+**Headroom for kickers (t5n):** the budget is 20k triangles. Kickers add +2 calls and +0.2k, and the same again if they cast shadows: 19 calls, about 15.9k at the peak, which leaves **about 4.1k triangles** and 1 call under 20. Under the richer-look rule, that headroom is for looks that pass the iPhone gate, not a saving to keep.
 
 ## Tier fallbacks
 
@@ -119,18 +130,24 @@ Switching shadows or materials changes shader programs, so the switch waits for 
 - `bankHeight(x)`, `snowPixels()`, `SNOW_TEXTURE_SIZE = 256`, `groundOffset(z)`.
 - `createSnowGround(look)` returns `{ mesh, follow(z), dispose() }`.
 - `trackStart()`, `trackStep(track, { x, z, grounded })`, `trackStrip(track)` returns `{ positions, quads }`.
-- `createBoardTrack()`.
+- `boardOnSnow(ride)`: not crashed, not airborne, at snow height.
+- `createBoardTrack()`; `followRide(world, ride)` in `slopeView.ts` feeds the ground and track each frame.
 
 - [x] Tests:
-  - bank flat inside the course, 0.6 m peak, never negative
-  - wall trees stand on the bank
-  - texture deterministic, mostly white and seamless; linear magnification and mipmaps
+  - bank flat inside the course, 0.8 m peak reached within 0.6 m, never negative
+  - the mesh meets every wall tree's trunk base (raycast) and draws the full peak
+  - the bank face is shaded snow-blue; course and bank top stay white
+  - the no-flag ground is main's flat untextured plane
+  - a fixed point on the slope keeps its texture coordinate while the rider moves
+  - texture deterministic, mostly white and seamless across and along; linear magnification and mipmaps
   - the same scroll at 0.5 m and 8,000.5 m
-  - a track point every 0.35 m, at most 90 points
+  - a track point every 0.35 m; the track reaches 1.5 to 3 m past the farthest point any camera draws
+  - a 26 cm, 55 % opaque groove at snow height, fading in over the newest three points
+  - uploaded only when a point is added
   - nothing laid while off the snow; a new piece on landing, with an empty joining quad
   - restarts with a new run
   - one-pass mesh, hidden while empty
-- [ ] Once rebased on #174: grounded is `!ride.crashed && ride.air === null`, with a test that an airborne ride lays nothing.
+  - nothing laid while climbing a kicker, airborne or crashed (`boardOnSnow`, `followRide`)
 
 ### Task 3: gradient sky and distant mountains
 
@@ -164,7 +181,7 @@ Switching shadows or materials changes shader programs, so the switch waits for 
   - a failed 2 → 1.5 trial tries shadows off at ratio 2 before settling
 - [ ] Light: hemisphere sky tinted blue (0xcfe2ff) and a warm sun (0xfff3e0), raised so lit snow stays white; shadows then read as snow shade rather than grey (plan review finding 6).
 - [ ] Add held harness scenarios for the run at 860 m, 2 m in the air, ratio 1, title and result, so each PR produces the same frames (plan review).
-- [ ] PR: the same held frame at each tier with the ground colour measured, fps per tier, and the render-time cost of Standard against Lambert. The user's iPhone check can happen here, before task 5.
+- [ ] PR: the same held frame at each tier with the ground colour measured, fps per tier, and the render-time cost of Standard against Lambert. The user's iPhone check happens right after this PR, before task 3.
 
 **Note for t5n:** a point straight under the rider is below the screen from about 3.3 m up with #174's chase camera, so the camera needs more look-down in the air whatever the sun does.
 

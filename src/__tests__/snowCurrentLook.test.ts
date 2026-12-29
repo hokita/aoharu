@@ -9,9 +9,9 @@ import {
   Vector3,
 } from 'three';
 import { describe, expect, it } from 'vitest';
-
+import { initialRide, type Ride } from '../core/snow/ride';
 import { createForest, placeForest } from '../snow3d/slopeProps';
-import { buildSlopeWorld } from '../snow3d/slopeView';
+import { buildSlopeWorld, followRide } from '../snow3d/slopeView';
 
 const MAIN_PINE = new Color(0x2f7d4f);
 const MAIN_TRUNK = new Color(0x6b4a32);
@@ -71,5 +71,30 @@ describe('buildSlopeWorld', () => {
     expect(snowy('?s=snow-run&debug=true')).toBe(true);
     expect(snowy('?s=snow-run')).toBe(false);
     expect(snowy('')).toBe(false);
+  });
+});
+
+describe('followRide', () => {
+  const riding: Ride = { ...initialRide(42), x: 1, z: 300 };
+
+  it('carves a track behind a stage 1 rider and lifts it in the air', () => {
+    const world = buildSlopeWorld('?debug=true');
+    const track = world.track;
+    if (track === null) throw new Error('stage 1 has no board track');
+    for (let z = 300; z <= 303; z += 0.1) followRide(world, { ...riding, z });
+    expect(track.mesh.visible).toBe(true);
+    const carved = track.mesh.geometry.drawRange.count;
+    for (let z = 303.1; z <= 306; z += 0.1)
+      followRide(world, {
+        ...riding,
+        z,
+        y: 1,
+        air: { vy: 2, spin: 0, armed: true, launched: true },
+      });
+    expect(track.mesh.geometry.drawRange.count).toBe(carved);
+  });
+
+  it('lays no track without ?debug=true', () => {
+    expect(buildSlopeWorld('').track).toBeNull();
   });
 });
