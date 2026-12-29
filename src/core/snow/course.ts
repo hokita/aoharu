@@ -1,11 +1,10 @@
+import { laneCentre } from './lane';
+import { clearsObstacle, rampAt } from './ramps';
 import { mixSeed, seeded } from './random';
 import {
   CHUNK_LENGTH,
   FULL_DENSITY_CHUNK,
   HALF_WIDTH,
-  LANE_FREQ_MAX,
-  LANE_FREQ_MIN,
-  LANE_SWING,
   LANE_WIDTH,
   MAX_DENSITY,
   MIN_DENSITY,
@@ -42,13 +41,6 @@ function densityAt(index: number): number {
   return Math.round(MIN_DENSITY + k * (MAX_DENSITY - MIN_DENSITY));
 }
 
-function laneCentre(seed: number, index: number): number {
-  const next = seeded(mixSeed(seed, -1));
-  const phase = next() * Math.PI * 2;
-  const freq = LANE_FREQ_MIN + next() * (LANE_FREQ_MAX - LANE_FREQ_MIN);
-  return LANE_SWING * Math.sin(phase + index * freq);
-}
-
 function obstacleX(lane: number, r: number, u: number): number {
   const leftEnd = lane - LANE_WIDTH / 2 - r;
   const rightStart = lane + LANE_WIDTH / 2 + r;
@@ -58,6 +50,7 @@ function obstacleX(lane: number, r: number, u: number): number {
   return pick < left ? -HALF_WIDTH + pick : rightStart + (pick - left);
 }
 
+const RAMP_REACH = [-3, -2, -1, 0, 1] as const;
 const CACHED_CHUNKS = 16;
 const cache = new Map<number, readonly Obstacle[]>();
 let cachedSeed: number | null = null;
@@ -81,12 +74,14 @@ function buildChunk(seed: number, index: number): Obstacle[] {
   const next = seeded(mixSeed(seed, index));
   const lane = laneCentre(seed, index);
   const start = chunkStart(index);
-  return Array.from({ length: densityAt(index) }, () => {
+  const scattered = Array.from({ length: densityAt(index) }, (): Obstacle => {
     const kind = next() < TREE_SHARE ? 'tree' : 'rock';
     const r = kind === 'tree' ? TREE_R : ROCK_R;
     const z = start + r + next() * (CHUNK_LENGTH - 2 * r);
     return { x: obstacleX(lane, r, next()), z, r, kind };
   });
+  const ramps = RAMP_REACH.flatMap((offset) => rampAt(seed, index + offset) ?? []);
+  return scattered.filter((obstacle) => !ramps.some((ramp) => clearsObstacle(ramp, obstacle)));
 }
 
 export function visibleChunks(seed: number, z: number): (readonly Obstacle[])[] {

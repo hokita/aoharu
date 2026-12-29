@@ -21,6 +21,8 @@ describe('initialRide', () => {
       v: START_SPEED,
       crashed: false,
       seed: 4,
+      y: 0,
+      air: null,
     });
   });
 });

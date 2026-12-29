@@ -94,6 +94,7 @@ export function stepSpray(
     return { chips: kept, owed: 0, burst: true };
   }
   if (phase !== 'riding' || ride.crashed) return { chips, owed: 0, burst: ride.crashed };
+  if (ride.air !== null) return { chips, owed: 0, burst: false };
   const carve = Math.min(1, Math.abs(ride.vx) / CARVE_SPEED);
   const owed = state.owed + (BASE_RATE + CARVE_RATE * carve) * dt;
   const count = Math.min(Math.floor(owed), room());

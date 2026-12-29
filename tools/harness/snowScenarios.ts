@@ -4,7 +4,9 @@ import { screenFor } from '../../src/core/snow/screens';
 import type { SnowSceneData } from '../../src/scenes/SnowScene';
 import { BUTTON_HEIGHT } from '../../src/ui/sheet/controls';
 import { snowSheetLayout } from '../../src/ui/snowSheetLayout';
+import type { SlopeShot } from './SlopeShotScene';
 import type { ScenarioName } from './scenarioNames';
+import { AIR_SHOT_MS, kickerRide, RAMP_SHOT_MS } from './snowRides';
 import { SNOW_SEEDS, straightCrashMs } from './snowSeeds';
 
 const SLOPE_LOAD_MS = 2500;
@@ -26,4 +28,9 @@ export const SNOW_SCENE_DATA: Partial<Record<ScenarioName, SnowSceneData>> = {
   'snow-run-ratio1': { seed: SNOW_SEEDS.survivesStraight, pixelRatio: 1 },
   'snow-result': { seed: SNOW_SEEDS.crashesEarly },
   'snow-failed': { loadSlope: () => Promise.reject(new Error('harness: the slope chunk 404s')) },
+};
+
+export const SLOPE_SHOTS: Partial<Record<ScenarioName, SlopeShot>> = {
+  'snow-ramp': { ride: kickerRide(SNOW_SEEDS.jumps, RAMP_SHOT_MS) },
+  'snow-air': { ride: kickerRide(SNOW_SEEDS.jumps, AIR_SHOT_MS) },
 };

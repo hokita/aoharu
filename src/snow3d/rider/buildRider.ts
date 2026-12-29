@@ -28,6 +28,7 @@ import { HEAD_R, HEAD_SCALE, HEAD_Y, RIDER_PARTS, type RiderPalette } from './pa
 export interface RiderView extends RiderRig {
   group: Group;
   apply(pose: PoseTarget, clock: PoseClock): void;
+  dropShadow(under: { drop: number; scale: number }): void;
   dispose(): void;
   triangles: number;
 }
@@ -38,6 +39,9 @@ const FACE_WIDTH = 1.35;
 const FACE_HEIGHT = 1.15;
 const SHADOW_INK = 0x1f2d4d;
 const SHADOW_OPACITY = 0.16;
+const SHADOW_REST_Y = 0.012;
+const SHADOW_WIDTH = 0.7;
+const SHADOW_LENGTH = 1.6;
 const MOUTH: [number, number, number] = [HEAD_R * 0.9, HEAD_Y - 0.11, 0];
 
 function buildSkeleton(): (name: BoneName) => Bone {
@@ -146,8 +150,8 @@ function buildShadow(): Mesh {
   });
   const shadow = new Mesh(new CircleGeometry(0.55, 16).rotateX(-Math.PI / 2), material);
   shadow.name = 'shadow';
-  shadow.position.y = 0.012;
-  shadow.scale.set(0.7, 1, 1.6);
+  shadow.position.y = SHADOW_REST_Y;
+  shadow.scale.set(SHADOW_WIDTH, 1, SHADOW_LENGTH);
   return shadow;
 }
 
@@ -169,7 +173,8 @@ export function buildRider(
   const board = buildBoard(maps.board);
   bone('root').add(board);
   const group = new Group();
-  group.add(buildShadow(), body);
+  const shadow = buildShadow();
+  group.add(shadow, body);
   const rig: RiderRig = { bone, board };
   let trail = TRAIL_START;
   return {
@@ -178,6 +183,10 @@ export function buildRider(
     apply(pose, clock) {
       trail = applyPose(rig, pose, clock, trail);
       placeBreath(breath, breathPuffs(clock.tMs, pose.gogglesUp && !clock.still));
+    },
+    dropShadow({ drop, scale }) {
+      shadow.position.y = SHADOW_REST_Y - drop;
+      shadow.scale.set(SHADOW_WIDTH * scale, 1, SHADOW_LENGTH * scale);
     },
     dispose() {
       maps.face.dispose();

@@ -7,6 +7,7 @@ import {
   type Obstacle,
   visibleChunks,
 } from '../core/snow/course';
+import { rampAt } from '../core/snow/ramps';
 import { seeded } from '../core/snow/random';
 import { HALF_WIDTH, LANE_WIDTH, RIDER_R } from '../core/snow/tuning';
 
@@ -76,13 +77,25 @@ describe('chunkAt', () => {
   });
 
   it('keeps 80 m clear after the runway, holds 1 obstacle per chunk to 770 m, then ramps to 10 by 1,110 m', () => {
-    expect(chunkAt(1, 3)).toHaveLength(0);
-    expect(chunkAt(1, 4)).toHaveLength(1);
-    expect(chunkAt(1, 36)).toHaveLength(1);
-    expect(chunkAt(1, 37)).toHaveLength(2);
-    expect(chunkAt(1, 53)).toHaveLength(9);
-    expect(chunkAt(1, 54)).toHaveLength(10);
-    expect(chunkAt(1, 200)).toHaveLength(10);
+    const scattered = (index: number) => {
+      if (index < 4) return 0;
+      return Math.round(1 + 9 * Math.min(Math.max(index - 35, 0) / 20, 1));
+    };
+    expect([3, 4, 36, 37, 53, 54, 200].map(scattered)).toEqual([0, 1, 1, 2, 9, 10, 10]);
+    const nearKicker = (index: number) =>
+      [-3, -2, -1, 0, 1].some((offset) => rampAt(1, index + offset) !== null);
+    const untouched = Array.from({ length: 201 }, (_, index) => index).filter(
+      (index) => !nearKicker(index),
+    );
+    expect(untouched.length).toBeGreaterThan(40);
+    for (const index of untouched) expect(chunkAt(1, index)).toHaveLength(scattered(index));
+  });
+
+  it('only ever removes obstacles around a kicker', () => {
+    for (let index = 0; index <= 200; index++) {
+      const density = index < 4 ? 0 : Math.round(1 + 9 * Math.min(Math.max(index - 35, 0) / 20, 1));
+      expect(chunkAt(1, index).length).toBeLessThanOrEqual(density);
+    }
   });
 
   it('keeps every obstacle on the course and wholly inside its chunk', () => {
