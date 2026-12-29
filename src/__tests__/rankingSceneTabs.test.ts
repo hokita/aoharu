@@ -137,6 +137,33 @@ describe('RankingScene tabs', () => {
     expect(shownRows()).toEqual(['1  ゆき 2,140 m']);
   });
 
+  it('shows the rows it already has for a tab while it reads them again', async () => {
+    const answer = answers();
+    opened();
+    await answer('bird', BIRD);
+    selectTab[0]('snow');
+    await answer('snow', SNOW);
+    rows.length = 0;
+
+    selectTab[selectTab.length - 1]('bird');
+
+    expect(shownRows()).toEqual(['1  そら 42']);
+    expect(fetchTop.mock.calls).toEqual([['bird'], ['snow'], ['bird']]);
+  });
+
+  it('replaces the rows it had with the new answer', async () => {
+    const answer = answers();
+    opened();
+    await answer('bird', BIRD);
+    selectTab[0]('snow');
+    selectTab[selectTab.length - 1]('bird');
+    rows.length = 0;
+
+    await answer('bird', [{ uid: 'c', name: 'りん', score: 77, at: 0 }]);
+
+    expect(shownRows()).toEqual(['1  りん 77']);
+  });
+
   it('opens on the game played last, read from storage', () => {
     answers();
     loadLastPlayed.mockReturnValue('snow');

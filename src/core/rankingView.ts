@@ -42,8 +42,9 @@ export async function loadBoard(
   fetch: () => Promise<Entry[]>,
   show: (state: BoardState) => void,
   isCurrent: () => boolean,
+  known: BoardState = 'loading',
 ): Promise<void> {
-  show('loading');
+  show(known);
   let state: BoardState;
   try {
     state = await fetch();

@@ -68,6 +68,22 @@ describe('loadBoard', () => {
     expect(show.mock.calls.map(([state]) => state)).toEqual(['loading', [entry('そら', 42)]]);
   });
 
+  it('shows the rows it was given, not the placeholder, while it reads again', async () => {
+    const show = vi.fn();
+
+    await loadBoard(
+      async () => [entry('そら', 50)],
+      show,
+      () => true,
+      [entry('そら', 42)],
+    );
+
+    expect(show.mock.calls.map(([state]) => state)).toEqual([
+      [entry('そら', 42)],
+      [entry('そら', 50)],
+    ]);
+  });
+
   it('shows the failure when the fetch throws', async () => {
     const show = vi.fn();
 

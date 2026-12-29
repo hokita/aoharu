@@ -1,3 +1,4 @@
+import type { Entry } from '@aoharu/life-core';
 import Phaser from 'phaser';
 import { isDebug } from '../core/debug';
 import { loadLastPlayed } from '../core/lastGame';
@@ -38,6 +39,7 @@ export class RankingScene extends Phaser.Scene {
   private ranked: RankedGame[] = [];
   private selected!: RankedGame;
   private opening: RankingSceneData = {};
+  private answers = new Map<string, Entry[]>();
 
   constructor() {
     super('Ranking');
@@ -108,8 +110,12 @@ export class RankingScene extends Phaser.Scene {
     const { gameKey } = this.selected;
     return loadBoard(
       () => fetchTop(gameKey),
-      (state) => this.show(state),
+      (state) => {
+        if (Array.isArray(state)) this.answers.set(gameKey, state);
+        this.show(state);
+      },
       () => this.isCurrent(generation) && request === this.request,
+      this.answers.get(gameKey),
     );
   }
 
