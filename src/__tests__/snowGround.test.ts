@@ -1,4 +1,5 @@
 import {
+  Color,
   LinearFilter,
   LinearMipmapLinearFilter,
   MeshLambertMaterial,
@@ -23,13 +24,19 @@ describe('bankHeight', () => {
     for (const x of [0, 2, -4, HALF_WIDTH, -HALF_WIDTH - 0.1]) expect(bankHeight(x)).toBe(0);
   });
 
-  it('rises to a 0.6 m bank just past each edge and never dips below the snow', () => {
-    expect(bankHeight(HALF_WIDTH + 1)).toBeCloseTo(0.6);
-    expect(bankHeight(-HALF_WIDTH - 1)).toBeCloseTo(0.6);
+  it('rises to a 0.8 m bank just past each edge and never dips below the snow', () => {
+    expect(bankHeight(HALF_WIDTH + 0.75)).toBeCloseTo(0.8);
+    expect(bankHeight(-HALF_WIDTH - 0.75)).toBeCloseTo(0.8);
     for (let x = 0; x < 30; x += 0.25) {
       expect(bankHeight(x)).toBeGreaterThanOrEqual(0);
-      expect(bankHeight(x)).toBeLessThanOrEqual(0.6 + 1e-9);
+      expect(bankHeight(x)).toBeLessThanOrEqual(0.8 + 1e-9);
     }
+  });
+
+  it('faces the course with a steep wall, not a gentle ramp', () => {
+    expect(bankHeight(HALF_WIDTH + 0.75) - bankHeight(HALF_WIDTH + 0.15)).toBeGreaterThanOrEqual(
+      0.75,
+    );
   });
 });
 
@@ -104,9 +111,9 @@ describe('the banked snow under the wall trees', () => {
     for (const x of wallRows) expect(snowHeightAt(ground, x)).toBeCloseTo(forest.groundAt(x), 2);
   });
 
-  it('draws the full 0.6 m bank and stays flat where the course is', () => {
-    expect(snowHeightAt(ground, HALF_WIDTH + 1)).toBeCloseTo(0.6, 2);
-    expect(snowHeightAt(ground, -HALF_WIDTH - 1)).toBeCloseTo(0.6, 2);
+  it('draws the full 0.8 m bank and stays flat where the course is', () => {
+    expect(snowHeightAt(ground, HALF_WIDTH + 0.75)).toBeCloseTo(0.8, 2);
+    expect(snowHeightAt(ground, -HALF_WIDTH - 0.75)).toBeCloseTo(0.8, 2);
     expect(snowHeightAt(ground, HALF_WIDTH + 0.1)).toBe(0);
   });
 });
@@ -162,5 +169,46 @@ describe('snowPixels along the slope', () => {
     const last = SNOW_TEXTURE_SIZE - 1;
     const middle = SNOW_TEXTURE_SIZE / 2;
     expect(rowStep(pixels, last, 0)).toBeLessThan(rowStep(pixels, middle, middle + 1) * 1.5);
+  });
+});
+
+describe('the bank face', () => {
+  const ground = createSnowGround('stage1');
+
+  function tintAt(x: number): Color {
+    ground.mesh.updateMatrixWorld();
+    const [hit] = new Raycaster(new Vector3(x, 10, -40), new Vector3(0, -1, 0)).intersectObject(
+      ground.mesh,
+    );
+    const color = ground.mesh.geometry.getAttribute('color');
+    if (hit?.face === undefined || hit.face === null) throw new Error('no snow under the point');
+    const corners = [hit.face.a, hit.face.b, hit.face.c];
+    const weights = hit.barycoord?.toArray() ?? [1 / 3, 1 / 3, 1 / 3];
+    const tint = new Color(0, 0, 0);
+    corners.forEach((corner, k) => {
+      tint.r += color.getX(corner) * weights[k];
+      tint.g += color.getY(corner) * weights[k];
+      tint.b += color.getZ(corner) * weights[k];
+    });
+    return tint;
+  }
+
+  it('is shaded snow-blue, so the course edge reads from the chase camera', () => {
+    for (const side of [-1, 1]) {
+      const face = tintAt(side * (HALF_WIDTH + 0.45));
+      expect(face.r).toBeLessThan(0.85);
+      expect(face.b).toBeGreaterThan(face.r);
+    }
+  });
+
+  it('leaves the course and the flat bank top white', () => {
+    for (const x of [0, HALF_WIDTH - 0.5, -HALF_WIDTH + 0.5, HALF_WIDTH + 4, -HALF_WIDTH - 4]) {
+      expect(tintAt(x).getHex()).toBe(0xffffff);
+    }
+  });
+
+  it('shows the shade through the material', () => {
+    const { material } = ground.mesh;
+    expect(material instanceof MeshLambertMaterial && material.vertexColors).toBe(true);
   });
 });

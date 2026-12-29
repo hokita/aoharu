@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  Color,
   DataTexture,
   Float32BufferAttribute,
   LinearFilter,
@@ -19,10 +20,11 @@ const GROUND_LENGTH = 260;
 const RISE_STEPS = 6;
 const TILE_M = 8;
 const BANK_START = HALF_WIDTH + 0.15;
-const BANK_PEAK = HALF_WIDTH + 1;
-const BANK_HEIGHT = 0.6;
-const BANK_REST = 0.42;
+const BANK_PEAK = HALF_WIDTH + 0.75;
+const BANK_HEIGHT = 0.8;
+const BANK_REST = 0.6;
 const BANK_SETTLE_M = 1.6;
+const BANK_SHADE = 0xaec4e0;
 const SNOW_BASE: Rgb = [247, 250, 253];
 const DRIFT_TINT: Rgb = [196, 214, 236];
 const DRIFT_STRENGTH = 0.22;
@@ -37,19 +39,25 @@ type Rgb = [number, number, number];
 interface BankPoint {
   away: number;
   height: number;
+  shade: number;
 }
 
 function smoothstep(k: number): number {
   return k * k * (3 - 2 * k);
 }
 
+function steepness(k: number): number {
+  return 4 * k * (1 - k);
+}
+
 const BANK_PROFILE: readonly BankPoint[] = [
   ...Array.from({ length: RISE_STEPS + 1 }, (_, step) => ({
     away: BANK_START + ((BANK_PEAK - BANK_START) * step) / RISE_STEPS,
     height: BANK_HEIGHT * smoothstep(step / RISE_STEPS),
+    shade: steepness(step / RISE_STEPS),
   })),
-  { away: BANK_PEAK + BANK_SETTLE_M, height: BANK_REST },
-  { away: GROUND_WIDTH / 2, height: BANK_REST },
+  { away: BANK_PEAK + BANK_SETTLE_M, height: BANK_REST, shade: 0 },
+  { away: GROUND_WIDTH / 2, height: BANK_REST, shade: 0 },
 ];
 
 export function bankHeight(x: number): number {
@@ -141,17 +149,23 @@ export interface SnowGround {
 }
 
 function bankedPlane(): BufferGeometry {
-  const edges = BANK_PROFILE.map((point) => point.away);
-  const columns = [...edges.map((away) => -away).reverse(), ...edges];
+  const sides = [...BANK_PROFILE].reverse().map((point) => ({ ...point, away: -point.away }));
+  const columns = [...sides, ...BANK_PROFILE];
   const positions: number[] = [];
   const uvs: number[] = [];
-  for (const x of columns) {
+  const colors: number[] = [];
+  const white = new Color(0xffffff);
+  const shade = new Color(BANK_SHADE);
+  for (const point of columns) {
+    const x = point.away;
+    const tint = white.clone().lerp(shade, point.shade);
     for (const [z, v] of [
       [-GROUND_LENGTH / 2, 1],
       [GROUND_LENGTH / 2, 0],
     ]) {
       positions.push(x, bankHeight(x), z);
       uvs.push(x / GROUND_WIDTH + 0.5, v);
+      colors.push(tint.r, tint.g, tint.b);
     }
   }
   const index: number[] = [];
@@ -162,6 +176,7 @@ function bankedPlane(): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -173,7 +188,10 @@ export function createSnowGround(look: Look): SnowGround {
     look === 'stage1'
       ? bankedPlane()
       : new PlaneGeometry(GROUND_WIDTH, GROUND_LENGTH).rotateX(-Math.PI / 2);
-  const mesh = new Mesh(geometry, new MeshLambertMaterial({ color: 0xffffff, map }));
+  const mesh = new Mesh(
+    geometry,
+    new MeshLambertMaterial({ color: 0xffffff, map, vertexColors: look === 'stage1' }),
+  );
   return {
     mesh,
     follow(z) {
