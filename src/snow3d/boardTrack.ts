@@ -103,12 +103,14 @@ export function createBoardTrack(): BoardTrack {
     transparent: true,
     opacity: TRACK_OPACITY,
     side: DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
+  mesh.visible = false;
   let track = trackStart();
   return {
     mesh,
@@ -118,6 +120,7 @@ export function createBoardTrack(): BoardTrack {
       position.copyArray(strip.positions);
       position.needsUpdate = true;
       geometry.setDrawRange(0, strip.quads * 6);
+      mesh.visible = strip.quads > 0;
     },
   };
 }

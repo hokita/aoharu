@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createBoardTrack,
   TRACK_POINTS,
   TRACK_STEP_M,
   type Track,
@@ -64,5 +65,17 @@ describe('trackStrip', () => {
     expect(trackStrip(trackStart()).quads).toBe(0);
     const track = ride(trackStart(), 0, 5);
     expect(trackStrip(track).quads).toBe(track.points.length - 1);
+  });
+});
+
+describe('createBoardTrack', () => {
+  it('costs one draw while it has track and none while it is empty', () => {
+    const track = createBoardTrack();
+    const { material } = track.mesh;
+    expect(Array.isArray(material) ? null : material.forceSinglePass).toBe(true);
+    expect(track.mesh.visible).toBe(false);
+    track.update({ x: 0, z: 1, grounded: true });
+    track.update({ x: 0, z: 2, grounded: true });
+    expect(track.mesh.visible).toBe(true);
   });
 });
