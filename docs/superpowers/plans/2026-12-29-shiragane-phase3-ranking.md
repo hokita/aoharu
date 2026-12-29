@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-29):** plan only, waiting for the user's answers to D5, D6, D9, D10 and R1–R5 in §5. No code is written. Build starts after 白銀 quality stage 1 and tricks Task 3 are on `main`.
+**Status (2026-12-29):** the user approved every recommended answer (D5, D6, D9, D10, R1–R5) on 2026-12-29, relayed by the orchestrator. Build: 4 PRs in order, each from the latest `main`, all behind `?debug=true`. Task 1 is this plan's first PR.
 
 **Goal:** 白銀 scores go to the same online board as 青鳥: a top 5 on the result sheet, a name prompt for a ranked run, and a 白銀 tab on the Ranking screen. The server accepts only scores a run of that length could have reached, including trick bonus.
 
@@ -174,7 +174,7 @@ Cost per 白銀 run is the snowboard plan §6 row unchanged: 5 reads, at most 5 
 - Test: `functions/src/__tests__/runs.test.ts`, `core.test.ts`, `stored.test.ts`, `submitScore.test.ts`, `submitScore.emulator.ts`
 
 **Interfaces:**
-- Produces: `type GameKey = 'bird' | 'snow'`; `StoredRun` gains `gameKey: GameKey`; `GAME_RULES: Record<GameKey, { maxScore: number; tooFast(score: number, elapsedMs: number): boolean }>`; `runProblem(run: StoredRun | null, claim: { uid: string; gameKey: GameKey; score: number }, now: number): string | null`; `maxSnowScore(elapsedMs: number): number`; `isValidScore(v: unknown, max: number): v is number`
+- Produces: `type GameKey = 'bird' | 'snow'`; `isGameKey(value: unknown): value is GameKey`; `DEFAULT_GAME = 'bird'`; `StoredRun` gains `gameKey: GameKey`; `GAME_RULES: Record<GameKey, { maxScore: number; tooFast(score: number, elapsedMs: number): boolean }>`; `runProblem(run: StoredRun | null, claim: { uid: string; gameKey: GameKey; score: number }, now: number): string | null`; `maxSnowScore(elapsedMs: number): number`, `SNOW_COURSE`, `GRACE_MS`, `BONUS_PER_KICKER`; `isValidScore(v: unknown, max: number): v is number`
 - `startRun` accepts `{ gameKey?: unknown }`; `submitScore` request is unchanged
 
 - [ ] **Step 1: Failing tests.**
@@ -183,10 +183,8 @@ Cost per 白銀 run is the snowboard plan §6 row unchanged: 5 reads, at most 5 
 it('allows 736 m at 30 s, 5,903 m at 180 s and 10,383 m at 300 s', () => {
   expect([30, 180, 300].map((s) => maxSnowScore(s * 1000))).toEqual([736, 5903, 10383]);
 });
-it('matches the speed curve, kicker spacing and bonus table the client ships', () => {
-  // imports START_SPEED, SPEED_GAIN, MAX_SPEED, CHUNK_LENGTH, RAMP_FIRST_CHUNK, RAMP_PERIOD, TRICK_BONUS from src/core/snow/tuning
-});
-it('never allows less than the best honest score, seeds 1-50, every 10 s to 600 s', ...);   // distance curve + reachable bonus from rampAt, airSeconds, SPIN_RATE
+it('uses the speed curve and kicker spacing the client ships', ...);   // SNOW_COURSE equals START_SPEED, SPEED_GAIN, MAX_SPEED, CHUNK_LENGTH, RAMP_FIRST_CHUNK, RAMP_PERIOD from src/core/snow/tuning
+it('never allows less than the distance plus 80 m per kicker passed, seeds 1-50, to 600 s', ...);   // kickers counted with rampAt
 it('accepts the furthest honest run when the token was stamped 10 s late', ...);
 it('rejects a snow score of 2,400 at 50 s as too fast and accepts it at 110 s', ...);
 it('rejects a bird token used for snow as wrong game', ...);
@@ -196,6 +194,8 @@ it('rejects 100,000 for snow and 1,000 for bird as invalid score', ...);
 ```
 
 Emulator: `startRun({ gameKey: 'snow' })` then `submitScore` after the wait writes `leaderboards/snow` and `scores/snow_all/entries/{uid}` and leaves `leaderboards/bird` alone; `startRun({})` stores `bird`; `startRun({ gameKey: 'chess' })` answers `invalid-argument`.
+
+`TRICK_BONUS` reaches `main` with PR #176. The pin `BONUS_PER_KICKER === Math.max(...TRICK_BONUS)` is added by the 720 retune PR that follows #176; until then `80` is pinned by value in `snowRules.test.ts`.
 
 - [ ] **Step 2:** `pnpm test functions/src/__tests__/snowRules.test.ts functions/src/__tests__/runs.test.ts` → FAIL (`maxSnowScore` is not defined).
 - [ ] **Step 3: Implement.** `snowRules.ts` holds the §3 formula with its own constants (`GRACE_MS = 10_000`, `BONUS_PER_KICKER = 80`). `runs.ts` keeps `MIN_MS_PER_PIPE` and exports `GAME_RULES`. `index.ts` builds `GAME_KEYS` from `GAME_RULES`, validates the score against the game's `maxScore`, and `startRun` stores `gameKey` (missing → `bird`, anything else unknown → `invalid-argument`).
