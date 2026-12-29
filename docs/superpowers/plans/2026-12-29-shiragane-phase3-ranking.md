@@ -12,7 +12,7 @@
 
 **Spec:** `docs/superpowers/plans/2026-12-29-snowboard.md` §3 and Phase 3 (Tasks 3.1, 3.2), and `docs/superpowers/plans/2026-12-29-shiragane-jumps-tricks.md` J5 (bonus metres are part of the one score). This plan replaces the snowboard plan's Tasks 3.1 and 3.2.
 
-**Baseline:** origin/main `8142f68` ("白銀: kickers in the seeded course and straight jumps (tricks 1/3) (#174)"), read on 2026-12-29. Trick numbers come from PR #176 at `395ec46` (spins and bonus, not merged yet). The to-be screenshots come from a throwaway prototype on top of #176 (scratchpad copy, never committed).
+**Baseline:** origin/main `8142f68` ("白銀: kickers in the seeded course and straight jumps (tricks 1/3) (#174)"), read on 2026-12-29. Trick numbers come from PR #176 at `395ec46` (spins and bonus; merged to `main` as `9b3c3f3` later the same day, and Task 1 is built on that). The to-be screenshots come from a throwaway prototype on top of #176 (scratchpad copy, never committed).
 
 ## Global Constraints
 
@@ -66,8 +66,8 @@ No migration of stored data: no existing document changes shape, and the missing
 
 ```ts
 export const GAME_RULES = {
-  bird: { maxScore: 999, problem: birdProblem },
-  snow: { maxScore: 99_999, problem: snowProblem },
+  bird: { maxScore: 999, tooFast: (score, elapsedMs) => elapsedMs < score * MIN_MS_PER_PIPE },
+  snow: { maxScore: 99_999, tooFast: (score, elapsedMs) => score > maxSnowScore(elapsedMs) },
 } as const;
 ```
 
@@ -87,21 +87,21 @@ New rule, with `s = (elapsed_ms + 10,000) / 1000`:
 ```
 maxDistance(s) = 10·s + 0.06·s²                 while s ≤ 116.67 (speed 10 → 24 m/s at 0.12 m/s²)
                = 1,983.33 + 24·(s − 116.67)     after that
-maxKickers(d)  = max(0, floor((d / 20 − 5) / 7) + 1)      one kicker per 7-chunk block from chunk 5
-maxSnowScore   = floor(maxDistance(s)) + 80 · maxKickers(maxDistance(s))
+maxKickers(d)  = max(0, floor((d / 20 − 5) / 7) + 1)      one kicker per 7-chunk (140 m) block; blocks start at chunk 5 (100 m)
+maxSnowScore   = ceil(maxDistance(s)) + 80 · maxKickers(maxDistance(s))
 ```
 
-The speed depends only on ride time and the ride clock never runs faster than real time (`dt` is clamped to 50 ms, and a pause stops it), so `maxDistance(elapsed)` is an upper bound whatever the player does. `80` is the largest entry of `TRICK_BONUS`. The 10 s grace covers a token stamped late (Review Focus 2).
+The speed depends only on ride time and the ride clock never runs faster than real time (`dt` is clamped to 50 ms, and a pause stops it), so the client cannot cover more ground than the speed curve allows in the elapsed time. The client steps `z += speedAt(t + dt)·dt` at 1/60 s, which runs up to 0.1 m ahead of the closed formula above, so the limit rounds the distance up; a test steps the client's own `speedAt` against the limit to 600 s. The server counts a kicker from the start of its block (100 m for the first), while the earliest lip is 140 m down the course: looser by at most 80 m, never tighter. `80` is the largest entry of `TRICK_BONUS`. The 10 s grace covers a token stamped late (Review Focus 2).
 
 | Ride time | Furthest distance | Kickers on it (most, seeds 1–50) | Best honest score at 540°/s (main) | Best honest score at 612°/s (PR #179) | Server limit | Limit ÷ best (612°/s) | Old limit (24 m/s) |
 |---|---|---|---|---|---|---|---|
 | 30 s | 354 m | 2 | 414 | 434 | 736 | 1.70 | 720 |
 | 60 s | 816 m | 5 | 996 | 1,016 | 1,554 | 1.53 | 1,440 |
 | 90 s | 1,386 m | 9 | 1,726 | 1,826 | 2,480 | 1.36 | 2,160 |
-| 120 s | 2,063 m | 14 | 2,603 | 2,903 | 3,583 | 1.23 | **2,880** |
-| 180 s | 3,503 m | 25 | 4,463 | 5,223 | 5,903 | 1.13 | **4,320** |
-| 300 s | 6,383 m | 45 | 8,163 | 9,703 | 10,383 | 1.07 | **7,200** |
-| 600 s | 13,583 m | 97 | 17,443 | 21,063 | 21,743 | 1.03 | **14,400** |
+| 120 s | 2,063 m | 14 | 2,603 | 2,903 | 3,584 | 1.23 | **2,880** |
+| 180 s | 3,503 m | 25 | 4,463 | 5,223 | 5,904 | 1.13 | **4,320** |
+| 300 s | 6,383 m | 45 | 8,163 | 9,703 | 10,384 | 1.07 | **7,200** |
+| 600 s | 13,583 m | 97 | 17,443 | 21,063 | 21,744 | 1.03 | **14,400** |
 
 Bold: the old limit is below the best honest score. "Best honest" assumes every kicker is taken with the best trick its airtime allows. At 540°/s (measured on #176 `395ec46`, press on the first airborne step) that is a 360 on every jump and a 540 from 13.3 m/s. At 612°/s (measured on PR #179 `a2aa88f`, best of 16 press delays per kicker) it is a 540 from the first kicker and a 720 from about 19 m/s, so the best honest score comes within 3% of the limit on a 600 s run. The limit still cannot be passed honestly: it allows 80 m, the largest entry of `TRICK_BONUS`, for every kicker block the distance reaches, whatever the spin rate. For scale: the tuning bot's longest run in seeds 1–50 is 7,943 m in 365 s past 56 kickers, and it never spins, so its bonus is 0.
 
@@ -128,7 +128,7 @@ ride … crash
   submitScoreOnline('snow', score, name, runId)
                ───────────────▶ submitScore
                                 transaction: token, board, bests
-                                snowProblem(run, uid, score, now)
+                                runProblem(run, claim, now)
                                 token.used = true               ───▶ runs/{id}, leaderboards/snow,
                          ◀───── { entries, qualified, best }         scores/snow_all, scores/snow_{week}
   top 5 redrawn, own row yellow
@@ -180,11 +180,12 @@ Cost per 白銀 run is the snowboard plan §6 row unchanged: 5 reads, at most 5 
 - [ ] **Step 1: Failing tests.**
 
 ```ts
-it('allows 736 m at 30 s, 5,903 m at 180 s and 10,383 m at 300 s', () => {
-  expect([30, 180, 300].map((s) => maxSnowScore(s * 1000))).toEqual([736, 5903, 10383]);
+it('allows 736 m at 30 s, 5,904 m at 180 s and 10,384 m at 300 s', () => {
+  expect([30, 180, 300].map((s) => maxSnowScore(s * 1000))).toEqual([736, 5904, 10384]);
 });
 it('uses the speed curve and kicker spacing the client ships', ...);   // SNOW_COURSE equals START_SPEED, SPEED_GAIN, MAX_SPEED, CHUNK_LENGTH, RAMP_FIRST_CHUNK, RAMP_PERIOD from src/core/snow/tuning
-it('never allows less than the distance plus 80 m per kicker passed, seeds 1-50, to 600 s', ...);   // kickers counted with rampAt
+it('never refuses the stepped client ride with 80 m on every kicker passed, token 10 s late, seeds 1-50, to 600 s', ...);   // steps speedAt at STEP_MS; kickers counted with rampAt
+it('never pays more for one landing than the limit allows per kicker, whatever the spin', ...);   // trickBonus(n) for n up to 63
 it('accepts the furthest honest run when the token was stamped 10 s late', ...);
 it('rejects a snow score of 2,400 at 50 s as too fast and accepts it at 110 s', ...);
 it('rejects a bird token used for snow as wrong game', ...);
@@ -198,7 +199,7 @@ Emulator: `startRun({ gameKey: 'snow' })` then `submitScore` after the wait writ
 `snowRules.test.ts` also pins `BONUS_PER_KICKER` to `Math.max(...TRICK_BONUS)` (on `main` since PR #176).
 
 - [ ] **Step 2:** `pnpm test functions/src/__tests__/snowRules.test.ts functions/src/__tests__/runs.test.ts` → FAIL (`maxSnowScore` is not defined).
-- [ ] **Step 3: Implement.** `snowRules.ts` holds the §3 formula with its own constants (`GRACE_MS = 10_000`, `BONUS_PER_KICKER = 80`). `runs.ts` keeps `MIN_MS_PER_PIPE` and exports `GAME_RULES`. `index.ts` builds `GAME_KEYS` from `GAME_RULES`, validates the score against the game's `maxScore`, and `startRun` stores `gameKey` (missing → `bird`, anything else unknown → `invalid-argument`).
+- [ ] **Step 3: Implement.** `snowRules.ts` holds the §3 formula with its own constants (`GRACE_MS = 10_000`, `BONUS_PER_KICKER = 80`). `runs.ts` keeps `MIN_MS_PER_PIPE` and exports `GAME_RULES`. `index.ts` accepts a game with `isGameKey` (from `runs.ts`, the keys of `GAME_RULES`), validates the score against the game's `maxScore`, and `startRun` stores `gameKey` (missing → `bird`, anything else unknown → `invalid-argument`).
 - [ ] **Step 4:** `pnpm lint && pnpm test && pnpm knip && pnpm check:size && pnpm --dir functions run build` → green. The emulator suite runs in CI (`functions-emulator` job).
 - [ ] **Step 5:** Commit `feat(functions): per-game score rules and a snow plausibility limit`. PR: the §3 table, the old-client case, no screenshots (no UI).
 
