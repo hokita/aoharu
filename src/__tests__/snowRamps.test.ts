@@ -11,7 +11,9 @@ import {
   speedAtZ,
   visibleRamps,
 } from '../core/snow/ramps';
+import { initialRide, type Ride, stepRide } from '../core/snow/ride';
 import {
+  CARVE_SPEED,
   CHUNK_LENGTH,
   CORRIDOR_HALF,
   MAX_SPEED,
@@ -24,13 +26,16 @@ import {
   RAMP_SLOTS,
   RAMP_WIDTH,
   RIDER_R,
+  SPEED_GAIN,
   START_SPEED,
+  STEP_MS,
   VIEW_AHEAD,
 } from '../core/snow/tuning';
 
 const SEEDS = [1, 7, 42, 1234];
 const BLOCKS = 20;
 const APPROACH = RAMP_LENGTH + 6;
+const PAD_STEPS = Math.round((PAD_SECONDS * 1000) / STEP_MS);
 const ROCK_FREE_PAST_LIP = 1.5;
 const ROCK_FREE_BEFORE_LANDING = 4;
 
@@ -139,6 +144,47 @@ describe('cleared zone', () => {
         expect([...onApproach, ...onPad]).toEqual([]);
       }
     }
+  });
+
+  function ridesPad(seed: number, ramp: Ramp, dx: number, vx: number): Ride | null {
+    const z = ramp.z - 0.05;
+    const v = speedAtZ(z);
+    const x = ramp.x + dx;
+    let ride: Ride = {
+      ...initialRide(seed),
+      t: (v - START_SPEED) / SPEED_GAIN,
+      v,
+      x,
+      vx,
+      z,
+      y: rampHeightAt(ramp, x, z),
+    };
+    ride = stepRide(ride, 0, STEP_MS);
+    if (ride.air === null || ride.air.vy <= 0) return null;
+    while (ride.air !== null) ride = stepRide(ride, 0, STEP_MS);
+    for (let step = 0; step < PAD_STEPS && !ride.crashed; step++) ride = stepRide(ride, 0, STEP_MS);
+    return ride;
+  }
+
+  it('rides 0.6 s past the real touchdown without a crash from the kicker edge at 1,720 m, seed 37', () => {
+    const found = rampsOf(37).find(({ ramp }) => ramp.z === 1720);
+    if (found === undefined) throw new Error('seed 37 has no kicker at 1,720 m');
+    expect(ridesPad(37, found.ramp, -1.19, 0)?.crashed).toBe(false);
+  });
+
+  it('rides 0.6 s past the real touchdown without a crash on every kicker, unsteered', () => {
+    const crashes: string[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const { ramp } of rampsOf(seed)) {
+        for (const dx of [-1.19, 0, 1.19]) {
+          for (const vx of [-CARVE_SPEED, 0, CARVE_SPEED]) {
+            if (ridesPad(seed, ramp, dx, vx)?.crashed === true)
+              crashes.push(`${seed} ${ramp.z} ${dx} ${vx}`);
+          }
+        }
+      }
+    }
+    expect(crashes).toEqual([]);
   });
 
   it('keeps rocks under the flight path', () => {

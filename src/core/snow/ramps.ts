@@ -19,6 +19,7 @@ import {
   RUNWAY,
   SPEED_GAIN,
   START_SPEED,
+  STEP_MS,
   VIEW_AHEAD,
 } from './tuning';
 
@@ -80,10 +81,16 @@ export function landingZ(ramp: Ramp): number {
   return ramp.z + v * airSeconds(v);
 }
 
+function padEndZ(ramp: Ramp): number {
+  const v = speedAtZ(ramp.z);
+  const seconds = airSeconds(v) + STEP_MS / 1000 + PAD_SECONDS;
+  return ramp.z + Math.min(v + SPEED_GAIN * seconds, MAX_SPEED) * seconds;
+}
+
 export function clearsObstacle(ramp: Ramp, obstacle: Placed): boolean {
   if (Math.abs(obstacle.x - ramp.x) > CORRIDOR_HALF + obstacle.r) return false;
   const landing = landingZ(ramp);
-  const padEnd = landing + speedAtZ(ramp.z) * PAD_SECONDS;
+  const padEnd = padEndZ(ramp);
   const nearEdge = obstacle.z - obstacle.r - RIDER_R;
   if (obstacle.z < ramp.z - APPROACH_CLEAR || nearEdge > padEnd) return false;
   if (obstacle.kind === 'tree') return true;
