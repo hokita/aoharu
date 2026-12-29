@@ -60,8 +60,11 @@ describe('chunkAt', () => {
     expect(chunkAt(7, 30)).toBe(chunkAt(7, 30));
   });
 
-  it('cannot be changed by a caller', () => {
-    expect(Object.isFrozen(chunkAt(7, 30))).toBe(true);
+  it('cannot be changed by a caller, down to each obstacle', () => {
+    const chunk = chunkAt(7, 30);
+    expect(Object.isFrozen(chunk)).toBe(true);
+    expect(chunk.length).toBeGreaterThan(0);
+    for (const obstacle of chunk) expect(Object.isFrozen(obstacle)).toBe(true);
   });
 
   it('is deterministic for a seed and index', () => {

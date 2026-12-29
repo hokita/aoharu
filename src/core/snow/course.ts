@@ -17,10 +17,10 @@ import {
 } from './tuning';
 
 export interface Obstacle {
-  x: number;
-  z: number;
-  r: number;
-  kind: 'tree' | 'rock';
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+  readonly kind: 'tree' | 'rock';
 }
 
 export function chunkStart(index: number): number {
@@ -65,7 +65,7 @@ export function chunkAt(seed: number, index: number): readonly Obstacle[] {
   }
   const hit = cache.get(index);
   if (hit !== undefined) return hit;
-  const chunk = Object.freeze(buildChunk(seed, index));
+  const chunk = Object.freeze(buildChunk(seed, index).map((obstacle) => Object.freeze(obstacle)));
   cache.set(index, chunk);
   if (cache.size > CACHED_CHUNKS) cache.delete(cache.keys().next().value ?? index);
   return chunk;
