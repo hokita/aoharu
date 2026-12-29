@@ -18,3 +18,30 @@ describe('rider blob shadow', () => {
     expect(shadow?.scale.toArray()).toEqual([restWidth, restHeight, restLength]);
   });
 });
+
+describe('rider in a lit scene', () => {
+  const build = () => buildRider(RIDER_PALETTE, { face: new Texture(), board: new Texture() });
+
+  it('hides and shows the blob', () => {
+    const rider = build();
+    const shadow = rider.group.getObjectByName('shadow');
+    rider.showBlob(false);
+    expect(shadow?.visible).toBe(false);
+    rider.showBlob(true);
+    expect(shadow?.visible).toBe(true);
+  });
+
+  it('casts from the body and the board only when asked', () => {
+    const rider = build();
+    const casters = () => rider.litMeshes.map((mesh) => [mesh.name, mesh.castShadow]);
+    expect(casters()).toEqual([
+      ['body', false],
+      ['board', false],
+    ]);
+    rider.castShadows(true);
+    expect(casters()).toEqual([
+      ['body', true],
+      ['board', true],
+    ]);
+  });
+});

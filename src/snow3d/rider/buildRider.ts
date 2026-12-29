@@ -29,6 +29,9 @@ export interface RiderView extends RiderRig {
   group: Group;
   apply(pose: PoseTarget, clock: PoseClock): void;
   dropShadow(under: { drop: number; scale: number }): void;
+  showBlob(visible: boolean): void;
+  castShadows(on: boolean): void;
+  litMeshes: readonly Mesh[];
   dispose(): void;
   triangles: number;
 }
@@ -188,6 +191,14 @@ export function buildRider(
       shadow.position.y = SHADOW_REST_Y - drop;
       shadow.scale.set(SHADOW_WIDTH * scale, 1, SHADOW_LENGTH * scale);
     },
+    showBlob(visible) {
+      shadow.visible = visible;
+    },
+    castShadows(on) {
+      body.castShadow = on;
+      board.castShadow = on;
+    },
+    litMeshes: [body, board],
     dispose() {
       maps.face.dispose();
       maps.board.dispose();
