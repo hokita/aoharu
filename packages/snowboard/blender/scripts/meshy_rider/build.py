@@ -11,6 +11,7 @@ from .palette import apply_palette, load_palette
 from .posture import ride_posture
 from .seams import smooth_seams
 from .skin import reskin
+from .source_mesh import swap_body
 from .uv import base_colour_image
 
 STANCE = 'stance'
@@ -38,6 +39,7 @@ def build_rider(raw):
             ride_posture(rig, action)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
+    swap_body(rig, body, raw / 'character.mesh.glb')
     reskin(rig, body)
     smooth_seams(body)
     shrink_textures(sharp=base_colour_image(body))

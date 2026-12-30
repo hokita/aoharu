@@ -18,9 +18,30 @@ from meshy_rider.mesh import triangle_count
 from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.skin import MARKER_BONES
 from meshy_rider.feet import foot_spread
+from meshy_rider.fixture import build_rig
 from common.export import export_glb
 from common.scene import reset_scene
 from test_clips import PIN_TOLERANCE, fixture_files, glb_json
+
+
+def prepared_mesh_glb(path):
+    reset_scene()
+    rig = build_rig()
+    body = next(child for child in rig.children if child.type == 'MESH')
+    world = body.matrix_world.copy()
+    body.parent = None
+    body.modifiers.clear()
+    body.data.transform(world)
+    body.matrix_world.identity()
+    body.vertex_groups.clear()
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
+    bm.to_mesh(body.data)
+    bm.free()
+    bpy.data.objects.remove(rig)
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB')
+    return triangle_count(body)
 
 
 def raw_folder():
@@ -30,6 +51,7 @@ def raw_folder():
     (raw / 'clips').mkdir()
     for name, path in clips.items():
         shutil.copy(path, raw / 'clips' / f'{name}.glb')
+    prepared_mesh_glb(raw / 'character.mesh.glb')
     return raw
 
 
@@ -68,6 +90,14 @@ class BuildRiderTest(unittest.TestCase):
         parts = [child for child in rig.children if child.type == 'MESH']
         self.assertEqual([part.name for part in parts], ['body'])
         self.assertIn('jacket', samples['regions'])
+
+    def test_the_rider_body_is_the_prepared_source_mesh(self):
+        raw = raw_folder()
+        want = prepared_mesh_glb(raw / 'character.mesh.glb')
+        reset_scene()
+        rig, _ = build_rider(raw)
+        body = next(child for child in rig.children if child.type == 'MESH')
+        self.assertEqual(triangle_count(body), want)
 
     def test_the_rider_is_reskinned_without_tip_bones(self):
         reset_scene()

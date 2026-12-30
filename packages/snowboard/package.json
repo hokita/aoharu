@@ -14,7 +14,8 @@
     "meshy:prep": "bash tools/prepMeshy.sh",
     "meshy:step": "node tools/meshyStep.ts",
     "meshy:build": "bash tools/buildMeshy.sh",
-    "meshy:source": "node tools/stripClips.ts"
+    "meshy:source": "node tools/stripClips.ts",
+    "meshy:mesh": "bash tools/meshySourceMesh.sh"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",
