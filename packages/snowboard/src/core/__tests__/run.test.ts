@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  clipFor,
+  FALL_PENALTY_SECONDS,
+  FALLEN_SECONDS,
+  LANDED_SECONDS,
+  startRun,
+  stepRun,
+} from '../run.ts';
+
+const STEP = 1 / 60;
+
+function after(run: ReturnType<typeof startRun>, seconds: number) {
+  let next = run;
+  for (let t = 0; t < seconds - 1e-9; t += STEP) next = stepRun(next, null, STEP);
+  return next;
+}
+
+describe('stepRun', () => {
+  it('waits at the gate without counting time until the start', () => {
+    const waiting = after(startRun(), 2);
+    expect(waiting.phase).toBe('ready');
+    expect(waiting.time).toBe(0);
+    const riding = stepRun(waiting, 'start', STEP);
+    expect(riding.phase).toBe('riding');
+  });
+
+  it('goes up, comes down and rides on after a clean landing', () => {
+    const riding = stepRun(startRun(), 'start', STEP);
+    const air = stepRun(riding, 'takeoff', STEP);
+    expect(air.phase).toBe('air');
+    const landed = stepRun(air, 'clean-landing', STEP);
+    expect(landed.phase).toBe('landed');
+    expect(after(landed, LANDED_SECONDS).phase).toBe('riding');
+  });
+
+  it('falls on a crash, gets up after a pause and pays a time penalty', () => {
+    const riding = stepRun(startRun(), 'start', STEP);
+    const fallen = stepRun(riding, 'crash', STEP);
+    expect(fallen.phase).toBe('fallen');
+    expect(after(fallen, FALLEN_SECONDS / 2).phase).toBe('fallen');
+    const up = after(fallen, FALLEN_SECONDS);
+    expect(up.phase).toBe('riding');
+    expect(up.time).toBeCloseTo(fallen.time + FALLEN_SECONDS + FALL_PENALTY_SECONDS, 1);
+  });
+
+  it('stops the clock at the finish', () => {
+    const riding = after(stepRun(startRun(), 'start', STEP), 1);
+    const finished = after(stepRun(riding, 'finish', STEP), 3);
+    expect(finished.phase).toBe('finished');
+    expect(finished.time).toBeCloseTo(riding.time + STEP, 5);
+  });
+
+  it('ignores events that make no sense in the current phase', () => {
+    expect(stepRun(startRun(), 'takeoff', STEP).phase).toBe('ready');
+    const air = stepRun(stepRun(startRun(), 'start', STEP), 'takeoff', STEP);
+    expect(stepRun(air, 'takeoff', STEP).phase).toBe('air');
+  });
+});
+
+describe('clipFor', () => {
+  it('picks the clip from the phase and, while riding, from the edge', () => {
+    const riding = stepRun(startRun(), 'start', STEP);
+    expect(clipFor(riding, 0)).toBe('stance');
+    expect(clipFor(riding, -0.6)).toBe('carve_left');
+    expect(clipFor(riding, 0.6)).toBe('carve_right');
+    expect(clipFor(stepRun(riding, 'takeoff', STEP), 0.6)).toBe('jump');
+    expect(clipFor(stepRun(riding, 'crash', STEP), 0)).toBe('fall');
+  });
+});

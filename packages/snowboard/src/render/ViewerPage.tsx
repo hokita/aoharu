@@ -1,4 +1,4 @@
-import { OrbitControls, PerformanceMonitor, useProgress } from '@react-three/drei';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { type ComponentRef, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 
@@ -13,6 +13,7 @@ import { FocusBar } from './FocusBar.tsx';
 import { type FrameSample, FrameStats } from './FrameStats.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
+import { Loading, Stats } from './Overlay.tsx';
 import { Rider } from './Rider.tsx';
 import { SLOPE_RADIANS, Slope } from './Slope.tsx';
 
@@ -28,26 +29,6 @@ function startingCamera(): [number, number, number] {
   const [x, y, z] = VIEW_DIRECTION;
   const length = Math.hypot(x, y, z);
   return [(x / length) * distance, 0.8 + (y / length) * distance, (z / length) * distance];
-}
-
-function Loading() {
-  const { active, progress } = useProgress();
-  if (!active) return null;
-  return (
-    <div className="status" role="status">
-      <p>キャラクターを読み込み中… {Math.round(progress)}%</p>
-    </div>
-  );
-}
-
-function Stats({ sample, tier }: { sample: FrameSample | null; tier: Tier }) {
-  if (!sample) return null;
-  const triangles = (sample.triangles / 1000).toFixed(1);
-  return (
-    <p className="stats">
-      {sample.fps} fps · {sample.calls} draws · {triangles}k tris · {tier}
-    </p>
-  );
 }
 
 export function ViewerPage() {
