@@ -107,11 +107,9 @@ export function grindStep(
   const push = GRIND.tip * grind.balance + wobble + GRIND.control * edge;
   const balance = grind.balance + push * dt;
   const next = { ...grind, speed, along, balance, seconds: grind.seconds + dt };
-  return {
-    grind: next,
-    fell: Math.abs(balance) >= 1,
-    ended: along >= RAILS[grind.rail.kind].length || speed <= GRIND.minSpeed,
-  };
+  const ended = along >= RAILS[grind.rail.kind].length;
+  const stalled = !ended && speed <= GRIND.minSpeed;
+  return { grind: next, fell: Math.abs(balance) >= 1 || stalled, ended };
 }
 
 export function grindPlace(grind: Grind): Vec3 {
