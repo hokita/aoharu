@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { crownFade, followRig, PINE_CLEARANCE, type RigInput, startRig } from '../camera.ts';
-import { groundHeight, KICKER, segmentItems } from '../course.ts';
+import { groundHeight, KICKER, pinesAround, segmentItems } from '../course.ts';
 import type { Ride } from '../ride.ts';
 import { chaseCamera } from '../view.ts';
 
@@ -83,6 +83,18 @@ describe('followRig', () => {
     expect(Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z)).toBeGreaterThanOrEqual(
       PINE_CLEARANCE * pine.scale - 1e-6,
     );
+  });
+
+  it('clears overlapping crowns in the generated forest', () => {
+    const at = ride(28.5, 0, 5, 0, 0);
+    const pines = pinesAround(5);
+    const rig = settle({ ...calm, ride: at, pines }, 2);
+    const inside = pines.filter(
+      (pine) =>
+        Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z) <
+        PINE_CLEARANCE * pine.scale - 1e-6,
+    );
+    expect(inside).toEqual([]);
   });
 
   it('shakes briefly on landing and not at all with reduced motion', () => {

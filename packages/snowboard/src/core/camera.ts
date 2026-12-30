@@ -81,14 +81,21 @@ function clearOfPines(eye: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
   return pushedOutOfCrowns({ x: rider.x + dx * reach, y: eye.y, z: rider.z + dz * reach }, pines);
 }
 
+const PUSH_PASSES = 16;
+
 function pushedOutOfCrowns(eye: Vec3, pines: PineSpot[]): Vec3 {
   let { x, z } = eye;
-  for (const pine of pines) {
-    const radius = PINE_CLEARANCE * pine.scale;
-    const away = Math.hypot(x - pine.x, z - pine.z);
-    if (away >= radius || away === 0) continue;
-    x = pine.x + ((x - pine.x) / away) * radius;
-    z = pine.z + ((z - pine.z) / away) * radius;
+  for (let pass = 0; pass < PUSH_PASSES; pass++) {
+    let moved = false;
+    for (const pine of pines) {
+      const radius = PINE_CLEARANCE * pine.scale;
+      const away = Math.hypot(x - pine.x, z - pine.z);
+      if (away >= radius - 1e-9 || away === 0) continue;
+      x = pine.x + ((x - pine.x) / away) * radius;
+      z = pine.z + ((z - pine.z) / away) * radius;
+      moved = true;
+    }
+    if (!moved) break;
   }
   return { ...eye, x, z };
 }
