@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "calls": [
+    {
+      "step": "character",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2c443-8d3e-7323-9a2a-2df58a94d40d",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "should_remesh": true,
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "image_urls": [
+          {
+            "file": "crops/front.png",
+            "sha256": "cc159d6fb0db4329d6dfec91f31f8836b6674b3d6ef5149996b1a8cfe146bf04"
+          },
+          {
+            "file": "crops/side.png",
+            "sha256": "9f9ce8da2524f2b7332d9c1a1d70167179853e4ccc823f3c5543fa96e3406ab7"
+          },
+          {
+            "file": "crops/back.png",
+            "sha256": "5b0eb5ee456a9b0936df865ec43c38894308e7665d9be91f09321de3df27ec59"
+          }
+        ],
+        "enable_pbr": true,
+        "target_polycount": 30000,
+        "pose_mode": "a-pose"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 1100,
+      "balanceAfter": 1070,
+      "finishedAt": "2026-12-30T00:06:42.089Z",
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/character.glb",
+          "sha256": "65a8b968b8cc5a212b7efaa084ce144c4c771cd478919fe1239605fde92148b2",
+          "bytes": 9991256
+        }
+      ]
+    },
+    {
+      "step": "rig-check",
+      "endpoint": "/rigging/check",
+      "taskId": "01a2c445-b5d6-745f-bb04-cba7bcf5c55a",
+      "request": {
+        "input_task_id": "01a2c443-8d3e-7323-9a2a-2df58a94d40d"
+      },
+      "answer": {
+        "riggable": true,
+        "animation_type": "biped",
+        "animatable": true,
+        "reasons": []
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 1,
+      "balanceBefore": 1070,
+      "balanceAfter": 1069,
+      "finishedAt": "2026-12-30T00:07:23.331Z",
+      "outputs": []
+    },
+    {
+      "step": "rig",
+      "endpoint": "/rigging",
+      "taskId": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+      "request": {
+        "input_task_id": "01a2c443-8d3e-7323-9a2a-2df58a94d40d",
+        "height_meters": 1.66,
+        "skeleton_template": "mixamo",
+        "include_fingers": false
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 5,
+      "balanceBefore": 1069,
+      "balanceAfter": 1064,
+      "finishedAt": "2026-12-30T00:07:50.415Z",
+      "outputs": [
+        {
+          "source": "rigged_character_glb_url",
+          "file": "raw/character.rigged.glb",
+          "sha256": "78f540bfd81838fc00fc3be64216ccfb3871c7dfab1e077a3044f025c76fcac6",
+          "bytes": 10800764
+        }
+      ]
+    },
+    {
+      "step": "motion:stance",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c446-820a-7463-851f-18a720c68f40",
+      "request": {
+        "prompt": "A snowboarder rides straight down a slope in a sideways stance, feet fixed shoulder-width apart, knees bent, arms relaxed and slightly out for balance, small weight shifts",
+        "duration": 4,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c446-820a-7463-851f-18a720c68f40/output/clip.fbx?Expires=1798848497&Signature=OHxc01lW5EnkwXESx35DISCdh9a7zyQUj8ZBh5Hyg2JyTFb12q~a2M2ehNJCL-U2EDwGxvCqdu67AQsHDNEtcb39O7RXqyBanYJ0Zpn9AdnoDsRg0oeNm6KEIwQVR-RXDv6Sfd6AUdmVP0XXh-ddh22gnwgr4aRY~klovnl-ILi-I84NjyvY1DjCgJLxFoBc~rpiOsTvec3tTlMft1yeXLCJZVqNPKkEiIy1-IA-HIBhh~IteStmrSZPsdRVAR90p4TgEoLionJc5GICJhseeyttMlUyNe~edvcCi-HirBpn79r9fPPgv~kqejkMAD0MdPGTS4c4Dpvz4eEgVija5w__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 4000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1064,
+      "balanceAfter": 1054,
+      "finishedAt": "2026-12-30T00:08:21.960Z",
+      "outputs": []
+    },
+    {
+      "step": "motion:carve_left",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c446-c68d-7534-9cdf-bbbe4ab1eeac",
+      "request": {
+        "prompt": "A snowboarder with feet fixed sideways shoulder-width apart leans back onto the heels, sinks the hips low and turns, arms out for balance, then returns upright",
+        "duration": 3,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c446-c68d-7534-9cdf-bbbe4ab1eeac/output/clip.fbx?Expires=1798848518&Signature=iJuYpvtLeTh~oHW3GqtB4-AYGmUnOd0LYpBFXJwMmUUEK02kRyjUkM3LWcJK-YkopRcn8GB9hEmPRSY-MhTaX4vPKY2Jr1dM11PtMl3MB4vthxPsH8yOb4Ma3y2D2Df2Gfo-4zE76iDteRZLZr4wEmh7Ly9xkPWtXd~vZJbQY0zQrLHsEPtD15KwKsHPpAJT9IQzbnwuJdM7hO2giZTvbTCjGQ2hlI~J~yXvNlvL344YHnJtJj5j58EfepI93E3zJ0LnWMXthoeZbXdFff871UWnpLbMRZ5l-MoKN8-GYpipJoJnJGVK3I2LWFFZ1YztnEz5rz33NbvAPB-5L2qBHA__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 3000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1054,
+      "balanceAfter": 1044,
+      "finishedAt": "2026-12-30T00:08:39.510Z",
+      "outputs": []
+    },
+    {
+      "step": "motion:carve_right",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c447-0ae6-72b2-98bf-065cbd1d90ab",
+      "request": {
+        "prompt": "A snowboarder with feet fixed sideways shoulder-width apart leans forward onto the toes, bends the knees deeply and turns, leading arm reaching forward, then returns upright",
+        "duration": 3,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c447-0ae6-72b2-98bf-065cbd1d90ab/output/clip.fbx?Expires=1798848536&Signature=n~k5Y23NESwwidT6MNrlWmTAh23f7I1DsPuk71eIja3AlzM3G29OTkLZED0K1b5LthlxbaLdtqhzl7LVaa1PhEMdblsdSCV07iCveDIjAbf7-pzUAq~rlJFaB2IUFspKTAgUOuWj7-ASOryyX~CvFVaiyDR-TWnjMTxt63tDK3Pln1pC2Kwdsp60AmTX7MMKUymSivpH-iMhuAMYAYH32dwoaFPqY~5iP012MFFXC5iiUh9zCojWmDw5kJpPT37Pvtw8U7VtTFN1FdncTaWIE7N-gI~oTcSgrpcI3XqMMtQMUE4g0BildF0w1yoQqNEVSw5jVgEvRQTGy-hunoySrQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 3000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1044,
+      "balanceAfter": 1034,
+      "finishedAt": "2026-12-30T00:08:56.820Z",
+      "outputs": []
+    },
+    {
+      "step": "motion:jump",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c447-64e5-72f7-9620-71bb3229c373",
+      "request": {
+        "prompt": "A snowboarder with both feet fixed sideways crouches, springs straight up off the snow with both feet together and tucks the knees at the top",
+        "duration": 2,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c447-64e5-72f7-9620-71bb3229c373/output/clip.fbx?Expires=1798848553&Signature=pEXV2PuIgc0Q7THegvaqfpupXIGtum8N02yFNKkpCGVn8wm2plfHqsHCWGdPwcEys57nOk7fyqEcwgihIwyvAV9XpjOgPrqIseN47LjvlAsW66p4IHWhKpBdeCS-fi8OC0FN5qlHmvkKrLH7zae9lW8z4mnyIRAm9DUBxlFhOjHsbCNp198pKNEyhENaq3IzylgRxWI-jN6Q1K6Rr4AsycT~G8Ha3doOuASvHJQrCzw5p5XLS2eoIx4zYzmIHY0aFHlvxXWnHDDZwg1thxqIUCgZ65~D6z28k4YoFHwzHdkNBrFuJOQLYghOhyNbTUr5wmnEFOFbITeD69B5DvZtDw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 2000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1034,
+      "balanceAfter": 1024,
+      "finishedAt": "2026-12-30T00:09:14.761Z",
+      "outputs": []
+    },
+    {
+      "step": "motion:landing",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c447-94a7-70d1-a3e7-b958e31e4c10",
+      "request": {
+        "prompt": "A snowboarder with both feet fixed sideways lands from a jump, absorbs the impact with a deep knee bend, then rises back into a relaxed riding stance",
+        "duration": 2,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c447-94a7-70d1-a3e7-b958e31e4c10/output/clip.fbx?Expires=1798848569&Signature=aZotGP-trpzfSCiiWDZBkKHd8DVU~YUiprBatkzz2HlBSt-1XF5F0TjCCzrdjPA2JdSne5qdYnL3XuKMoY5TKJE9wzXjmUJl5U~H7dtoNUT1bWVEPDTB6kIEgaoz7zIwz5ZF-74FrXR3lNsCyMd8PswSriyPO2mPqfboUYOzf2-n5~W-a17eVDMh3F8ZrhHwqPaBvgLaLL3W5ggBk8Oz002~N4IqT05adc8d4-eyERLrsYPQA~pA8pGiFqN9gwpP9dHC3BGOISVsU~Ef2I0Xf7i9lNrcCq1BOLqeCSoT5P0EbTkd3jZa~hfA6OVEeVOsHOk~fCalLB3H22JqLLnIrw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 2000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1024,
+      "balanceAfter": 1014,
+      "finishedAt": "2026-12-30T00:09:32.091Z",
+      "outputs": []
+    },
+    {
+      "step": "motion:fall",
+      "endpoint": "/text-to-motion",
+      "taskId": "01a2c447-d843-715d-89bf-338ae05c5bc3",
+      "request": {
+        "prompt": "A snowboarder with feet fixed sideways loses balance, falls backward onto the snow and ends sitting down",
+        "duration": 3,
+        "mode": "prime"
+      },
+      "answer": {
+        "motion_url": "https://assets.meshy.ai/472deb9b-1c73-4e91-8edf-a875700e6b9f/tasks/01a2c447-d843-715d-89bf-338ae05c5bc3/output/clip.fbx?Expires=1798848584&Signature=nWax4fbmqWfe41LHi2n1KuGP07yxy-vbiYyMYkb9TML4oNBAZ855c9Ax-UhfCL-OyUdpm0huPLSmSpskj5k7HiGxUBaLDzIwJcf7pOG8pkvml~4C9SD~J04C7TjEqLNxHKfs-RDbEhzdVKoodNOv~m7imigowD44Z7fZOT1NWdn7Yn77sWsdevLFJmFvA5AGmH~EBu4Jcqa3S8FAGlMLgofj~hDkZWs2dn5McZ68v~pZXMxwLjGNy0ibaXAYwG62l0BSZMIhn6wdPAqyr-L1Xq0-WkKMDiXVQsO-CSxsqIEEhdaMKfTWSZ0NeuTKbIPSFRJtLD1A9tufKoYB0Ih6gQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+        "motion_format": "fbx",
+        "duration_ms": 3000,
+        "mode": "prime"
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 1014,
+      "balanceAfter": 1004,
+      "finishedAt": "2026-12-30T00:09:46.117Z",
+      "outputs": []
+    },
+    {
+      "step": "animate:stance",
+      "endpoint": "/animations",
+      "taskId": "01a2c448-1ce5-7495-8d95-ba09bc7b164a",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c446-820a-7463-851f-18a720c68f40"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 1004,
+      "balanceAfter": 1001,
+      "finishedAt": "2026-12-30T00:10:02.544Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/stance.glb",
+          "sha256": "afa28bf880922632678b03ab724da2a6072d6e62b0aba4f32c7267cf1c101ed7",
+          "bytes": 11041656
+        }
+      ]
+    },
+    {
+      "step": "animate:carve_left",
+      "endpoint": "/animations",
+      "taskId": "01a2c448-4f3d-7479-9936-7ed6b4367553",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c446-c68d-7534-9cdf-bbbe4ab1eeac"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 1001,
+      "balanceAfter": 998,
+      "finishedAt": "2026-12-30T00:10:15.428Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/carve_left.glb",
+          "sha256": "9bcc3b559320b74cd9b8d265906c7458859d3afb3cad9dab7409fc3911ddf16e",
+          "bytes": 10990920
+        }
+      ]
+    },
+    {
+      "step": "animate:carve_right",
+      "endpoint": "/animations",
+      "taskId": "01a2c448-8194-71b8-9060-16ecdca503e1",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c447-0ae6-72b2-98bf-065cbd1d90ab"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 998,
+      "balanceAfter": 995,
+      "finishedAt": "2026-12-30T00:10:28.610Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/carve_right.glb",
+          "sha256": "421f9935c004ad831d8315cbee63aee0255ef4e7574638e10713d88b0a8ecba7",
+          "bytes": 10990928
+        }
+      ]
+    },
+    {
+      "step": "animate:jump",
+      "endpoint": "/animations",
+      "taskId": "01a2c448-b51b-7038-8b30-5c0b100ac47e",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c447-64e5-72f7-9620-71bb3229c373"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 995,
+      "balanceAfter": 992,
+      "finishedAt": "2026-12-30T00:10:41.765Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/jump.glb",
+          "sha256": "35472eaed9ee690ecdac29772d6b463fe2761390f793979eb0a147f4efebb9ac",
+          "bytes": 10940264
+        }
+      ]
+    },
+    {
+      "step": "animate:landing",
+      "endpoint": "/animations",
+      "taskId": "01a2c448-e868-72ec-92c3-d289722179b4",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c447-94a7-70d1-a3e7-b958e31e4c10"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 992,
+      "balanceAfter": 989,
+      "finishedAt": "2026-12-30T00:10:54.656Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/landing.glb",
+          "sha256": "88579bed71e1ea2ed7992c055107963de0c900364f4c1fe592f57563b733b14c",
+          "bytes": 10940260
+        }
+      ]
+    },
+    {
+      "step": "animate:fall",
+      "endpoint": "/animations",
+      "taskId": "01a2c449-1ad3-71aa-8eda-a927f74e5d5e",
+      "request": {
+        "rig_task_id": "01a2c445-f0cc-778b-bb8d-a3d6d03bcd79",
+        "motion_task_id": "01a2c447-d843-715d-89bf-338ae05c5bc3"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 989,
+      "balanceAfter": 986,
+      "finishedAt": "2026-12-30T00:11:07.715Z",
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/clips/fall.glb",
+          "sha256": "d462fea90216194711b44965ffbaf767e31b269f6d69adcb1dc3c9bc09857c52",
+          "bytes": 10990880
+        }
+      ]
+    },
+    {
+      "step": "board",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2c449-5aee-75e9-ad89-b9803d62580e",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "should_remesh": true,
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "image_urls": [
+          {
+            "file": "crops/deck.png",
+            "sha256": "cdfddcb2a66bbed425fcace975e10c23d8df827ed9d75ec68bfc4421fc252107"
+          },
+          {
+            "file": "crops/base.png",
+            "sha256": "8e2581cd9f4c40b406799d0231171febb86e4e0e4fc7acf6932d3e83fe39d25d"
+          }
+        ],
+        "target_polycount": 4000
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 986,
+      "balanceAfter": 956,
+      "finishedAt": "2026-12-30T00:11:44.696Z",
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/board.glb",
+          "sha256": "474c6afc780db53d2eb44c2e1812e76d7337939ab8ced4b31a0f8ed7ab1290f6",
+          "bytes": 2529140
+        }
+      ]
+    }
+  ]
+}

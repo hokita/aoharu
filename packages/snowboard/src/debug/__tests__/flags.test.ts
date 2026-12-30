@@ -15,12 +15,12 @@ describe('debugView', () => {
 });
 
 describe('riderSource', () => {
-  it('shows the scripted rider until the Meshy rider is committed', () => {
-    expect(riderSource('?debug=viewer')).toBe('scripted');
+  it('shows the Meshy rider by default', () => {
+    expect(riderSource('?debug=viewer')).toBe('meshy');
   });
 
-  it('shows the Meshy rider with ?rider=meshy', () => {
-    expect(riderSource('?debug=viewer&rider=meshy')).toBe('meshy');
+  it('keeps the scripted rider as a fallback behind ?rider=scripted', () => {
+    expect(riderSource('?debug=viewer&rider=scripted')).toBe('scripted');
   });
 });
 

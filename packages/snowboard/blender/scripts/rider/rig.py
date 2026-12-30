@@ -23,8 +23,8 @@ def anatomy_joints():
     return joints
 
 
-def bone_layout(joints=None):
-    j = {name: tuple(point) for name, point in (joints or anatomy_joints()).items()}
+def bone_layout():
+    j = {name: tuple(point) for name, point in anatomy_joints().items()}
     bones = [
         ('root', (0, 0, 0), (0, 0, 0.12), None),
         ('hips', j['hips'], j['spine'], 'root'),
@@ -46,13 +46,13 @@ def bone_layout(joints=None):
     return bones
 
 
-def build_armature(joints=None):
+def build_armature():
     data = bpy.data.armatures.new('rig')
     rig = bpy.data.objects.new('rig', data)
     bpy.context.scene.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode='EDIT')
-    for name, head, tail, parent in bone_layout(joints):
+    for name, head, tail, parent in bone_layout():
         bone = data.edit_bones.new(name)
         bone.head, bone.tail = Vector(head), Vector(tail)
         bone.align_roll(Vector((0, -1, 0)) if abs(bone.vector.normalized().y) < 0.9

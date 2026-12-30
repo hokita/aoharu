@@ -6,7 +6,6 @@ from .raster import bounding_box, resize
 MARGIN = 0.03
 GAP = 24
 PAIR_HEIGHT = 720
-SHEET_TO_RENDER = {'front': 'front', 'side': 'side', 'back': 'back', 'posed': 'stance'}
 
 
 def figure(pixels):

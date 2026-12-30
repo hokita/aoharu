@@ -83,3 +83,11 @@ def export(path, animations):
         export_animations=animations,
         export_animation_mode='ACTIONS',
     )
+
+
+def key_drift(rig, action, distance):
+    rig.animation_data.action = action
+    hips = rig.pose.bones['Hips']
+    for frame, amount in ((1, 0.0), (CLIP_FRAMES, 1.0)):
+        hips.location = (distance * amount, 0.1 * amount, distance * amount)
+        hips.keyframe_insert('location', frame=frame)

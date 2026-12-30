@@ -2,7 +2,7 @@ export type Point = { x: number; y: number; z: number };
 
 export type BoardPose = { position: Point; yaw: number; pitch: number };
 
-export const BINDING_HEIGHT = 0.09;
+export const BINDING_HEIGHT = 0.15;
 
 export function boardPose(backFoot: Point, frontFoot: Point): BoardPose {
   const dx = frontFoot.x - backFoot.x;

@@ -1,13 +1,12 @@
 import numpy as np
 
-from .raster import bounding_box, resize
+from .raster import bounding_box
 
 BACKGROUND_TOLERANCE = 0.10
 FLOOR_BAND = 0.1
 SHADOW_MIN_LIGHTNESS = 0.5
 SHADOW_MAX_SPREAD = 0.06
 SHADOW_MIN_COOLNESS = 0.015
-MODEL_INPUT_LIMIT = 1024
 
 
 def border_colour(pixels):
@@ -48,17 +47,6 @@ def crop_view(pixels, box):
     height, width = pixels.shape[:2]
     left, right, top, bottom = box
     return pixels[int(top * height):int(bottom * height), int(left * width):int(right * width)]
-
-
-def model_input(pixels, limit=MODEL_INPUT_LIMIT):
-    mask = foreground(pixels)
-    top, bottom, left, right = bounding_box(mask)
-    side = max(bottom - top, right - left)
-    square = np.zeros((side, side, 3), dtype=np.float32)
-    oy, ox = (side - (bottom - top)) // 2, (side - (right - left)) // 2
-    region = pixels[top:bottom, left:right, :3] * mask[top:bottom, left:right, None]
-    square[oy:oy + bottom - top, ox:ox + right - left] = region
-    return resize(square, limit, limit) if side > limit else square
 
 
 def cutout(pixels, padding):

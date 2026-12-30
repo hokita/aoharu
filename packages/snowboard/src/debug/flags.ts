@@ -9,7 +9,7 @@ export function debugView(search: string): DebugView | null {
 export type RiderSource = 'meshy' | 'scripted';
 
 export function riderSource(search: string): RiderSource {
-  return new URLSearchParams(search).get('rider') === 'meshy' ? 'meshy' : 'scripted';
+  return new URLSearchParams(search).get('rider') === 'scripted' ? 'scripted' : 'meshy';
 }
 
 export function clipForKey(key: string): ClipName | null {

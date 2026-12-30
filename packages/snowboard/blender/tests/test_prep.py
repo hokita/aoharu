@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from trellis_rider.prep import crop_view, cutout, foreground, model_input
+from sheet.prep import crop_view, cutout, foreground
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -38,21 +38,6 @@ class FloorShadowTest(unittest.TestCase):
         pixels = sheet(height=200)
         pixels[40:50, 70:80, :3] = (0.569, 0.561, 0.592)
         self.assertTrue(foreground(pixels)[45, 75])
-
-
-class ModelInputTest(unittest.TestCase):
-    def test_square_tight_crop_on_black(self):
-        image = model_input(sheet())
-        self.assertEqual(image.shape, (80, 80, 3))
-        self.assertTrue(np.all(image[:, :25] == 0), 'left margin is black')
-        self.assertTrue(np.all(image[:, 55:] == 0), 'right margin is black')
-        self.assertTrue(np.allclose(image[10, 30], (0.2, 0.3, 0.5)))
-
-    def test_large_crops_are_scaled_to_the_model_size(self):
-        big = np.ones((1400, 300, 4), dtype=np.float32)
-        big[..., :3] = GREY
-        big[100:1300, 100:200, :3] = 0.1
-        self.assertEqual(model_input(big, limit=1024).shape, (1024, 1024, 3))
 
 
 class CropViewTest(unittest.TestCase):

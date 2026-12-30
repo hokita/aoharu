@@ -2,7 +2,7 @@
 set -euo pipefail
 
 package_dir="$(cd "$(dirname "$0")/.." && pwd)"
-raw="${1:-$package_dir/blender/meshy/raw}"
+raw="${1:-$package_dir/blender/meshy/source}"
 out="$package_dir/blender/out/meshy"
 models="$package_dir/public/models/meshy"
 

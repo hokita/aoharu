@@ -7,7 +7,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from meshy_rider.build import BOARD_LENGTH, BOARD_TRIANGLES, build_board, build_rider
+from meshy_rider.build import BOARD_HEIGHT, BOARD_LENGTH, BOARD_TRIANGLES, build_board, build_rider
 from meshy_rider.feet import foot_spread
 from rider.export import export_glb
 from rider.model import reset_scene
@@ -24,12 +24,12 @@ def raw_folder():
     return raw
 
 
-def thick_board_glb(folder):
+def thick_board_glb(folder, scale=(0.3, 0.07, 0.01)):
     reset_scene()
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=40, use_grid_fill=True)
-    bmesh.ops.scale(bm, vec=(0.3, 0.07, 0.01), verts=bm.verts)
+    bmesh.ops.scale(bm, vec=scale, verts=bm.verts)
     mesh = bpy.data.meshes.new('board')
     bm.to_mesh(mesh)
     bm.free()
@@ -66,3 +66,13 @@ class BuildBoardTest(unittest.TestCase):
         self.assertLess(centre.length, 1e-3)
         triangles = sum(len(p.vertices) - 2 for p in board.data.polygons)
         self.assertLessEqual(triangles, BOARD_TRIANGLES)
+
+    def test_a_board_standing_on_its_edge_is_laid_flat_and_thinned(self):
+        folder = pathlib.Path(tempfile.mkdtemp(prefix='meshy-board-'))
+        source = thick_board_glb(folder, scale=(0.3, 0.02, 0.07))
+        reset_scene()
+        board = build_board(source)
+        width, depth, height = board.dimensions
+        self.assertAlmostEqual(width, BOARD_LENGTH, places=3)
+        self.assertGreater(depth, 0.3)
+        self.assertLessEqual(height, BOARD_HEIGHT + 1e-6)
