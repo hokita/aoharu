@@ -8,6 +8,7 @@ from .feet import FRONT, REAR, frames, pose_bone, use_action
 KEEP_TWIST = 0.3
 HEAD_PITCH = math.radians(-12)
 HEAD_TOWARD_TOE = math.radians(15)
+HEAD_TURN_LIMIT = math.radians(50)
 NECK_SHARE = 0.4
 ARM_REACH = 0.92
 KEEP_ARM_MOTION = 0.35
@@ -60,9 +61,19 @@ def square_shoulders(rig, board, frame):
     turn(pose_bone(rig, f'{FRONT}Shoulder').parent, Quaternion(board.up, twist), frame)
 
 
-def gaze(board):
+def chest_forward(rig, board):
+    line = pose_bone(rig, f'{FRONT}Arm').head - pose_bone(rig, f'{REAR}Arm').head
+    line -= board.up * line.dot(board.up)
+    forward = board.up.cross(line).normalized()
+    return forward if forward.dot(face(rig)) > 0 else -forward
+
+
+def gaze(rig, board):
     heading = Quaternion(board.up, -HEAD_TOWARD_TOE) @ board.along
-    return heading * math.cos(HEAD_PITCH) + board.up * math.sin(HEAD_PITCH)
+    chest = chest_forward(rig, board)
+    turn = signed_angle(chest, heading, board.up)
+    limited = Quaternion(board.up, max(-HEAD_TURN_LIMIT, min(HEAD_TURN_LIMIT, turn))) @ chest
+    return limited * math.cos(HEAD_PITCH) + board.up * math.sin(HEAD_PITCH)
 
 
 def face(rig):
@@ -71,7 +82,7 @@ def face(rig):
 
 
 def aim_head(rig, board, frame):
-    target = gaze(board)
+    target = gaze(rig, board)
     neck = pose_bone(rig, 'Neck')
     turn(neck, Quaternion().slerp(face(rig).rotation_difference(target), NECK_SHARE), frame)
     turn(pose_bone(rig, 'Head'), face(rig).rotation_difference(target), frame)

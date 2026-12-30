@@ -6,7 +6,7 @@ from mathutils import Vector
 
 from meshy_rider.feet import foot_positions, frames, CARVE_KNEE, carve_range, landing_range, pin_feet, pose_bone, steady_range, use_action
 from meshy_rider.fixture import CLIP_FRAMES, build_rig, key_clip
-from meshy_rider.posture import HEAD_PITCH, ride_posture
+from meshy_rider.posture import HEAD_PITCH, HEAD_TURN_LIMIT, ride_posture
 from common.scene import reset_scene
 
 WIDTH = 0.24
@@ -28,6 +28,13 @@ def board_axis(rig):
     axis = front - back
     axis.z = 0
     return axis.normalized()
+
+
+def chest_forward(rig, face):
+    line = point(rig, 'LeftArm') - point(rig, 'RightArm')
+    line.z = 0
+    forward = UP.cross(line).normalized()
+    return forward if forward.dot(face) > 0 else -forward
 
 
 def sample(rig, action, measure):
@@ -115,11 +122,12 @@ class RidePostureTest(unittest.TestCase):
             face = point(self.rig, 'headfront', 'tail') - point(self.rig, 'headfront')
             flat = face.copy()
             flat.z = 0
-            return math.degrees(math.asin(face.normalized().z)), math.degrees(flat.angle(board_axis(self.rig)))
+            return math.degrees(math.asin(face.normalized().z)), math.degrees(flat.angle(board_axis(self.rig))), math.degrees(flat.angle(chest_forward(self.rig, flat)))
 
-        for pitch, heading in sample(self.rig, self.action, gaze):
+        for pitch, heading, turn in sample(self.rig, self.action, gaze):
             self.assertAlmostEqual(pitch, math.degrees(HEAD_PITCH), delta=5)
-            self.assertLess(heading, 30)
+            self.assertLess(heading, 60)
+            self.assertLess(turn, math.degrees(HEAD_TURN_LIMIT) + 3)
 
     def test_twisted_shoulders_come_back_near_the_board_line(self):
         key_pose(self.rig, self.action, 'Spine', (0, math.radians(50), 0))
