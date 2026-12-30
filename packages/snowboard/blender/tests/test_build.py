@@ -15,6 +15,7 @@ from meshy_rider.build import (
     build_rider,
 )
 from meshy_rider.mesh import triangle_count
+from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.feet import foot_spread
 from common.export import export_glb
 from common.scene import reset_scene
@@ -73,6 +74,24 @@ class BuildRiderTest(unittest.TestCase):
         tips = [bone.name for bone in rig.data.bones if not bone.children]
         self.assertTrue(tips)
         self.assertFalse([name for name in tips if rig.data.bones[name].use_deform])
+
+
+    def test_the_rider_shades_smoothly_across_her_normal_splits(self):
+        reset_scene()
+        rig, _ = build_rider(raw_folder())
+        mesh = next(child for child in rig.children if child.type == 'MESH').data
+        points = {}
+        for loop in mesh.loops:
+            key = tuple(round(c, 5) for c in mesh.vertices[loop.vertex_index].co)
+            points.setdefault(key, []).append(Vector(mesh.corner_normals[loop.index].vector))
+        gaps = [
+            a.angle(b)
+            for normals in points.values()
+            for a in normals
+            for b in normals
+            if 1e-3 < a.angle(b) < SEAM_ANGLE
+        ]
+        self.assertEqual(gaps, [])
 
 
 class BuildBoardTest(unittest.TestCase):

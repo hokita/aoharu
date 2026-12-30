@@ -8,6 +8,7 @@ from .drift import remove_drift
 from .feet import foot_spread, pin_feet
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
+from .seams import smooth_seams
 from .skin import reskin
 from .uv import base_colour_image
 
@@ -34,6 +35,7 @@ def build_rider(raw):
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     reskin(rig, body)
+    smooth_seams(body)
     shrink_textures(sharp=base_colour_image(body))
     return rig, apply_palette(body, load_palette())
 
