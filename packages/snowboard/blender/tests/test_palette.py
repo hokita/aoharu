@@ -63,6 +63,11 @@ def column(image, index):
     return pixels[:, cols[2:-2]].reshape(-1, 3)
 
 
+def strand_spread(srgb):
+    luma = srgb_to_linear(srgb) @ LUMA
+    return np.percentile(luma, 95) / np.percentile(luma, 5)
+
+
 class ApplyPaletteTest(unittest.TestCase):
     def test_the_palette_file_holds_the_users_colours(self):
         palette = load_palette()
@@ -103,31 +108,15 @@ class ApplyPaletteTest(unittest.TestCase):
         apply_palette(body, load_palette())
         self.assertTrue(np.allclose(column(image, 1), hex_to_srgb('#292D34'), atol=1.5 / 255))
 
-    def test_face_skin_is_warmed_to_the_palette_skin_and_keeps_its_shading(self):
-        body, image = rider_mesh()
-        before = column(image, 2) @ LUMA
-        apply_palette(body, load_palette())
-        skin = column(image, 2)
-        target = hex_to_srgb(load_palette()['regions']['skin'])
-        self.assertTrue(np.allclose(np.median(skin, axis=0), target, atol=2 / 255))
-        after = skin @ LUMA
-        self.assertAlmostEqual(np.ptp(after) / np.median(after), np.ptp(before) / np.median(before), delta=0.05)
-
-    def test_head_detail_is_sharpened_without_pulling_in_the_empty_gutter(self):
+    def test_face_skin_and_its_shading_stay_as_meshy_made_them(self):
         body, image = rider_mesh()
         pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
-        brow = slice(SIZE // 2 - 1, SIZE // 2 + 1)
-        head_cols = np.array_split(np.arange(SIZE), len(QUADS))[2]
-        pixels[brow, head_cols[:], :3] = np.array(SKIN[:3]) * 0.9
+        head = np.array_split(np.arange(SIZE), len(QUADS))[2]
+        pixels[SIZE // 2 - 1:SIZE // 2 + 1, head, :3] = np.array(SKIN[:3]) * 0.9
         image.pixels.foreach_set(pixels.ravel())
-        contrast_before = 1 - pixels[SIZE // 2, head_cols[8], :3].mean() / pixels[SIZE // 2 + 3, head_cols[8], :3].mean()
+        before = column(image, 2)
         apply_palette(body, load_palette())
-        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
-        contrast_after = 1 - after[SIZE // 2, head_cols[8], :3].mean() / after[SIZE // 2 + 3, head_cols[8], :3].mean()
-        self.assertGreater(contrast_after, contrast_before * 1.1)
-        edge = after[5:-5, head_cols[-1], :3] @ LUMA
-        inner = after[5:-5, head_cols[-4], :3] @ LUMA
-        self.assertGreater(edge.mean(), inner.mean() * 0.9)
+        self.assertTrue(np.allclose(column(image, 2), before, atol=1 / 255))
 
     def test_eyes_lips_and_strands_inside_the_face_keep_meshy_colours(self):
         body, image = rider_mesh()
@@ -175,7 +164,7 @@ class ApplyPaletteTest(unittest.TestCase):
         glove = hex_to_srgb('#292D34')
         self.assertFalse(np.isclose(column(image, 2), glove, atol=10 / 255).all(axis=1).any())
 
-    def test_hair_keeps_strand_highlights_well_above_its_median(self):
+    def test_hair_keeps_the_spread_of_its_strand_highlights(self):
         body, image = rider_mesh()
         pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
         cols = np.array_split(np.arange(SIZE), len(QUADS))[3]
@@ -183,9 +172,9 @@ class ApplyPaletteTest(unittest.TestCase):
         strands = np.linspace(0.35, 2.3, SIZE)[:, None, None]
         pixels[:, cols, :3] = linear_to_srgb(base * strands)
         image.pixels.foreach_set(pixels.ravel())
+        spread = strand_spread(column(image, 3))
         apply_palette(body, load_palette())
-        luma = srgb_to_linear(column(image, 3)) @ LUMA
-        self.assertGreater(np.percentile(luma, 95) / np.percentile(luma, 5), 5)
+        self.assertAlmostEqual(strand_spread(column(image, 3)), spread, delta=spread * 0.05)
 
     def test_samples_point_inside_their_regions_in_top_down_texel_rows(self):
         body, image = rider_mesh()
