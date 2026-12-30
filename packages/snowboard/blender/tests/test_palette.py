@@ -122,6 +122,21 @@ class ApplyPaletteTest(unittest.TestCase):
         inner = after[5:-5, head_cols[-4], :3] @ LUMA
         self.assertGreater(edge.mean(), inner.mean() * 0.9)
 
+    def test_glove_paint_reaches_into_the_gutter_so_seams_show_no_old_colour(self):
+        body, image = rider_mesh()
+        third = 1 / len(QUADS)
+        inset = 4 / SIZE
+        uv = body.data.uv_layers.active.data
+        for index in body.data.polygons[1].loop_indices:
+            u, v = uv[index].uv
+            uv[index].uv = (min(max(u, third + inset), 2 * third - inset), v)
+        apply_palette(body, load_palette())
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)[..., :3]
+        gutter = int((third + inset) * SIZE) - 1
+        self.assertTrue(np.allclose(pixels[5:-5, gutter], hex_to_srgb('#292D34'), atol=1.5 / 255))
+        glove = hex_to_srgb('#292D34')
+        self.assertFalse(np.isclose(column(image, 2), glove, atol=10 / 255).all(axis=1).any())
+
     def test_samples_point_inside_their_regions_in_top_down_texel_rows(self):
         body, image = rider_mesh()
         samples = apply_palette(body, load_palette())

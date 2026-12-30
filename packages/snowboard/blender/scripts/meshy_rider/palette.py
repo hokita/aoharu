@@ -27,6 +27,7 @@ FLAT_REGIONS = {'gloves'}
 TONED_REGIONS = {'skin'}
 SHARPEN_AMOUNT = 0.6
 SHARPEN_SIGMA = 1.5
+GUTTER = 4
 MAX_DISTANCE = 60 / 255
 SHADE_RANGE = (0.5, 1.6)
 SAMPLES = 200
@@ -91,10 +92,12 @@ def nearest_region(colours, regions):
 def region_masks(body, parts, srgb):
     shape = srgb.shape[:2]
     masks = {}
+    covered = np.zeros(shape, bool)
     for part, faces in parts.items():
         if not faces:
             continue
         inside = uv_mask(body, faces, shape)
+        covered |= inside
         regions = PART_REGIONS[part]
         if len(regions) == 1:
             picked = {regions[0]: np.ones(int(inside.sum()), bool)}
@@ -104,7 +107,7 @@ def region_masks(body, parts, srgb):
             mask = np.zeros(shape, bool)
             mask[inside] = chosen
             masks[name] = masks.get(name, np.zeros(shape, bool)) | mask
-    return {name: mask for name, mask in masks.items() if mask.any()}
+    return {name: mask for name, mask in masks.items() if mask.any()}, covered
 
 
 def recolour(linear, mask, target, flat, toned):
@@ -120,6 +123,16 @@ def recolour(linear, mask, target, flat, toned):
     luma = linear[mask] @ LUMA
     ratio = np.clip(luma / max(float(np.median(reference)), 1e-6), *SHADE_RANGE)
     linear[mask] = target[None] * ratio[:, None]
+
+
+def dilated(mask, steps):
+    grown = mask.copy()
+    for _ in range(steps):
+        grown[1:] |= grown[:-1].copy()
+        grown[:-1] |= grown[1:].copy()
+        grown[:, 1:] |= grown[:, :-1].copy()
+        grown[:, :-1] |= grown[:, 1:].copy()
+    return grown
 
 
 def eroded(mask):
@@ -177,11 +190,13 @@ def apply_palette(body, palette):
     pixels = np.array(image.pixels[:], np.float32).reshape(height, width, 4)
     srgb = pixels[..., :3]
     parts = face_parts(body)
-    masks = region_masks(body, parts, srgb)
+    masks, covered = region_masks(body, parts, srgb)
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
         target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))
         recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS)
+        if name in FLAT_REGIONS:
+            linear[dilated(mask, GUTTER) & ~covered] = target
     if parts['head']:
         sharpen(linear, uv_mask(body, parts['head'], srgb.shape[:2]))
     pixels[..., :3] = linear_to_srgb(np.clip(linear, 0, 1))
