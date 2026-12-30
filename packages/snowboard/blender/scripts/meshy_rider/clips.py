@@ -1,5 +1,7 @@
 import bpy
 
+CLIP_FPS = 30
+
 
 def import_glb(path):
     before = set(bpy.data.objects)
@@ -12,6 +14,16 @@ def remove_objects(objects):
         bpy.data.objects.remove(obj, do_unlink=True)
 
 
+def snap_keys(action):
+    for curve in action.layers[0].strips[0].channelbags[0].fcurves:
+        for key in curve.keyframe_points:
+            shift = round(key.co.x) - key.co.x
+            key.co.x += shift
+            key.handle_left.x += shift
+            key.handle_right.x += shift
+        curve.update()
+
+
 def add_clip(rig, name, action):
     action.name = name
     action.use_fake_user = True
@@ -22,6 +34,7 @@ def add_clip(rig, name, action):
 
 
 def merge_clips(rig_glb, clips):
+    bpy.context.scene.render.fps = CLIP_FPS
     base = import_glb(rig_glb)
     rig = next(obj for obj in base if obj.type == 'ARMATURE')
     rig.animation_data_create()
@@ -31,6 +44,7 @@ def merge_clips(rig_glb, clips):
         imported = [action for action in bpy.data.actions if action not in before]
         if len(imported) != 1:
             raise RuntimeError(f'{path} should hold one animation, found {len(imported)}')
+        snap_keys(imported[0])
         add_clip(rig, name, imported[0])
     rig.animation_data.action = None
     bpy.data.orphans_purge(do_recursive=True)
