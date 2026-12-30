@@ -26,11 +26,12 @@ type Props = {
   onFinished: (clip: ClipName) => void;
   lean?: RefObject<number>;
   carve?: RefObject<number>;
+  jumpScale?: RefObject<number>;
 };
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
-export function MeshyRider({ state, onFinished, lean, carve }: Props) {
+export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
@@ -49,9 +50,11 @@ export function MeshyRider({ state, onFinished, lean, carve }: Props) {
   }, [rider.scene]);
 
   useEffect(() => {
+    const jump = actions.jump;
+    if (jump) jump.timeScale = state.clip === 'jump' && jumpScale ? jumpScale.current : 1;
     switchClip(actions, playing.current, state.clip);
     playing.current = state.clip;
-  }, [actions, state]);
+  }, [actions, state, jumpScale]);
 
   useEffect(() => {
     const finished = (event: { action: AnimationAction }) => {

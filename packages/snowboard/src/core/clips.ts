@@ -1,3 +1,5 @@
+import { SLOPE_GRAVITY } from './ride.ts';
+
 export const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'] as const;
 
 export type ClipName = (typeof CLIPS)[number];
@@ -8,6 +10,8 @@ export type ClipState = { clip: ClipName; switches: number };
 
 export const CROSS_FADE_SECONDS = 0.2;
 export const CARVE_EASE_SECONDS = 0.15;
+export const JUMP_TUCK_SECONDS = 0.73;
+const MAX_JUMP_TIME_SCALE = 3;
 
 const RIDING = ['stance', 'carve_left', 'carve_right'] as const;
 
@@ -21,7 +25,7 @@ const PLAYBACK: Record<ClipName, Playback> = {
   stance: 'loop',
   carve_left: 'loop',
   carve_right: 'loop',
-  jump: 'once',
+  jump: 'once-hold',
   landing: 'once',
   fall: 'once-hold',
 };
@@ -67,4 +71,10 @@ function family(clip: ClipName): ClipName[] {
 export function transition(from: ClipName, to: ClipName): Transition {
   const fadeIn = family(to);
   return { fadeIn, fadeOut: family(from).filter((clip) => !fadeIn.includes(clip)) };
+}
+
+export function jumpTimeScale(climbSpeed: number): number {
+  const toTop = Math.max(climbSpeed, 0) / -SLOPE_GRAVITY.y;
+  if (toTop <= 0) return MAX_JUMP_TIME_SCALE;
+  return Math.min(Math.max(JUMP_TUCK_SECONDS / toTop, 1), MAX_JUMP_TIME_SCALE);
 }

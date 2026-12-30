@@ -7,6 +7,8 @@ import {
   carveWeights,
   clipFinished,
   easeCarve,
+  JUMP_TUCK_SECONDS,
+  jumpTimeScale,
   playback,
   requestClip,
   startClips,
@@ -57,12 +59,12 @@ describe('clip switching', () => {
     expect(clipFinished(carving, 'jump')).toBe(carving);
   });
 
-  it('loops the stance and carves and plays the rest once', () => {
+  it('loops the stance and carves, holds the jump and fall, and plays the landing once', () => {
     expect(CLIPS.map((clip) => playback(clip))).toEqual([
       'loop',
       'loop',
       'loop',
-      'once',
+      'once-hold',
       'once',
       'once-hold',
     ]);
@@ -109,5 +111,22 @@ describe('transition', () => {
       fadeIn: ['carve_left'],
       fadeOut: ['stance', 'carve_right'],
     });
+  });
+});
+
+describe('jump timing', () => {
+  it('holds the tuck at the end of the jump clip however long she stays in the air', () => {
+    expect(playback('jump')).toBe('once-hold');
+  });
+
+  it('plays the crouch and pop fast enough to reach the tuck by the top of a short ollie', () => {
+    const climb = 3.2;
+    const toTop = climb / 9.81 / Math.cos((12 * Math.PI) / 180);
+    expect(jumpTimeScale(climb)).toBeCloseTo(JUMP_TUCK_SECONDS / toTop, 5);
+  });
+
+  it('plays the clip at its own speed on a big kicker air and never faster than three times', () => {
+    expect(jumpTimeScale(9)).toBe(1);
+    expect(jumpTimeScale(0)).toBe(3);
   });
 });

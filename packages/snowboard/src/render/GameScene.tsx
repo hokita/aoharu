@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { type RefObject, useRef } from 'react';
 import type { Group } from 'three';
 
-import { type ClipState, easeCarve, requestClip } from '../core/clips.ts';
+import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { startGame } from '../core/game.ts';
 import { type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
@@ -32,6 +32,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
   const carve = useRef(0);
+  const jumpScale = useRef(1);
 
   useFrame(({ camera }, delta) => {
     const next = stepLoop(loop.current, delta, step, input);
@@ -50,6 +51,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
 
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
+    if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const clip = clipFor(run);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
@@ -59,7 +61,13 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
   return (
     <>
       <group ref={rider}>
-        <MeshyRider state={clips} onFinished={ignoreFinished} lean={lean} carve={carve} />
+        <MeshyRider
+          state={clips}
+          onFinished={ignoreFinished}
+          lean={lean}
+          carve={carve}
+          jumpScale={jumpScale}
+        />
       </group>
       <Course />
     </>
