@@ -50,22 +50,19 @@ describe('riderYaw', () => {
 describe('chaseCamera', () => {
   const rider = { x: 0, y: 0, z: 10 };
   const bearing = (from: Vec3, to: Vec3) => Math.atan2(to.x - from.x, to.z - from.z);
-  const degrees = (radians: number) => (radians * 180) / Math.PI;
 
-  it('sits behind and above the rider, swung off the travel line toward her back', () => {
+  it('sits directly behind and above the rider, on her travel line', () => {
     const view = chaseCamera(rider, 0);
     expect(view.position.y).toBeCloseTo(CHASE_UP);
     expect(view.position.z).toBeLessThan(rider.z);
-    expect(view.position.x).toBeGreaterThan(0);
-    const swing = degrees(Math.abs(bearing(view.position, rider)));
-    expect(swing).toBeGreaterThanOrEqual(20);
-    expect(swing).toBeLessThanOrEqual(35);
+    expect(view.position.x).toBeCloseTo(0);
+    expect(view.target.x).toBeCloseTo(0);
   });
 
-  it('keeps the same swing whichever way she travels', () => {
-    const straight = chaseCamera(rider, 0);
-    const turned = chaseCamera(rider, 0.6);
-    expect(bearing(turned.position, rider) - 0.6).toBeCloseTo(bearing(straight.position, rider));
+  it('stays on the travel line whichever way she travels', () => {
+    const view = chaseCamera(rider, 0.6);
+    expect(bearing(view.position, rider)).toBeCloseTo(0.6);
+    expect(bearing(view.position, view.target)).toBeCloseTo(0.6);
   });
 
   it.each([
@@ -80,7 +77,6 @@ describe('chaseCamera', () => {
     for (const point of [rider, ahead]) {
       expect(Math.abs(bearing(view.position, point) - look)).toBeLessThan(halfAcross * 0.75);
     }
-    expect(Math.abs(bearing(view.position, rider) - look)).toBeGreaterThan(0.02);
   });
 });
 

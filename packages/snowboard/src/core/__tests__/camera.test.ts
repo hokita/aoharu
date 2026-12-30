@@ -218,14 +218,14 @@ describe('followRig', () => {
     return { rest, carving: offset() };
   }
 
-  it('pans toward her while she carves toward her side of the screen, leaving room for the lean', () => {
-    const { rest, carving } = offsetThroughCarve(-0.8);
-    expect(Math.abs(carving)).toBeLessThan(Math.abs(rest) - (4 * Math.PI) / 180);
-  });
-
-  it('holds the framing when she carves toward the middle of the screen', () => {
-    const { rest, carving } = offsetThroughCarve(0.8);
-    expect(Math.abs(carving)).toBeLessThan(Math.abs(rest) + (1 * Math.PI) / 180);
+  it.each([
+    ['right', -0.8],
+    ['left', 0.8],
+  ])('keeps her whole body on a portrait screen through a hard %s carve', (_, turnRate) => {
+    const halfAcross = (20 * Math.PI) / 180;
+    const bodyAndLean = (15 * Math.PI) / 180;
+    const { carving } = offsetThroughCarve(turnRate);
+    expect(Math.abs(carving)).toBeLessThan(halfAcross - bodyAndLean);
   });
 
   it('keeps the rider in view on every frame of a run past the trees', () => {

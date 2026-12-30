@@ -9,9 +9,6 @@ export const CHASE_BACK = 3.2;
 export const CHASE_UP = 1.5;
 const LOOK_AHEAD = 6;
 const LOOK_HEIGHT = 0.3;
-const CHASE_SWING = -22 * DEGREES;
-const AIM_TOWARD_TRAVEL = 0.6;
-const AIM_OFF_RIDER = 14 * DEGREES;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -51,29 +48,22 @@ export function riderYaw(heading: number): number {
   return heading - Math.PI / 2;
 }
 
-export function panTowardLean(cameraLag: number): number {
-  return Math.sign(cameraLag) === Math.sign(CHASE_SWING) ? cameraLag : 0;
-}
-
-export function lookTarget(eye: Vec3, rider: Vec3, heading: number, scale: number, pan = 0): Vec3 {
+export function lookTarget(eye: Vec3, rider: Vec3, scale: number): Vec3 {
   const toRider = Math.atan2(rider.x - eye.x, rider.z - eye.z);
-  const turn = wrapAngle(heading - toRider) * AIM_TOWARD_TRAVEL;
-  const look = toRider + Math.max(-AIM_OFF_RIDER, Math.min(AIM_OFF_RIDER, turn)) + pan;
   return {
-    x: rider.x + Math.sin(look) * LOOK_AHEAD * scale,
+    x: rider.x + Math.sin(toRider) * LOOK_AHEAD * scale,
     y: rider.y + LOOK_HEIGHT * scale,
-    z: rider.z + Math.cos(look) * LOOK_AHEAD * scale,
+    z: rider.z + Math.cos(toRider) * LOOK_AHEAD * scale,
   };
 }
 
 export function chaseCamera(rider: Vec3, heading: number): { position: Vec3; target: Vec3 } {
-  const behind = heading + CHASE_SWING;
   const position = {
-    x: rider.x - Math.sin(behind) * CHASE_BACK,
+    x: rider.x - Math.sin(heading) * CHASE_BACK,
     y: rider.y + CHASE_UP,
-    z: rider.z - Math.cos(behind) * CHASE_BACK,
+    z: rider.z - Math.cos(heading) * CHASE_BACK,
   };
-  return { position, target: lookTarget(position, rider, heading, 1) };
+  return { position, target: lookTarget(position, rider, 1) };
 }
 
 const LANDSCAPE_FOV = 55;
