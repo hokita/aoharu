@@ -85,10 +85,14 @@ describe('followRig', () => {
     );
   });
 
-  it('clears overlapping crowns in the generated forest', () => {
-    const at = ride(28.5, 0, 5, 0, 0);
-    const pines = pinesAround(5);
-    const rig = settle({ ...calm, ride: at, pines }, 2);
+  it.each([
+    [28.5, 5],
+    [36, 81],
+  ])('clears overlapping crowns in the generated forest around (%d, %d)', (x, z) => {
+    const at = ride(x, 0, z, 0, 0);
+    const pines = pinesAround(z);
+    let rig = startRig(at);
+    for (let i = 0; i < 120; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
     const inside = pines.filter(
       (pine) =>
         Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z) <

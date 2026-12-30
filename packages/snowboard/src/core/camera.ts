@@ -78,7 +78,11 @@ function clearOfPines(eye: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
     const enter = (-b - Math.sqrt(disc)) / (2 * a);
     if (enter >= 0 && enter < reach) reach = enter;
   }
-  return pushedOutOfCrowns({ x: rider.x + dx * reach, y: eye.y, z: rider.z + dz * reach }, pines);
+  const pushed = pushedOutOfCrowns(
+    { x: rider.x + dx * reach, y: eye.y, z: rider.z + dz * reach },
+    pines,
+  );
+  return clearSpotNear(pushed, rider, pines);
 }
 
 const PUSH_PASSES = 16;
@@ -95,9 +99,40 @@ function pushedOutOfCrowns(eye: Vec3, pines: PineSpot[]): Vec3 {
       z = pine.z + ((z - pine.z) / away) * radius;
       moved = true;
     }
-    if (!moved) break;
+    if (!moved) return { ...eye, x, z };
   }
   return { ...eye, x, z };
+}
+
+const crownDepth = (x: number, z: number, pines: PineSpot[]) =>
+  pines.reduce(
+    (deepest, pine) =>
+      Math.max(deepest, PINE_CLEARANCE * pine.scale - Math.hypot(x - pine.x, z - pine.z)),
+    0,
+  );
+
+const SEARCH_ANGLES = 24;
+const SEARCH_REACHES = [1, 0.75, 0.5, 0.3];
+
+function clearSpotNear(eye: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
+  if (crownDepth(eye.x, eye.z, pines) <= 1e-6) return eye;
+  const back = Math.hypot(eye.x - rider.x, eye.z - rider.z) || 1;
+  let best = eye;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const reach of SEARCH_REACHES) {
+    for (let i = 0; i < SEARCH_ANGLES; i++) {
+      const angle = (2 * Math.PI * i) / SEARCH_ANGLES;
+      const x = rider.x + Math.sin(angle) * back * reach;
+      const z = rider.z + Math.cos(angle) * back * reach;
+      const depth = crownDepth(x, z, pines);
+      const score = depth * 1000 + Math.hypot(x - eye.x, z - eye.z);
+      if (score < bestScore) {
+        bestScore = score;
+        best = { ...eye, x, z };
+      }
+    }
+  }
+  return best;
 }
 
 function aboveGround(eye: Vec3): Vec3 {

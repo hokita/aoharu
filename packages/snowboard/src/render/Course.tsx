@@ -1,7 +1,7 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef, useState } from 'react';
-import { InstancedBufferAttribute, type InstancedMesh, type Mesh, Object3D, Vector3 } from 'three';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import { InstancedBufferAttribute, type InstancedMesh, type Mesh, Object3D } from 'three';
 import { crownFade, type PineSpot } from '../core/camera.ts';
 import {
   KICKER,
@@ -17,9 +17,9 @@ import {
   spruceDetail,
 } from '../core/course.ts';
 import { modelUrl } from '../core/modelUrl.ts';
+import type { Vec3 } from '../core/ride.ts';
 import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
-import { CHASE_BACK } from '../core/view.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { type PropPart, propParts } from './propParts.ts';
 import { corduroyMaps, glintRoughness } from './snowTextures.ts';
@@ -42,7 +42,6 @@ type Size = [number, number, number];
 type Spot = { x: number; z: number; scale?: number; yaw?: number };
 
 const placer = new Object3D();
-const forward = new Vector3();
 
 function fadingParts(parts: PropPart[], fade: InstancedBufferAttribute): PropPart[] {
   return parts.map(({ geometry, material }) => {
@@ -56,23 +55,10 @@ function fadingParts(parts: PropPart[], fade: InstancedBufferAttribute): PropPar
   });
 }
 
-function fadeCrowns(
-  fade: InstancedBufferAttribute,
-  pines: PineSpot[],
-  eye: Vector3,
-  look: Vector3,
-) {
-  const eyeOnSlope = toSlope(eye);
-  const ahead = toSlope(look);
-  const across = Math.hypot(ahead.x, ahead.z) || 1;
-  const rider = {
-    x: eyeOnSlope.x + (ahead.x / across) * CHASE_BACK,
-    y: eyeOnSlope.y,
-    z: eyeOnSlope.z + (ahead.z / across) * CHASE_BACK,
-  };
+function fadeCrowns(fade: InstancedBufferAttribute, pines: PineSpot[], eye: Vec3, rider: Vec3) {
   let changed = false;
   pines.forEach((pine, i) => {
-    const value = crownFade(pine, eyeOnSlope, rider);
+    const value = crownFade(pine, eye, rider);
     if (fade.getX(i) !== value) {
       fade.setX(i, value);
       changed = true;
@@ -145,7 +131,9 @@ function PropLayer({
   ));
 }
 
-export function Course({ glints }: { glints: boolean }) {
+type CourseProps = { glints: boolean; rider: RefObject<Vec3> };
+
+export function Course({ glints, rider }: CourseProps) {
   const meshes = useRef<Record<Layer, (InstancedMesh | null)[]>>({
     spruces: [],
     spruceShadows: [],
@@ -183,7 +171,7 @@ export function Course({ glints }: { glints: boolean }) {
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
-    fadeCrowns(fade, nearPines.current, camera.position, camera.getWorldDirection(forward));
+    fadeCrowns(fade, nearPines.current, eye, rider.current);
     if (shownFirst.current === first) return;
     shownFirst.current = first;
     const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));

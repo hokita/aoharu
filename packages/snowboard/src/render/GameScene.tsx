@@ -8,7 +8,7 @@ import { startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
-import { groundSpeed } from '../core/ride.ts';
+import { groundSpeed, type Vec3 } from '../core/ride.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
@@ -51,6 +51,7 @@ export function GameScene({
   const carve = useRef(0);
   const jumpScale = useRef(1);
   const [follow] = useState(chaseFollower);
+  const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
 
   useEffect(() => {
     rider.current?.traverse((node) => {
@@ -64,6 +65,7 @@ export function GameScene({
     const state = next.state;
     const shown = blendRide(state.previous.ride, state.current.ride, next.alpha);
     const { x, y, z } = shown.position;
+    shownRider.current = shown.position;
     rider.current?.position.set(x, y, z);
     const headingRate = (state.current.ride.heading - state.previous.ride.heading) / STEP_SECONDS;
     const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
@@ -99,7 +101,7 @@ export function GameScene({
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
-      <Course glints={glints} />
+      <Course glints={glints} rider={shownRider} />
     </group>
   );
 }
