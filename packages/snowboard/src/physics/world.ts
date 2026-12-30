@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 
-import { SEGMENT_LENGTH, segmentItems } from '../core/course.ts';
-import { type Command, GROUND_MARGIN, type Observed } from '../core/game.ts';
+import { SEGMENT_LENGTH, segmentItems, segmentWindow } from '../core/course.ts';
+import { type Command, type Game, GROUND_MARGIN, type Observed } from '../core/game.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { kickerGeometry } from '../shapes/kicker.ts';
 
@@ -12,6 +12,16 @@ const PINE_COLLIDER = { radius: 0.55, halfHeight: 2 };
 const POLE_HALF = { width: 0.11, height: 0.75 };
 const NET_HALF = { thickness: 0.05, height: 0.55 };
 const GROUND_HALF = { span: 500, depth: 1 };
+const COLLIDERS_PER_STEP = 6;
+
+type CourseWindow = { first: number; last: number; budget: number };
+
+export function courseWindow(game: Pick<Game, 'ride' | 'respawn'>): CourseWindow {
+  if (game.respawn) {
+    return { ...segmentWindow(game.respawn.z), budget: Number.POSITIVE_INFINITY };
+  }
+  return { ...segmentWindow(game.ride.position.z), budget: COLLIDERS_PER_STEP };
+}
 
 export type Rider = { body: RAPIER.RigidBody; collider: RAPIER.Collider };
 

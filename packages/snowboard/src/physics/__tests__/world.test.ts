@@ -1,11 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { KICKER, segmentItems } from '../../core/course.ts';
+import { KICKER, segmentItems, segmentWindow } from '../../core/course.ts';
 import { controlStep, type Game, observeStep, startGame } from '../../core/game.ts';
 import type { InputFrame } from '../../core/input.ts';
 import { SLOPE_GRAVITY, type Vec3 } from '../../core/ride.ts';
-import { applyCommand, createCourse, createRider, observe } from '../world.ts';
+import { applyCommand, courseWindow, createCourse, createRider, observe } from '../world.ts';
 
 const STEP = 1 / 60;
 const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
@@ -103,5 +103,26 @@ describe('the course window', () => {
     const whole = shownCourse(5, 5);
     expect(world.colliders.len()).toBe(whole.world.colliders.len());
     expect(course.obstacles.size).toBe(whole.course.obstacles.size);
+  });
+});
+
+describe('courseWindow', () => {
+  const riding = (z: number): Game => {
+    const game = startGame();
+    return { ...game, ride: { ...game.ride, position: { x: 0, y: 0, z } } };
+  };
+
+  it('keeps the window around the rider and builds a few colliders a step', () => {
+    const window = courseWindow(riding(500));
+    expect(window).toMatchObject(segmentWindow(500));
+    expect(window.budget).toBeLessThan(10);
+  });
+
+  it('builds the whole window around a respawn point in the step that places the rider', () => {
+    const respawning = { ...riding(500), respawn: { x: 0, y: 0, z: 0 } };
+    expect(courseWindow(respawning)).toEqual({
+      ...segmentWindow(0),
+      budget: Number.POSITIVE_INFINITY,
+    });
   });
 });
