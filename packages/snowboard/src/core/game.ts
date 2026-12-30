@@ -151,14 +151,14 @@ export function controlStep(
         game.spin.angle,
       )
     : { press: game.press, done: null };
-  const buttering = pressing.press.end !== null;
+  const popping = pressing.done !== null && read.intent.jump !== null;
+  const press = popping && pressing.done ? pressing.done : pressing.press;
+  const buttering = press.end !== null;
   const spin = flying
     ? spinInAir(game.spin, read.intent.edge, dt)
     : buttering
       ? butterSpin(game.spin, read.intent.edge, dt)
       : settleOnSnow(game.spin, dt);
-  const popping = pressing.done !== null && read.intent.jump !== null;
-  const press = popping && pressing.done ? pressing.done : pressing.press;
   const pressDone = pressing.done && !popping ? pressTrick(pressing.done, game.spin.angle) : null;
   const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;

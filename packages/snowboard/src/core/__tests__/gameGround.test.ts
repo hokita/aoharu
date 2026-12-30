@@ -74,6 +74,16 @@ describe('nollie', () => {
     expect(popped.pressed).toMatchObject({ nollie: true });
   });
 
+  it('carries every butter turn into the air when press and jump are let go together', () => {
+    let game = play(rolling(), held('ArrowUp'), 0.3);
+    for (let i = 0; i < 240 && Math.abs(game.spin.angle) < 350 * DEGREES; i++) {
+      game = step(game, keys('ArrowUp', 'ArrowRight')).game;
+    }
+    game = play(game, keys('ArrowUp', 'Space'), 0.4);
+    const popped = step(game, idle).game;
+    expect(popped.pressed).toMatchObject({ nollie: true, halfTurns: 2 });
+  });
+
   it('drops a carried press in a crash', () => {
     const loading = play(rolling(), keys('ArrowUp', 'Space'), 0.4);
     const popped = step(loading, idle).game;
