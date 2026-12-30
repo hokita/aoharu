@@ -16,6 +16,7 @@ describe('the credit plan', () => {
     expect(stepCost({ kind: 'motion', clip: 'jump' })).toBe(10);
     expect(stepCost({ kind: 'animate', clip: 'jump' })).toBe(3);
     expect(stepCost({ kind: 'head' })).toBe(30);
+    expect(stepCost({ kind: 'head-2' })).toBe(30);
   });
 
   it('plans one motion and one animation for each of the six clips', () => {
@@ -43,6 +44,7 @@ describe('the head budget', () => {
   it('is the 60 credits approved for two head attempts, apart from the build budget', () => {
     expect(BUDGETS.head).toBe(60);
     expect(budgetOf('head')).toBe('head');
+    expect(budgetOf('head-2')).toBe('head');
     expect(budgetOf('character')).toBe('build');
     expect(budgetOf('motion:jump')).toBe('build');
   });

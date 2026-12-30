@@ -141,12 +141,32 @@ describe('runStep', () => {
     expect(written.get('raw/head.glb')).toEqual(new Uint8Array([7, 7]));
   });
 
+  it('makes the second head attempt from the front and side views only, without remeshing', async () => {
+    const { meshy, created } = fakeMeshy(
+      { model_urls: { glb: 'https://assets.meshy.ai/h.glb' } },
+      30,
+    );
+    const { files, written } = memoryFiles();
+    const first = withCalls(done('character', 'c', 144), done('head', 'h1', 30));
+    const manifest = await runStep(
+      { kind: 'head-2' },
+      { meshy, files, manifest: first, now, log, save },
+    );
+    expect(created[0]?.body).toMatchObject({ ai_model: 'meshy-7.5', should_remesh: false });
+    expect(created[0]?.body).not.toHaveProperty('target_polycount');
+    expect(manifest.calls[2]?.request.image_urls).toEqual([
+      { file: 'crops/face_front.png', sha256: expect.any(String) },
+      { file: 'crops/face_side.png', sha256: expect.any(String) },
+    ]);
+    expect(written.get('raw/head-2.glb')).toEqual(new Uint8Array([7, 7]));
+  });
+
   it('refuses a third head attempt before creating anything', async () => {
     const { meshy, created } = fakeMeshy({}, 30);
     const { files } = memoryFiles();
-    const twice = withCalls(done('head', 'h1', 30), done('head', 'h2', 30));
+    const twice = withCalls(done('head', 'h1', 30), done('head-2', 'h2', 30));
     await expect(
-      runStep({ kind: 'head' }, { meshy, files, manifest: twice, now, log, save }),
+      runStep({ kind: 'head-2' }, { meshy, files, manifest: twice, now, log, save }),
     ).rejects.toThrow('over the 60 head cap');
     expect(created).toEqual([]);
   });
