@@ -23,6 +23,7 @@ const points: RiderPoints = {
   head: { x: 0.05, y: 1.5, z: 0.02 },
   faceFront: { x: 0.05, y: 1.5, z: 0.12 },
   faceForward: { x: 0, y: 0, z: 1 },
+  faceUp: { x: 0, y: 1, z: 0 },
   chest: { x: 0, y: 1.2, z: 0 },
   hand: { x: -0.6, y: 1.0, z: 0.1 },
   feet: [
@@ -43,6 +44,15 @@ describe('focusView', () => {
     expect(view.target).toEqual(faceCentre(points));
     expect(view.position.z - view.target.z).toBeCloseTo(FOCUS_DISTANCE.face, 1);
     expect(view.position.y).toBe(view.target.y);
+  });
+
+  it('lifts the face point along the head, so a head bowed to the board stays framed', () => {
+    const bowed = { ...points, faceUp: { x: 0, y: 0.6, z: 0.8 } };
+    expect(focusView('face', bowed).target).toEqual({
+      x: points.head.x,
+      y: points.head.y + 0.6 * FACE_LIFT,
+      z: points.head.z + 0.8 * FACE_LIFT,
+    });
   });
 
   it('follows where the head looks when she turns it away from her body', () => {

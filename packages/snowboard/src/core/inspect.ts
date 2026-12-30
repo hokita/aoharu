@@ -20,6 +20,7 @@ export type RiderPoints = {
   head: Point;
   faceFront: Point;
   faceForward: Point;
+  faceUp: Point;
   chest: Point;
   hand: Point;
   feet: [Point, Point];
@@ -50,7 +51,14 @@ function unit(v: Point): Point {
 }
 
 export function focusTarget(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
-  if (part === 'face') return { ...points.head, y: points.head.y + FACE_LIFT };
+  if (part === 'face') {
+    const { head, faceUp } = points;
+    return {
+      x: head.x + faceUp.x * FACE_LIFT,
+      y: head.y + faceUp.y * FACE_LIFT,
+      z: head.z + faceUp.z * FACE_LIFT,
+    };
+  }
   if (part === 'hands') return points.hand;
   const [a, b] = points.feet;
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };

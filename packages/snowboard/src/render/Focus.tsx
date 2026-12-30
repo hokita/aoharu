@@ -17,13 +17,14 @@ export type FocusRequest = { part: FocusPart; asked: number };
 type Controls = ComponentRef<typeof OrbitControls>;
 
 type Bones = Record<
-  keyof Omit<RiderPoints, 'feet' | 'faceForward'> | 'leftFoot' | 'rightFoot',
+  keyof Omit<RiderPoints, 'feet' | 'faceForward' | 'faceUp'> | 'leftFoot' | 'rightFoot',
   Object3D
 >;
 
-type Rig = { bones: Bones; faceAxis: Vector3 };
+type Rig = { bones: Bones; faceAxis: Vector3; upAxis: Vector3 };
 
 const REST_FACE_FORWARD = new Vector3(0, 0, 1);
+const REST_UP = new Vector3(0, 1, 0);
 
 const BONE_SUFFIXES: Record<keyof Bones, string> = {
   head: 'Head',
@@ -34,23 +35,28 @@ const BONE_SUFFIXES: Record<keyof Bones, string> = {
   rightFoot: 'RightFoot',
 };
 
-function restFaceAxis(scene: Object3D, head: Object3D): Vector3 {
-  if (!(head instanceof Bone)) return REST_FACE_FORWARD.clone();
+function restAxis(scene: Object3D, head: Object3D, axis: Vector3): Vector3 {
+  if (!(head instanceof Bone)) return axis.clone();
   let inverse: Matrix4 | undefined;
   scene.traverse((node) => {
     if (inverse || !(node instanceof SkinnedMesh)) return;
     const index = node.skeleton.bones.indexOf(head);
     if (index >= 0) inverse = node.skeleton.boneInverses[index];
   });
-  if (!inverse) return REST_FACE_FORWARD.clone();
+  if (!inverse) return axis.clone();
   const rest = new Quaternion();
   new Matrix4().copy(inverse).invert().decompose(new Vector3(), rest, new Vector3());
-  return REST_FACE_FORWARD.clone().applyQuaternion(rest.invert());
+  return axis.clone().applyQuaternion(rest.invert());
 }
 
 function findRig(scene: Object3D): Rig | null {
   const bones = findBones(scene);
-  return bones ? { bones, faceAxis: restFaceAxis(scene, bones.head) } : null;
+  if (!bones) return null;
+  return {
+    bones,
+    faceAxis: restAxis(scene, bones.head, REST_FACE_FORWARD),
+    upAxis: restAxis(scene, bones.head, REST_UP),
+  };
 }
 
 function findBones(scene: Object3D): Bones | null {
@@ -71,13 +77,18 @@ function point(node: Object3D): Point {
   return { x, y, z };
 }
 
-function riderPoints({ bones, faceAxis }: Rig): RiderPoints {
+function rotatedAxis(axis: Vector3, turn: Quaternion): Point {
+  const { x, y, z } = axis.clone().applyQuaternion(turn);
+  return { x, y, z };
+}
+
+function riderPoints({ bones, faceAxis, upAxis }: Rig): RiderPoints {
   const turn = bones.head.getWorldQuaternion(new Quaternion());
-  const { x, y, z } = faceAxis.clone().applyQuaternion(turn);
   return {
     head: point(bones.head),
     faceFront: point(bones.faceFront),
-    faceForward: { x, y, z },
+    faceForward: rotatedAxis(faceAxis, turn),
+    faceUp: rotatedAxis(upAxis, turn),
     chest: point(bones.chest),
     hand: point(bones.hand),
     feet: [point(bones.leftFoot), point(bones.rightFoot)],
