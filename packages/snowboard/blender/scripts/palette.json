@@ -1,0 +1,12 @@
+{
+  "tolerance": 6,
+  "regions": {
+    "jacket": "#7195AC",
+    "accent": "#D67B38",
+    "pants": "#292D34",
+    "gloves": "#292D34",
+    "boots": "#E7E3DA",
+    "hair": "#25272D",
+    "tips": "#367C9A"
+  }
+}

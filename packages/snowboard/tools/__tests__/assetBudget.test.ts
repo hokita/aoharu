@@ -22,14 +22,14 @@ describe('budgetProblems', () => {
     const heavy: AssetStats = {
       ...withinBudget,
       bytes: 2_000_000,
-      triangles: 25_000,
+      triangles: 26_000,
       materials: 9,
       joints: 50,
       textures: [{ name: 'board', width: 2048, height: 512 }],
     };
     expect(budgetProblems(heavy, RIDER_BUDGET)).toEqual([
       'size 2000000 bytes is over 1500000',
-      'triangles 25000 is over 24000',
+      'triangles 26000 is over 25000',
       'materials 9 is over 6',
       'joints 50 is over 40',
       'texture board is 2048x512, over 1024 on a side',

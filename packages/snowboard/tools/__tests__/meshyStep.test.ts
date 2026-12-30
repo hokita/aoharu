@@ -1,66 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FinishedTask, Meshy } from '../meshy/client.ts';
-import { type CallRecord, emptyManifest, type Manifest, recordCall } from '../meshy/manifest.ts';
-import { runStep, type StepFiles } from '../meshy/step.ts';
-
-type Created = { path: string; body: Record<string, unknown> };
-
-function fakeMeshy(output: unknown, credits: number) {
-  const created: Created[] = [];
-  const balances = [500, 500 - credits];
-  const meshy: Meshy = {
-    balance: async () => balances.shift() ?? 0,
-    create: async (path, body) => {
-      created.push({ path, body });
-      return `task-${created.length}`;
-    },
-    waitFor: async (id): Promise<FinishedTask> => ({
-      id,
-      status: 'SUCCEEDED',
-      consumedCredits: credits,
-      output,
-    }),
-    download: async () => new Uint8Array([7, 7]),
-  };
-  return { meshy, created };
-}
-
-function memoryFiles() {
-  const written = new Map<string, Uint8Array>();
-  const files: StepFiles = {
-    readCrop: async (name) => new TextEncoder().encode(name),
-    write: async (path, bytes) => {
-      written.set(path, bytes);
-    },
-  };
-  return { files, written };
-}
-
-const now = () => new Date('2026-12-30T01:02:03.000Z');
-const log = () => {};
-const save = async () => {};
-
-function done(step: string, taskId: string, credits = 0): CallRecord {
-  return {
-    step,
-    endpoint: '/x',
-    taskId,
-    request: {},
-    answer: null,
-    status: 'SUCCEEDED',
-    consumedCredits: credits,
-    balanceBefore: 0,
-    balanceAfter: 0,
-    finishedAt: '2026-12-30T00:00:00.000Z',
-    retrieved: true,
-    outputs: [],
-  };
-}
-
-function withCalls(...calls: CallRecord[]): Manifest {
-  return calls.reduce(recordCall, emptyManifest());
-}
+import type { Meshy } from '../meshy/client.ts';
+import { type CallRecord, emptyManifest, type Manifest } from '../meshy/manifest.ts';
+import { runStep } from '../meshy/step.ts';
+import { done, fakeMeshy, log, memoryFiles, now, save, withCalls } from './meshyFakes.ts';
 
 describe('runStep', () => {
   it('generates the character from three crops and records what it cost', async () => {
@@ -235,97 +178,6 @@ describe('runStep', () => {
       body: { rig_task_id: 'r1', motion_task_id: 'm1' },
     });
     expect(written.has('raw/clips/fall.glb')).toBe(true);
-  });
-
-  it('remakes the character from the new full-body sheet with the latest model', async () => {
-    const { meshy, created } = fakeMeshy(
-      { model_urls: { glb: 'https://assets.meshy.ai/c.glb' } },
-      30,
-    );
-    const { files, written } = memoryFiles();
-    const spent = withCalls(done('character', 'c', 144), done('head-2', 'h2', 60));
-    const manifest = await runStep(
-      { kind: 'v2-character' },
-      { meshy, files, manifest: spent, now, log, save },
-    );
-    expect(created[0]?.path).toBe('/multi-image-to-3d');
-    expect(created[0]?.body).toMatchObject({
-      ai_model: 'meshy-7.5',
-      texture_resolution: '2k',
-      enable_pbr: true,
-      should_remesh: false,
-      pose_mode: 'a-pose',
-    });
-    expect(manifest.calls.at(-1)?.request.image_urls).toEqual([
-      { file: 'crops/v2_front.png', sha256: expect.any(String) },
-      { file: 'crops/v2_side.png', sha256: expect.any(String) },
-      { file: 'crops/v2_back.png', sha256: expect.any(String) },
-    ]);
-    expect(written.get('raw/v2/character.glb')).toEqual(new Uint8Array([7, 7]));
-  });
-
-  it('remakes the head from the new face sheet', async () => {
-    const { meshy } = fakeMeshy({ model_urls: { glb: 'https://assets.meshy.ai/h.glb' } }, 30);
-    const { files, written } = memoryFiles();
-    const manifest = await runStep(
-      { kind: 'v2-head' },
-      { meshy, files, manifest: emptyManifest(), now, log, save },
-    );
-    expect(manifest.calls[0]?.request.image_urls).toEqual([
-      { file: 'crops/v2_face_front.png', sha256: expect.any(String) },
-      { file: 'crops/v2_face_side.png', sha256: expect.any(String) },
-      { file: 'crops/v2_face_back.png', sha256: expect.any(String) },
-    ]);
-    expect(written.has('raw/v2/head.glb')).toBe(true);
-  });
-
-  it('remeshes the remade character under the rigging limit, keeping its texture', async () => {
-    const { meshy, created } = fakeMeshy(
-      { model_urls: { glb: 'https://assets.meshy.ai/m.glb' } },
-      5,
-    );
-    const { files, written } = memoryFiles();
-    const manifest = withCalls(done('v2-character', 'c2'));
-    await runStep({ kind: 'v2-remesh' }, { meshy, files, manifest, now, log, save });
-    expect(created[0]).toEqual({
-      path: '/remesh',
-      body: {
-        input_task_id: 'c2',
-        target_polycount: 50000,
-        topology: 'triangle',
-        target_formats: ['glb'],
-      },
-    });
-    expect(written.has('raw/v2/character.remeshed.glb')).toBe(true);
-  });
-
-  it('rigs the remade character on the same mixamo skeleton', async () => {
-    const { meshy, created } = fakeMeshy(
-      { rigged_character_glb_url: 'https://assets.meshy.ai/r.glb' },
-      5,
-    );
-    const { files, written } = memoryFiles();
-    const manifest = withCalls(done('character', 'c1'), done('v2-remesh', 'm2'));
-    await runStep({ kind: 'v2-rig' }, { meshy, files, manifest, now, log, save });
-    expect(created[0]?.body).toEqual({
-      input_task_id: 'm2',
-      height_meters: 1.66,
-      skeleton_template: 'mixamo',
-      include_fingers: false,
-    });
-    expect(written.has('raw/v2/character.rigged.glb')).toBe(true);
-  });
-
-  it('plays the existing motion on the new rig without generating it again', async () => {
-    const { meshy, created } = fakeMeshy({ animation_glb_url: 'https://assets.meshy.ai/a.glb' }, 3);
-    const { files, written } = memoryFiles();
-    const manifest = withCalls(done('rig', 'r1'), done('motion:jump', 'm1'), done('v2-rig', 'r2'));
-    await runStep({ kind: 'v2-animate', clip: 'jump' }, { meshy, files, manifest, now, log, save });
-    expect(created[0]).toEqual({
-      path: '/animations',
-      body: { rig_task_id: 'r2', motion_task_id: 'm1' },
-    });
-    expect(written.has('raw/v2/clips/jump.glb')).toBe(true);
   });
 
   it('generates the board from its top and bottom views', async () => {

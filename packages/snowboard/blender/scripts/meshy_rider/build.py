@@ -6,16 +6,14 @@ from mathutils import Matrix, Vector
 from .clips import merge_clips
 from .drift import remove_drift
 from .feet import foot_spread, pin_feet
-from .gloves import paint_gloves
-from .head import ATTEMPT_ONE, graft_head, remove_helmet, remove_old_head
 from .mesh import decimate, import_meshes, join, shrink_textures
+from .palette import apply_palette, load_palette
 
 STANCE = 'stance'
 UNPINNED = {'fall'}
 BOARD_LENGTH = 1.55
 BOARD_TRIANGLES = 4000
 BOARD_HEIGHT = 0.03
-PART_TRIANGLES = {'body': 13_500, 'head': 10_000}
 
 
 def clip_files(raw):
@@ -33,14 +31,8 @@ def build_rider(raw):
             pin_feet(rig, action, width)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
-    remove_helmet(body)
-    remove_old_head(body)
-    paint_gloves(body)
-    graft_head(rig, raw / 'head.glb', ATTEMPT_ONE)
-    for part in (child for child in rig.children if child.type == 'MESH'):
-        decimate(part, PART_TRIANGLES[part.name])
     shrink_textures()
-    return rig
+    return rig, apply_palette(body, load_palette())
 
 
 def bounds(obj):

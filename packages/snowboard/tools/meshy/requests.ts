@@ -2,7 +2,7 @@ import { MOTIONS } from './motions.ts';
 import type { Step } from './plan.ts';
 
 const RIDER_HEIGHT_METERS = 1.66;
-const RIG_READY_TRIANGLES = 50000;
+const RIDER_TRIANGLES = 24000;
 
 const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
 const BOARD_CROPS = ['deck', 'base'] as const;
@@ -148,7 +148,7 @@ export function stepRequest(step: Step): StepRequest {
         crops: [],
         body: ({ taskId }) => ({
           input_task_id: taskId('v2-character'),
-          target_polycount: RIG_READY_TRIANGLES,
+          target_polycount: RIDER_TRIANGLES,
           topology: 'triangle',
           target_formats: ['glb'],
         }),

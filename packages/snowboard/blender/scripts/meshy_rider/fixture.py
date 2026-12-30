@@ -15,6 +15,8 @@ BONES = {
     'RightFoot': ('RightLeg', (-0.12, 0, 0.09), (-0.12, -0.12, 0.02)),
 }
 BOX = 0.06
+TEXTURE_SIZE = 32
+JACKET = (0.4, 0.55, 0.64, 1.0)
 CLIP_FRAMES = 24
 
 
@@ -34,14 +36,29 @@ def build_armature():
     return rig
 
 
+def jacket_material():
+    image = bpy.data.images.new('base', TEXTURE_SIZE, TEXTURE_SIZE)
+    image.pixels.foreach_set(JACKET * TEXTURE_SIZE * TEXTURE_SIZE)
+    image.pack()
+    material = bpy.data.materials.new('Material_0')
+    material.use_nodes = True
+    texture = material.node_tree.nodes.new('ShaderNodeTexImage')
+    texture.image = image
+    shader = material.node_tree.nodes['Principled BSDF']
+    material.node_tree.links.new(texture.outputs['Color'], shader.inputs['Base Color'])
+    return material
+
+
 def build_body(rig):
     bm = bmesh.new()
+    bm.loops.layers.uv.new()
     for name, (_, head, tail) in BONES.items():
         centre = (Vector(head) + Vector(tail)) / 2
-        bmesh.ops.create_cube(bm, size=BOX, matrix=Matrix.Translation(centre))
+        bmesh.ops.create_cube(bm, size=BOX, matrix=Matrix.Translation(centre), calc_uvs=True)
     mesh = bpy.data.meshes.new('Body')
     bm.to_mesh(mesh)
     bm.free()
+    mesh.materials.append(jacket_material())
     body = bpy.data.objects.new('Body', mesh)
     bpy.context.scene.collection.objects.link(body)
     for index, name in enumerate(BONES):
@@ -92,19 +109,3 @@ def key_drift(rig, action, distance):
     for frame, amount in ((1, 0.0), (CLIP_FRAMES, 1.0)):
         hips.location = (distance * amount, 0.1 * amount, distance * amount)
         hips.keyframe_insert('location', frame=frame)
-
-
-def export_head(path):
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=0.2)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < -0.15], context='FACES')
-    mesh = bpy.data.meshes.new('head')
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.uv_layers.new()
-    head = bpy.data.objects.new('head', mesh)
-    bpy.context.scene.collection.objects.link(head)
-    bpy.ops.object.select_all(action='DESELECT')
-    head.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True)
-    bpy.data.objects.remove(head)

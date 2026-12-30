@@ -772,6 +772,204 @@
           "bytes": 16213560
         }
       ]
+    },
+    {
+      "step": "v2-remesh",
+      "endpoint": "/remesh",
+      "taskId": "01a2c541-037b-773e-bf5d-140849531eac",
+      "request": {
+        "input_task_id": "01a2c52a-f996-75a7-8314-59067c085c1d",
+        "target_polycount": 24000,
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ]
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 5,
+      "balanceBefore": 837,
+      "balanceAfter": 832,
+      "finishedAt": "2026-12-30T04:42:44.629Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/character.remeshed.glb",
+          "sha256": "30360e0a4f41c4e4ff87268003e17d67eb6237c71905a9df226cea621bcdb5e4",
+          "bytes": 13390244
+        }
+      ]
+    },
+    {
+      "step": "v2-rig",
+      "endpoint": "/rigging",
+      "taskId": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+      "request": {
+        "input_task_id": "01a2c541-037b-773e-bf5d-140849531eac",
+        "height_meters": 1.66,
+        "skeleton_template": "mixamo",
+        "include_fingers": false
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 5,
+      "balanceBefore": 832,
+      "balanceAfter": 827,
+      "finishedAt": "2026-12-30T04:43:08.821Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "rigged_character_glb_url",
+          "file": "raw/v2/character.rigged.glb",
+          "sha256": "160c7977a100d3a4d229c9ee8198867ae5c199f8b2eb452291882e4fdae83c25",
+          "bytes": 14558452
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:stance",
+      "endpoint": "/animations",
+      "taskId": "01a2c542-5b49-74c6-96a7-252ba5df906e",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c446-820a-7463-851f-18a720c68f40"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 827,
+      "balanceAfter": 824,
+      "finishedAt": "2026-12-30T04:43:21.399Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/stance.glb",
+          "sha256": "19319eb43f0a682091a845fc3aef4d2a4aae4000bfa7479d7f1efad81a4ce962",
+          "bytes": 14799484
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:carve_left",
+      "endpoint": "/animations",
+      "taskId": "01a2c542-8c49-74d5-bc3e-dc75043f89ea",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c446-c68d-7534-9cdf-bbbe4ab1eeac"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 824,
+      "balanceAfter": 821,
+      "finishedAt": "2026-12-30T04:43:34.104Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/carve_left.glb",
+          "sha256": "ad12547f9969f8f202ef7470be5e081528528c47301c0e1767708e8ae0a55648",
+          "bytes": 14748776
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:carve_right",
+      "endpoint": "/animations",
+      "taskId": "01a2c542-bf20-7673-9670-af432c99c249",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c447-0ae6-72b2-98bf-065cbd1d90ab"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 821,
+      "balanceAfter": 818,
+      "finishedAt": "2026-12-30T04:43:47.100Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/carve_right.glb",
+          "sha256": "530e59ae839acb5d133216275245e91914ce32a923f4d3bae20303cf7484bc09",
+          "bytes": 14748756
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:jump",
+      "endpoint": "/animations",
+      "taskId": "01a2c542-f0af-7075-86ca-80004ab033dc",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c447-64e5-72f7-9620-71bb3229c373"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 818,
+      "balanceAfter": 815,
+      "finishedAt": "2026-12-30T04:43:59.798Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/jump.glb",
+          "sha256": "5cf1a43653d3232f6a657af8dda4747b3c421c3da6d56b75c7211339372d93d9",
+          "bytes": 14698124
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:landing",
+      "endpoint": "/animations",
+      "taskId": "01a2c543-226f-73d0-901c-d715f00fc8bf",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c447-94a7-70d1-a3e7-b958e31e4c10"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 815,
+      "balanceAfter": 812,
+      "finishedAt": "2026-12-30T04:44:12.321Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/landing.glb",
+          "sha256": "102d8c7b2c4774d47a5f2d7d15e89602e841a720011f9d5749e2fc8282518634",
+          "bytes": 14698104
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:fall",
+      "endpoint": "/animations",
+      "taskId": "01a2c543-5369-7162-a5e0-9008a24c59ee",
+      "request": {
+        "rig_task_id": "01a2c542-023f-76e3-a03d-3d90eea9a1bf",
+        "motion_task_id": "01a2c447-d843-715d-89bf-338ae05c5bc3"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 812,
+      "balanceAfter": 809,
+      "finishedAt": "2026-12-30T04:44:25.049Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/fall.glb",
+          "sha256": "3e21f13554a62edc28b45c9ddf2e80bbe9052f2d5fc0e73f51915f6e55cb6293",
+          "bytes": 14748728
+        }
+      ]
     }
   ]
 }

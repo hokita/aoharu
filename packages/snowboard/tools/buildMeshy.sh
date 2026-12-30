@@ -8,7 +8,7 @@ models="$package_dir/public/models/meshy"
 
 export PYTHONDONTWRITEBYTECODE=1
 "${BLENDER:-blender}" --background --factory-startup --python-exit-code 1 \
-  --python "$package_dir/blender/scripts/build_meshy.py" -- "$raw" "$out"
+  --python "$package_dir/blender/scripts/build_meshy.py" -- "$raw" "$out" "$package_dir/blender/meshy/palette.samples.json"
 mkdir -p "$models"
 node "$package_dir/tools/optimize.ts" "$out/rider.raw.glb" "$models/rider.glb"
 node "$package_dir/tools/optimize.ts" "$out/board.raw.glb" "$models/board.glb"

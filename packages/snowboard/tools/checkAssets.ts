@@ -1,8 +1,19 @@
 import { readFileSync } from 'node:fs';
+import type { Document } from '@gltf-transform/core';
 import { BOARD_BUDGET, type Budget, budgetProblems, RIDER_BUDGET } from './assetBudget.ts';
-import { BOARD_GLB, blenderSources, gltfIO, LOCK_FILE, RIDER_GLB } from './assetFiles.ts';
+import {
+  BOARD_GLB,
+  blenderSources,
+  gltfIO,
+  LOCK_FILE,
+  PALETTE_FILE,
+  PALETTE_SAMPLES_FILE,
+  RIDER_GLB,
+} from './assetFiles.ts';
 import { type AssetLock, lockProblems, treeHash } from './assetLock.ts';
+import { baseColourImage } from './baseColour.ts';
 import { documentStats } from './glbStats.ts';
+import { paletteProblems, parsePalette, parseSamples, regionMedians } from './paletteCheck.ts';
 
 function parseLock(text: string): AssetLock {
   const value: unknown = JSON.parse(text);
@@ -21,10 +32,26 @@ function parseLock(text: string): AssetLock {
 
 const io = await gltfIO();
 
-async function check(path: string, budget: Budget, extra: string[] = []): Promise<boolean> {
+async function paletteCheck(document: Document): Promise<string[]> {
+  const palette = parsePalette(readFileSync(PALETTE_FILE, 'utf8'));
+  const samples = parseSamples(readFileSync(PALETTE_SAMPLES_FILE, 'utf8'));
+  const image = await baseColourImage(document);
+  for (const [name, rgb] of Object.entries(regionMedians(image, samples)))
+    console.log(
+      `${RIDER_GLB}: ${name} base colour median ${rgb.join(',')} for ${palette.regions[name]}`,
+    );
+  return paletteProblems(palette, samples, image);
+}
+
+async function check(
+  path: string,
+  budget: Budget,
+  extra: (document: Document) => Promise<string[]> = async () => [],
+): Promise<boolean> {
   const glb = readFileSync(path);
-  const stats = documentStats(await io.readBinary(glb), glb.byteLength);
-  const problems = [...extra, ...budgetProblems(stats, budget)];
+  const document = await io.readBinary(glb);
+  const stats = documentStats(document, glb.byteLength);
+  const problems = [...(await extra(document)), ...budgetProblems(stats, budget)];
   for (const problem of problems) console.error(`${path}: ${problem}`);
   console.log(
     `${path}: ${stats.bytes} bytes, ${stats.triangles} triangles, ${stats.materials} materials, ${stats.joints} joints`,
@@ -36,6 +63,9 @@ const lock = lockProblems(parseLock(readFileSync(LOCK_FILE, 'utf8')), {
   scripts: treeHash(blenderSources()),
   glb: readFileSync(RIDER_GLB),
 });
-const rider = await check(RIDER_GLB, RIDER_BUDGET, lock);
+const rider = await check(RIDER_GLB, RIDER_BUDGET, async (document) => [
+  ...lock,
+  ...(await paletteCheck(document)),
+]);
 const board = await check(BOARD_GLB, BOARD_BUDGET);
 if (!rider || !board) process.exit(1);

@@ -29,7 +29,8 @@ Run from this folder.
 | `blender/meshy/manifest.json` | Every Meshy call: task id, model, settings, input and output hashes, credits, balance before and after |
 | `blender/meshy/source/` | What the build reads: the rigged character and board as Meshy returned them, and each clip without its duplicate textures |
 | `blender/meshy/raw/` | Meshy downloads as returned, not tracked (hashes are in the manifest) |
-| `blender/scripts/meshy_rider/` | Clip merge, drift removal, foot pinning, glove repaint, helmet removal and head graft, trim, board, renders |
+| `blender/scripts/meshy_rider/` | Clip merge, drift removal, foot pinning, palette recolour, board, renders |
+| `blender/scripts/palette.json` | The rider's base colours by region and the tolerance `assets:check` allows |
 | `blender/scripts/sheet/` | Sheet crops, background cut-out, side-by-side comparisons |
 | `blender/tests/` | Blender-side tests, run with `pnpm assets:test` (not in CI: CI has no Blender) |
 | `tools/meshy/` | The Meshy API client: credit cap, requests, motion prompts, manifest |
@@ -43,7 +44,7 @@ Edit `blender/scripts/`, run `pnpm meshy:build`, and commit the scripts, `public
 | Budget | Rider | Board |
 |---|---|---|
 | File size | 1.5 MB | 300 KB |
-| Triangles | 24,000 | 4,000 |
+| Triangles | 25,000 | 4,000 |
 | Materials | 6 | 1 |
 | Joints | 40 | 0 |
 | Texture side | 1024 px | 1024 px |
@@ -59,7 +60,7 @@ The rider and board come from the Meshy API (paid plan, approved by the user, ca
 | `pnpm meshy:step balance` | Prints the credit balance (free) | `MESHY_API_KEY` |
 | `pnpm meshy:step <step>` | Runs one paid step (`character`, `rig-check`, `rig`, `motion:<clip>`, `animate:<clip>`, `board`), downloads its files to `blender/meshy/raw/` and records it in the manifest as soon as the task succeeds, before downloading; if a download fails, running the same step again fetches that task's files without paying for a new one. Refuses a call that would pass 200 credits; stops without retrying on 402 or 403; never runs in CI | `MESHY_API_KEY` |
 | `pnpm meshy:source` | Copies the rig and board into `blender/meshy/source/` and strips textures from the clips | Node |
-| `pnpm meshy:build [folder]` | Merges the clips onto the rig, removes horizontal hip drift, pins the feet to the stance width, repaints skin-coloured palms in the glove colour, removes the helmet, grafts the face-sheet head, decimates the body to 13,500 and the head to 10,000 triangles, shrinks textures to 1024 px WebP, lays the board flat at 1.55 m and 4,000 triangles, optimises both, rewrites the lock and checks the budgets | Blender 5.3.1 |
+| `pnpm meshy:build [folder]` | Merges the clips onto the rig, removes horizontal hip drift, pins the feet to the stance width, shrinks textures to 1024 px WebP, recolours each body region to `palette.json` and writes `blender/meshy/palette.samples.json`, lays the board flat at 1.55 m and 4,000 triangles, optimises both, rewrites the lock and checks the budgets and the palette | Blender 5.3.1 |
 | `pnpm assets:test` | Blender-side unit tests in `blender/tests/` | Blender 5.3.1 |
 
 Renders next to the sheet and per-clip frames: open `blender/out/meshy/rider.blend` with `blender/scripts/render_meshy.py -- <board.raw.glb> <folder>`.
