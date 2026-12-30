@@ -1,26 +1,7 @@
 name: Deploy
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'survey.html'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - 'firebase.json'
-      - 'firestore.rules'
-      - 'database.rules.json'
-      - '.firebaserc'
-      - '.github/workflows/deploy.yml'
-      - 'functions/**'
-      - 'packages/**'
+  workflow_call:
   workflow_dispatch:
     inputs:
       rebuild_submit_score:

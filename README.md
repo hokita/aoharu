@@ -30,8 +30,9 @@ firebase emulators:exec --only functions,firestore --project demo-aoharu "pnpm t
 
 ## Deployment
 
-Pushing to `main` triggers `.github/workflows/deploy.yml`, which tests, builds,
-and deploys `dist/` to Firebase Hosting. CI authenticates to GCP project
+Pushing to `main` runs `.github/workflows/ci.yml`. When every CI job passes and
+the push touches the app, it calls `.github/workflows/deploy.yml`, which tests,
+builds, and deploys `dist/` to Firebase Hosting. CI authenticates to GCP project
 `aoharu-34d5b0` via Workload Identity Federation — no static credentials are
 stored in GitHub.
 

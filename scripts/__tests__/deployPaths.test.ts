@@ -18,19 +18,28 @@ function listUnder(yaml: string, key: string): string[] {
   return items;
 }
 
-describe('the deploy workflow trigger', () => {
-  const deployPaths = listUnder(read('.github/workflows/deploy.yml'), 'paths');
+function diffPathspec(workflow: string): string[] {
+  const pathspec = workflow.match(/git diff --quiet "\$BEFORE" HEAD -- ([^;]+);/);
+  if (!pathspec) throw new Error('no git diff pathspec in the changes job');
+  return pathspec[1].trim().split(/\s+/);
+}
+
+describe('the paths that trigger a deploy', () => {
+  const deployPaths = diffPathspec(read('.github/workflows/ci.yml'));
 
   it.each(listUnder(read('pnpm-workspace.yaml'), 'packages'))(
     'deploys when workspace package %s changes',
     (workspaceGlob) => {
-      const root = workspaceGlob.replace(/\/\*$/, '');
-      expect(deployPaths).toContain(`${root}/**`);
+      expect(deployPaths).toContain(workspaceGlob.replace(/\/\*$/, ''));
     },
   );
 
   it('deploys when the workspace list itself changes', () => {
     expect(deployPaths).toContain('pnpm-workspace.yaml');
+  });
+
+  it('deploys when the deploy workflow changes', () => {
+    expect(deployPaths).toContain('.github/workflows/deploy.yml');
   });
 
   it('lists each path once', () => {
