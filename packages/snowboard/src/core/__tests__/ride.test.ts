@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Intent } from '../input.ts';
-import { CRUISE_SPEED, GRAVITY, rideStep, startRide } from '../ride.ts';
+import { CRUISE_SPEED, GRAVITY, type Ground, rideStep, startRide } from '../ride.ts';
 
 const STEP = 1 / 60;
+const flat: Ground = () => 0;
+const RAMP = { start: 2, end: 5, rise: 0.4 };
+const ramp: Ground = (_x, z) =>
+  z >= RAMP.start && z < RAMP.end ? RAMP.rise * (z - RAMP.start) : 0;
 const intent = (over: Partial<Intent> = {}): Intent => ({
   edge: 0,
   crouch: false,
@@ -14,7 +18,8 @@ const intent = (over: Partial<Intent> = {}): Intent => ({
 
 function ride(seconds: number, over: Partial<Intent>) {
   let state = startRide();
-  for (let t = 0; t < seconds; t += STEP) state = rideStep(state, intent(over), true, STEP).ride;
+  for (let t = 0; t < seconds; t += STEP)
+    state = rideStep(state, intent(over), true, STEP, flat).ride;
   return state;
 }
 
@@ -22,12 +27,12 @@ describe('rideStep', () => {
   it('slows to a stop while braking, then picks cruise speed back up', () => {
     const braked = ride(3, { skid: true });
     expect(braked.speed).toBe(0);
-    let state = rideStep(braked, intent({ skid: true }), true, STEP).ride;
+    let state = rideStep(braked, intent({ skid: true }), true, STEP, flat).ride;
     expect(state.position).toEqual(braked.position);
-    for (let t = 0; t < 1; t += STEP) state = rideStep(state, intent(), true, STEP).ride;
+    for (let t = 0; t < 1; t += STEP) state = rideStep(state, intent(), true, STEP, flat).ride;
     expect(state.speed).toBeGreaterThan(0);
     expect(state.speed).toBeLessThan(CRUISE_SPEED);
-    for (let t = 0; t < 10; t += STEP) state = rideStep(state, intent(), true, STEP).ride;
+    for (let t = 0; t < 10; t += STEP) state = rideStep(state, intent(), true, STEP, flat).ride;
     expect(state.speed).toBe(CRUISE_SPEED);
   });
 
@@ -43,12 +48,12 @@ describe('rideStep', () => {
   });
 
   it('leaves the ground on a jump and reports takeoff, then lands', () => {
-    const first = rideStep(startRide(), intent({ jump: 1 }), true, STEP);
+    const first = rideStep(startRide(), intent({ jump: 1 }), true, STEP, flat);
     expect(first.event).toBe('takeoff');
     let state = first.ride;
     let landedAt = -1;
     for (let i = 1; i < 200 && landedAt < 0; i++) {
-      const step = rideStep(state, intent(), true, STEP);
+      const step = rideStep(state, intent(), true, STEP, flat);
       state = step.ride;
       if (step.event === 'clean-landing') landedAt = i * STEP;
     }
@@ -57,8 +62,29 @@ describe('rideStep', () => {
     expect(landedAt).toBeLessThan((2 * 4.7) / GRAVITY + 0.05);
   });
 
+  it('follows a ramp up, takes off at its lip and lands back on the snow', () => {
+    let state = startRide();
+    const events: { event: string; z: number }[] = [];
+    let peak = 0;
+    for (let i = 0; i < 180; i++) {
+      const step = rideStep(state, intent(), true, STEP, ramp);
+      state = step.ride;
+      peak = Math.max(peak, state.position.y);
+      if (step.event) events.push({ event: step.event, z: state.position.z });
+      if (state.position.z > RAMP.start + 0.5 && state.position.z < RAMP.end - 0.2) {
+        expect(state.position.y).toBeCloseTo(ramp(0, state.position.z), 1);
+      }
+    }
+    expect(events.map((e) => e.event)).toEqual(['takeoff', 'clean-landing']);
+    expect(events[0]?.z).toBeGreaterThan(RAMP.end - 0.2);
+    expect(events[0]?.z).toBeLessThan(RAMP.end + 0.2);
+    expect(peak).toBeGreaterThan(RAMP.rise * (RAMP.end - RAMP.start) + 0.2);
+    expect(state.position.y).toBe(0);
+    expect(state.air).toBe(false);
+  });
+
   it('stands still while the run is not moving', () => {
-    const state = rideStep(startRide(), intent({ edge: 1 }), false, STEP).ride;
+    const state = rideStep(startRide(), intent({ edge: 1 }), false, STEP, flat).ride;
     expect(state.position).toEqual(startRide().position);
   });
 });

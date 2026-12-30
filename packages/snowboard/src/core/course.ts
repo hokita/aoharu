@@ -1,0 +1,86 @@
+export const SEGMENT_LENGTH = 40;
+export const PISTE_HALF_WIDTH = 12;
+export const POLE_SPACING = 10;
+export const KICKER = { length: 6, width: 5, height: 1.2 };
+
+const SEGMENTS_BEHIND = 1;
+const SEGMENTS_AHEAD = 4;
+const PINES_PER_SIDE = 16;
+const PINE_MARGIN = 3;
+const FOREST_DEPTH = 24;
+const EDGE_OFFSET = 0.5;
+const FIRST_KICKER_SEGMENT = 2;
+const KICKER_EVERY = 2;
+const KICKER_EDGE_CLEARANCE = 1;
+
+type Spot = { x: number; z: number };
+type Pine = Spot & { scale: number; yaw: number };
+export type SegmentItems = { pines: Pine[]; poles: Spot[]; nets: Spot[]; kickers: Spot[] };
+
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function segmentWindow(z: number): { first: number; last: number } {
+  const current = Math.floor(z / SEGMENT_LENGTH);
+  return { first: current - SEGMENTS_BEHIND, last: current + SEGMENTS_AHEAD };
+}
+
+function pines(index: number, random: () => number): Pine[] {
+  const start = index * SEGMENT_LENGTH;
+  return Array.from({ length: PINES_PER_SIDE * 2 }, (_, i) => {
+    const side = i % 2 === 0 ? 1 : -1;
+    return {
+      x: side * (PISTE_HALF_WIDTH + PINE_MARGIN + random() * FOREST_DEPTH),
+      z: start + random() * SEGMENT_LENGTH,
+      scale: 1.1 + random() * 0.9,
+      yaw: random() * Math.PI * 2,
+    };
+  });
+}
+
+function kickers(index: number): Spot[] {
+  if (index < FIRST_KICKER_SEGMENT || index % KICKER_EVERY !== 0) return [];
+  const random = seeded(index * 104729 + 31);
+  const room = PISTE_HALF_WIDTH - KICKER.width / 2 - KICKER_EDGE_CLEARANCE;
+  const along = SEGMENT_LENGTH - KICKER.length;
+  return [
+    {
+      x: (random() * 2 - 1) * room,
+      z: index * SEGMENT_LENGTH + random() * along,
+    },
+  ];
+}
+
+export function segmentItems(index: number): SegmentItems {
+  const random = seeded(index * 7919 + 17);
+  const start = index * SEGMENT_LENGTH;
+  return {
+    pines: pines(index, random),
+    poles: Array.from({ length: SEGMENT_LENGTH / POLE_SPACING }, (_, i) => ({
+      x: -(PISTE_HALF_WIDTH + EDGE_OFFSET),
+      z: start + i * POLE_SPACING,
+    })),
+    nets: [{ x: PISTE_HALF_WIDTH + EDGE_OFFSET, z: start + SEGMENT_LENGTH / 2 }],
+    kickers: kickers(index),
+  };
+}
+
+function kickerHeight(kicker: Spot, x: number, z: number): number {
+  if (Math.abs(x - kicker.x) > KICKER.width / 2) return 0;
+  const t = (z - kicker.z) / KICKER.length;
+  if (t < 0 || t >= 1) return 0;
+  return KICKER.height * t * t;
+}
+
+export function surfaceHeight(x: number, z: number): number {
+  const index = Math.floor(z / SEGMENT_LENGTH);
+  return kickers(index).reduce((height, kicker) => Math.max(height, kickerHeight(kicker, x, z)), 0);
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KICKER, segmentItems } from '../course.ts';
 import { startGame, stepGame } from '../game.ts';
 import type { InputFrame } from '../input.ts';
 
@@ -62,5 +63,19 @@ describe('stepGame', () => {
     expect(game.run.phase).toBe('air');
     while (game.ride.position.y > 0) game = stepGame(game, idle, true, STEP);
     expect(game.run.phase).toBe('landed');
+  });
+
+  it('launches the run into the air off a kicker on the course', () => {
+    const kicker = segmentItems(2).kickers[0];
+    if (!kicker) throw new Error('segment 2 has a kicker');
+    let game = play([{ frame: idle, start: true, seconds: STEP }]);
+    game = { ...game, ride: { ...game.ride, position: { x: kicker.x, y: 0, z: kicker.z - 1 } } };
+    let airborne = false;
+    for (let t = 0; t < 2 && !airborne; t += STEP) {
+      game = stepGame(game, idle, false, STEP);
+      airborne = game.run.phase === 'air';
+    }
+    expect(airborne).toBe(true);
+    expect(game.ride.position.z).toBeGreaterThan(kicker.z + KICKER.length - 0.3);
   });
 });
