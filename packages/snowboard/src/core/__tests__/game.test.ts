@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { COURSE_HALF_WIDTH, PISTE_HALF_WIDTH } from '../course.ts';
+import {
+  COURSE_HALF_WIDTH,
+  groundHeight,
+  KICKER,
+  PISTE_HALF_WIDTH,
+  segmentItems,
+} from '../course.ts';
 import {
   type Command,
   controlStep,
@@ -236,5 +242,37 @@ describe('spins', () => {
     const fallen = untilDown(airborne(90));
     const back = play(fallen, idle, FALLEN_SECONDS + 0.2);
     expect(back.spin.angle).toBe(0);
+  });
+});
+
+describe('respawn height', () => {
+  function respawnAfterCrashAt(x: number, y: number, z: number) {
+    const flying = airborne(90);
+    const control = controlStep(flying, idle, false, STEP);
+    const touchdown = {
+      position: { x, y, z },
+      velocity: { x: 0, y: -3, z: 8 },
+      grounded: true,
+      hit: false,
+    };
+    let game = observeStep(control.game, touchdown, STEP);
+    expect(game.run.phase).toBe('fallen');
+    for (let i = 0; i < 200 && !game.respawn; i++) game = step(game, idle).game;
+    return game;
+  }
+
+  it('puts her back on the snow, not at the height the crash was counted at', () => {
+    const waiting = respawnAfterCrashAt(1, 0.12, 30);
+    expect(waiting.respawn?.y).toBeGreaterThan(0);
+    expect(waiting.respawn?.y).toBeLessThan(GROUND_MARGIN / 2);
+  });
+
+  it('puts her on the ramp surface when she crashed on a kicker', () => {
+    const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+    const z = kicker.z + KICKER.length / 2;
+    const surface = groundHeight(kicker.x, z);
+    const waiting = respawnAfterCrashAt(kicker.x, surface + 0.12, z);
+    expect(waiting.respawn?.y).toBeGreaterThan(surface);
+    expect(waiting.respawn?.y).toBeLessThan(surface + GROUND_MARGIN / 2);
   });
 });

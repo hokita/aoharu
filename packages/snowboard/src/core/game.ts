@@ -1,4 +1,4 @@
-import { COURSE_HALF_WIDTH, PISTE_HALF_WIDTH } from './course.ts';
+import { COURSE_HALF_WIDTH, groundHeight, PISTE_HALF_WIDTH } from './course.ts';
 import { type InputFrame, type InputState, type Intent, readInput, restingInput } from './input.ts';
 import {
   contactEvent,
@@ -118,11 +118,8 @@ export function controlStep(
 
 function respawnAt(position: Vec3): Vec3 {
   const limit = PISTE_HALF_WIDTH - RESPAWN_EDGE_MARGIN;
-  return {
-    x: Math.max(-limit, Math.min(limit, position.x)),
-    y: position.y + RESPAWN_LIFT,
-    z: position.z,
-  };
+  const x = Math.max(-limit, Math.min(limit, position.x));
+  return { x, y: groundHeight(x, position.z) + RESPAWN_LIFT, z: position.z };
 }
 
 export function observeStep(game: Game, observed: Observed, dt: number): Game {

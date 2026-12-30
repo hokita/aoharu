@@ -3,7 +3,7 @@ const HALF_TURN = Math.PI;
 const FULL_TURN = 2 * Math.PI;
 
 export const SPIN = {
-  maxRate: 600 * DEGREES,
+  maxRate: 540 * DEGREES,
   easeSeconds: 0.12,
   settleSeconds: 0.12,
   armBelow: 0.2,
