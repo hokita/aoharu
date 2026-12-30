@@ -157,7 +157,7 @@ export function controlStep(
     : buttering
       ? butterSpin(game.spin, read.intent.edge, dt)
       : settleOnSnow(game.spin, dt);
-  const pressDone = pressing.done ? pressTrick(pressing.done, spin.angle) : null;
+  const pressDone = pressing.done ? pressTrick(pressing.done, game.spin.angle) : null;
   const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;
   const grab = flying ? airGrab(game, flip, read.intent.grab, dt) : game.grab;

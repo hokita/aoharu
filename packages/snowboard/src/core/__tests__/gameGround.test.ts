@@ -42,6 +42,18 @@ describe('presses on the snow', () => {
   });
 });
 
+describe('butter 360', () => {
+  it('keeps both half turns of a full butter when the press is let go', () => {
+    let game = play(rolling(), held('ArrowUp'), 0.3);
+    for (let i = 0; i < 240 && Math.abs(game.spin.angle) < 350 * DEGREES; i++) {
+      game = step(game, keys('ArrowUp', 'ArrowRight')).game;
+    }
+    game = play(game, held('ArrowUp'), 0.15);
+    const done = step(game, idle).game;
+    expect(done.trick).toMatchObject({ press: { end: 'nose', halfTurns: 2 } });
+  });
+});
+
 describe('nollie', () => {
   it('pops from a nose press and pays the nollie bonus on a clean landing', () => {
     const loading = play(rolling(), keys('ArrowUp', 'Space'), 0.4);
