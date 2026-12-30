@@ -3,10 +3,9 @@ import { type RefObject, useRef } from 'react';
 import type { Group } from 'three';
 
 import { type ClipState, requestClip } from '../core/clips.ts';
-import { type Game, startGame } from '../core/game.ts';
+import { startGame } from '../core/game.ts';
+import { type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
-import type { InputFrame } from '../core/input.ts';
-import { advance } from '../core/loop.ts';
 import { groundSpeed } from '../core/ride.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
@@ -15,8 +14,6 @@ import { MeshyRider } from './MeshyRider.tsx';
 import type { InputSource } from './useInputFrame.ts';
 
 const ignoreFinished = () => {};
-
-export type Stepper = (game: Game, frame: InputFrame, start: boolean) => Game;
 
 type Props = {
   input: InputSource;
@@ -30,17 +27,13 @@ type Props = {
 
 export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: Props) {
   const rider = useRef<Group>(null);
-  const loop = useRef({ carry: 0, previous: startGame(), current: startGame() });
+  const loop = useRef(startLoop(startGame()));
 
   useFrame(({ camera }, delta) => {
-    const state = loop.current;
-    const tick = advance(state.carry, delta);
-    state.carry = tick.carry;
-    for (let i = 0; step && i < tick.steps; i++) {
-      state.previous = state.current;
-      state.current = step(state.current, input.frame(), input.takeStart());
-    }
-    const shown = blendRide(state.previous.ride, state.current.ride, tick.alpha);
+    const next = stepLoop(loop.current, delta, step, input);
+    loop.current = next.state;
+    const state = next.state;
+    const shown = blendRide(state.previous.ride, state.current.ride, next.alpha);
     const { x, y, z } = shown.position;
     rider.current?.position.set(x, y, z);
     rider.current?.rotation.set(0, riderYaw(shown.heading), 0);

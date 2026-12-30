@@ -1,19 +1,14 @@
 import { Physics, useRapier } from '@react-three/rapier';
-import { type ComponentProps, useCallback, useEffect, useRef } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 
 import { segmentWindow } from '../core/course.ts';
-import { controlStep, observeStep } from '../core/game.ts';
+import { controlStep, type Game, observeStep } from '../core/game.ts';
+import type { Stepper } from '../core/gameLoop.ts';
+import type { InputFrame } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { SLOPE_GRAVITY, startRide } from '../core/ride.ts';
-import {
-  applyCommand,
-  type Course,
-  createCourse,
-  createRider,
-  observe,
-  type Rider,
-} from '../physics/world.ts';
-import { GameScene, type Stepper } from './GameScene.tsx';
+import { applyCommand, createCourse, createRider, observe } from '../physics/world.ts';
+import { GameScene } from './GameScene.tsx';
 
 type SceneProps = Omit<ComponentProps<typeof GameScene>, 'step'>;
 type Props = SceneProps & { onReady: () => void };
@@ -22,7 +17,7 @@ const GRAVITY: [number, number, number] = [SLOPE_GRAVITY.x, SLOPE_GRAVITY.y, SLO
 
 function PhysicsScene({ onReady, ...props }: Props) {
   const { world, rapier } = useRapier();
-  const sim = useRef<{ course: Course; rider: Rider } | null>(null);
+  const [step, setStep] = useState<Stepper | null>(null);
 
   useEffect(() => {
     world.timestep = STEP_SECONDS;
@@ -33,27 +28,18 @@ function PhysicsScene({ onReady, ...props }: Props) {
     course.show(first, last);
     applyCommand(rider, { velocity: { x: 0, y: 0, z: 0 }, place: null, hold: true });
     world.step();
-    sim.current = { course, rider };
-    onReady();
-    return () => {
-      sim.current = null;
-    };
-  }, [world, rapier, onReady]);
-
-  const step = useCallback<Stepper>(
-    (game, frame, start) => {
-      const current = sim.current;
-      if (!current) return game;
-      const { first, last } = segmentWindow(game.ride.position.z);
-      current.course.show(first, last);
-      const control = controlStep(game, frame, start, STEP_SECONDS);
-      applyCommand(current.rider, control.command);
+    setStep(() => (game: Game, frame: InputFrame, pressed: boolean) => {
+      const shown = segmentWindow(game.ride.position.z);
+      course.show(shown.first, shown.last);
+      const control = controlStep(game, frame, pressed, STEP_SECONDS);
+      applyCommand(rider, control.command);
       world.step();
-      const observed = observe(rapier, world, current.rider, current.course.obstacles);
+      const observed = observe(rapier, world, rider, course.obstacles);
       return observeStep(control.game, observed, STEP_SECONDS);
-    },
-    [world, rapier],
-  );
+    });
+    onReady();
+    return () => setStep(null);
+  }, [world, rapier, onReady]);
 
   return <GameScene {...props} step={step} />;
 }
