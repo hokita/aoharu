@@ -9,8 +9,6 @@ export type Run = { phase: Phase; phaseSeconds: number; time: number };
 export const LANDED_SECONDS = 0.4;
 export const FALLEN_SECONDS = 1.5;
 export const FALL_PENALTY_SECONDS = 2;
-const CARVE_CLIP_EDGE = 0.3;
-
 const MOVES: Record<Phase, Partial<Record<RunEvent, Phase>>> = {
   ready: { start: 'riding' },
   riding: { takeoff: 'air', crash: 'fallen', finish: 'finished' },
@@ -61,9 +59,6 @@ const PHASE_CLIP: Record<Phase, ClipName> = {
   finished: 'stance',
 };
 
-export function clipFor(run: Run, edge: number): ClipName {
-  if (run.phase !== 'riding') return PHASE_CLIP[run.phase];
-  if (edge <= -CARVE_CLIP_EDGE) return 'carve_left';
-  if (edge >= CARVE_CLIP_EDGE) return 'carve_right';
-  return 'stance';
+export function clipFor(run: Run): ClipName {
+  return PHASE_CLIP[run.phase];
 }

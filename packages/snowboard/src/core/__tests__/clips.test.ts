@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CARVE_EASE_SECONDS,
   CLIPS,
   CROSS_FADE_SECONDS,
+  carveWeights,
   clipFinished,
+  easeCarve,
   playback,
   requestClip,
   startClips,
+  transition,
 } from '../clips.ts';
 
 describe('clip switching', () => {
@@ -62,5 +66,48 @@ describe('clip switching', () => {
       'once',
       'once-hold',
     ]);
+  });
+});
+
+describe('carve blending', () => {
+  it('rides on the stance clip alone when the board runs flat', () => {
+    expect(carveWeights(0)).toEqual({ stance: 1, carve_left: 0, carve_right: 0 });
+  });
+
+  it('shares the pose between stance and the carve on the side of the edge', () => {
+    expect(carveWeights(-0.4)).toEqual({ stance: 0.6, carve_left: 0.4, carve_right: 0 });
+    expect(carveWeights(0.75)).toEqual({ stance: 0.25, carve_left: 0, carve_right: 0.75 });
+  });
+
+  it('never weighs a clip past one or below zero', () => {
+    expect(carveWeights(-3)).toEqual({ stance: 0, carve_left: 1, carve_right: 0 });
+  });
+
+  it('eases the edge it blends by over a fraction of a second', () => {
+    expect(easeCarve(0, 1, CARVE_EASE_SECONDS)).toBeCloseTo(1 - Math.exp(-1), 5);
+    expect(easeCarve(0.5, 0.5, 1)).toBe(0.5);
+  });
+});
+
+describe('transition', () => {
+  it('fades the whole riding family out when she takes off', () => {
+    expect(transition('stance', 'jump')).toEqual({
+      fadeIn: ['jump'],
+      fadeOut: ['stance', 'carve_left', 'carve_right'],
+    });
+  });
+
+  it('fades the riding family back in after landing', () => {
+    expect(transition('landing', 'stance')).toEqual({
+      fadeIn: ['stance', 'carve_left', 'carve_right'],
+      fadeOut: ['landing'],
+    });
+  });
+
+  it('plays a single carve clip on its own when one is picked directly', () => {
+    expect(transition('stance', 'carve_left')).toEqual({
+      fadeIn: ['carve_left'],
+      fadeOut: ['stance', 'carve_right'],
+    });
   });
 });

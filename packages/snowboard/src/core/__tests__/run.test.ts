@@ -60,12 +60,10 @@ describe('stepRun', () => {
 });
 
 describe('clipFor', () => {
-  it('picks the clip from the phase and, while riding, from the edge', () => {
+  it('picks the clip from the phase; riding carves blend inside the stance family', () => {
     const riding = stepRun(startRun(), 'start', STEP);
-    expect(clipFor(riding, 0)).toBe('stance');
-    expect(clipFor(riding, -0.6)).toBe('carve_left');
-    expect(clipFor(riding, 0.6)).toBe('carve_right');
-    expect(clipFor(stepRun(riding, 'takeoff', STEP), 0.6)).toBe('jump');
-    expect(clipFor(stepRun(riding, 'crash', STEP), 0)).toBe('fall');
+    expect(clipFor(riding)).toBe('stance');
+    expect(clipFor(stepRun(riding, 'takeoff', STEP))).toBe('jump');
+    expect(clipFor(stepRun(riding, 'crash', STEP))).toBe('fall');
   });
 });

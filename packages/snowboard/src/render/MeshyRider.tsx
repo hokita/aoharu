@@ -4,10 +4,10 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
-import { CLIPS, type ClipName, type ClipState } from '../core/clips.ts';
+import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clips.ts';
 import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled } from '../core/riderPose.ts';
-import { switchClip } from './clipActions.ts';
+import { blendCarve, switchClip } from './clipActions.ts';
 
 const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
 const BOARD_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/board.glb', __MODEL_VERSIONS__);
@@ -25,17 +25,18 @@ type Props = {
   state: ClipState;
   onFinished: (clip: ClipName) => void;
   lean?: RefObject<number>;
+  carve?: RefObject<number>;
 };
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
-export function MeshyRider({ state, onFinished, lean }: Props) {
+export function MeshyRider({ state, onFinished, lean, carve }: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
   const roll = useRef<Object3D>(null);
   const { actions, mixer } = useAnimations(rider.animations, rider.scene);
-  const playing = useRef<AnimationAction | null>(null);
+  const playing = useRef<ClipName | null>(null);
   const bones = useRef<{ back: Object3D; front: Object3D; head: Object3D } | null>(null);
   const points = useRef({ back: new Vector3(), front: new Vector3(), head: new Vector3() });
 
@@ -48,10 +49,8 @@ export function MeshyRider({ state, onFinished, lean }: Props) {
   }, [rider.scene]);
 
   useEffect(() => {
-    const next = actions[state.clip];
-    if (!next) return;
-    switchClip(playing.current, next, state.clip);
-    playing.current = next;
+    switchClip(actions, playing.current, state.clip);
+    playing.current = state.clip;
   }, [actions, state]);
 
   useEffect(() => {
@@ -64,6 +63,7 @@ export function MeshyRider({ state, onFinished, lean }: Props) {
   }, [actions, mixer, onFinished]);
 
   useFrame(() => {
+    if (carve && state.clip === 'stance') blendCarve(actions, carveWeights(carve.current));
     const parent = group.current;
     const found = bones.current;
     if (!found || !parent) return;
