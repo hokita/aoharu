@@ -67,6 +67,13 @@ class BuildRiderTest(unittest.TestCase):
         self.assertEqual([part.name for part in parts], ['body'])
         self.assertIn('jacket', samples['regions'])
 
+    def test_the_rider_is_reskinned_without_tip_bones(self):
+        reset_scene()
+        rig, _ = build_rider(raw_folder())
+        tips = [bone.name for bone in rig.data.bones if not bone.children]
+        self.assertTrue(tips)
+        self.assertFalse([name for name in tips if rig.data.bones[name].use_deform])
+
 
 class BuildBoardTest(unittest.TestCase):
     def test_board_is_scaled_to_length_and_trimmed(self):
