@@ -10,7 +10,11 @@ export type FrameSample = {
   physics: StepTime | null;
 };
 
-export type StepClock = { record: (ms: number) => void; take: () => StepTime | null };
+export type StepClock = {
+  record: (ms: number) => void;
+  take: () => StepTime | null;
+  restart: () => void;
+};
 
 export function createStepClock(): StepClock {
   let total = 0;
@@ -31,6 +35,12 @@ export function createStepClock(): StepClock {
       count = 0;
       worst = 0;
       return time;
+    },
+    restart: () => {
+      total = 0;
+      count = 0;
+      worst = 0;
+      runWorst = 0;
     },
   };
 }

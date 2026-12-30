@@ -108,6 +108,10 @@ describe('watchFrame', () => {
     expect(watch.tier).toBe('high');
   });
 
+  it('drops a tier when every frame is slow, so a badly overloaded device still recovers', () => {
+    expect(play(startTierWatch('high'), 3, 3).tier).toBe('medium');
+  });
+
   it('drops one tier after two seconds under 55 fps, and stops at low', () => {
     const start = startTierWatch('high');
     expect(play(start, 40, 1.6).tier).toBe('high');

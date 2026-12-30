@@ -119,7 +119,8 @@ export function GamePage() {
     setPaused(false);
     setRestarts((count) => count + 1);
     tierWatch.current = restartTierWatch(tierWatch.current);
-  }, []);
+    clock.restart();
+  }, [clock]);
 
   useEffect(() => {
     if (replay !== null) return;

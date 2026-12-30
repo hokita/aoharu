@@ -19,6 +19,14 @@ describe('createStepClock', () => {
     clock.record(0.2);
     expect(clock.take()).toEqual({ mean: 0.2, worst: 0.2, runWorst: 2.1 });
   });
+
+  it('starts the run maximum over on restart', () => {
+    const clock = createStepClock();
+    clock.record(2.1);
+    clock.restart();
+    clock.record(0.3);
+    expect(clock.take()).toEqual({ mean: 0.3, worst: 0.3, runWorst: 0.3 });
+  });
 });
 
 describe('statsLines', () => {

@@ -72,6 +72,7 @@ export type TierWatch = {
   tier: Tier;
   ceiling: Tier;
   raised: boolean;
+  stalled: boolean;
   frames: number;
   seconds: number;
   below: number;
@@ -79,7 +80,16 @@ export type TierWatch = {
 };
 
 export function startTierWatch(tier: Tier): TierWatch {
-  return { tier, ceiling: tier, raised: false, frames: 0, seconds: 0, below: 0, above: 0 };
+  return {
+    tier,
+    ceiling: tier,
+    raised: false,
+    stalled: false,
+    frames: 0,
+    seconds: 0,
+    below: 0,
+    above: 0,
+  };
 }
 
 const counted = { frames: 0, seconds: 0, below: 0, above: 0 };
@@ -101,7 +111,13 @@ function judgeWindow(watch: TierWatch): TierWatch {
 }
 
 export function watchFrame(watch: TierWatch, delta: number): TierWatch {
-  if (delta > STALL_FRAME_SECONDS) return watch;
-  const next = { ...watch, frames: watch.frames + 1, seconds: watch.seconds + delta };
+  const long = delta > STALL_FRAME_SECONDS;
+  if (long && !watch.stalled) return { ...watch, stalled: true };
+  const next = {
+    ...watch,
+    stalled: long,
+    frames: watch.frames + 1,
+    seconds: watch.seconds + delta,
+  };
   return next.seconds >= WINDOW_SECONDS ? judgeWindow(next) : next;
 }
