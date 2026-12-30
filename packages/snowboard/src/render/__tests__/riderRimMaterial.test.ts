@@ -11,6 +11,11 @@ describe('withRiderRim', () => {
     expect(fragment).toContain('vViewPosition');
   });
 
+  it('lights the fill from the camera side, strongest where she faces the camera', () => {
+    const fragment = withRiderRim('#include <common>\n#include <emissivemap_fragment>');
+    expect(fragment).toContain('riderFill * riderFacing');
+  });
+
   it('refuses a shader without the chunks it patches', () => {
     expect(() => withRiderRim('void main() {}')).toThrow(/emissivemap_fragment/);
   });
@@ -40,8 +45,9 @@ describe('applyRiderRim', () => {
     expect(mesh.material).toBe(first);
   });
 
-  it('keeps the rim subtle next to the sun', () => {
-    expect(RIDER_RIM.strength).toBeLessThanOrEqual(0.5);
-    expect(RIDER_RIM.fill).toBeLessThanOrEqual(0.2);
+  it('carries a strong rim for the backlit chase view, with a fill below the sun', () => {
+    expect(RIDER_RIM.strength).toBeCloseTo(0.6, 5);
+    expect(RIDER_RIM.fill).toBeGreaterThan(0.12);
+    expect(RIDER_RIM.fill).toBeLessThanOrEqual(0.4);
   });
 });
