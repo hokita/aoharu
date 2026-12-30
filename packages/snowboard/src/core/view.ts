@@ -1,3 +1,4 @@
+import type { Game } from './game.ts';
 import type { Ride, Vec3 } from './ride.ts';
 
 export const CHASE_BACK = 3.4;
@@ -17,6 +18,11 @@ export function blendRide(previous: Ride, current: Ride, alpha: number): Ride {
     },
     heading: mix(previous.heading, current.heading, alpha),
   };
+}
+
+export function shownRide(previous: Game, current: Game, alpha: number): Ride {
+  if (previous.respawns !== current.respawns) return current.ride;
+  return blendRide(previous.ride, current.ride, alpha);
 }
 
 export function riderYaw(heading: number): number {

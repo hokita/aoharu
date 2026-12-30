@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { startGame } from '../game.ts';
 import { startRide } from '../ride.ts';
-import { blendRide, CHASE_BACK, CHASE_UP, chaseCamera, riderYaw, verticalFov } from '../view.ts';
+import {
+  blendRide,
+  CHASE_BACK,
+  CHASE_UP,
+  chaseCamera,
+  riderYaw,
+  shownRide,
+  verticalFov,
+} from '../view.ts';
 
 describe('blendRide', () => {
   it('places the rider between the last two steps by alpha', () => {
@@ -10,6 +19,21 @@ describe('blendRide', () => {
     const mid = blendRide(a, b, 0.25);
     expect(mid.position).toEqual({ x: 0.5, y: 0.25, z: 1 });
     expect(mid.heading).toBeCloseTo(0.1);
+  });
+});
+
+describe('shownRide', () => {
+  const before = startGame();
+  const moved = { ...before.ride, position: { x: 2, y: 0, z: 4 } };
+
+  it('blends the last two steps of the same ride', () => {
+    const shown = shownRide(before, { ...before, ride: moved }, 0.5);
+    expect(shown.position).toEqual({ x: 1, y: 0, z: 2 });
+  });
+
+  it('shows the respawned rider where she was put back, not on the way there', () => {
+    const after = { ...before, respawns: before.respawns + 1, ride: moved };
+    expect(shownRide(before, after, 0.25).position).toEqual(moved.position);
   });
 });
 

@@ -15,7 +15,7 @@ import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { TrackInput } from '../core/track.ts';
-import { blendRide, riderYaw } from '../core/view.ts';
+import { riderYaw, shownRide } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -93,7 +93,7 @@ export function GameScene({
     const next = stepLoop(loop.current, delta, step, input);
     loop.current = next.state;
     const state = next.state;
-    const shown = blendRide(state.previous.ride, state.current.ride, next.alpha);
+    const shown = shownRide(state.previous, state.current, next.alpha);
     const { x, y, z } = shown.position;
     shownRider.current = shown.position;
     rider.current?.position.set(x, y, z);
