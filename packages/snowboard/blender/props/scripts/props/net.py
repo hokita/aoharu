@@ -3,7 +3,6 @@ import math
 import bmesh
 import bpy
 
-from props.mound import add_snow_mound
 from props.paint import finish, linear, paint_faces, vertex_colour_material
 
 LENGTH = 4.0
@@ -22,8 +21,6 @@ NETTING_SLOT = 1
 STRAND = (0xf0 / 255, 0x7a / 255, 0x1e / 255)
 POST_COLOUR = linear('e8701a')
 NEUTRAL = (1.0, 1.0, 1.0, 1.0)
-SNOW = linear('eef3fa')
-MOUND = (0.16, 0.1, 4)
 
 
 def is_strand(x, y):
@@ -56,8 +53,7 @@ def netting_material():
     return material
 
 
-def add_post(bm, y, mounds):
-    mounds |= add_snow_mound(bm, (0.0, y), *MOUND)
+def add_post(bm, y):
     ring = [(POST_RADIUS * math.cos(a), y + POST_RADIUS * math.sin(a))
             for a in (2 * math.pi * i / POST_SIDES for i in range(POST_SIDES))]
     low = [bm.verts.new((x, v, 0.0)) for x, v in ring]
@@ -88,15 +84,8 @@ def add_netting(bm):
 
 def build_net():
     bm = bmesh.new()
-    mounds = set()
-    add_post(bm, LENGTH / 2 - POST_RADIUS, mounds)
-    add_post(bm, 0.0, mounds)
+    add_post(bm, LENGTH / 2 - POST_RADIUS)
+    add_post(bm, 0.0)
     add_netting(bm)
-
-    def colour(face, _loop):
-        if face.material_index == NETTING_SLOT:
-            return NEUTRAL
-        return SNOW if face in mounds else POST_COLOUR
-
-    paint_faces(bm, colour)
+    paint_faces(bm, lambda face, _loop: NEUTRAL if face.material_index == NETTING_SLOT else POST_COLOUR)
     return finish(bm, 'net', [vertex_colour_material('net_post', roughness=0.6), netting_material()])

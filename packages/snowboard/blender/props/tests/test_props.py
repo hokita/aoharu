@@ -270,15 +270,15 @@ class PropsTest(unittest.TestCase):
         self.assertLessEqual(max(us), 0.5)
         self.assertGreater(max(us) - min(us), 0.45)
 
-    def test_posts_and_poles_stand_in_snow_mounds(self):
-        for name, post_count in (('net', 2), ('pole', 1)):
+    def test_posts_and_poles_meet_the_snow_without_mounds(self):
+        for name in ('net', 'pole'):
             mesh = self.prop(name).data
             colours = mesh.color_attributes[0].data
             mounds = [p for p in mesh.polygons
                       if p.center.z < 0.1 and min(colours[i].color[:3] for i in p.loop_indices)[0] > 0.8]
-            self.assertGreaterEqual(len(mounds), 4 * post_count, name)
+            self.assertEqual(mounds, [], name)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 56, 'pole': 92}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 48, 'pole': 84}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)

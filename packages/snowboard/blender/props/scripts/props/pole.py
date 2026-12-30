@@ -1,6 +1,5 @@
 import bmesh
 
-from props.mound import add_snow_mound
 from props.paint import finish, linear, paint_faces, vertex_colour_material
 
 HEIGHT = 1.5
@@ -11,8 +10,6 @@ PAD_RINGS = (0.2, 0.24, 1.32, 1.36)
 CAP_TOP_SCALE = 0.7
 ORANGE = linear('f07a1e')
 CAP = linear('2a2a2a')
-SNOW = linear('eef3fa')
-MOUND = (0.18, 0.12, 6)
 
 
 def pad_outline(scale):
@@ -46,7 +43,6 @@ def build_pole():
     top = ring(bm, pad_outline(CAP_TOP_SCALE), HEIGHT)
     bridge(bm, rings[-1], top, cap)
     cap.add(bm.faces.new(top))
-    mound = add_snow_mound(bm, (0.0, 0.0), *MOUND)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    paint_faces(bm, lambda face, _loop: SNOW if face in mound else CAP if face in cap else ORANGE)
+    paint_faces(bm, lambda face, _loop: CAP if face in cap else ORANGE)
     return finish(bm, 'pole', [vertex_colour_material('pole', roughness=0.6)])
