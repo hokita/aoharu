@@ -29,6 +29,11 @@ THICKNESS = 0.35
 LIT = (1.0, 1.0, 1.0, 1.0)
 UNDERSIDE = linear('8c968c')
 INNER_SHADE = 0.82
+HEAVY_SNOW_BELOW = 1.8
+HEAVY_DROOP = 1.3
+LOPSIDED = 0.16
+SHORT_BRANCH = (0.12, 0.7)
+LOWEST_TIP = 0.15
 
 
 def whorl_spacing(detail):
@@ -78,7 +83,7 @@ def add_trunk(painter):
                      ((u0, 0.0), (u1, 0.0), (u1, BARK_TOP), (u0, BARK_TOP)), LIT)
 
 
-def add_whorl(painter, detail, height, twist, rng):
+def add_whorl(painter, detail, height, twist, lean, rng):
     bm = painter.bm
     radius = whorl_radius(height)
     depth = tier_depth(detail)
@@ -86,20 +91,32 @@ def add_whorl(painter, detail, height, twist, rng):
     core = bm.verts.new((0.0, 0.0, height - THICKNESS * 0.4))
     rim = []
     branches = detail.branches
+    laden = HEAVY_DROOP if height < HEAVY_SNOW_BELOW else 1.0
     for i in range(branches * 2):
         tip = i % 2 == 0
         angle = twist + math.pi * i / branches + rng.uniform(-0.12, 0.12)
         reach = radius * (rng.uniform(0.9, 1.1) if tip else rng.uniform(0.55, 0.68))
-        drop = depth * DROOP * reach / CROWN * (1.0 if tip else 0.5) + rng.uniform(0.0, 0.1)
-        rim.append(bm.verts.new((reach * math.cos(angle), reach * math.sin(angle), height - drop)))
+        reach *= 1 + LOPSIDED * math.cos(angle - lean)
+        if tip and rng.random() < SHORT_BRANCH[0]:
+            reach *= SHORT_BRANCH[1]
+        drop = laden * depth * DROOP * reach / CROWN * (1.0 if tip else 0.5) + rng.uniform(0.0, 0.1)
+        z = max(height - drop, LOWEST_TIP)
+        rim.append(bm.verts.new((reach * math.cos(angle), reach * math.sin(angle), z)))
     shade = INNER_SHADE + (1 - INNER_SHADE) * radius / CROWN
     lit = (shade, shade, shade, 1.0)
     for i, vert in enumerate(rim):
         after = rim[(i + 1) % len(rim)]
         notch_first = i % 2 == 1
-        column = rng.randrange(len(SNOW_COLUMNS))
+        column = snow_column(rng, (crown, vert, after))
         painter.face((crown, vert, after), fan_uvs(column, notch_first), lit)
         painter.face((core, after, vert), fan_uvs(NEEDLE_COLUMN, not notch_first), UNDERSIDE)
+
+
+def snow_column(rng, verts):
+    centre = sum(v.co.z for v in verts) / len(verts)
+    if centre < HEAVY_SNOW_BELOW:
+        return len(SNOW_COLUMNS) - 1
+    return rng.randrange(len(SNOW_COLUMNS))
 
 
 def add_top(painter):
@@ -117,9 +134,10 @@ def build_spruce(detail):
     bm = bmesh.new()
     painter = Painter(bm)
     add_trunk(painter)
+    lean = rng.uniform(0, 2 * math.pi)
     for w in range(detail.whorls):
         height = FIRST_WHORL + whorl_spacing(detail) * w
-        add_whorl(painter, detail, height, w * 0.61, rng)
+        add_whorl(painter, detail, height, w * 0.61, lean, rng)
     add_top(painter)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return finish(bm, detail.name, [branch_material(detail.name)])

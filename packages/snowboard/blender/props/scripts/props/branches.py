@@ -6,7 +6,7 @@ from props.paint import textured_material
 SIZE = 512
 COLUMN = SIZE // 4
 MARGIN = 6
-SNOW_COLUMNS = (0.68, 0.78, 0.88)
+SNOW_COLUMNS = (0.6, 0.7, 0.85)
 NEEDLE_COLUMN = 3
 BARK_TOP = 0.2
 NOTCH_REACH = 0.62
@@ -21,6 +21,8 @@ SNOW = np.array((0xf6, 0xf9, 0xff)) / 255
 SNOW_SHADE = np.array((0xb4, 0xc6, 0xe2)) / 255
 BARK = np.array((0x4a, 0x35, 0x28)) / 255
 BARK_DARK = np.array((0x2e, 0x21, 0x19)) / 255
+BARK_FISSURE = np.array((0x16, 0x0f, 0x0b)) / 255
+BARK_RIDGE = np.array((0x76, 0x5c, 0x48)) / 255
 
 
 def column_u(column, local_u):
@@ -81,7 +83,10 @@ def branch(rng, u, reach, snow_line):
 
 def bark(rng, u, v):
     streaks = value_noise(rng, (24, 2), u, v / BARK_TOP)
-    return mix(BARK_DARK, BARK, streaks)
+    plates = value_noise(rng, (40, 6), u, v / BARK_TOP)
+    colour = mix(BARK_DARK, BARK, streaks)
+    colour = mix(colour, BARK_RIDGE, np.clip((plates - 0.6) / 0.25, 0, 1))
+    return mix(colour, BARK_FISSURE, np.clip((0.35 - plates) / 0.15, 0, 1))
 
 
 def branch_pixels():

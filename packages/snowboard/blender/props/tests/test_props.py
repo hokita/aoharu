@@ -116,6 +116,36 @@ class PropsTest(unittest.TestCase):
         values = [sum(c.color[:3]) / 3 for c in self.prop('kicker').data.color_attributes[0].data]
         self.assertGreater(max(values) - min(values), 0.25)
 
+    def test_spruce_silhouettes_differ_by_yaw(self):
+        import math as m
+        for name in ('spruce', 'spruce_far'):
+            sectors = [0.0] * 6
+            for x, y, z in gltf_points(self.prop(name)):
+                if 1.0 < y < 3.5:
+                    sector = int((m.atan2(z, x) + m.pi) / (2 * m.pi) * 6) % 6
+                    sectors[sector] = max(sectors[sector], m.hypot(x, z))
+            self.assertLessEqual(min(sectors) / max(sectors), 0.85, name)
+
+    def test_lower_branches_carry_the_heaviest_snow(self):
+        from props.branches import COLUMN, SIZE, SNOW_COLUMNS
+        from props.spruce import HEAVY_SNOW_BELOW
+        mesh = self.prop('spruce').data
+        uv = mesh.uv_layers[0].data
+        heavy = (len(SNOW_COLUMNS) - 1) * COLUMN / SIZE, len(SNOW_COLUMNS) * COLUMN / SIZE
+        lower = [p for p in mesh.polygons if p.normal.z > 0.3 and p.center.z < HEAVY_SNOW_BELOW]
+        self.assertTrue(lower)
+        for polygon in lower:
+            u = uv[polygon.loop_indices[0]].uv.x
+            self.assertTrue(heavy[0] <= u < heavy[1], u)
+
+    def test_bark_has_deep_fissures(self):
+        from props.branches import BARK_TOP, COLUMN, NEEDLE_COLUMN, SIZE
+        pixels = bpy.data.images['spruce_branches'].pixels[:]
+        y = int(BARK_TOP * SIZE / 2)
+        row = [sum(pixels[(y * SIZE + x) * 4:(y * SIZE + x) * 4 + 3]) / 3
+               for x in range(NEEDLE_COLUMN * COLUMN, SIZE)]
+        self.assertGreaterEqual(max(row) - min(row), 0.2)
+
     def test_spruces_share_one_needle_and_snow_texture_on_uvs(self):
         for name in ('spruce', 'spruce_far'):
             obj = self.prop(name)
