@@ -15,7 +15,6 @@ from meshy_rider.build import (
     build_rider,
 )
 from meshy_rider.mesh import triangle_count
-from meshy_rider.parts import merge_parts
 from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.skin import MARKER_BONES
 from meshy_rider.feet import foot_spread
@@ -62,24 +61,13 @@ class BuildRiderTest(unittest.TestCase):
         names = sorted(a['name'] for a in glb_json(out)['animations'])
         self.assertEqual(names, ['jump', 'stance'])
 
-    def test_the_rider_is_split_into_garments_on_one_skeleton_with_palette_samples(self):
+    def test_the_rider_is_one_body_with_palette_samples(self):
         raw = raw_folder()
         reset_scene()
         rig, samples = build_rider(raw)
         parts = [child for child in rig.children if child.type == 'MESH']
-        self.assertEqual(sorted(part.name for part in parts), ['jacket', 'pants'])
-        for part in parts:
-            self.assertEqual([m.object for m in part.modifiers if m.type == 'ARMATURE'], [rig])
+        self.assertEqual([part.name for part in parts], ['body'])
         self.assertIn('jacket', samples['regions'])
-
-    def test_the_parts_merge_into_one_skinned_mesh_for_export(self):
-        raw = raw_folder()
-        reset_scene()
-        rig, _ = build_rider(raw)
-        merge_parts(rig)
-        out = raw / 'rider.raw.glb'
-        export_glb(out)
-        self.assertEqual([mesh['name'] for mesh in glb_json(out)['meshes']], ['body'])
 
     def test_the_rider_is_reskinned_without_tip_bones(self):
         reset_scene()

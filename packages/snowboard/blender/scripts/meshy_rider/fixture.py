@@ -24,8 +24,7 @@ BONES = {
     'RightHand': ('RightForeArm', (-0.58, 0, 1.30), (-0.66, 0, 1.30)),
 }
 BOX = 0.06
-TEXTURE_SIZE = 256
-UV_TILES = 5
+TEXTURE_SIZE = 32
 JACKET = (0.4, 0.55, 0.64, 1.0)
 CLIP_FRAMES = 24
 
@@ -59,22 +58,12 @@ def jacket_material():
     return material
 
 
-def own_uv_tile(bm, faces, index):
-    layer = bm.loops.layers.uv.active
-    corner = Vector(divmod(index, UV_TILES)[::-1]) / UV_TILES
-    for face in faces:
-        for loop in face.loops:
-            loop[layer].uv = corner + loop[layer].uv / UV_TILES
-
-
 def build_body(rig):
     bm = bmesh.new()
     bm.loops.layers.uv.new()
-    for index, (name, (_, head, tail)) in enumerate(BONES.items()):
+    for name, (_, head, tail) in BONES.items():
         centre = (Vector(head) + Vector(tail)) / 2
-        cube = bmesh.ops.create_cube(bm, size=BOX, matrix=Matrix.Translation(centre), calc_uvs=True)
-        faces = {face for vert in cube['verts'] for face in vert.link_faces}
-        own_uv_tile(bm, faces, index)
+        bmesh.ops.create_cube(bm, size=BOX, matrix=Matrix.Translation(centre), calc_uvs=True)
     mesh = bpy.data.meshes.new('Body')
     bm.to_mesh(mesh)
     bm.free()
