@@ -1,7 +1,16 @@
 import { COURSE_HALF_WIDTH, PISTE_HALF_WIDTH } from './course.ts';
 import { type InputFrame, type InputState, type Intent, readInput, restingInput } from './input.ts';
-import { contactEvent, PUSH_OFF_SPEED, type Ride, startRide, steer, type Vec3 } from './ride.ts';
+import {
+  contactEvent,
+  groundSpeed,
+  PUSH_OFF_SPEED,
+  type Ride,
+  startRide,
+  steer,
+  type Vec3,
+} from './ride.ts';
 import { isMoving, type Run, startRun, stepRun } from './run.ts';
+import { type Score, scoreStep, startScore } from './score.ts';
 
 export type Game = {
   input: InputState;
@@ -10,6 +19,7 @@ export type Game = {
   ride: Ride;
   jumped: boolean;
   respawn: Vec3 | null;
+  score: Score;
 };
 
 export type Command = { velocity: Vec3; place: Vec3 | null; hold: boolean };
@@ -29,7 +39,13 @@ export function startGame(): Game {
     ride: startRide(),
     jumped: false,
     respawn: null,
+    score: startScore(),
   };
+}
+
+export function restartGame(): Game {
+  const game = startGame();
+  return { ...game, respawn: game.ride.position };
 }
 
 export function controlStep(
@@ -87,9 +103,17 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   const event = isMoving(game.run) ? contactEvent(before, contact) : null;
   const run = stepRun(game.run, event, dt);
   const getsUp = game.run.phase === 'fallen' && run.phase === 'riding';
+  const moment = {
+    from: game.run.phase,
+    to: run.phase,
+    edge: game.intent.edge,
+    skid: game.intent.skid,
+    speed: groundSpeed(observed.velocity),
+  };
   return {
     ...game,
     run,
+    score: scoreStep(game.score, moment, dt),
     ride: {
       ...game.ride,
       position: observed.position,

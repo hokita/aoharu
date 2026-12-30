@@ -1,9 +1,10 @@
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
+import { menuKey } from '../core/menuKeys.ts';
 import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
 import { replayInput } from '../core/replay.ts';
 import type { Phase } from '../core/run.ts';
@@ -13,8 +14,10 @@ import { replaySeconds } from '../debug/flags.ts';
 import { CameraLens } from './CameraLens.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
+import { Hud } from './Hud.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
+import { PauseMenu } from './PauseMenu.tsx';
 import { ReplayDriver } from './ReplayDriver.tsx';
 import { Sky } from './Sky.tsx';
 import { SunFlare } from './SunFlare.tsx';
@@ -35,7 +38,7 @@ function ReadyHint() {
       <p>{touch ? 'スティックかJUMPでスタート' : 'スペースでスタート'}</p>
       <p>
         {touch
-          ? '左右にドラッグで曲がる・指を止めて離すとジャンプ'
+          ? '左右にドラッグで曲がる・JUMPを押して離すとジャンプ'
           : '← → で曲がる・スペースを押して離すとジャンプ'}
       </p>
     </div>
@@ -59,7 +62,10 @@ function QualityWatch({
 }
 
 export function GamePage() {
-  const hud = useRef<HTMLParagraphElement>(null);
+  const hud = useRef<HTMLSpanElement>(null);
+  const score = useRef<HTMLParagraphElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [restarts, setRestarts] = useState(0);
   const charge = useRef<HTMLButtonElement>(null);
   const input = useInputFrame();
   const [replay] = useState(() => replaySeconds(window.location.search));
@@ -78,6 +84,8 @@ export function GamePage() {
     phase,
     onPhase: setPhase,
     hud,
+    score,
+    restarts,
     charge,
     blobShadow: !settings.shadows,
     glints: settings.glints,
@@ -86,6 +94,24 @@ export function GamePage() {
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
   const decline = useCallback(() => setTier(lowerTier), []);
+  const pause = useCallback(() => setPaused(true), []);
+  const resume = useCallback(() => setPaused(false), []);
+  const restart = useCallback(() => {
+    setPaused(false);
+    setRestarts((count) => count + 1);
+  }, []);
+
+  useEffect(() => {
+    if (replay !== null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const action = menuKey(event.code);
+      if (action === 'pause') setPaused((was) => !was);
+      if (action === 'restart') restart();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [replay, restart]);
 
   return (
     <LoadFailed>
@@ -94,7 +120,7 @@ export function GamePage() {
         data-replay={replay === null ? undefined : replayDone ? 'done' : 'running'}
       >
         <Canvas
-          frameloop={replay === null ? 'always' : 'never'}
+          frameloop={replay === null && !paused ? 'always' : 'never'}
           shadows
           dpr={[1, settings.pixelRatio]}
           camera={{ near: 0.1, far: 200 }}
@@ -113,16 +139,17 @@ export function GamePage() {
             </Suspense>
           </Suspense>
           {replay === null ? (
-            <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
+            !paused && <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
           ) : (
             <ReplayDriver seconds={replay} ready={physicsReadyAt !== null} onDone={finishReplay} />
           )}
           <FrameStats onSample={setSample} clock={clock} />
         </Canvas>
-        <p className="hud" ref={hud} aria-live="off" />
+        <Hud speed={hud} score={score} onPause={replay === null ? pause : null} />
         {replay === null && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
-        {phase === 'ready' && <ReadyHint />}
+        {phase === 'ready' && !paused && <ReadyHint />}
+        {paused && <PauseMenu onResume={resume} onRestart={restart} />}
         <Loading />
       </div>
     </LoadFailed>

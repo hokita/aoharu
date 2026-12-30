@@ -8,11 +8,13 @@ import {
   GROUND_MARGIN,
   type Observed,
   observeStep,
+  restartGame,
   startGame,
 } from '../game.ts';
 import type { InputFrame } from '../input.ts';
 import { groundSpeed, PUSH_OFF_SPEED, SLOPE_GRAVITY } from '../ride.ts';
 import { FALLEN_SECONDS } from '../run.ts';
+import { scoreTotal } from '../score.ts';
 
 const STEP = 1 / 60;
 const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
@@ -127,5 +129,34 @@ describe('controlStep and observeStep', () => {
     let game = astray;
     for (let t = 0; t < 0.5 && game.run.phase === 'riding'; t += STEP) game = step(game, idle).game;
     expect(game.run.phase).toBe('fallen');
+  });
+});
+
+describe('score', () => {
+  it('scores a carve while riding and keeps it once she straightens', () => {
+    const carved = play(started(), held('ArrowRight'), 1);
+    const straight = play(carved, idle, 0.5);
+    expect(scoreTotal(straight.score)).toBeGreaterThan(0);
+    expect(scoreTotal(straight.score)).toBe(scoreTotal(play(straight, idle, 0.5).score));
+  });
+
+  it('loses the carve still in progress when she crashes', () => {
+    const carving = play(started(), held('ArrowRight'), 1);
+    expect(scoreTotal(carving.score)).toBeGreaterThan(0);
+    const crashed = step(carving, held('ArrowRight'), false, true).game;
+    expect(crashed.run.phase).toBe('fallen');
+    expect(scoreTotal(crashed.score)).toBe(0);
+  });
+});
+
+describe('restartGame', () => {
+  it('puts a fresh run back on the start line, ready, with no score', () => {
+    const ridden = play(started(), held('ArrowRight'), 2);
+    const restarted = restartGame();
+    expect(restarted.run.phase).toBe('ready');
+    expect(scoreTotal(restarted.score)).toBe(0);
+    const placed = step(restarted, idle).command.place;
+    expect(placed).toEqual(startGame().ride.position);
+    expect(ridden.ride.position).not.toEqual(placed);
   });
 });

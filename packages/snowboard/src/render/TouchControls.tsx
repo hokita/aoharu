@@ -1,5 +1,6 @@
 import { type PointerEvent, type ReactNode, type RefObject, useRef } from 'react';
 
+import { Icon } from './icons.tsx';
 import type { InputSource } from './useInputFrame.ts';
 
 const KNOB_TRAVEL = 0.5;
@@ -7,14 +8,6 @@ const KNOB_TRAVEL = 0.5;
 const hold = (element: HTMLElement, held: boolean) => {
   element.toggleAttribute('data-held', held);
 };
-
-function Chevron({ side }: { side: 'left' | 'right' }) {
-  return (
-    <svg className={`chevron ${side}`} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={side === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
-    </svg>
-  );
-}
 
 function Joystick({ input }: { input: InputSource }) {
   const knob = useRef<HTMLSpanElement>(null);
@@ -48,8 +41,8 @@ function Joystick({ input }: { input: InputSource }) {
       onPointerUp={release}
       onPointerCancel={release}
     >
-      <Chevron side="left" />
-      <Chevron side="right" />
+      <Icon name="left" className="chevron left" />
+      <Icon name="right" className="chevron right" />
       <span ref={knob} />
     </div>
   );

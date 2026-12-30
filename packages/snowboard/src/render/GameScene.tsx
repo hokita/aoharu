@@ -4,20 +4,25 @@ import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
-import { startGame } from '../core/game.ts';
+import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
-import { hudText } from '../core/hud.ts';
+import { scoreText, speedText } from '../core/hud.ts';
 import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
+import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import { blendRide, riderYaw } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
 import { MeshyRider } from './MeshyRider.tsx';
+
+function showText(element: HTMLElement | null, text: string) {
+  if (element && element.textContent !== text) element.textContent = text;
+}
 
 const ignoreFinished = () => {};
 const SLOPE_PROBE = 0.1;
@@ -28,7 +33,9 @@ type Props = {
   onClips: (next: ClipState) => void;
   phase: Phase;
   onPhase: (phase: Phase) => void;
-  hud: RefObject<HTMLParagraphElement | null>;
+  hud: RefObject<HTMLSpanElement | null>;
+  score: RefObject<HTMLParagraphElement | null>;
+  restarts: number;
   charge: RefObject<HTMLElement | null>;
   step: Stepper | null;
   blobShadow: boolean;
@@ -42,6 +49,8 @@ export function GameScene({
   phase,
   onPhase,
   hud,
+  score,
+  restarts,
   charge,
   step,
   blobShadow,
@@ -62,7 +71,13 @@ export function GameScene({
     });
   }, []);
 
+  const handledRestarts = useRef(restarts);
+
   useFrame(({ camera }, delta) => {
+    if (handledRestarts.current !== restarts) {
+      handledRestarts.current = restarts;
+      loop.current = startLoop(restartGame());
+    }
     const next = stepLoop(loop.current, delta, step, input);
     loop.current = next.state;
     const state = next.state;
@@ -89,7 +104,8 @@ export function GameScene({
     const clip = clipFor(run);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
-    if (hud.current) hud.current.textContent = hudText(run.time, groundSpeed(ride.velocity));
+    showText(hud.current, speedText(groundSpeed(ride.velocity)));
+    showText(score.current, scoreText(scoreTotal(state.current.score)));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
   });
 
