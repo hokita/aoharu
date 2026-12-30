@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  FOG_FAR,
   KICKER,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
@@ -15,9 +16,14 @@ const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
 );
 
 describe('segmentWindow', () => {
-  it('keeps one segment behind the rider and enough ahead to reach the fog', () => {
-    expect(segmentWindow(0)).toEqual({ first: -1, last: 4 });
-    expect(segmentWindow(SEGMENT_LENGTH * 2.5)).toEqual({ first: 1, last: 6 });
+  it('reaches past the fog whichever way the rider faces', () => {
+    expect(segmentWindow(0)).toEqual({ first: -3, last: 3 });
+    expect(segmentWindow(SEGMENT_LENGTH * 2.5)).toEqual({ first: -1, last: 5 });
+    for (const z of [0, 39.9, 100]) {
+      const { first, last } = segmentWindow(z);
+      expect(z - first * SEGMENT_LENGTH).toBeGreaterThanOrEqual(FOG_FAR);
+      expect((last + 1) * SEGMENT_LENGTH - z).toBeGreaterThanOrEqual(FOG_FAR);
+    }
   });
 });
 

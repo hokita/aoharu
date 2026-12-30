@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { Suspense, useRef, useState } from 'react';
 
 import { startClips } from '../core/clips.ts';
+import { FOG_FAR } from '../core/course.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
 import type { Phase } from '../core/run.ts';
 import { type FrameSample, FrameStats } from './FrameStats.tsx';
@@ -49,7 +50,7 @@ export function GamePage() {
           aria-label="スノーボード"
         >
           <color attach="background" args={[SKY]} />
-          <fog attach="fog" args={[SKY, 30, 120]} />
+          <fog attach="fog" args={[SKY, 30, FOG_FAR]} />
           <hemisphereLight args={['#f4f8ff', '#9fb6ca', 1.6]} />
           <directionalLight position={[6, 10, -4]} intensity={2.4} />
           <Suspense fallback={null}>

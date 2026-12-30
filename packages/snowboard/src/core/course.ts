@@ -1,10 +1,11 @@
 export const SEGMENT_LENGTH = 40;
 export const PISTE_HALF_WIDTH = 12;
 export const POLE_SPACING = 10;
+export const FOG_FAR = 120;
 export const KICKER = { length: 6, width: 5, height: 1.2 };
 
-const SEGMENTS_BEHIND = 1;
-const SEGMENTS_AHEAD = 4;
+const SEGMENTS_BEHIND = 3;
+const SEGMENTS_AHEAD = 3;
 const PINES_PER_SIDE = 16;
 const PINE_MARGIN = 3;
 const FOREST_DEPTH = 24;
