@@ -55,12 +55,12 @@ describe('GAMES', () => {
     expect(GAMES.find((game) => game.gameKey === 'life')?.icon).toBe('die');
   });
 
-  it('lists 青鳥, 人生ゲーム, スノーボード and its character check, never the removed 白銀 scene even in debug', () => {
+  it('lists 青鳥, 人生ゲーム, スノーボード and its debug run, never the removed 白銀 scene even in debug', () => {
     expect(GAMES.map((game) => game.gameKey)).toEqual([
       'bird',
       'life',
       'snowboard',
-      'snowboard-viewer',
+      'snowboard-debug',
     ]);
     expect(visibleGames(GAMES, true).map((game) => game.target)).not.toContainEqual({
       scene: 'Snow',
@@ -75,19 +75,24 @@ describe('GAMES', () => {
     });
   });
 
-  it('opens the snowboard character viewer from キャラクター確認', () => {
-    expect(GAMES.find((game) => game.gameKey === 'snowboard-viewer')).toMatchObject({
-      title: 'キャラクター確認',
-      target: { href: '/snowboard/?debug=viewer' },
+  it('opens the snowboard game with its stats overlay from スノボ（デバッグ）', () => {
+    expect(GAMES.find((game) => game.gameKey === 'snowboard-debug')).toMatchObject({
+      title: 'スノボ（デバッグ）',
+      tagline: '性能表示つきで遊ぶ',
+      target: { href: '/snowboard/?debug=stats' },
       icon: 'snowboard',
     });
   });
 
-  it('shows キャラクター確認 only once the debug flag is on', () => {
-    expect(visibleGames(GAMES, false).map((game) => game.gameKey)).not.toContain(
-      'snowboard-viewer',
-    );
-    expect(visibleGames(GAMES, true).map((game) => game.gameKey)).toContain('snowboard-viewer');
+  it('no longer lists the character viewer on the menu', () => {
+    expect(GAMES.map((game) => game.target)).not.toContainEqual({
+      href: '/snowboard/?debug=viewer',
+    });
+  });
+
+  it('shows スノボ（デバッグ） only once the debug flag is on', () => {
+    expect(visibleGames(GAMES, false).map((game) => game.gameKey)).not.toContain('snowboard-debug');
+    expect(visibleGames(GAMES, true).map((game) => game.gameKey)).toContain('snowboard-debug');
   });
 
   it('shows スノーボード only once the debug flag is on', () => {
