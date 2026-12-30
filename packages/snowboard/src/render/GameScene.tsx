@@ -4,7 +4,7 @@ import type { Group } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { startGame } from '../core/game.ts';
-import { type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
+import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed } from '../core/ride.ts';
@@ -13,12 +13,11 @@ import { clipFor, type Phase } from '../core/run.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
 import { Course } from './Course.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
-import type { InputSource } from './useInputFrame.ts';
 
 const ignoreFinished = () => {};
 
 type Props = {
-  input: InputSource;
+  input: LoopInput;
   clips: ClipState;
   onClips: (next: ClipState) => void;
   phase: Phase;

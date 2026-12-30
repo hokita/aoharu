@@ -5,12 +5,15 @@ import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
 import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
+import { replayInput } from '../core/replay.ts';
 import type { Phase } from '../core/run.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
+import { replaySeconds } from '../debug/flags.ts';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
+import { ReplayDriver } from './ReplayDriver.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 
@@ -54,11 +57,22 @@ function QualityWatch({
 export function GamePage() {
   const hud = useRef<HTMLParagraphElement>(null);
   const input = useInputFrame();
+  const [replay] = useState(() => replaySeconds(window.location.search));
+  const [replayDriven] = useState(replayInput);
+  const [replayDone, setReplayDone] = useState(false);
+  const finishReplay = useCallback(() => setReplayDone(true), []);
   const [tier, setTier] = useState<Tier>(() => initialTier({ coarsePointer: coarsePointer() }));
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(startClips);
   const [phase, setPhase] = useState<Phase>('ready');
-  const scene = { input, clips, onClips: setClips, phase, onPhase: setPhase, hud };
+  const scene = {
+    input: replay === null ? input : replayDriven,
+    clips,
+    onClips: setClips,
+    phase,
+    onPhase: setPhase,
+    hud,
+  };
   const settings = TIERS[tier];
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
@@ -67,8 +81,12 @@ export function GamePage() {
 
   return (
     <LoadFailed>
-      <div className="stage">
+      <div
+        className="stage"
+        data-replay={replay === null ? undefined : replayDone ? 'done' : 'running'}
+      >
         <Canvas
+          frameloop={replay === null ? 'always' : 'never'}
           shadows
           dpr={[1, settings.pixelRatio]}
           camera={{ fov: FOV_DEGREES, near: 0.1, far: 200 }}
@@ -83,7 +101,11 @@ export function GamePage() {
               <PhysicsGame {...scene} onReady={markReady} clock={clock} />
             </Suspense>
           </Suspense>
-          <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
+          {replay === null ? (
+            <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
+          ) : (
+            <ReplayDriver seconds={replay} ready={physicsReadyAt !== null} onDone={finishReplay} />
+          )}
           <FrameStats onSample={setSample} clock={clock} />
         </Canvas>
         <p className="hud" ref={hud} aria-live="off" />

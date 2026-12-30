@@ -22,3 +22,16 @@ describe('advance', () => {
     expect(tick.carry).toBeLessThan(STEP_SECONDS);
   });
 });
+
+describe('advance with frame deltas that carry rounding error', () => {
+  it('takes one step for every 1/60 s frame, over a minute of frames', () => {
+    let carry = 0;
+    let steps = 0;
+    for (let frame = 1; frame <= 3600; frame++) {
+      const tick = advance(carry, frame * STEP_SECONDS - (frame - 1) * STEP_SECONDS);
+      carry = tick.carry;
+      steps += tick.steps;
+      expect(steps).toBe(frame);
+    }
+  });
+});

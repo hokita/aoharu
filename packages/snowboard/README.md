@@ -2,7 +2,7 @@
 
 The 3D snowboard game: React 19 + Vite 8, three.js, React Three Fiber and Drei. It is built into `dist/snowboard/` by the root `pnpm run build` and served at `/snowboard/`. Its dependencies stay out of the Phaser app (青鳥, 人生ゲーム).
 
-The rider is a Meshy model generated from the design sheet, fixed and trimmed in Blender, loaded as a GLB in the game and in the viewer at `/snowboard/?debug=viewer`. Characters and props are model assets, never built from primitives in code.
+The rider is a Meshy model generated from the design sheet, fixed and trimmed in Blender, loaded as a GLB in the game and in the viewer at `/snowboard/?debug=viewer`. Characters and props are model assets, never built from primitives in code. `/snowboard/?debug=replay&t=6.6` rides the course straight from the start for 6.6 s of game time on a fixed 60 Hz clock and then holds that frame, the same frame on every run, so screenshots can be compared with the target image; the stage carries `data-replay="done"` once it holds.
 
 ## Commands
 
