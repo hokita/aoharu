@@ -30,7 +30,7 @@ describe('TIERS', () => {
       expect(worse.pixelRatio).toBeLessThan(better.pixelRatio);
       expect(worse.shadowMapSize).toBeLessThanOrEqual(better.shadowMapSize);
     }
-    expect(TIERS.low.outline).toBe(false);
+    expect(Object.keys(TIERS.low)).toEqual(['pixelRatio', 'shadowMapSize']);
   });
 });
 

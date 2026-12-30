@@ -7,7 +7,6 @@ import { cameraDistance } from '../core/framing.ts';
 import { autoRotates, type FocusPart, focusChoices, ORBIT } from '../core/inspect.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
 import type { FrameSample } from '../core/stepClock.ts';
-import { riderSource } from '../debug/flags.ts';
 import { ClipBar } from './ClipBar.tsx';
 import { Focus, type FocusRequest } from './Focus.tsx';
 import { FocusBar } from './FocusBar.tsx';
@@ -15,7 +14,6 @@ import { FrameStats } from './FrameStats.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
 import { Loading, Stats } from './Overlay.tsx';
-import { Rider } from './Rider.tsx';
 import { SLOPE_RADIANS, Slope } from './Slope.tsx';
 
 const SKY = '#bcd6ea';
@@ -39,7 +37,6 @@ export function ViewerPage() {
   const [touched, setTouched] = useState(false);
   const [sheet, setSheet] = useState(false);
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
-  const meshy = riderSource(window.location.search) === 'meshy';
   const [focus, setFocus] = useState<FocusRequest>({ part: 'body', asked: 0 });
   const home = useMemo(() => {
     const [x, y, z] = startingCamera();
@@ -94,11 +91,7 @@ export function ViewerPage() {
             />
             <Suspense fallback={null}>
               <group rotation-x={SLOPE_RADIANS}>
-                {meshy ? (
-                  <MeshyRider state={clips} onFinished={finished} />
-                ) : (
-                  <Rider outline={settings.outline} />
-                )}
+                <MeshyRider state={clips} onFinished={finished} />
               </group>
               <Focus request={focus} controls={controls} home={home} onReady={markReady} />
             </Suspense>
@@ -118,9 +111,9 @@ export function ViewerPage() {
             <FrameStats onSample={setSample} />
           </Canvas>
           <Stats sample={sample} tier={tier} />
-          {meshy && <ClipBar active={clips.clip} onPick={pick} />}
+          <ClipBar active={clips.clip} onPick={pick} />
           <FocusBar
-            parts={focusChoices({ meshy, ready })}
+            parts={focusChoices({ ready })}
             active={focus.part}
             onFocus={focusOn}
             sheet={sheet}

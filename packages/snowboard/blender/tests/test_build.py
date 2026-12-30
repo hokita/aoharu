@@ -18,8 +18,8 @@ from meshy_rider.build import (
 from meshy_rider.fixture import export_head
 from meshy_rider.mesh import triangle_count
 from meshy_rider.feet import foot_spread
-from rider.export import export_glb
-from rider.model import reset_scene
+from common.export import export_glb
+from common.scene import reset_scene
 from test_clips import PIN_TOLERANCE, fixture_files, glb_json
 
 

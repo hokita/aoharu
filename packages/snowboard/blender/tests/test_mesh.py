@@ -4,7 +4,7 @@ import bmesh
 import bpy
 
 from meshy_rider.mesh import TEXTURE_LIMIT, decimate, shrink_textures, triangle_count
-from rider.model import reset_scene
+from common.scene import reset_scene
 
 
 def dense_sphere():

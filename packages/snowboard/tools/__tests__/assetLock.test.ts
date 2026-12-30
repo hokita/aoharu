@@ -25,13 +25,13 @@ describe('lockProblems', () => {
 
   it('asks for a rebuild when the scripts changed', () => {
     expect(lockProblems(lock, { scripts: 'def', glb })).toEqual([
-      'blender/scripts changed since the GLB was built: run pnpm assets:build',
+      'blender/scripts changed since the GLB was built: run pnpm meshy:build',
     ]);
   });
 
   it('refuses a GLB that is not the one the lock records', () => {
     expect(lockProblems(lock, { scripts: 'abc', glb: Buffer.from('edited') })).toEqual([
-      'the GLB is not the one assets:build wrote: run pnpm assets:build',
+      'the GLB is not the one meshy:build wrote: run pnpm meshy:build',
     ]);
   });
 });

@@ -17,10 +17,10 @@ export function treeHash(files: SourceFile[]): string {
 
 export function lockProblems(lock: AssetLock, actual: { scripts: string; glb: Buffer }): string[] {
   if (lock.scripts !== actual.scripts) {
-    return ['blender/scripts changed since the GLB was built: run pnpm assets:build'];
+    return ['blender/scripts changed since the GLB was built: run pnpm meshy:build'];
   }
   if (lock.glb !== sha256(actual.glb)) {
-    return ['the GLB is not the one assets:build wrote: run pnpm assets:build'];
+    return ['the GLB is not the one meshy:build wrote: run pnpm meshy:build'];
   }
   return [];
 }

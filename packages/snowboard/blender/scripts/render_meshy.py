@@ -7,7 +7,7 @@ import bpy
 
 from meshy_rider.clips import import_glb
 from meshy_rider.render import compare_with_sheet, render_clip, render_rest_views
-from rider.pinned import require_pinned_blender
+from common.pinned import require_pinned_blender
 
 CLIP_RESOLUTION = (480, 640)
 

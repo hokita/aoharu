@@ -6,9 +6,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bpy
 
 from meshy_rider.build import build_board, build_rider
-from rider.export import export_glb
-from rider.model import reset_scene
-from rider.pinned import require_pinned_blender
+from common.export import export_glb
+from common.scene import reset_scene
+from common.pinned import require_pinned_blender
 
 require_pinned_blender()
 raw, out = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:2])

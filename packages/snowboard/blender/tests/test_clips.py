@@ -10,7 +10,7 @@ import bpy
 from meshy_rider.clips import merge_clips
 from meshy_rider.feet import foot_spread, pin_feet
 from meshy_rider.fixture import build_rig, export, key_clip
-from rider.model import reset_scene
+from common.scene import reset_scene
 
 DRIFT = 0.5
 PIN_TOLERANCE = 0.02

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clipForKey, debugView, riderSource } from '../flags.ts';
+import { clipForKey, debugView } from '../flags.ts';
 
 describe('debugView', () => {
   it('opens the character viewer with ?debug=viewer', () => {
@@ -11,16 +11,6 @@ describe('debugView', () => {
     expect(debugView('')).toBeNull();
     expect(debugView('?debug=true')).toBeNull();
     expect(debugView('?viewer')).toBeNull();
-  });
-});
-
-describe('riderSource', () => {
-  it('shows the Meshy rider by default', () => {
-    expect(riderSource('?debug=viewer')).toBe('meshy');
-  });
-
-  it('keeps the scripted rider as a fallback behind ?rider=scripted', () => {
-    expect(riderSource('?debug=viewer&rider=scripted')).toBe('scripted');
   });
 });
 

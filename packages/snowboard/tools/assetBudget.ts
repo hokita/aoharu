@@ -20,35 +20,21 @@ export type Budget = {
 
 export const RIDER_BUDGET: Budget = {
   maxBytes: 1_500_000,
-  maxTriangles: 20_000,
+  maxTriangles: 24_000,
   maxMaterials: 6,
   maxJoints: 40,
   maxTextureSide: 1024,
-  requiredAnimations: ['stance_idle'],
+  requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
 };
 
-const BUDGETS: Record<string, Budget> = {
-  rider: RIDER_BUDGET,
-  'meshy-rider': {
-    ...RIDER_BUDGET,
-    maxTriangles: 24_000,
-    requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
-  },
-  board: {
-    maxBytes: 300_000,
-    maxTriangles: 4000,
-    maxMaterials: 1,
-    maxJoints: 0,
-    maxTextureSide: 1024,
-    requiredAnimations: [],
-  },
+export const BOARD_BUDGET: Budget = {
+  maxBytes: 300_000,
+  maxTriangles: 4000,
+  maxMaterials: 1,
+  maxJoints: 0,
+  maxTextureSide: 1024,
+  requiredAnimations: [],
 };
-
-export function budgetFor(name: string): Budget {
-  const budget = BUDGETS[name];
-  if (!budget) throw new Error(`budget must be one of ${Object.keys(BUDGETS).join(', ')}`);
-  return budget;
-}
 
 export function budgetProblems(stats: AssetStats, budget: Budget): string[] {
   const problems: string[] = [];

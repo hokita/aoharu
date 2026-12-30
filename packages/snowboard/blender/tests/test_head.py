@@ -13,7 +13,7 @@ from meshy_rider.head import (
     remove_helmet,
 )
 from meshy_rider.fixture import export_head
-from rider.model import reset_scene
+from common.scene import reset_scene
 
 BLUE = (0.3, 0.45, 0.7, 1.0)
 SKIN = (0.75, 0.65, 0.6, 1.0)

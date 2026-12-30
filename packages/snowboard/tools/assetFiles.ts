@@ -10,7 +10,8 @@ import type { SourceFile } from './assetLock.ts';
 
 export const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 export const BLENDER_DIR = join(PACKAGE_DIR, 'blender');
-export const RIDER_GLB = join(PACKAGE_DIR, 'public/models/rider.glb');
+export const RIDER_GLB = join(PACKAGE_DIR, 'public/models/meshy/rider.glb');
+export const BOARD_GLB = join(PACKAGE_DIR, 'public/models/meshy/board.glb');
 export const LOCK_FILE = join(BLENDER_DIR, 'assets.lock.json');
 export const MESHY_DIR = join(BLENDER_DIR, 'meshy');
 export const MESHY_MANIFEST = join(MESHY_DIR, 'manifest.json');

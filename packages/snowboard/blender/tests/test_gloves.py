@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 
 from meshy_rider.gloves import paint_gloves
-from rider.model import reset_scene
+from common.scene import reset_scene
 
 SKIN = (0.9, 0.7, 0.6, 1.0)
 GLOVE = (0.1, 0.1, 0.11, 1.0)

@@ -4,7 +4,7 @@ import bpy
 
 from meshy_rider.drift import remove_drift
 from meshy_rider.fixture import build_rig, key_clip, key_drift
-from rider.model import reset_scene
+from common.scene import reset_scene
 
 DISTANCE = 2.0
 

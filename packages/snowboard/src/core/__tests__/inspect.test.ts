@@ -88,9 +88,8 @@ describe('autoRotates', () => {
 
 describe('focusChoices', () => {
   it('offers close-ups only once the Meshy rider, whose bones they aim at, has loaded', () => {
-    expect(focusChoices({ meshy: true, ready: true })).toEqual(FOCUS_PARTS);
-    expect(focusChoices({ meshy: true, ready: false })).toEqual([]);
-    expect(focusChoices({ meshy: false, ready: true })).toEqual([]);
+    expect(focusChoices({ ready: true })).toEqual(FOCUS_PARTS);
+    expect(focusChoices({ ready: false })).toEqual([]);
   });
 });
 

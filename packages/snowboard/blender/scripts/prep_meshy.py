@@ -3,7 +3,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from rider.pinned import require_pinned_blender
+from common.pinned import require_pinned_blender
 from sheet.images import load_pixels, save_png
 from sheet.prep import crop_view, cutout
 from sheet.views import FACE_SHEET, FACE_VIEWS, SHEET, VIEWS

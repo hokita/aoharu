@@ -12,5 +12,5 @@ export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$models"
 node "$package_dir/tools/optimize.ts" "$out/rider.raw.glb" "$models/rider.glb"
 node "$package_dir/tools/optimize.ts" "$out/board.raw.glb" "$models/board.glb"
-node "$package_dir/tools/checkGlb.ts" meshy-rider "$models/rider.glb"
-node "$package_dir/tools/checkGlb.ts" board "$models/board.glb"
+node "$package_dir/tools/writeLock.ts"
+node "$package_dir/tools/checkAssets.ts"

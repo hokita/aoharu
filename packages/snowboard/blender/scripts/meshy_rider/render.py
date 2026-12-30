@@ -3,7 +3,7 @@ import math
 import bpy
 from mathutils import Vector
 
-from rider.render import STANCE_VIEW, VIEWS, aim, setup_scene, shoot
+from common.render import STANCE_VIEW, VIEWS, aim, setup_scene, shoot
 from sheet.compare import figure, side_by_side
 from sheet.images import load_pixels, save_png
 from sheet.prep import crop_view

@@ -3,13 +3,12 @@ export type Tier = 'low' | 'medium' | 'high';
 export type TierSettings = {
   pixelRatio: number;
   shadowMapSize: number;
-  outline: boolean;
 };
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { pixelRatio: 2, shadowMapSize: 2048, outline: true },
-  medium: { pixelRatio: 1.6, shadowMapSize: 1024, outline: true },
-  low: { pixelRatio: 1.25, shadowMapSize: 512, outline: false },
+  high: { pixelRatio: 2, shadowMapSize: 2048 },
+  medium: { pixelRatio: 1.6, shadowMapSize: 1024 },
+  low: { pixelRatio: 1.25, shadowMapSize: 512 },
 };
 
 const STEP_DOWN: Record<Tier, Tier> = { high: 'medium', medium: 'low', low: 'low' };

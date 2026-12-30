@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AssetStats, budgetFor, budgetProblems, RIDER_BUDGET } from '../assetBudget.ts';
+import { type AssetStats, BOARD_BUDGET, budgetProblems, RIDER_BUDGET } from '../assetBudget.ts';
+
+const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'];
 
 const withinBudget: AssetStats = {
   bytes: 900_000,
   triangles: 18_000,
-  materials: 3,
-  joints: 21,
-  textures: [{ name: 'face', width: 512, height: 512 }],
-  animations: ['stance_idle'],
+  materials: 2,
+  joints: 28,
+  textures: [{ name: 'body', width: 1024, height: 1024 }],
+  animations: CLIPS,
 };
 
 describe('budgetProblems', () => {
@@ -27,42 +29,26 @@ describe('budgetProblems', () => {
     };
     expect(budgetProblems(heavy, RIDER_BUDGET)).toEqual([
       'size 2000000 bytes is over 1500000',
-      'triangles 25000 is over 20000',
+      'triangles 25000 is over 24000',
       'materials 9 is over 6',
       'joints 50 is over 40',
       'texture board is 2048x512, over 1024 on a side',
     ]);
   });
 
-  it('requires the animations the game plays', () => {
-    expect(budgetProblems({ ...withinBudget, animations: [] }, RIDER_BUDGET)).toEqual([
-      'animation stance_idle is missing',
-    ]);
+  it('requires the six clips the game plays', () => {
+    expect(budgetProblems({ ...withinBudget, animations: ['stance'] }, RIDER_BUDGET)).toEqual(
+      CLIPS.slice(1).map((clip) => `animation ${clip} is missing`),
+    );
   });
 });
 
-describe('budgetFor', () => {
-  it('asks the Meshy rider for the six clips', () => {
-    expect(budgetFor('meshy-rider').requiredAnimations).toEqual([
-      'stance',
-      'carve_left',
-      'carve_right',
-      'jump',
-      'landing',
-      'fall',
-    ]);
-    expect(budgetFor('meshy-rider').maxTriangles).toBe(24_000);
-  });
-
+describe('BOARD_BUDGET', () => {
   it('keeps the board small and unrigged', () => {
-    expect(budgetFor('board')).toMatchObject({
+    expect(BOARD_BUDGET).toMatchObject({
       maxTriangles: 4000,
       maxJoints: 0,
       requiredAnimations: [],
     });
-  });
-
-  it('refuses an unknown budget name', () => {
-    expect(() => budgetFor('car')).toThrow('budget must be one of rider, meshy-rider, board');
   });
 });
