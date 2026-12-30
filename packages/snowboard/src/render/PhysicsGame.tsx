@@ -16,22 +16,29 @@ import {
 import { GameScene, type Stepper } from './GameScene.tsx';
 
 type SceneProps = Omit<ComponentProps<typeof GameScene>, 'step'>;
+type Props = SceneProps & { onReady: () => void };
 
 const GRAVITY: [number, number, number] = [SLOPE_GRAVITY.x, SLOPE_GRAVITY.y, SLOPE_GRAVITY.z];
 
-function PhysicsScene(props: SceneProps) {
+function PhysicsScene({ onReady, ...props }: Props) {
   const { world, rapier } = useRapier();
   const sim = useRef<{ course: Course; rider: Rider } | null>(null);
 
   useEffect(() => {
     world.timestep = STEP_SECONDS;
     const course = createCourse(rapier, world);
-    const rider = createRider(rapier, world, startRide().position);
+    const start = startRide().position;
+    const rider = createRider(rapier, world, start);
+    const { first, last } = segmentWindow(start.z);
+    course.show(first, last);
+    applyCommand(rider, { velocity: { x: 0, y: 0, z: 0 }, place: null, hold: true });
+    world.step();
     sim.current = { course, rider };
+    onReady();
     return () => {
       sim.current = null;
     };
-  }, [world, rapier]);
+  }, [world, rapier, onReady]);
 
   const step = useCallback<Stepper>(
     (game, frame, start) => {
@@ -51,7 +58,7 @@ function PhysicsScene(props: SceneProps) {
   return <GameScene {...props} step={step} />;
 }
 
-export default function PhysicsGame(props: SceneProps) {
+export default function PhysicsGame(props: Props) {
   return (
     <Physics paused gravity={GRAVITY} timeStep={STEP_SECONDS}>
       <PhysicsScene {...props} />

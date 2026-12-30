@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { initialTier, lowerTier, TIERS } from '../quality.ts';
+import { initialTier, lowerTier, TIERS, WARM_UP_SECONDS, watchesFrames } from '../quality.ts';
 
 describe('initialTier', () => {
   it('starts phones on medium', () => {
@@ -31,5 +31,17 @@ describe('TIERS', () => {
       expect(worse.shadowMapSize).toBeLessThanOrEqual(better.shadowMapSize);
     }
     expect(TIERS.low.outline).toBe(false);
+  });
+});
+
+describe('watchesFrames', () => {
+  it('ignores frame times until physics is ready, so the WASM compile cannot drop a tier', () => {
+    expect(watchesFrames({ physicsReadyAt: null, now: 60 })).toBe(false);
+  });
+
+  it('waits out a warm-up after physics is ready, then watches', () => {
+    expect(watchesFrames({ physicsReadyAt: 10, now: 10 })).toBe(false);
+    expect(watchesFrames({ physicsReadyAt: 10, now: 10 + WARM_UP_SECONDS - 0.01 })).toBe(false);
+    expect(watchesFrames({ physicsReadyAt: 10, now: 10 + WARM_UP_SECONDS })).toBe(true);
   });
 });

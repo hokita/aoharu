@@ -21,3 +21,15 @@ export function initialTier(device: { coarsePointer: boolean }): Tier {
 export function lowerTier(tier: Tier): Tier {
   return STEP_DOWN[tier];
 }
+
+export const WARM_UP_SECONDS = 3;
+
+export function watchesFrames({
+  physicsReadyAt,
+  now,
+}: {
+  physicsReadyAt: number | null;
+  now: number;
+}): boolean {
+  return physicsReadyAt !== null && now - physicsReadyAt >= WARM_UP_SECONDS;
+}

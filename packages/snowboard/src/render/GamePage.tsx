@@ -1,10 +1,10 @@
 import { PerformanceMonitor } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
-import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
+import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
 import type { Phase } from '../core/run.ts';
 import { type FrameSample, FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
@@ -13,7 +13,8 @@ import { Loading, Stats } from './Overlay.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 
-const PhysicsGame = lazy(() => import('./PhysicsGame.tsx'));
+const physicsChunk = import('./PhysicsGame.tsx');
+const PhysicsGame = lazy(() => physicsChunk);
 
 const SKY = '#bcd6ea';
 const FOV_DEGREES = 55;
@@ -33,6 +34,22 @@ function ReadyHint() {
   );
 }
 
+const seconds = () => performance.now() / 1000;
+
+function QualityWatch({
+  physicsReadyAt,
+  onDecline,
+}: {
+  physicsReadyAt: number | null;
+  onDecline: () => void;
+}) {
+  const [watching, setWatching] = useState(false);
+  useFrame(() => {
+    if (!watching && watchesFrames({ physicsReadyAt, now: seconds() })) setWatching(true);
+  });
+  return watching ? <PerformanceMonitor onDecline={onDecline} /> : null;
+}
+
 export function GamePage() {
   const hud = useRef<HTMLParagraphElement>(null);
   const input = useInputFrame();
@@ -42,6 +59,9 @@ export function GamePage() {
   const [phase, setPhase] = useState<Phase>('ready');
   const scene = { input, clips, onClips: setClips, phase, onPhase: setPhase, hud };
   const settings = TIERS[tier];
+  const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
+  const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
+  const decline = useCallback(() => setTier(lowerTier), []);
 
   return (
     <LoadFailed>
@@ -58,10 +78,10 @@ export function GamePage() {
           <directionalLight position={[6, 10, -4]} intensity={2.4} />
           <Suspense fallback={null}>
             <Suspense fallback={<GameScene {...scene} step={null} />}>
-              <PhysicsGame {...scene} />
+              <PhysicsGame {...scene} onReady={markReady} />
             </Suspense>
           </Suspense>
-          <PerformanceMonitor onDecline={() => setTier(lowerTier)} />
+          <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
           <FrameStats onSample={setSample} />
         </Canvas>
         <p className="hud" ref={hud} aria-live="off" />
