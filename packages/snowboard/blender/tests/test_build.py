@@ -96,7 +96,7 @@ class BuildRiderTest(unittest.TestCase):
         out = raw / 'rider.raw.glb'
         export_glb(out)
         names = sorted(a['name'] for a in glb_json(out)['animations'])
-        self.assertEqual(names, ['grab_indy', 'grab_melon', 'grab_nose', 'grab_tail', 'grind', 'jump', 'ready', 'stance'])
+        self.assertEqual(names, ['grab_indy', 'grab_melon', 'grab_nose', 'grab_tail', 'grind', 'jump', 'press_nose', 'press_tail', 'ready', 'stance'])
 
     def test_the_left_carve_leans_her_hips_over_the_heel_edge(self):
         raw = raw_folder()

@@ -25,6 +25,14 @@ import {
   swallowCrouch,
 } from './input.ts';
 import {
+  butterSpin,
+  type Press,
+  type PressTrick,
+  pressStep,
+  pressTrick,
+  restingPress,
+} from './press.ts';
+import {
   contactEvent,
   groundSpeed,
   PUSH_OFF_SPEED,
@@ -39,6 +47,7 @@ import {
   fadeTrick,
   judgeLanding,
   landedTrick,
+  pressedTrick,
   type Spin,
   settleOnSnow,
   spinInAir,
@@ -63,6 +72,8 @@ export type Game = {
   flip: Flip;
   grind: Grind | null;
   grinded: GrindTrick | null;
+  press: Press;
+  pressed: PressTrick | null;
   trick: Trick | null;
 };
 
@@ -86,6 +97,7 @@ export function startGame(): Game {
       skid: false,
       grab: restingGrabInput(),
       flip: { front: false, back: false },
+      press: { nose: false, tail: false },
     },
     run: startRun(),
     ride: startRide(),
@@ -99,6 +111,8 @@ export function startGame(): Game {
     flip: restingFlip(),
     grind: null,
     grinded: null,
+    press: restingPress(),
+    pressed: null,
     trick: null,
   };
 }
@@ -126,7 +140,25 @@ export function controlStep(
   const starting = start && waiting;
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
   const ride = starting ? { ...game.ride, velocity: startRide().velocity } : game.ride;
-  const spin = flying ? spinInAir(game.spin, read.intent.edge, dt) : settleOnSnow(game.spin, dt);
+  const onSnow = isMoving(run) && !ride.air && !game.grind && !game.respawn;
+  const pressing = onSnow
+    ? pressStep(
+        game.press,
+        read.intent.press,
+        groundSpeed(ride.velocity),
+        true,
+        dt,
+        game.spin.angle,
+      )
+    : { press: game.press, done: null };
+  const buttering = pressing.press.end !== null;
+  const spin = flying
+    ? spinInAir(game.spin, read.intent.edge, dt)
+    : buttering
+      ? butterSpin(game.spin, read.intent.edge, dt)
+      : settleOnSnow(game.spin, dt);
+  const pressDone = pressing.done ? pressTrick(pressing.done, spin.angle) : null;
+  const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;
   const grab = flying ? airGrab(game, flip, read.intent.grab, dt) : game.grab;
   const base = {
@@ -139,6 +171,9 @@ export function controlStep(
     spin,
     grab,
     flip,
+    press: pressing.press,
+    trick: paid ?? game.trick,
+    score: paid ? { ...game.score, chain: game.score.chain + paid.points } : game.score,
   };
   if (game.respawn) {
     const velocity = { x: 0, y: 0, z: PUSH_OFF_SPEED };
@@ -152,6 +187,8 @@ export function controlStep(
         flip: restingFlip(),
         grind: null,
         grinded: null,
+        press: restingPress(),
+        pressed: null,
         ride: { position: game.respawn, velocity, heading: 0, air: false },
       },
       command: { velocity, place: game.respawn, hold: false },
@@ -160,7 +197,8 @@ export function controlStep(
   if (!isMoving(run)) return { game: base, command: { velocity: STILL, place: null, hold: true } };
   if (game.grind) return grindControl(base, game.grind, read.intent, dt);
   const motion = { velocity: ride.velocity, grounded: !ride.air };
-  const board = steer(ride.heading, read.intent, motion, dt);
+  const steering = buttering ? { ...read.intent, edge: 0 } : read.intent;
+  const board = steer(ride.heading, steering, motion, dt);
   return {
     game: {
       ...base,
@@ -188,6 +226,14 @@ function nextFlip(game: Game, event: RunEvent | null, touchdown: boolean, rise: 
   const { x, z } = game.ride.position;
   if (event === 'takeoff') return takeOffFlip(rise, kickerHeight(x, z));
   return touchdown ? restingFlip() : game.flip;
+}
+
+function nextPressed(game: Game, event: RunEvent | null, touchdown: boolean): PressTrick | null {
+  if (event === 'takeoff' && game.press.end !== null) {
+    const nollie = game.jumped && game.press.end === 'nose';
+    return { ...pressTrick({ ...game.press, end: game.press.end }, game.spin.angle), nollie };
+  }
+  return touchdown || event === 'crash' ? null : game.pressed;
 }
 
 export function observeStep(game: Game, observed: Observed, dt: number): Game {
@@ -218,7 +264,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   };
   const trick =
     event === 'clean-landing' && landing && flipLanding
-      ? landedTrick(landing, game.grab, flipLanding, game.grinded)
+      ? landedTrick(landing, game.grab, flipLanding, { grind: game.grinded, press: game.pressed })
       : null;
   const score = scoreStep(game.score, moment, dt);
   return {
@@ -230,6 +276,8 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     grab: nextGrab(game, event, touchdown),
     flip: nextFlip(game, event, touchdown, observed.velocity.y),
     grinded: touchdown || event === 'crash' ? null : game.grinded,
+    press: event === 'takeoff' || event === 'crash' ? restingPress() : game.press,
+    pressed: nextPressed(game, event, touchdown),
     ride: {
       ...game.ride,
       position: observed.position,

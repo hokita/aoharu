@@ -25,6 +25,7 @@ import { Hud } from './Hud.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
+import { ReadyHint } from './ReadyHint.tsx';
 import { ReplayDriver } from './ReplayDriver.tsx';
 import { Sky } from './Sky.tsx';
 import { SunFlare } from './SunFlare.tsx';
@@ -41,23 +42,6 @@ const physicsChunk = import('./PhysicsGame.tsx');
 const PhysicsGame = lazy(() => physicsChunk);
 
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
-
-function ReadyHint() {
-  const touch = coarsePointer();
-  return (
-    <div className="hint">
-      <p>{touch ? 'スティックかJUMPでスタート' : 'スペースでスタート'}</p>
-      <p>
-        {touch
-          ? '左右にドラッグで曲がる・JUMPを押して離すとジャンプ・空中で左右にたおすとスピン'
-          : '← → で曲がる・スペースを押して離すとジャンプ・空中で ← → を押すとスピン'}
-      </p>
-      <p>{touch ? 'グラブは空中でJUMPかBRAKEを長押し' : 'グラブは空中でスペースか ↓ を長押し'}</p>
-      <p>{touch ? 'キッカーでスティックを上下でフリップ' : 'キッカーで ↑ ↓ を押すとフリップ'}</p>
-      <p>{touch ? 'レールの上は左右でバランス' : 'レールの上は ← → でバランス'}</p>
-    </div>
-  );
-}
 
 const seconds = () => performance.now() / 1000;
 
@@ -196,7 +180,7 @@ export function GamePage() {
         />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
-        {phase === 'ready' && !paused && <ReadyHint />}
+        {phase === 'ready' && !paused && <ReadyHint touch={coarsePointer()} />}
         {paused && (
           <PauseMenu
             onResume={resume}

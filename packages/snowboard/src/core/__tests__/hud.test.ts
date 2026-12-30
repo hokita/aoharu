@@ -30,6 +30,7 @@ describe('trickText', () => {
         flip: null,
         flips: 0,
         grind: null,
+        press: null,
         seconds: 1,
       }),
     ).toBe('360 +800');
@@ -42,6 +43,7 @@ describe('trickText', () => {
         flip: null,
         flips: 0,
         grind: null,
+        press: null,
         seconds: 1,
       }),
     ).toBe('スイッチ 180 +300');
@@ -59,6 +61,7 @@ describe('trickText', () => {
       flip: null,
       flips: 0,
       grind: null,
+      press: null,
       seconds: 1,
     };
     expect(trickText({ ...trick, grab: 'indy' })).toBe('インディ 360 +1,050');
@@ -77,6 +80,7 @@ describe('trickText', () => {
         flip: 'back',
         flips: 1,
         grind: null,
+        press: null,
         seconds: 1,
       }),
     ).toBe('バックフリップ インディ +1,350');
@@ -89,6 +93,7 @@ describe('trickText', () => {
         flip: 'front',
         flips: 1,
         grind: null,
+        press: null,
         seconds: 1,
       }),
     ).toBe('フロントフリップ 360 +1,800');
@@ -102,6 +107,7 @@ describe('trickText', () => {
       grab: null,
       flip: null,
       flips: 0,
+      press: null,
       seconds: 1,
     };
     expect(trickText({ ...trick, grind: { kind: 'box', slide: false } })).toBe(
@@ -122,9 +128,37 @@ describe('trickText', () => {
         flip: null,
         flips: 0,
         grind: null,
+        press: null,
         seconds: 1,
       }),
     ).toBe('テール +350');
+  });
+});
+
+describe('press names', () => {
+  const trick = {
+    halfTurns: 0,
+    points: 550,
+    switchStance: false,
+    grab: null,
+    flip: null,
+    flips: 0,
+    grind: null,
+    seconds: 1,
+  };
+
+  it('names a press with its butter turns', () => {
+    expect(trickText({ ...trick, press: { end: 'nose', halfTurns: 2, nollie: false } })).toBe(
+      'ノーズプレス 360 バター +550',
+    );
+    expect(trickText({ ...trick, press: { end: 'tail', halfTurns: 0, nollie: false } })).toBe(
+      'テールプレス +550',
+    );
+  });
+
+  it('names a nollie before the air trick', () => {
+    const nollie = { end: null, halfTurns: 0, nollie: true };
+    expect(trickText({ ...trick, halfTurns: 1, press: nollie })).toBe('ノーリー 180 +550');
   });
 });
 
@@ -132,22 +166,42 @@ describe('trickLine', () => {
   const grab = { kind: 'nose' as const, seconds: 0.3, holding: true, blocked: false };
 
   it('names the grab while she holds it', () => {
-    expect(trickLine(null, grab, restingFlip(), null)).toBe('ノーズ');
+    expect(trickLine(null, { grab: grab, flip: restingFlip(), grind: null, press: null })).toBe(
+      'ノーズ',
+    );
   });
 
   it('names the flip while she turns it, with the grab she holds', () => {
     const flipping = { ...restingFlip(), direction: 'front' as const, angle: 1 };
-    expect(trickLine(null, restingGrab(), flipping, null)).toBe('フロントフリップ');
-    expect(trickLine(null, grab, flipping, null)).toBe('フロントフリップ ノーズ');
+    expect(trickLine(null, { grab: restingGrab(), flip: flipping, grind: null, press: null })).toBe(
+      'フロントフリップ',
+    );
+    expect(trickLine(null, { grab: grab, flip: flipping, grind: null, press: null })).toBe(
+      'フロントフリップ ノーズ',
+    );
   });
 
   it('names the grind while she is on it', () => {
     const grinding = { kind: 'rail' as const, slide: false };
-    expect(trickLine(null, restingGrab(), restingFlip(), grinding)).toBe('レール 50-50');
+    expect(
+      trickLine(null, { grab: restingGrab(), flip: restingFlip(), grind: grinding, press: null }),
+    ).toBe('レール 50-50');
   });
 
   it('shows nothing once the grab is let go before the landing pays it', () => {
-    expect(trickLine(null, { ...grab, holding: false }, restingFlip(), null)).toBe('');
+    expect(
+      trickLine(null, {
+        grab: { ...grab, holding: false },
+        flip: restingFlip(),
+        grind: null,
+        press: null,
+      }),
+    ).toBe('');
+  });
+
+  it('names the press while she holds it on the snow', () => {
+    const live = { grab: restingGrab(), flip: restingFlip(), grind: null };
+    expect(trickLine(null, { ...live, press: 'tail' })).toBe('テールプレス');
   });
 
   it('shows the landed trick over the grab', () => {
@@ -159,8 +213,11 @@ describe('trickLine', () => {
       flip: null,
       flips: 0,
       grind: null,
+      press: null,
       seconds: 1,
     };
-    expect(trickLine(trick, restingGrab(), restingFlip(), null)).toBe('ノーズ +320');
+    expect(
+      trickLine(trick, { grab: restingGrab(), flip: restingFlip(), grind: null, press: null }),
+    ).toBe('ノーズ +320');
   });
 });

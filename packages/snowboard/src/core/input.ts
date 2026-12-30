@@ -1,5 +1,6 @@
 import type { FlipInput } from './flip.ts';
 import type { GrabInput, GrabKind } from './grab.ts';
+import type { PressInput } from './press.ts';
 
 export type Intent = {
   edge: number;
@@ -8,6 +9,7 @@ export type Intent = {
   skid: boolean;
   grab: GrabInput;
   flip: FlipInput;
+  press: PressInput;
 };
 
 export type InputFrame = {
@@ -31,6 +33,7 @@ const RIGHT = ['ArrowRight', 'KeyD'];
 const SKID = ['ArrowDown', 'KeyS'];
 const CROUCH = ['Space'];
 const UP = ['ArrowUp', 'KeyW'];
+const TAIL_PRESS = ['ShiftLeft', 'ShiftRight'];
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const anyHeld = (keys: ReadonlySet<string>, codes: string[]) => codes.some((c) => keys.has(c));
@@ -81,6 +84,14 @@ function flipInput(frame: InputFrame): FlipInput {
   };
 }
 
+function pressInput(frame: InputFrame): PressInput {
+  const lift = frame.lift ?? 0;
+  return {
+    nose: anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD,
+    tail: anyHeld(frame.keys, TAIL_PRESS) || lift < -LIFT_THRESHOLD,
+  };
+}
+
 export function chargeOf(state: InputState): number {
   return clamp(state.crouchSeconds / FULL_CROUCH_SECONDS, 0, 1);
 }
@@ -104,6 +115,7 @@ export function readInput(
       skid: frame.brakeHeld || anyHeld(frame.keys, SKID),
       grab: grabInput(frame),
       flip: flipInput(frame),
+      press: pressInput(frame),
     },
   };
 }

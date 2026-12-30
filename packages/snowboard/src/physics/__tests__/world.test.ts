@@ -17,6 +17,7 @@ import { centreHeading, centreX } from '../../core/terrain.ts';
 import { applyCommand, courseWindow, createCourse, createRider, observe } from '../world.ts';
 
 const STEP = 1 / 60;
+const DEGREES = Math.PI / 180;
 const idle: InputFrame = {
   keys: new Set(),
   stick: null,
@@ -42,13 +43,17 @@ function setup(at: Vec3, heading: number, speed: number) {
   return { world, course, rider, game };
 }
 
-function ride(setupState: ReturnType<typeof setup>, seconds: number) {
+function ride(
+  setupState: ReturnType<typeof setup>,
+  seconds: number,
+  input: (game: Game) => InputFrame = () => idle,
+) {
   const { world, course, rider } = setupState;
   let game = setupState.game;
   const phases = new Set<string>();
   let peak = 0;
   for (let t = 0; t < seconds; t += STEP) {
-    const control = controlStep(game, idle, false, STEP);
+    const control = controlStep(game, input(game), false, STEP);
     applyCommand(rider, control.command);
     world.step();
     game = observeStep(control.game, observe(RAPIER, world, rider, course.obstacles), STEP);
@@ -183,6 +188,23 @@ describe('the rider on the Rapier course', () => {
   });
 
   const box = segmentItems(3).rails[0] ?? { kind: 'box' as const, x: 0, z: 0, yaw: 0 };
+
+  it('presses, butters a 180 on the snow and rides away switch', () => {
+    const z = 30;
+    const start = { x: centreX(z), y: 0, z };
+    const keys = (...codes: string[]): InputFrame => ({ ...idle, keys: new Set(codes) });
+    let turned = false;
+    let paid: Game['trick'] = null;
+    const result = ride(setup(start, centreHeading(z), 8), 2.5, (game) => {
+      paid = paid ?? game.trick;
+      turned = turned || Math.abs(game.spin.angle) > 160 * DEGREES;
+      if (turned) return idle;
+      return game.press.end ? keys('ArrowUp', 'ArrowRight') : keys('ArrowUp');
+    });
+    expect(result.phases).not.toContain('fallen');
+    expect(Math.cos(result.game.spin.angle)).toBeLessThan(-0.95);
+    expect(paid).toMatchObject({ switchStance: true, press: { end: 'nose', halfTurns: 1 } });
+  });
 
   it('grinds a box from an ollie, rides off the end and lands', () => {
     const start = { ...featurePoint(box, 0, -4), y: 0 };

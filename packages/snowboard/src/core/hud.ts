@@ -1,5 +1,6 @@
 import type { Flip, FlipDirection } from './flip.ts';
 import type { AirGrab, GrabKind } from './grab.ts';
+import type { PressEnd } from './press.ts';
 import type { RailKind } from './railShape.ts';
 import type { Trick } from './spin.ts';
 
@@ -28,6 +29,14 @@ const FLIP_NAMES: Record<FlipDirection, string> = {
   back: 'バックフリップ',
 };
 
+const PRESS_NAMES: Record<PressEnd, string> = { nose: 'ノーズプレス', tail: 'テールプレス' };
+
+function pressName(press: NonNullable<Trick['press']>): string | null {
+  if (!press.end) return null;
+  const butter = press.halfTurns > 0 ? ` ${press.halfTurns * DEGREES_PER_HALF_TURN} バター` : '';
+  return `${PRESS_NAMES[press.end]}${butter}`;
+}
+
 const RAIL_NAMES: Record<RailKind, string> = { box: 'ボックス', rail: 'レール' };
 
 type GrindName = { kind: RailKind; slide: boolean };
@@ -40,6 +49,8 @@ export function trickText(trick: Trick | null): string {
   if (!trick) return '';
   const parts = [
     trick.switchStance ? 'スイッチ' : null,
+    trick.press?.nollie ? 'ノーリー' : null,
+    trick.press ? pressName(trick.press) : null,
     trick.grind ? grindName(trick.grind) : null,
     trick.flip ? FLIP_NAMES[trick.flip] : null,
     trick.grab ? GRAB_NAMES[trick.grab] : null,
@@ -49,14 +60,12 @@ export function trickText(trick: Trick | null): string {
   return parts.filter((part) => part !== null).join(' ');
 }
 
-export function trickLine(
-  trick: Trick | null,
-  grab: AirGrab,
-  flip: Flip,
-  grind: GrindName | null,
-): string {
+type Live = { grab: AirGrab; flip: Flip; grind: GrindName | null; press: PressEnd | null };
+
+export function trickLine(trick: Trick | null, { grab, flip, grind, press }: Live): string {
   if (grind) return grindName(grind);
   if (trick) return trickText(trick);
+  if (press) return PRESS_NAMES[press];
   const parts = [
     flip.direction ? FLIP_NAMES[flip.direction] : null,
     grab.kind && grab.holding ? GRAB_NAMES[grab.kind] : null,

@@ -1,7 +1,9 @@
 import { type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
 import { type AirGrab, type GrabKind, grabPoints } from './grab.ts';
 import { type GrindTrick, grindPoints } from './grind.ts';
+import { PRESS, type PressEnd, type PressTrick, pressPoints } from './press.ts';
 import type { RailKind } from './railShape.ts';
+import { trickPoints } from './spinPoints.ts';
 
 const DEGREES = Math.PI / 180;
 const HALF_TURN = Math.PI;
@@ -13,8 +15,6 @@ export const SPIN = {
   settleSeconds: 0.12,
   armBelow: 0.2,
   landTolerance: 40 * DEGREES,
-  pointsPerHalfTurn: 300,
-  bonusPerHalfTurnSquared: 100,
 };
 
 export type Spin = { angle: number; rate: number; armed: boolean; takeoff: number };
@@ -57,12 +57,6 @@ export function settleOnSnow(spin: Spin, dt: number): Spin {
   return { ...spin, rate: 0, angle: angle + (stance - angle) * ease(SPIN.settleSeconds, dt) };
 }
 
-export function trickPoints(halfTurns: number): number {
-  return (
-    SPIN.pointsPerHalfTurn * halfTurns + SPIN.bonusPerHalfTurnSquared * halfTurns * (halfTurns - 1)
-  );
-}
-
 const TRICK_SECONDS = 1.6;
 
 export type Trick = Omit<Landing, 'clean'> & {
@@ -70,20 +64,52 @@ export type Trick = Omit<Landing, 'clean'> & {
   flip: FlipDirection | null;
   flips: number;
   grind: { kind: RailKind; slide: boolean } | null;
+  press: { end: PressEnd | null; halfTurns: number; nollie: boolean } | null;
   points: number;
   seconds: number;
 };
+
+export type Carried = { grind: GrindTrick | null; press: PressTrick | null };
+
+function pressName(press: PressTrick | null): Trick['press'] {
+  if (!press) return null;
+  const held = press.seconds >= PRESS.minSeconds;
+  if (!held && !press.nollie) return null;
+  return {
+    end: held ? press.end : null,
+    halfTurns: held ? press.halfTurns : 0,
+    nollie: press.nollie,
+  };
+}
+
+export function pressedTrick(press: PressTrick, switchStance: boolean): Trick | null {
+  const points = pressPoints(press);
+  if (points === 0) return null;
+  return {
+    halfTurns: 0,
+    switchStance,
+    grab: null,
+    flip: null,
+    flips: 0,
+    grind: null,
+    press: pressName(press),
+    points,
+    seconds: TRICK_SECONDS,
+  };
+}
 
 export function landedTrick(
   landing: Landing,
   airGrab: AirGrab,
   flip: FlipLanding,
-  grinded: GrindTrick | null,
+  carried: Carried,
 ): Trick | null {
   const { clean, halfTurns, switchStance } = landing;
+  const grinded = carried.grind;
   const grabbed = grabPoints(airGrab);
   const flipped = flipPoints(flip);
-  const ground = grinded ? grindPoints(grinded) : 0;
+  const ground =
+    (grinded ? grindPoints(grinded) : 0) + (carried.press ? pressPoints(carried.press) : 0);
   if (!clean || (halfTurns === 0 && grabbed === 0 && flipped === 0 && ground === 0)) return null;
   return {
     halfTurns,
@@ -92,6 +118,7 @@ export function landedTrick(
     flip: flipped > 0 ? flip.direction : null,
     flips: flipped > 0 ? flip.turns : 0,
     grind: grinded ? { kind: grinded.kind, slide: grinded.slide } : null,
+    press: pressName(carried.press),
     points: trickPoints(halfTurns) + grabbed + flipped + ground,
     seconds: TRICK_SECONDS,
   };

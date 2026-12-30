@@ -16,6 +16,8 @@ const LABELS: Record<ClipName, string> = {
   grab_nose: 'ノーズ',
   grab_tail: 'テール',
   grind: 'グラインド',
+  press_nose: 'ノーズプレス',
+  press_tail: 'テールプレス',
 };
 
 type Props = { active: ClipName; onPick: (clip: ClipName) => void };

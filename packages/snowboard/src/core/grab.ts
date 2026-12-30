@@ -1,4 +1,5 @@
 import type { ClipName } from './clips.ts';
+import type { PressEnd } from './press.ts';
 import { clipFor, type Run } from './run.ts';
 
 export type GrabKind = 'indy' | 'melon' | 'nose' | 'tail';
@@ -66,6 +67,9 @@ export function grabClip(grab: AirGrab): ClipName | null {
   return grab.kind && grab.holding ? CLIP[grab.kind] : null;
 }
 
-export function riderClip(run: Run, grab: AirGrab): ClipName {
+const PRESS_CLIPS: Record<PressEnd, ClipName> = { nose: 'press_nose', tail: 'press_tail' };
+
+export function riderClip(run: Run, grab: AirGrab, press: PressEnd | null): ClipName {
+  if (run.phase === 'riding' && press) return PRESS_CLIPS[press];
   return (run.phase === 'air' && grabClip(grab)) || clipFor(run);
 }

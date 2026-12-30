@@ -8,6 +8,7 @@ from .drift import remove_drift
 from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_feet, steady_range
 from .grab import GRABS, grab_clip
 from .grind import grind_clip
+from .press import PRESSES, press_clip
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
@@ -47,6 +48,8 @@ def build_rider(raw):
     for name, grab in GRABS.items():
         grab_clip(rig, bpy.data.actions[JUMP], name, grab, width)
     grind_clip(rig, bpy.data.actions[STANCE], width)
+    for name, lean in PRESSES.items():
+        press_clip(rig, bpy.data.actions[STANCE], name, lean, width)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     swap_body(rig, body, raw / 'character.mesh.glb')

@@ -110,3 +110,17 @@ export function slideTurn(current: number, grindTurn: number | null, dt: number)
   if (grindTurn !== null) return grindTurn;
   return current * Math.exp(-dt / SLIDE_TURN_SECONDS);
 }
+
+export const PRESS_PITCH = 8 * (Math.PI / 180);
+const PRESS_EASE_SECONDS = 0.08;
+const BOARD_HALF_LENGTH = 0.775;
+
+export function easePress(current: number, end: 'nose' | 'tail' | null, dt: number): number {
+  const target = end === 'nose' ? -PRESS_PITCH : end === 'tail' ? PRESS_PITCH : 0;
+  return current + (target - current) * (1 - Math.exp(-dt / PRESS_EASE_SECONDS));
+}
+
+export function pressPivot(pitch: number): number {
+  if (pitch === 0) return 0;
+  return pitch < 0 ? BOARD_HALF_LENGTH : -BOARD_HALF_LENGTH;
+}

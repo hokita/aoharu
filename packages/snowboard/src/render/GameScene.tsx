@@ -20,7 +20,9 @@ import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { SprayStyle } from '../core/spray.ts';
 import type { TrackInput } from '../core/track.ts';
 import {
+  easePress,
   grindLean,
+  pressPivot,
   riderLocal,
   riderYaw,
   shownFlip,
@@ -88,6 +90,9 @@ export function GameScene({
   const flipPivot = useRef<Group>(null);
   const body = useRef<Group>(null);
   const turn = useRef(0);
+  const press = useRef<Group>(null);
+  const pressTilt = useRef<Group>(null);
+  const pitch = useRef(0);
   const blob = useRef<Mesh>(null);
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
@@ -143,6 +148,11 @@ export function GameScene({
     rider.current?.rotation.set(0, shown.heading, 0);
     flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
     body.current?.rotation.set(0, riderYaw(spin), 0);
+    pitch.current = easePress(pitch.current, state.current.press.end, delta);
+    const pivot = pressPivot(pitch.current);
+    press.current?.position.set(pivot, 0, 0);
+    press.current?.rotation.set(0, 0, pitch.current);
+    pressTilt.current?.position.set(-pivot, 0, 0);
     const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
     blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
     blob.current?.rotation.set(-Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE), 0, facing);
@@ -165,7 +175,7 @@ export function GameScene({
     feed.skid = state.current.intent.skid;
     feed.segment = state.current.respawns;
     if (run.phase === 'landed' && phase !== 'landed') feed.landing = state.current.landingImpact;
-    const clip = riderClip(run, state.current.grab);
+    const clip = riderClip(run, state.current.grab, state.current.press.end);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
     speed.current = groundSpeed(ride.velocity);
@@ -174,7 +184,12 @@ export function GameScene({
     const grindName = grinding ? { kind: grinding.rail.kind, slide: grinding.slide } : null;
     showText(
       trick.current,
-      trickLine(state.current.trick, state.current.grab, state.current.flip, grindName),
+      trickLine(state.current.trick, {
+        grab: state.current.grab,
+        flip: state.current.flip,
+        grind: grindName,
+        press: state.current.press.end,
+      }),
     );
     balance.current?.style.setProperty('--balance', (grinding?.balance ?? 0).toFixed(3));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
@@ -185,16 +200,20 @@ export function GameScene({
       <group ref={rider}>
         <group ref={flipPivot} position-y={FLIP_PIVOT_HEIGHT}>
           <group ref={body} position-y={-FLIP_PIVOT_HEIGHT}>
-            <MeshyRider
-              state={clips}
-              onFinished={ignoreFinished}
-              lean={poseLean}
-              carve={poseCarve}
-              riding={riding}
-              jumpScale={jumpScale}
-              spinRate={spinRate}
-              landingImpact={landingImpact}
-            />
+            <group ref={press}>
+              <group ref={pressTilt}>
+                <MeshyRider
+                  state={clips}
+                  onFinished={ignoreFinished}
+                  lean={poseLean}
+                  carve={poseCarve}
+                  riding={riding}
+                  jumpScale={jumpScale}
+                  spinRate={spinRate}
+                  landingImpact={landingImpact}
+                />
+              </group>
+            </group>
           </group>
         </group>
       </group>

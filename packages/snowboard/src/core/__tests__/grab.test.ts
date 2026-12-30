@@ -103,11 +103,17 @@ describe('riderClip', () => {
   const run = (phase: Phase): Run => ({ phase, phaseSeconds: 0, time: 0 });
 
   it('shows a held grab in the air', () => {
-    expect(riderClip(run('air'), holdFor(0.2, 'tail'))).toBe('grab_tail');
+    expect(riderClip(run('air'), holdFor(0.2, 'tail'), null)).toBe('grab_tail');
+  });
+
+  it('shows the press clip while she presses on the snow', () => {
+    expect(riderClip(run('riding'), restingGrab(), 'nose')).toBe('press_nose');
+    expect(riderClip(run('riding'), restingGrab(), 'tail')).toBe('press_tail');
+    expect(riderClip(run('landed'), restingGrab(), 'tail')).toBe('landing');
   });
 
   it('shows the phase clip otherwise', () => {
-    expect(riderClip(run('air'), restingGrab())).toBe('jump');
-    expect(riderClip(run('landed'), holdFor(0.2, 'tail'))).toBe('landing');
+    expect(riderClip(run('air'), restingGrab(), null)).toBe('jump');
+    expect(riderClip(run('landed'), holdFor(0.2, 'tail'), null)).toBe('landing');
   });
 });

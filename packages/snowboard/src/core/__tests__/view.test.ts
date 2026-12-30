@@ -6,8 +6,11 @@ import {
   blendRide,
   CHASE_UP,
   chaseCamera,
+  easePress,
   GRIND_LEAN,
   grindLean,
+  PRESS_PITCH,
+  pressPivot,
   riderLocal,
   riderYaw,
   ridingOf,
@@ -179,5 +182,23 @@ describe('slideTurn', () => {
     const after = slideTurn(1.5, null, 0.3);
     expect(after).toBeGreaterThan(0);
     expect(after).toBeLessThan(0.2);
+  });
+});
+
+describe('press pose', () => {
+  it('eases the board down onto the pressed end and back to flat', () => {
+    let pitch = 0;
+    for (let i = 0; i < 60; i++) pitch = easePress(pitch, 'nose', 1 / 60);
+    expect(pitch).toBeCloseTo(-PRESS_PITCH, 3);
+    for (let i = 0; i < 60; i++) pitch = easePress(pitch, null, 1 / 60);
+    expect(pitch).toBeCloseTo(0, 3);
+    for (let i = 0; i < 60; i++) pitch = easePress(pitch, 'tail', 1 / 60);
+    expect(pitch).toBeCloseTo(PRESS_PITCH, 3);
+  });
+
+  it('pivots on the nose when tipped forward and on the tail when tipped back', () => {
+    expect(pressPivot(-PRESS_PITCH)).toBeGreaterThan(0.7);
+    expect(pressPivot(PRESS_PITCH)).toBeLessThan(-0.7);
+    expect(pressPivot(0)).toBe(0);
   });
 });

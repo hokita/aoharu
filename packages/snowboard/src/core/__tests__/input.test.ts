@@ -178,6 +178,24 @@ describe('flip input', () => {
   });
 });
 
+describe('press input', () => {
+  const pressOf = (over: Partial<InputFrame>) =>
+    readInput(restingInput(), frame(over), STEP).intent.press;
+
+  it('reads up as a nose press and either Shift as a tail press, leaving down to the brake', () => {
+    expect(pressOf({ keys: new Set(['ArrowUp']) })).toEqual({ nose: true, tail: false });
+    expect(pressOf({ keys: new Set(['ShiftLeft']) })).toEqual({ nose: false, tail: true });
+    expect(pressOf({ keys: new Set(['ShiftRight']) })).toEqual({ nose: false, tail: true });
+    expect(pressOf({ keys: new Set(['ArrowDown']) })).toEqual({ nose: false, tail: false });
+  });
+
+  it('reads the stick pushed up or down past the grab threshold', () => {
+    expect(pressOf({ lift: 0.6 })).toEqual({ nose: true, tail: false });
+    expect(pressOf({ lift: -0.6 })).toEqual({ nose: false, tail: true });
+    expect(pressOf({ lift: 0.3 })).toEqual({ nose: false, tail: false });
+  });
+});
+
 describe('joystickReading', () => {
   const ring = { left: 100, top: 200, width: 80 };
 
