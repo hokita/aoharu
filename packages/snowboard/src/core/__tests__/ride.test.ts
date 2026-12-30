@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Intent } from '../input.ts';
+import { PISTE_HALF_WIDTH } from '../course.ts';
+import { type Intent, stickEdge } from '../input.ts';
 import {
   contactEvent,
   groundSpeed,
   PUSH_OFF_SPEED,
   SLOPE_GRAVITY,
+  OLLIE_HEIGHT,
   steer,
   TOP_SPEED,
+  TURN_RATE,
   type Vec3,
 } from '../ride.ts';
 
@@ -54,8 +57,8 @@ describe('steer', () => {
   });
 
   it('turns toward the edge side: right edge heads to −x when facing +z', () => {
-    expect(onSlope(1, { edge: 1 }, downhill(8)).heading).toBeLessThan(-1);
-    expect(onSlope(1, { edge: -1 }, downhill(8)).heading).toBeGreaterThan(1);
+    expect(onSlope(1, { edge: 1 }, downhill(8)).heading).toBeLessThan(-0.5);
+    expect(onSlope(1, { edge: -1 }, downhill(8)).heading).toBeGreaterThan(0.5);
   });
 
   it('pays speed for carving', () => {
@@ -74,6 +77,35 @@ describe('steer', () => {
     const braked = onSlope(3, { skid: true }, downhill(12));
     expect(groundSpeed(braked.velocity)).toBe(0);
     expect(groundSpeed(onSlope(1, {}, braked).velocity)).toBeGreaterThan(0.5);
+  });
+
+  it('turns no faster than the top turn rate, and slower the faster she rides', () => {
+    const turnAt = (speed: number) => -onSlope(STEP, { edge: 1 }, downhill(speed)).heading / STEP;
+    expect(turnAt(1)).toBeLessThanOrEqual(TURN_RATE);
+    expect(turnAt(15)).toBeLessThan(turnAt(5));
+    expect(turnAt(5)).toBeLessThan(turnAt(1));
+  });
+
+  it('stays on the piste and facing downhill after holding the stick at 0.67 for 1.5 s', () => {
+    let board = downhill(12);
+    let x = 0;
+    for (let t = 0; t < 1.5; t += STEP) {
+      board = onSlope(STEP, { edge: stickEdge(0.67) }, board);
+      x += board.velocity.x * STEP;
+    }
+    expect(Math.abs(x)).toBeLessThan(PISTE_HALF_WIDTH / 2);
+    expect(Math.abs(board.heading)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('pops ollies from a tap at the lowest height up to a full charge at the highest', () => {
+    const motion = { velocity: { x: 0, y: 0, z: 8 }, grounded: true };
+    const height = (jump: number) => {
+      const up = steer(0, intent({ jump }), motion, STEP).velocity.y;
+      return (up * up) / (2 * -SLOPE_GRAVITY.y);
+    };
+    expect(height(0)).toBeCloseTo(OLLIE_HEIGHT.tap, 5);
+    expect(height(1)).toBeCloseTo(OLLIE_HEIGHT.full, 5);
+    expect(OLLIE_HEIGHT.full).toBe(0.7);
   });
 
   it('pops upward on a jump, harder the longer the crouch was held', () => {

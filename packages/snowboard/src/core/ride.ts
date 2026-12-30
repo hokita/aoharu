@@ -20,15 +20,24 @@ export const SLOPE_GRAVITY: Vec3 = {
 };
 export const PUSH_OFF_SPEED = 4;
 export const TOP_SPEED = 60 / 3.6;
-const TURN_RATE = 1.6;
+export const TURN_RATE = 1.1;
+const TURN_FADE_SPEED = 30;
 const SNOW_FRICTION = 0.04;
 const CARVE_DRAG = 0.08;
-const OLLIE_SPEED = 3.2;
-const CHARGE_SPEED = 1.5;
 const BRAKE_DECEL = 6;
 const HARD_LANDING_SPEED = 11;
 const FRICTION_PULL = -SNOW_FRICTION * SLOPE_GRAVITY.y;
 const AIR_DRAG = (SLOPE_GRAVITY.z - FRICTION_PULL) / TOP_SPEED ** 2;
+export const OLLIE_HEIGHT = { tap: 0.25, full: 0.7 };
+
+function popSpeed(charge: number): number {
+  const height = OLLIE_HEIGHT.tap + (OLLIE_HEIGHT.full - OLLIE_HEIGHT.tap) * charge;
+  return Math.sqrt(2 * -SLOPE_GRAVITY.y * height);
+}
+
+function turnRate(speed: number): number {
+  return TURN_RATE / (1 + speed / TURN_FADE_SPEED);
+}
 
 export function groundSpeed(velocity: Vec3): number {
   return Math.hypot(velocity.x, velocity.z);
@@ -50,7 +59,7 @@ export function steer(
   dt: number,
 ): { heading: number; velocity: Vec3 } {
   if (!motion.grounded) return { heading, velocity: motion.velocity };
-  const turned = heading - intent.edge * TURN_RATE * dt;
+  const turned = heading - intent.edge * turnRate(groundSpeed(motion.velocity)) * dt;
   const ahead = { x: Math.sin(turned), z: Math.cos(turned) };
   const along = Math.max(0, motion.velocity.x * ahead.x + motion.velocity.z * ahead.z);
   const resist =
@@ -59,7 +68,7 @@ export function steer(
     CARVE_DRAG * Math.abs(intent.edge) * along +
     (intent.skid ? BRAKE_DECEL : 0);
   const speed = Math.min(TOP_SPEED, Math.max(0, along - resist * dt));
-  const pop = intent.jump === null ? 0 : OLLIE_SPEED + CHARGE_SPEED * intent.jump;
+  const pop = intent.jump === null ? 0 : popSpeed(intent.jump);
   const climb = intent.jump === null ? motion.velocity.y : Math.max(0, motion.velocity.y) + pop;
   return { heading: turned, velocity: { x: ahead.x * speed, y: climb, z: ahead.z * speed } };
 }
