@@ -6,7 +6,14 @@ import { type AnimationAction, type Object3D, Vector3 } from 'three';
 import { boardPose } from '../core/boardPose.ts';
 import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clips.ts';
 import { modelUrl } from '../core/modelUrl.ts';
-import { clipRoll, extraLean, headTurn, levelFeet, placeLevelled } from '../core/riderPose.ts';
+import {
+  clipRoll,
+  extraLean,
+  headTurn,
+  levelFeet,
+  placeLevelled,
+  type Riding,
+} from '../core/riderPose.ts';
 import { blendCarve, switchClip } from './clipActions.ts';
 import { headTurner } from './headTurner.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
@@ -28,12 +35,13 @@ type Props = {
   onFinished: (clip: ClipName) => void;
   lean?: RefObject<number>;
   carve?: RefObject<number>;
+  riding?: RefObject<Riding>;
   jumpScale?: RefObject<number>;
 };
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
-export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props) {
+export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale }: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
@@ -74,7 +82,11 @@ export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props)
     const parent = group.current;
     const found = bones.current;
     if (!found || !parent) return;
-    if (carve) turnHead(found.head, parent, headTurn(carve.current, 'regular'));
+    if (carve) {
+      const stance = riding?.current ?? 'regular';
+      const edge = stance === 'switch' ? -carve.current : carve.current;
+      turnHead(found.head, parent, headTurn(edge, stance));
+    }
     const { back, front, head } = points.current;
     parent.worldToLocal(found.back.getWorldPosition(back));
     parent.worldToLocal(found.front.getWorldPosition(front));

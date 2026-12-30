@@ -1,6 +1,7 @@
 import { wrapAngle } from './angle.ts';
 import type { Game } from './game.ts';
 import type { Ride, Vec3 } from './ride.ts';
+import type { Riding } from './riderPose.ts';
 
 const DEGREES = Math.PI / 180;
 
@@ -40,6 +41,10 @@ export function shownSpin(previous: Game, current: Game, alpha: number): number 
 
 export function riderLocal(value: number, spin: number): number {
   return value * Math.cos(spin);
+}
+
+export function ridingOf(spin: number): Riding {
+  return Math.cos(spin) < 0 ? 'switch' : 'regular';
 }
 
 export function riderYaw(heading: number): number {

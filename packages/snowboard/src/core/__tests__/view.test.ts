@@ -8,6 +8,7 @@ import {
   chaseCamera,
   riderLocal,
   riderYaw,
+  ridingOf,
   shownRide,
   shownSpin,
   verticalFov,
@@ -129,5 +130,15 @@ describe('riderLocal', () => {
   it('fades the lean through a spin instead of flipping it at once', () => {
     expect(riderLocal(0.3, Math.PI / 2)).toBeCloseTo(0);
     expect(Math.abs(riderLocal(0.3, Math.PI / 3))).toBeLessThan(0.3);
+  });
+});
+
+describe('ridingOf', () => {
+  it('rides regular facing forward and switch once she has turned past sideways', () => {
+    expect(ridingOf(0)).toBe('regular');
+    expect(ridingOf(Math.PI / 3)).toBe('regular');
+    expect(ridingOf(Math.PI)).toBe('switch');
+    expect(ridingOf(-Math.PI * 0.6)).toBe('switch');
+    expect(ridingOf(2 * Math.PI)).toBe('regular');
   });
 });

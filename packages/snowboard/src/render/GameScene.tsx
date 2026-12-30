@@ -10,12 +10,13 @@ import { scoreText, speedText, trickText } from '../core/hud.ts';
 import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
+import type { Riding } from '../core/riderPose.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderLocal, riderYaw, shownRide, shownSpin } from '../core/view.ts';
+import { riderLocal, riderYaw, ridingOf, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -70,6 +71,7 @@ export function GameScene({
   const carve = useRef(0);
   const poseLean = useRef(0);
   const poseCarve = useRef(0);
+  const riding = useRef<Riding>('regular');
   const jumpScale = useRef(1);
   const [follow] = useState(chaseFollower);
   const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
@@ -118,6 +120,7 @@ export function GameScene({
     carve.current = easeCarve(carve.current, intent.edge, delta);
     poseLean.current = riderLocal(lean.current, spin);
     poseCarve.current = riderLocal(carve.current, spin);
+    riding.current = ridingOf(spin);
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const feed = spray.current;
     feed.position = shown.position;
@@ -144,6 +147,7 @@ export function GameScene({
           onFinished={ignoreFinished}
           lean={poseLean}
           carve={poseCarve}
+          riding={riding}
           jumpScale={jumpScale}
         />
       </group>
