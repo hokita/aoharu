@@ -4,7 +4,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from meshy_rider.palette import LUMA, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, srgb_to_linear
+from meshy_rider.palette import LUMA, SOURCE_COLOURS, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, srgb_to_linear
 from common.scene import reset_scene
 
 SIZE = 64
@@ -146,6 +146,19 @@ class ApplyPaletteTest(unittest.TestCase):
         after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
         for name, (rows, cols, _) in features.items():
             self.assertTrue(np.allclose(after[rows, cols], before[rows, cols], atol=1 / 255), name)
+
+    def test_blue_tips_high_on_the_head_are_painted_as_hair(self):
+        body, image = rider_mesh()
+        for vertex in body.data.polygons[3].vertices:
+            body.data.vertices[vertex].co.z = 1.0
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        cols = np.array_split(np.arange(SIZE), len(QUADS))[3]
+        pixels[:, cols, :3] = hex_to_srgb(SOURCE_COLOURS['tips'])
+        image.pixels.foreach_set(pixels.ravel())
+        apply_palette(body, load_palette())
+        crown = np.median(column(image, 3), axis=0)
+        palette = load_palette()['regions']
+        self.assertLess(np.linalg.norm(crown - hex_to_srgb(palette['hair'])), np.linalg.norm(crown - hex_to_srgb(palette['tips'])))
 
     def test_glove_paint_reaches_into_the_gutter_so_seams_show_no_old_colour(self):
         body, image = rider_mesh()

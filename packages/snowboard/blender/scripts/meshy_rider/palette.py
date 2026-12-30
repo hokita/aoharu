@@ -18,6 +18,7 @@ SOURCE_COLOURS = {
 KEEP = {'lips': '#C77A72'}
 PART_REGIONS = {
     'head': ('hair', 'tips', 'jacket', 'accent', 'skin'),
+    'crown': ('hair', 'tips', 'jacket', 'accent', 'skin'),
     'torso': ('jacket', 'accent', 'pants'),
     'hands': ('gloves',),
     'legs': ('pants', 'accent'),
@@ -25,6 +26,10 @@ PART_REGIONS = {
 }
 FLAT_REGIONS = {'gloves'}
 TONED_REGIONS = {'skin'}
+TIPS_TOP = 0.47
+HEAD_PARTS = ('head', 'crown')
+RELABEL = {'crown': {'tips': 'crown_tips'}}
+PAINTED_AS = {'crown_tips': 'hair'}
 SHARPEN_AMOUNT = 0.6
 SHARPEN_SIGMA = 1.5
 GUTTER = 4
@@ -78,6 +83,16 @@ def face_parts(body):
                 weights[part] = weights.get(part, 0.0) + group.weight
         if weights:
             parts[max(weights, key=weights.get)].append(face)
+    return split_crown(parts)
+
+
+def split_crown(parts):
+    if not parts['head']:
+        return parts
+    heights = [face.center.z for face in parts['head']]
+    top = min(heights) + TIPS_TOP * (max(heights) - min(heights))
+    parts['crown'] = [face for face in parts['head'] if face.center.z > top]
+    parts['head'] = [face for face in parts['head'] if face.center.z <= top]
     return parts
 
 
@@ -105,7 +120,8 @@ def region_masks(body, parts, srgb):
             picked = {regions[0]: np.ones(int(inside.sum()), bool)}
         else:
             picked = nearest_region(srgb[inside], regions)
-        for name, chosen in picked.items():
+        for region, chosen in picked.items():
+            name = RELABEL.get(part, {}).get(region, region)
             mask = np.zeros(shape, bool)
             mask[inside] = chosen
             masks[name] = masks.get(name, np.zeros(shape, bool)) | mask
@@ -198,13 +214,15 @@ def apply_palette(body, palette):
     srgb = pixels[..., :3]
     parts = face_parts(body)
     masks, covered = region_masks(body, parts, srgb)
-    head = uv_mask(body, parts['head'], srgb.shape[:2]) if parts['head'] else np.zeros(srgb.shape[:2], bool)
+    head_faces = [face for part in HEAD_PARTS for face in parts[part]]
+    head = uv_mask(body, head_faces, srgb.shape[:2]) if head_faces else np.zeros(srgb.shape[:2], bool)
     kept = face_features(masks.get('skin', np.zeros_like(head)), head)
     masks = {name: mask & ~kept for name, mask in masks.items()}
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
-        target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))
-        shade_range = SHADE_RANGES.get(name, SHADE_RANGE)
+        painted = PAINTED_AS.get(name, name)
+        target = srgb_to_linear(hex_to_srgb(palette['regions'][painted]))
+        shade_range = SHADE_RANGES.get(painted, SHADE_RANGE)
         recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS, shade_range)
         if name in FLAT_REGIONS:
             linear[dilated(mask, GUTTER) & ~covered] = target
@@ -214,5 +232,5 @@ def apply_palette(body, palette):
     image.pixels.foreach_set(pixels.ravel())
     image.update()
     image.pack()
-    regions = {name: sample_points(mask) for name, mask in masks.items()}
+    regions = {name: sample_points(mask) for name, mask in masks.items() if name not in PAINTED_AS}
     return {'width': width, 'height': height, 'regions': {k: v for k, v in regions.items() if v}}
