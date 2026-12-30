@@ -157,7 +157,9 @@ export function controlStep(
     : buttering
       ? butterSpin(game.spin, read.intent.edge, dt)
       : settleOnSnow(game.spin, dt);
-  const pressDone = pressing.done ? pressTrick(pressing.done, game.spin.angle) : null;
+  const popping = pressing.done !== null && read.intent.jump !== null;
+  const press = popping && pressing.done ? pressing.done : pressing.press;
+  const pressDone = pressing.done && !popping ? pressTrick(pressing.done, game.spin.angle) : null;
   const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;
   const grab = flying ? airGrab(game, flip, read.intent.grab, dt) : game.grab;
@@ -171,7 +173,7 @@ export function controlStep(
     spin,
     grab,
     flip,
-    press: pressing.press,
+    press,
     trick: paid ?? game.trick,
     score: paid ? { ...game.score, chain: game.score.chain + paid.points } : game.score,
   };

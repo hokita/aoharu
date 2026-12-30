@@ -67,6 +67,13 @@ describe('nollie', () => {
     expect(landed.trick?.points).toBeGreaterThanOrEqual(PRESS.nollieBonus);
   });
 
+  it('still counts as a nollie when the press and the jump are let go together', () => {
+    const loading = play(rolling(), keys('ArrowUp', 'Space'), 0.4);
+    const popped = step(loading, idle).game;
+    expect(popped.run.phase).toBe('air');
+    expect(popped.pressed).toMatchObject({ nollie: true });
+  });
+
   it('drops a carried press in a crash', () => {
     const loading = play(rolling(), keys('ArrowUp', 'Space'), 0.4);
     const popped = step(loading, idle).game;
