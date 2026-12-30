@@ -10,11 +10,9 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { PISTE_HALF_WIDTH, SEGMENT_LENGTH } from '../core/course.ts';
+import { SEGMENT_LENGTH } from '../core/course.ts';
 
 export const COLORS = {
-  piste: '#f6f9fc',
-  ridge: '#dde7f1',
   offPiste: '#eef3f8',
   needles: '#2f4f3a',
   snowCap: '#f4f7fb',
@@ -23,7 +21,6 @@ export const COLORS = {
   kicker: '#d3deec',
 };
 
-const CORDUROY_PITCH = 0.25;
 const NET_MESH = 0.2;
 const NET_HEIGHT = 1.1;
 const POLE = { width: 0.22, height: 1.5 };
@@ -67,20 +64,6 @@ function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingC
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;
   texture.anisotropy = 8;
-  return texture;
-}
-
-export function corduroyTexture(): CanvasTexture {
-  const texture = canvasTexture(32, 4, (g) => {
-    const ridges = g.createLinearGradient(0, 0, 32, 0);
-    ridges.addColorStop(0, COLORS.ridge);
-    ridges.addColorStop(0.35, COLORS.piste);
-    ridges.addColorStop(0.65, COLORS.piste);
-    ridges.addColorStop(1, COLORS.ridge);
-    g.fillStyle = ridges;
-    g.fillRect(0, 0, 32, 4);
-  });
-  texture.repeat.set((PISTE_HALF_WIDTH * 2) / CORDUROY_PITCH, 1);
   return texture;
 }
 

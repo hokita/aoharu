@@ -29,9 +29,20 @@ type Props = {
   hud: RefObject<HTMLParagraphElement | null>;
   step: Stepper | null;
   blobShadow: boolean;
+  glints: boolean;
 };
 
-export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, blobShadow }: Props) {
+export function GameScene({
+  input,
+  clips,
+  onClips,
+  phase,
+  onPhase,
+  hud,
+  step,
+  blobShadow,
+  glints,
+}: Props) {
   const rider = useRef<Group>(null);
   const blob = useRef<Mesh>(null);
   const loop = useRef(startLoop(startGame()));
@@ -90,7 +101,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, bl
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
-      <Course />
+      <Course glints={glints} />
     </group>
   );
 }

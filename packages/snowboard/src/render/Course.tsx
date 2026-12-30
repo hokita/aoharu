@@ -14,7 +14,6 @@ import { toSlope } from '../core/slope.ts';
 import { kickerGeometry } from '../shapes/kicker.ts';
 import {
   COLORS,
-  corduroyTexture,
   netGeometry,
   netTexture,
   pineNeedles,
@@ -22,6 +21,7 @@ import {
   poleGeometry,
   trunkGeometry,
 } from './courseMeshes.ts';
+import { corduroyMaps, glintRoughness } from './snowTextures.ts';
 
 const WINDOW = segmentWindow(0);
 const WINDOW_SEGMENTS = WINDOW.last - WINDOW.first + 1;
@@ -64,7 +64,7 @@ function gather(first: number, last: number): SegmentItems {
   return all;
 }
 
-export function Course() {
+export function Course({ glints }: { glints: boolean }) {
   const meshes = useRef<Instances>({
     pines: null,
     snow: null,
@@ -84,7 +84,8 @@ export function Course() {
       trunk: trunkGeometry(),
       pole: poleGeometry(),
       netPanel: netGeometry(),
-      corduroy: corduroyTexture(),
+      corduroy: corduroyMaps(),
+      glint: glintRoughness(WINDOW_LENGTH),
       net: netTexture(),
     }),
     [],
@@ -120,7 +121,16 @@ export function Course() {
       </mesh>
       <mesh ref={piste} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[PISTE_HALF_WIDTH * 2, WINDOW_LENGTH]} />
-        <meshLambertMaterial map={shapes.corduroy} />
+        {glints ? (
+          <meshStandardMaterial
+            map={shapes.corduroy.map}
+            normalMap={shapes.corduroy.normalMap}
+            roughnessMap={shapes.glint}
+            metalness={0}
+          />
+        ) : (
+          <meshLambertMaterial map={shapes.corduroy.map} normalMap={shapes.corduroy.normalMap} />
+        )}
       </mesh>
       <instancedMesh ref={bind('trunks')} args={[shapes.trunk, undefined, MAX_PINES]} castShadow>
         <meshLambertMaterial color={COLORS.trunk} />

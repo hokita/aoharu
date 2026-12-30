@@ -60,4 +60,11 @@ describe('sun shadows by tier', () => {
       false,
     ]);
   });
+  it('adds snow glints only on the high tier', () => {
+    expect([TIERS.high.glints, TIERS.medium.glints, TIERS.low.glints]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
 });

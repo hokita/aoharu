@@ -5,12 +5,13 @@ export type TierSettings = {
   shadowMapSize: number;
   flare: boolean;
   shadows: boolean;
+  glints: boolean;
 };
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { pixelRatio: 2, shadowMapSize: 2048, flare: true, shadows: true },
-  medium: { pixelRatio: 1.6, shadowMapSize: 1024, flare: true, shadows: true },
-  low: { pixelRatio: 1.25, shadowMapSize: 512, flare: false, shadows: false },
+  high: { pixelRatio: 2, shadowMapSize: 2048, flare: true, shadows: true, glints: true },
+  medium: { pixelRatio: 1.6, shadowMapSize: 1024, flare: true, shadows: true, glints: false },
+  low: { pixelRatio: 1.25, shadowMapSize: 512, flare: false, shadows: false, glints: false },
 };
 
 const STEP_DOWN: Record<Tier, Tier> = { high: 'medium', medium: 'low', low: 'low' };

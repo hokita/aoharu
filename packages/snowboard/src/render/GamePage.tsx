@@ -78,6 +78,7 @@ export function GamePage() {
     onPhase: setPhase,
     hud,
     blobShadow: !settings.shadows,
+    glints: settings.glints,
   };
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
