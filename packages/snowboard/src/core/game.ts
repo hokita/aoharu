@@ -1,5 +1,5 @@
 import { COURSE_HALF_WIDTH, groundHeight, PISTE_HALF_WIDTH } from './course.ts';
-import { type AirGrab, grabInAir, restingGrab, takeOffGrab } from './grab.ts';
+import { type AirGrab, grabInAir, restingGrab, restingGrabInput, takeOffGrab } from './grab.ts';
 import {
   type InputFrame,
   type InputState,
@@ -59,7 +59,7 @@ const RESPAWN_LIFT = GROUND_MARGIN / 3;
 export function startGame(): Game {
   return {
     input: restingInput(),
-    intent: { edge: 0, crouch: false, jump: null, skid: false, grab: null },
+    intent: { edge: 0, crouch: false, jump: null, skid: false, grab: restingGrabInput() },
     run: startRun(),
     ride: startRide(),
     jumped: false,

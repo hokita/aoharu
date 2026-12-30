@@ -126,7 +126,7 @@ describe('swallowCrouch', () => {
 
 describe('grab request', () => {
   const grabOf = (over: Partial<InputFrame>) =>
-    readInput(restingInput(), frame(over), STEP).intent.grab;
+    readInput(restingInput(), frame(over), STEP).intent.grab.request;
 
   it('asks for an indy with the jump button alone', () => {
     expect(grabOf({ keys: new Set(['Space']) })).toBe('indy');
@@ -148,6 +148,12 @@ describe('grab request', () => {
     expect(grabOf({ keys: new Set(['ArrowDown']) })).toBe('melon');
     expect(grabOf({ keys: new Set(['KeyS']) })).toBe('melon');
     expect(grabOf({ brakeHeld: true })).toBe('melon');
+  });
+
+  it('reports each grab button held, whatever grab is asked for', () => {
+    expect(
+      readInput(restingInput(), frame({ keys: new Set(['Space', 'ArrowDown']) }), STEP).intent.grab,
+    ).toEqual({ request: 'tail', jump: true, brake: true });
   });
 
   it('asks for nothing when no grab button is down', () => {

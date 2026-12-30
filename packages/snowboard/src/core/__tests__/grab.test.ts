@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GRAB,
+  type GrabInput,
+  type GrabKind,
   grabClip,
   grabInAir,
   grabPoints,
@@ -13,9 +15,13 @@ import type { Phase, Run } from '../run.ts';
 
 const STEP = 1 / 60;
 
-function holdFor(seconds: number, request: Parameters<typeof grabInAir>[1]) {
-  let grab = takeOffGrab(null);
-  for (let t = 0; t < seconds - 1e-9; t += STEP) grab = grabInAir(grab, request, STEP);
+function press(kind: GrabKind | null): GrabInput {
+  return { request: kind, jump: kind !== null && kind !== 'melon', brake: kind === 'melon' };
+}
+
+function holdFor(seconds: number, request: GrabKind | null) {
+  let grab = takeOffGrab(press(null));
+  for (let t = 0; t < seconds - 1e-9; t += STEP) grab = grabInAir(grab, press(request), STEP);
   return grab;
 }
 
@@ -28,31 +34,37 @@ describe('grabInAir', () => {
   });
 
   it('ignores a button still held from the take-off until it is let go', () => {
-    let grab = takeOffGrab('melon');
-    grab = grabInAir(grab, 'melon', STEP);
+    let grab = takeOffGrab(press('melon'));
+    grab = grabInAir(grab, press('melon'), STEP);
     expect(grab.kind).toBeNull();
-    grab = grabInAir(grab, null, STEP);
-    grab = grabInAir(grab, 'melon', STEP);
+    grab = grabInAir(grab, press(null), STEP);
+    grab = grabInAir(grab, press('melon'), STEP);
     expect(grab.kind).toBe('melon');
   });
 
   it('keeps the kind chosen at the press while the same button stays down', () => {
-    let grab = grabInAir(takeOffGrab(null), 'nose', STEP);
-    grab = grabInAir(grab, 'indy', STEP);
+    let grab = grabInAir(takeOffGrab(press(null)), press('nose'), STEP);
+    grab = grabInAir(grab, press('indy'), STEP);
     expect(grab).toMatchObject({ kind: 'nose', holding: true });
   });
 
   it('ends the grab when its button is let go and allows no second grab', () => {
     let grab = holdFor(0.4, 'tail');
-    grab = grabInAir(grab, null, STEP);
+    grab = grabInAir(grab, press(null), STEP);
     const seconds = grab.seconds;
-    grab = grabInAir(grab, 'indy', STEP);
+    grab = grabInAir(grab, press('indy'), STEP);
     expect(grab).toMatchObject({ kind: 'tail', holding: false, seconds });
   });
 
+  it('keeps a melon held on the brake when the jump button joins it', () => {
+    let grab = grabInAir(takeOffGrab(press(null)), press('melon'), STEP);
+    grab = grabInAir(grab, { request: 'indy', jump: true, brake: true }, STEP);
+    expect(grab).toMatchObject({ kind: 'melon', holding: true });
+  });
+
   it('ends an indy when only the brake is down, since that is another button', () => {
-    let grab = grabInAir(takeOffGrab(null), 'indy', STEP);
-    grab = grabInAir(grab, 'melon', STEP);
+    let grab = grabInAir(takeOffGrab(press(null)), press('indy'), STEP);
+    grab = grabInAir(grab, press('melon'), STEP);
     expect(grab).toMatchObject({ kind: 'indy', holding: false });
   });
 });
@@ -60,13 +72,13 @@ describe('grabInAir', () => {
 describe('grabPoints', () => {
   it('pays the base and a rate per second once the grab is long enough', () => {
     let grab = holdFor(0.5 + STEP, 'nose');
-    grab = grabInAir(grab, null, STEP);
+    grab = grabInAir(grab, press(null), STEP);
     expect(grabPoints(grab)).toBe(Math.round(GRAB.points.nose + GRAB.perSecond * grab.seconds));
   });
 
   it('pays nothing for a grab shorter than the minimum', () => {
     let grab = holdFor(GRAB.minSeconds / 2, 'indy');
-    grab = grabInAir(grab, null, STEP);
+    grab = grabInAir(grab, press(null), STEP);
     expect(grabPoints(grab)).toBe(0);
   });
 
@@ -82,7 +94,7 @@ describe('grabPoints', () => {
 describe('grabClip', () => {
   it('shows the grab clip only while the grab is held', () => {
     expect(grabClip(holdFor(0.2, 'melon'))).toBe('grab_melon');
-    expect(grabClip(grabInAir(holdFor(0.2, 'melon'), null, STEP))).toBeNull();
+    expect(grabClip(grabInAir(holdFor(0.2, 'melon'), press(null), STEP))).toBeNull();
     expect(grabClip(restingGrab())).toBeNull();
   });
 });

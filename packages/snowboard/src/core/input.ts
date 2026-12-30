@@ -1,11 +1,11 @@
-import type { GrabKind } from './grab.ts';
+import type { GrabInput, GrabKind } from './grab.ts';
 
 export type Intent = {
   edge: number;
   crouch: boolean;
   jump: number | null;
   skid: boolean;
-  grab: GrabKind | null;
+  grab: GrabInput;
 };
 
 export type InputFrame = {
@@ -55,13 +55,18 @@ export function stickEdge(stick: number): number {
   return past <= 0 ? 0 : Math.sign(stick) * past ** STICK_CURVE;
 }
 
-function requestedGrab(frame: InputFrame): GrabKind | null {
+function requestedKind(frame: InputFrame, jump: boolean, brake: boolean): GrabKind | null {
   const lift = frame.lift ?? 0;
-  const braking = frame.brakeHeld || anyHeld(frame.keys, SKID);
-  if (!(frame.jumpHeld || anyHeld(frame.keys, CROUCH))) return braking ? 'melon' : null;
+  if (!jump) return brake ? 'melon' : null;
   if (anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD) return 'nose';
   if (anyHeld(frame.keys, SKID) || lift < -LIFT_THRESHOLD) return 'tail';
   return 'indy';
+}
+
+function grabInput(frame: InputFrame): GrabInput {
+  const jump = frame.jumpHeld || anyHeld(frame.keys, CROUCH);
+  const brake = frame.brakeHeld || anyHeld(frame.keys, SKID);
+  return { request: requestedKind(frame, jump, brake), jump, brake };
 }
 
 export function chargeOf(state: InputState): number {
@@ -85,7 +90,7 @@ export function readInput(
       crouch,
       jump: crouch || state.crouchSeconds === 0 ? null : chargeOf(state),
       skid: frame.brakeHeld || anyHeld(frame.keys, SKID),
-      grab: requestedGrab(frame),
+      grab: grabInput(frame),
     },
   };
 }

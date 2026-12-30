@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-
 import { PISTE_HALF_WIDTH } from '../course.ts';
+import { restingGrabInput } from '../grab.ts';
 import { type Intent, stickEdge } from '../input.ts';
 import {
   contactEvent,
@@ -20,7 +20,7 @@ const intent = (over: Partial<Intent> = {}): Intent => ({
   crouch: false,
   jump: null,
   skid: false,
-  grab: null,
+  grab: restingGrabInput(),
   ...over,
 });
 
