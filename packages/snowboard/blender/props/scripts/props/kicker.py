@@ -14,28 +14,43 @@ LIP = linear('ffffff')
 SHOULDER_SNOW = linear('dce5f1')
 SIDE = linear('a9b8cf')
 BACK = linear('b4c2d8')
-SNOW_TILE = 128
-RIDGES = 12
-RIDGE_DEPTH = 0.1
+SNOW_WIDTH = 512
+SNOW_HEIGHT = 128
+RIDGES = 36
+RIDGE_DEPTH = 0.08
+RUTS = (0.22, 0.78)
+RUT_DEPTH = 0.2
+RUT_WIDTH = 0.025
+WALL_LAYERS = 6
+WALL_DEPTH = 0.06
 GRAIN = 0.04
 SNOW_SEED = 5
-TILES_ACROSS = 3.0
 TILES_ALONG = 3.6
-TILES_UP = 0.6
+
+
+def top_profile(across):
+    ridge = 1 - RIDGE_DEPTH * (0.5 + 0.5 * np.cos(2 * np.pi * RIDGES * across))
+    ruts = sum(np.exp(-((across - rut) / RUT_WIDTH) ** 2) for rut in RUTS)
+    return ridge - RUT_DEPTH * ruts
+
+
+def wall_profile(up):
+    return 1 - WALL_DEPTH * (0.5 + 0.5 * np.cos(2 * np.pi * WALL_LAYERS * up))
 
 
 def snow_pixels():
     rng = np.random.default_rng(SNOW_SEED)
-    x = np.arange(SNOW_TILE) / SNOW_TILE
-    ridge = 1 - RIDGE_DEPTH * (0.5 + 0.5 * np.cos(2 * np.pi * RIDGES * x))
-    value = ridge[None, :] - GRAIN * rng.random((SNOW_TILE, SNOW_TILE))
-    pixels = np.ones((SNOW_TILE, SNOW_TILE, 4))
+    half = SNOW_WIDTH // 2
+    across = np.arange(half) / half
+    profile = np.concatenate([top_profile(across), wall_profile(across)])
+    value = profile[None, :] - GRAIN * rng.random((SNOW_HEIGHT, SNOW_WIDTH))
+    pixels = np.ones((SNOW_HEIGHT, SNOW_WIDTH, 4))
     pixels[..., :3] = value[..., None]
     return pixels
 
 
 def snow_image():
-    image = bpy.data.images.new('kicker_snow', SNOW_TILE, SNOW_TILE, alpha=False)
+    image = bpy.data.images.new('kicker_snow', SNOW_WIDTH, SNOW_HEIGHT, alpha=False)
     image.pixels.foreach_set(snow_pixels().astype(np.float32).ravel())
     image.pack()
     return image
@@ -43,11 +58,9 @@ def snow_image():
 
 def surface_uv(face, vert, walls):
     x, y, z = vert.co
-    if abs(face.normal.x) > 0.7:
-        return (z * TILES_UP, -y * TILES_ALONG)
-    if face in walls:
-        return (z * TILES_UP, (x + 0.5) * TILES_ACROSS)
-    return ((x + 0.5) * TILES_ACROSS, -y * TILES_ALONG)
+    if abs(face.normal.x) > 0.7 or face in walls:
+        return (0.5 + 0.5 * z, -y * TILES_ALONG if face not in walls else x * TILES_ALONG)
+    return (0.5 * (x + 0.5), -y * TILES_ALONG)
 
 
 def unwrap(bm, walls):

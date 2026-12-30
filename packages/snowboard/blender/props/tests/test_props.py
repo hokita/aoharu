@@ -70,7 +70,13 @@ class PropsTest(unittest.TestCase):
 
 
     def test_net_is_a_four_metre_section_along_z_with_posts(self):
-        (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop('net'))
+        net = self.prop('net')
+        netting = {i for p in net.data.polygons if p.material_index == 1 for i in p.vertices}
+        points = [(v.co.x, v.co.z, -v.co.y) for v in net.data.vertices if v.index in netting]
+        (z0, z1) = (min(p[2] for p in points), max(p[2] for p in points))
+        (_, _), (y0, y1), _ = bounds(net)
+        above_mounds = [p[0] for p in gltf_points(net) if p[1] > 0.15]
+        x0, x1 = min(above_mounds), max(above_mounds)
         self.assertAlmostEqual(z1 - z0, 4, places=2)
         self.assertAlmostEqual(z0, -2, places=2)
         self.assertLess(x1 - x0, 0.2)
@@ -84,8 +90,11 @@ class PropsTest(unittest.TestCase):
         self.assertAlmostEqual(image.pixels[1], 0x7a / 255, places=2)
 
     def test_pole_is_a_padded_marker_one_and_a_half_metres_tall(self):
-        (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop('pole'))
+        (_, _), (y0, y1), _ = bounds(self.prop('pole'))
         self.assertAlmostEqual(y1 - y0, 1.5, places=2)
+        pad = [p for p in gltf_points(self.prop('pole')) if p[1] > 0.15]
+        x0, x1 = min(p[0] for p in pad), max(p[0] for p in pad)
+        z0, z1 = min(p[2] for p in pad), max(p[2] for p in pad)
         self.assertTrue(0.12 <= x1 - x0 <= 0.25, x1 - x0)
         self.assertTrue(0.08 <= z1 - z0 <= 0.2, z1 - z0)
 
@@ -240,7 +249,36 @@ class PropsTest(unittest.TestCase):
         column = [pixels[(y * width + width // 2) * 4] for y in range(height)]
         self.assertGreater(max(row) - min(row), 2 * (max(column) - min(column)))
 
+    def test_kicker_top_shows_two_ruts_along_the_run(self):
+        from props.kicker import RUTS
+        image = bpy.data.images['kicker_snow']
+        width, height = image.size
+        pixels = image.pixels[:]
+
+        def column_mean(u):
+            x = int(u * width)
+            return sum(pixels[(y * width + x) * 4] for y in range(height)) / height
+
+        top = [column_mean(i / 400) for i in range(200)]
+        for rut in RUTS:
+            self.assertLess(column_mean(rut / 2), sum(top) / len(top) - 0.08)
+        uv = self.prop('kicker').data.uv_layers[0].data
+        mesh = self.prop('kicker').data
+        tops = [p for p in mesh.polygons if p.normal.z > 0.9 and p.area > 1e-6]
+        us = [uv[i].uv.x for p in tops for i in p.loop_indices]
+        self.assertGreaterEqual(min(us), 0.0)
+        self.assertLessEqual(max(us), 0.5)
+        self.assertGreater(max(us) - min(us), 0.45)
+
+    def test_posts_and_poles_stand_in_snow_mounds(self):
+        for name, post_count in (('net', 2), ('pole', 1)):
+            mesh = self.prop(name).data
+            colours = mesh.color_attributes[0].data
+            mounds = [p for p in mesh.polygons
+                      if p.center.z < 0.1 and min(colours[i].color[:3] for i in p.loop_indices)[0] > 0.8]
+            self.assertGreaterEqual(len(mounds), 4 * post_count, name)
+
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 300, 'pole': 120}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 56, 'pole': 92}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)
