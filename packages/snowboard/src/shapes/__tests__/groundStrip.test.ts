@@ -1,23 +1,32 @@
 import { describe, expect, it } from 'vitest';
 
 import { rollerHeight } from '../../core/course.ts';
+import { groundRow } from '../../core/groundRows.ts';
 import { centreX } from '../../core/terrain.ts';
 import { groundStrip, layStrip, type Strip } from '../groundStrip.ts';
 
 const HALF = 12;
 const piste: Strip = {
-  edges: (z) => ({ left: centreX(z) - HALF, right: centreX(z) + HALF }),
-  uOrigin: (z) => centreX(z) - HALF,
+  edges: ({ centre }) => ({ left: centre - HALF, right: centre + HALF }),
+  uOrigin: ({ centre }) => centre - HALF,
   lift: 0.005,
   uvSize: { across: HALF * 2, along: 280 },
 };
 
-function vertices(start: number) {
+const everyMetre = (start: number) => Array.from({ length: 281 }, (_, i) => start + i);
+const spread = [120, 121, 122, 126, 134, 150, 182, 246, 310, 400];
+
+function laid(rows: number[]) {
   const geometry = groundStrip(280);
-  layStrip(geometry, piste, start, 280);
+  layStrip(geometry, piste, rows.map(groundRow));
+  return geometry;
+}
+
+function vertices(rows: number[]) {
+  const geometry = laid(rows);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
-  return Array.from({ length: position.count }, (_, i) => ({
+  return Array.from({ length: rows.length * 2 }, (_, i) => ({
     x: position.getX(i),
     y: position.getY(i),
     z: position.getZ(i),
@@ -27,9 +36,9 @@ function vertices(start: number) {
 }
 
 describe('a ground strip', () => {
-  it('runs one metre a row along the piste, bending with the centre line and rolling with the rollers', () => {
-    const points = vertices(120);
-    expect(points).toHaveLength(281 * 2);
+  it('lays a row at each given distance, bending with the centre line and rolling with the rollers', () => {
+    const points = vertices(spread);
+    expect(points.map((p) => p.z)).toEqual(spread.flatMap((z) => [z, z]));
     for (const { x, y, z } of points) {
       expect(Math.abs(x - centreX(z))).toBeCloseTo(HALF);
       expect(y).toBeCloseTo(rollerHeight(z) + 0.005);
@@ -39,8 +48,8 @@ describe('a ground strip', () => {
   });
 
   it('keeps its texture pinned to the snow as the window moves, and follows the curve across', () => {
-    const a = vertices(120);
-    const b = vertices(160);
+    const a = vertices(everyMetre(120));
+    const b = vertices(spread.map((z) => z + 80));
     const at = (points: typeof a, z: number) => points.filter((p) => p.z === z);
     for (const [p, q] of at(a, 200).map((p, i) => [p, at(b, 200)[i]] as const)) {
       expect(q?.v).toBeCloseTo(p.v);
@@ -50,12 +59,28 @@ describe('a ground strip', () => {
     expect(at(a, 200)[0]?.v).toBeCloseTo(-200 / 280);
   });
 
-  it('faces up, so the snow is lit and seen from above', () => {
-    const geometry = groundStrip(280);
-    layStrip(geometry, piste, 120, 280);
-    const normal = geometry.getAttribute('normal');
-    for (let i = 0; i < normal.count; i++) expect(normal.getY(i)).toBeGreaterThan(0.99);
-    expect(geometry.index?.count).toBe(280 * 6);
-    expect(geometry.boundingSphere?.center.z).toBeCloseTo(260, 0);
+  it('draws only the laid rows', () => {
+    expect(laid(spread).drawRange.count).toBe((spread.length - 1) * 6);
+    expect(laid(everyMetre(120)).drawRange.count).toBe(280 * 6);
+    expect(laid(spread).boundingSphere?.center.z).toBeCloseTo(260, 0);
+  });
+
+  it('bounds only the laid rows when a shorter layout replaces a longer one', () => {
+    const geometry = laid(everyMetre(120));
+    layStrip(geometry, piste, [150, 160, 170].map(groundRow));
+    expect(geometry.boundingSphere?.center.z).toBeCloseTo(160, 0);
+    expect(geometry.boundingSphere?.radius).toBeLessThan(HALF * 2);
+  });
+
+  it('faces up along the rollers, lit the same however far apart its rows are', () => {
+    const normals = laid(spread).getAttribute('normal');
+    spread.forEach((z, row) => {
+      const rise = (rollerHeight(z + 0.01) - rollerHeight(z - 0.01)) / 0.02;
+      for (const i of [row * 2, row * 2 + 1]) {
+        expect(normals.getY(i)).toBeGreaterThan(0.99);
+        expect(normals.getZ(i) / normals.getY(i)).toBeCloseTo(-rise, 3);
+        expect(normals.getX(i)).toBe(0);
+      }
+    });
   });
 });

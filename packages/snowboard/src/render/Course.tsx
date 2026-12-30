@@ -23,9 +23,9 @@ import {
 } from '../core/course.ts';
 import type { PineSpot } from '../core/crowns.ts';
 import { crownSpot, type Size, splitForest } from '../core/forest.ts';
+import { type RowPlanner, rowPlanner } from '../core/groundRows.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { toSlope } from '../core/slope.ts';
-import { centreX } from '../core/terrain.ts';
 import { groundStrip, layStrip, type Strip } from '../shapes/groundStrip.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { PROPS_URL } from './glbUrls.ts';
@@ -59,8 +59,8 @@ const GROUND_ROWS = WINDOW_LENGTH;
 const PISTE_LIFT = 0.005;
 
 const PISTE_STRIP: Strip = {
-  edges: (z) => ({ left: centreX(z) - PISTE_HALF_WIDTH, right: centreX(z) + PISTE_HALF_WIDTH }),
-  uOrigin: (z) => centreX(z) - PISTE_HALF_WIDTH,
+  edges: ({ centre }) => ({ left: centre - PISTE_HALF_WIDTH, right: centre + PISTE_HALF_WIDTH }),
+  uOrigin: ({ centre }) => centre - PISTE_HALF_WIDTH,
   lift: PISTE_LIFT,
   uvSize: { across: PISTE_WIDTH, along: WINDOW_LENGTH },
 };
@@ -147,7 +147,8 @@ export function Course({ glints, rider }: CourseProps) {
     piste: groundStrip(GROUND_ROWS),
     offPiste: groundStrip(GROUND_ROWS),
   }));
-  const laidPiste = useRef<number | null>(null);
+  const planner = useRef<{ first: number; plan: RowPlanner } | null>(null);
+  const laidPiste = useRef<string | null>(null);
   const laidOffPiste = useRef<string | null>(null);
   const shownWindow = useRef<string | null>(null);
   const nearCrowns = useRef<{ spruces: PineSpot[]; larches: PineSpot[] }>({
@@ -193,14 +194,23 @@ export function Course({ glints, rider }: CourseProps) {
     const { first, last } = segmentWindow(eye.z);
     const start = first * SEGMENT_LENGTH;
     const offPisteX = Math.round(eye.x / LOOSE_SNOW_TILE) * LOOSE_SNOW_TILE;
-    if (laidPiste.current !== first) {
-      laidPiste.current = first;
-      layStrip(ground.piste, PISTE_STRIP, start, WINDOW_LENGTH);
+    if (planner.current?.first !== first) {
+      planner.current = { first, plan: rowPlanner(start, start + WINDOW_LENGTH) };
     }
-    const offPisteAt = `${first}:${offPisteX}`;
-    if (laidOffPiste.current !== offPisteAt) {
+    const eyeRow = Math.round(eye.z);
+    const pisteAt = `${first}:${eyeRow}`;
+    const offPisteAt = `${pisteAt}:${offPisteX}`;
+    const rows =
+      laidPiste.current !== pisteAt || laidOffPiste.current !== offPisteAt
+        ? planner.current.plan.rows(eyeRow)
+        : null;
+    if (rows && laidPiste.current !== pisteAt) {
+      laidPiste.current = pisteAt;
+      layStrip(ground.piste, PISTE_STRIP, rows);
+    }
+    if (rows && laidOffPiste.current !== offPisteAt) {
       laidOffPiste.current = offPisteAt;
-      layStrip(ground.offPiste, offPisteStrip(offPisteX), start, WINDOW_LENGTH);
+      layStrip(ground.offPiste, offPisteStrip(offPisteX), rows);
     }
     const band = nearBandStart(eye.z, rider.current.z);
     const downhill = eye.z <= rider.current.z;
