@@ -13,16 +13,20 @@ SOURCE_COLOURS = {
     'accent': '#CF7C48',
     'pants': '#282A33',
     'boots': '#F1E7D8',
+    'skin': '#E8C2AC',
 }
-KEEP = {'skin': '#E8C2AC', 'lips': '#C77A72'}
+KEEP = {'lips': '#C77A72'}
 PART_REGIONS = {
-    'head': ('hair', 'tips', 'jacket', 'accent'),
+    'head': ('hair', 'tips', 'jacket', 'accent', 'skin'),
     'torso': ('jacket', 'accent', 'pants'),
     'hands': ('gloves',),
     'legs': ('pants', 'accent'),
     'feet': ('boots', 'pants'),
 }
 FLAT_REGIONS = {'gloves'}
+TONED_REGIONS = {'skin'}
+SHARPEN_AMOUNT = 0.6
+SHARPEN_SIGMA = 1.5
 MAX_DISTANCE = 60 / 255
 SHADE_RANGE = (0.5, 1.6)
 SAMPLES = 200
@@ -84,10 +88,10 @@ def nearest_region(colours, regions):
     return {name: (choice == index) & near for index, name in enumerate(names) if name in regions}
 
 
-def region_masks(body, srgb):
+def region_masks(body, parts, srgb):
     shape = srgb.shape[:2]
     masks = {}
-    for part, faces in face_parts(body).items():
+    for part, faces in parts.items():
         if not faces:
             continue
         inside = uv_mask(body, faces, shape)
@@ -103,11 +107,15 @@ def region_masks(body, srgb):
     return {name: mask for name, mask in masks.items() if mask.any()}
 
 
-def recolour(linear, mask, target, flat):
+def recolour(linear, mask, target, flat, toned):
     if flat:
         linear[mask] = target
         return
     interior = eroded(mask)
+    if toned:
+        median = np.median(linear[interior if interior.any() else mask], axis=0)
+        linear[mask] *= target / np.maximum(median, 1e-6)
+        return
     reference = linear[interior if interior.any() else mask] @ LUMA
     luma = linear[mask] @ LUMA
     ratio = np.clip(luma / max(float(np.median(reference)), 1e-6), *SHADE_RANGE)
@@ -124,6 +132,37 @@ def eroded(mask):
     return inner
 
 
+def gaussian_kernel(sigma):
+    radius = int(np.ceil(3 * sigma))
+    offsets = np.arange(-radius, radius + 1)
+    kernel = np.exp(-offsets ** 2 / (2 * sigma ** 2))
+    return offsets, kernel / kernel.sum()
+
+
+def blur_axis(values, axis, offsets, kernel):
+    padded = np.pad(values, [(len(offsets) // 2,) * 2 if a == axis else (0, 0) for a in range(values.ndim)], mode='edge')
+    size = values.shape[axis]
+    return sum(
+        weight * np.take(padded, np.arange(size) + offset + len(offsets) // 2, axis=axis)
+        for offset, weight in zip(offsets, kernel)
+    )
+
+
+def masked_blur(linear, mask, sigma):
+    offsets, kernel = gaussian_kernel(sigma)
+    weight = mask.astype(np.float32)
+    total = linear * weight[..., None]
+    for axis in (0, 1):
+        total = blur_axis(total, axis, offsets, kernel)
+        weight = blur_axis(weight, axis, offsets, kernel)
+    return total / np.maximum(weight, 1e-6)[..., None]
+
+
+def sharpen(linear, mask):
+    detail = linear - masked_blur(linear, mask, SHARPEN_SIGMA)
+    linear[mask] += SHARPEN_AMOUNT * detail[mask]
+
+
 def sample_points(mask):
     height = mask.shape[0]
     found = np.flatnonzero(eroded(mask))
@@ -137,11 +176,14 @@ def apply_palette(body, palette):
     width, height = image.size
     pixels = np.array(image.pixels[:], np.float32).reshape(height, width, 4)
     srgb = pixels[..., :3]
-    masks = region_masks(body, srgb)
+    parts = face_parts(body)
+    masks = region_masks(body, parts, srgb)
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
         target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))
-        recolour(linear, mask, target, name in FLAT_REGIONS)
+        recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS)
+    if parts['head']:
+        sharpen(linear, uv_mask(body, parts['head'], srgb.shape[:2]))
     pixels[..., :3] = linear_to_srgb(np.clip(linear, 0, 1))
     image.pixels.foreach_set(pixels.ravel())
     image.update()

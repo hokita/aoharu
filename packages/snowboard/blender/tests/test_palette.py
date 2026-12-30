@@ -4,12 +4,13 @@ import bmesh
 import bpy
 import numpy as np
 
-from meshy_rider.palette import apply_palette, hex_to_srgb, load_palette, srgb_to_linear
+from meshy_rider.palette import LUMA, apply_palette, hex_to_srgb, load_palette, srgb_to_linear
 from common.scene import reset_scene
 
 SIZE = 64
 DRIFTED_JACKET = (0x66 / 255, 0x8C / 255, 0xA3 / 255, 1.0)
 SKIN = (0.91, 0.76, 0.67, 1.0)
+BROW = (0.40, 0.28, 0.24)
 QUADS = (('mixamorig:Spine', DRIFTED_JACKET), ('mixamorig:LeftHand', SKIN), ('mixamorig:Head', SKIN))
 
 
@@ -95,17 +96,37 @@ class ApplyPaletteTest(unittest.TestCase):
         apply_palette(body, load_palette())
         self.assertTrue(np.allclose(column(image, 1), hex_to_srgb('#292D34'), atol=1.5 / 255))
 
-    def test_skin_on_the_face_is_kept(self):
+    def test_face_skin_is_warmed_to_the_palette_skin_and_keeps_its_shading(self):
         body, image = rider_mesh()
-        before = column(image, 2).copy()
+        before = column(image, 2) @ LUMA
         apply_palette(body, load_palette())
-        self.assertTrue(np.array_equal(column(image, 2), before))
+        skin = column(image, 2)
+        target = hex_to_srgb(load_palette()['regions']['skin'])
+        self.assertTrue(np.allclose(np.median(skin, axis=0), target, atol=2 / 255))
+        after = skin @ LUMA
+        self.assertAlmostEqual(np.ptp(after) / np.median(after), np.ptp(before) / np.median(before), delta=0.05)
+
+    def test_head_detail_is_sharpened_without_pulling_in_the_empty_gutter(self):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        brow = slice(SIZE // 2 - 1, SIZE // 2 + 1)
+        head_cols = np.array_split(np.arange(SIZE), len(QUADS))[2]
+        pixels[brow, head_cols[4:-4], :3] = BROW
+        image.pixels.foreach_set(pixels.ravel())
+        contrast_before = pixels[SIZE // 2 + 3, head_cols[8], :3].mean() - pixels[SIZE // 2, head_cols[8], :3].mean()
+        apply_palette(body, load_palette())
+        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        contrast_after = after[SIZE // 2 + 3, head_cols[8], :3].mean() - after[SIZE // 2, head_cols[8], :3].mean()
+        self.assertGreater(contrast_after, contrast_before * 1.1)
+        edge = after[5:-5, head_cols[-1], :3] @ LUMA
+        inner = after[5:-5, head_cols[-4], :3] @ LUMA
+        self.assertGreater(edge.mean(), inner.mean() * 0.9)
 
     def test_samples_point_inside_their_regions_in_top_down_texel_rows(self):
         body, image = rider_mesh()
         samples = apply_palette(body, load_palette())
         self.assertEqual((samples['width'], samples['height']), (SIZE, SIZE))
-        self.assertEqual(sorted(samples['regions']), ['gloves', 'jacket'])
+        self.assertEqual(sorted(samples['regions']), ['gloves', 'jacket', 'skin'])
         third = SIZE / len(QUADS)
         self.assertTrue(all(x < third for x, _ in samples['regions']['jacket']))
         self.assertTrue(all(third <= x < 2 * third for x, _ in samples['regions']['gloves']))
