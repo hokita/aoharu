@@ -9,6 +9,7 @@ export const GAZE_EASE_SECONDS = 0.12;
 export const HEAD_TURN_LIMIT = 50 * DEGREES;
 export const SPINE_TWIST_LIMIT = 45 * DEGREES;
 export const NECK_SHARE = 0.4;
+const SETTLED_GAZE = 1 * DEGREES;
 
 export type UpperBodyTurn = { spine: number; neck: number; head: number };
 
@@ -22,8 +23,17 @@ export function spottedRiding(angle: number, rate: number): Riding {
   return ridingOf(angle + spinLead(rate));
 }
 
-export function gazeTarget(edge: number, riding: Riding, spinRate: number): number {
-  return headTurn(edge, riding) + spinLead(spinRate);
+export function gazeTarget(
+  edge: number,
+  riding: Riding,
+  spinRate: number,
+  grabbing = false,
+): number {
+  return grabbing ? 0 : headTurn(edge, riding) + spinLead(spinRate);
+}
+
+export function turnsUpperBody(gaze: number, grabbing: boolean): boolean {
+  return !grabbing || Math.abs(gaze) > SETTLED_GAZE;
 }
 
 export function easeGaze(current: number, target: number, dt: number): number {

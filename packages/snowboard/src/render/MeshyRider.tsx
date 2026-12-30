@@ -4,8 +4,8 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
-import { CLIPS, type ClipName, type ClipState, liveShares } from '../core/clips.ts';
-import { easeGaze, gazeTarget, splitTurn } from '../core/gaze.ts';
+import { CLIPS, type ClipName, type ClipState, isGrabClip, liveShares } from '../core/clips.ts';
+import { easeGaze, gazeTarget, splitTurn, turnsUpperBody } from '../core/gaze.ts';
 import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
 import { clipBlender } from './clipActions.ts';
@@ -116,9 +116,10 @@ export function MeshyRider({
     if (carve) {
       const stance = riding?.current ?? 'regular';
       const edge = stance === 'switch' ? -carve.current : carve.current;
-      const target = gazeTarget(edge, stance, spinRate?.current ?? 0);
+      const grabbing = isGrabClip(state.clip);
+      const target = gazeTarget(edge, stance, spinRate?.current ?? 0, grabbing);
       gaze.current = easeGaze(gaze.current, target, delta);
-      turnUpperBody(found, parent, gaze.current);
+      if (turnsUpperBody(gaze.current, grabbing)) turnUpperBody(found, parent, gaze.current);
     }
     const { back, front, head } = points.current;
     parent.worldToLocal(found.back.getWorldPosition(back));

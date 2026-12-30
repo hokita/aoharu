@@ -12,6 +12,7 @@ import {
   spinLead,
   splitTurn,
   spottedRiding,
+  turnsUpperBody,
 } from '../gaze.ts';
 import { headTurn } from '../riderPose.ts';
 
@@ -98,5 +99,18 @@ describe('spottedRiding', () => {
     expect(spottedRiding(70 * DEGREES, 300 * DEGREES)).toBe('switch');
     expect(spottedRiding(-70 * DEGREES, -300 * DEGREES)).toBe('switch');
     expect(spottedRiding(70 * DEGREES, -300 * DEGREES)).toBe('regular');
+  });
+});
+
+describe('gaze while grabbing', () => {
+  it('turns the upper body back to the clip pose while a grab is held', () => {
+    expect(gazeTarget(1, 'regular', 9, true)).toBe(0);
+    expect(gazeTarget(1, 'regular', 9, false)).toBe(gazeTarget(1, 'regular', 9));
+  });
+
+  it('stops turning the upper body once the gaze has settled during a grab', () => {
+    expect(turnsUpperBody(20 * DEGREES, true)).toBe(true);
+    expect(turnsUpperBody(0.5 * DEGREES, true)).toBe(false);
+    expect(turnsUpperBody(0, false)).toBe(true);
   });
 });

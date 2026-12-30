@@ -83,11 +83,11 @@ export function carveWeights(edge: number): CarveWeights {
   };
 }
 
-const isGrab = (clip: ClipName | null) => clip?.startsWith('grab_') ?? false;
+export const isGrabClip = (clip: ClipName | null) => clip?.startsWith('grab_') ?? false;
 
 export function fadeSeconds(from: ClipName | null, to: ClipName): number {
   if (to === 'landing') return LANDING_FADE_SECONDS;
-  if (isGrab(from) || isGrab(to)) return GRAB_FADE_SECONDS;
+  if (isGrabClip(from) || isGrabClip(to)) return GRAB_FADE_SECONDS;
   return from === 'ready' ? READY_FADE_SECONDS : CROSS_FADE_SECONDS;
 }
 
@@ -122,14 +122,14 @@ export function liveShares(
 export function restingShares(clip: ClipName): Shares {
   if (clip === 'stance') return carveWeights(0);
   if (clip === 'landing') return { landing: 1, stance: 0 };
-  if (isGrab(clip)) return { [clip]: 1, jump: 0 };
+  if (isGrabClip(clip)) return { [clip]: 1, jump: 0 };
   return { [clip]: 1 };
 }
 
 function family(clip: ClipName): ClipName[] {
   if (clip === 'stance') return [...RIDING];
   if (clip === 'landing') return ['landing', 'stance'];
-  if (isGrab(clip)) return [clip, 'jump'];
+  if (isGrabClip(clip)) return [clip, 'jump'];
   return [clip];
 }
 
