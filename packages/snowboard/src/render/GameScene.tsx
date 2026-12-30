@@ -16,6 +16,7 @@ import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
+import type { SprayStyle } from '../core/spray.ts';
 import type { TrackInput } from '../core/track.ts';
 import { riderLocal, riderYaw, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
@@ -48,6 +49,7 @@ type Props = {
   blobShadow: boolean;
   glints: boolean;
   sprayPool: number;
+  sprayStyle: SprayStyle;
 };
 
 export function GameScene({
@@ -66,6 +68,7 @@ export function GameScene({
   blobShadow,
   glints,
   sprayPool,
+  sprayStyle,
 }: Props) {
   const rider = useRef<Group>(null);
   const blob = useRef<Mesh>(null);
@@ -91,6 +94,7 @@ export function GameScene({
     speed: 0,
     edge: 0,
     grounded: false,
+    skid: false,
     segment: 0,
     landing: null,
   });
@@ -133,6 +137,7 @@ export function GameScene({
     feed.speed = groundSpeed(shown.velocity);
     feed.edge = carve.current;
     feed.grounded = !shown.air;
+    feed.skid = state.current.intent.skid;
     feed.segment = state.current.respawns;
     if (run.phase === 'landed' && phase !== 'landed') feed.landing = state.current.landingImpact;
     const clip = clipFor(run);
@@ -160,7 +165,7 @@ export function GameScene({
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
       <Track feed={spray} />
-      <Spray key={sprayPool} feed={spray} pool={sprayPool} />
+      <Spray key={sprayPool} feed={spray} pool={sprayPool} style={sprayStyle} />
       <Course glints={glints} rider={shownRider} />
     </group>
   );

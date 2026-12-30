@@ -80,10 +80,14 @@ describe('sun shadows by tier', () => {
 });
 
 describe('spray pool by tier', () => {
-  it('keeps 800 puffs on high, 400 on medium and 150 on low', () => {
+  it('keeps 800 puffs on high, 400 on medium and 150 on low, emits fewer and drops the plume lower down', () => {
     expect([TIERS.high.sprayPool, TIERS.medium.sprayPool, TIERS.low.sprayPool]).toEqual([
       800, 400, 150,
     ]);
+    expect([TIERS.high.sprayShare, TIERS.medium.sprayShare, TIERS.low.sprayShare]).toEqual([
+      1, 0.8, 0.5,
+    ]);
+    expect([TIERS.high.plume, TIERS.medium.plume, TIERS.low.plume]).toEqual([true, true, false]);
   });
 });
 

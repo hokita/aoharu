@@ -120,6 +120,7 @@ export function GamePage() {
     blobShadow: !settings.shadows,
     glints: settings.glints,
     sprayPool: settings.sprayPool,
+    sprayStyle: { share: settings.sprayShare, plume: settings.plume },
   };
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
