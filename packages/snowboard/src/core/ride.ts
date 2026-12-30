@@ -14,6 +14,7 @@ const OLLIE_SPEED = 3.2;
 const CHARGE_SPEED = 1.5;
 const BRAKE_DECEL = 6;
 const PICKUP_ACCEL = 2;
+const MAX_RAMP_GRADE = 0.5;
 
 function nextSpeed(speed: number, braking: boolean, dt: number): number {
   return braking
@@ -39,7 +40,8 @@ function glide(ride: Ride, intent: Intent, dt: number, ground: Ground): Step {
   const x = ride.position.x + Math.sin(heading) * speed * dt;
   const z = ride.position.z + Math.cos(heading) * speed * dt;
   const surface = ground(x, z);
-  const surfaceClimb = (surface - ride.position.y) / dt;
+  const rise = (surface - ride.position.y) / dt;
+  const surfaceClimb = rise > speed * MAX_RAMP_GRADE ? 0 : rise;
   const falling = ride.climb - GRAVITY * dt;
   if (intent.jump !== null || surfaceClimb < falling) {
     const climb =

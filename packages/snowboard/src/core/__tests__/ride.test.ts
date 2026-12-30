@@ -83,6 +83,18 @@ describe('rideStep', () => {
     expect(state.air).toBe(false);
   });
 
+  it('steps up onto a kicker hit from the side without being flung into the sky', () => {
+    const wall: Ground = (x) => (x > 1 ? 1 : 0);
+    let state = { ...startRide(), heading: Math.PI / 2 };
+    let peak = 0;
+    for (let i = 0; i < 120; i++) {
+      state = rideStep(state, intent(), true, STEP, wall).ride;
+      peak = Math.max(peak, state.position.y);
+    }
+    expect(peak).toBeLessThan(1.5);
+    expect(state.position.y).toBe(1);
+  });
+
   it('stands still while the run is not moving', () => {
     const state = rideStep(startRide(), intent({ edge: 1 }), false, STEP, flat).ride;
     expect(state.position).toEqual(startRide().position);
