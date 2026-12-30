@@ -3,6 +3,7 @@ import { type Camera, PerspectiveCamera } from 'three';
 import { followRig, type Rig, startRig } from '../core/camera.ts';
 import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
 import type { PineSpot } from '../core/crowns.ts';
+import { introView, swingLevel, swingView } from '../core/intro.ts';
 import type { Ride } from '../core/ride.ts';
 import type { Phase } from '../core/run.ts';
 import { toWorld } from '../core/slope.ts';
@@ -17,6 +18,7 @@ export function chaseFollower(): ChaseFollower {
   let lastPhase: Phase | null = null;
   let pineSegment: number | null = null;
   let pines: PineSpot[] = [];
+  let sinceStart = Number.POSITIVE_INFINITY;
 
   return (camera, ride, phase, dt) => {
     const segment = Math.floor(ride.position.z / SEGMENT_LENGTH);
@@ -35,8 +37,11 @@ export function chaseFollower(): ChaseFollower {
       lens.fov = rig.fov;
       lens.updateProjectionMatrix();
     }
-    const eye = toWorld(rig.position);
-    const aim = toWorld(rig.target);
+    sinceStart = phase === 'ready' ? 0 : sinceStart + dt;
+    const level = phase === 'ready' ? 0 : swingLevel(sinceStart, reducedMotion());
+    const view = swingView(introView(ride), rig, ride.position, level);
+    const eye = toWorld(view.position);
+    const aim = toWorld(view.target);
     camera.position.set(eye.x, eye.y, eye.z);
     camera.lookAt(aim.x, aim.y, aim.z);
   };

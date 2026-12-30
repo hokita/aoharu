@@ -9,7 +9,7 @@ import {
   RIDER_BUDGET,
 } from '../assetBudget.ts';
 
-const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'];
+const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall', 'ready'];
 
 const withinBudget: AssetStats = {
   bytes: 900_000,
@@ -67,7 +67,7 @@ describe('budgetProblems', () => {
     ]);
   });
 
-  it('requires the six clips the game plays', () => {
+  it('requires the seven clips the game plays', () => {
     expect(budgetProblems({ ...withinBudget, animations: ['stance'] }, RIDER_BUDGET)).toEqual(
       CLIPS.slice(1).map((clip) => `animation ${clip} is missing`),
     );

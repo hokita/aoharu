@@ -42,24 +42,25 @@ export function clipBlender() {
       const action = actions[to];
       if (from === to && action && playback(to) !== 'loop') {
         start(action, to);
-        fades.set(to, { from: 1, out: false, elapsed: 0, seconds: fadeSeconds(to) });
+        fades.set(to, { from: 1, out: false, elapsed: 0, seconds: fadeSeconds(from, to) });
         action.play();
         return;
       }
       if (from === to && action?.isRunning()) return;
       const { fadeIn, fadeOut } = from && from !== to ? transition(from, to) : transition(to, to);
       shares = fadeIn.length === 1 ? { ...shares, [to]: 1 } : { ...shares, ...FLAT };
+      const seconds = fadeSeconds(from, to);
       for (const clip of fadeIn) {
         const incoming = actions[clip];
         if (!incoming) continue;
-        const from = fadeTo(actions, clip, false, fadeSeconds(to));
+        const shownLevel = fadeTo(actions, clip, false, seconds);
         if (incoming.isRunning() && playback(clip) === 'loop') continue;
         start(incoming, clip);
-        incoming.weight = from;
+        incoming.weight = shownLevel;
         incoming.play();
       }
       if (!from || from === to) return;
-      for (const clip of fadeOut) fadeTo(actions, clip, true, fadeSeconds(to));
+      for (const clip of fadeOut) fadeTo(actions, clip, true, seconds);
     },
 
     step(actions: Actions, seconds: number, carve?: CarveWeights): void {

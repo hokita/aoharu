@@ -81,7 +81,7 @@ class BuildRiderTest(unittest.TestCase):
         out = raw / 'rider.raw.glb'
         export_glb(out)
         names = sorted(a['name'] for a in glb_json(out)['animations'])
-        self.assertEqual(names, ['jump', 'stance'])
+        self.assertEqual(names, ['jump', 'ready', 'stance'])
 
     def test_the_rider_is_one_body_with_palette_samples(self):
         raw = raw_folder()

@@ -10,6 +10,7 @@ const LABELS: Record<ClipName, string> = {
   jump: 'ジャンプ',
   landing: '着地',
   fall: '転倒',
+  ready: '待機',
 };
 
 type Props = { active: ClipName; onPick: (clip: ClipName) => void };

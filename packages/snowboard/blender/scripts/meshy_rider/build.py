@@ -9,6 +9,7 @@ from .feet import carve_range, foot_spread, landing_range, pin_feet, steady_rang
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .posture import ride_posture
+from .ready import ready_clip
 from .seams import smooth_seams
 from .skin import reskin
 from .source_mesh import swap_body
@@ -32,6 +33,7 @@ def build_rider(raw):
     for action in clips:
         remove_drift(rig, action)
     width = foot_spread(rig, bpy.data.actions[STANCE])[0]
+    ready_clip(rig, bpy.data.actions[STANCE], width)
     for action in clips:
         if action.name not in UNPINNED:
             hip_range = HIP_RANGES.get(action.name, steady_range)(rig, width)

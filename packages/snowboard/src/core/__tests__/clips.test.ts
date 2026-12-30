@@ -13,6 +13,7 @@ import {
   jumpTimeScale,
   LANDING_FADE_SECONDS,
   playback,
+  READY_FADE_SECONDS,
   requestClip,
   startClips,
   transition,
@@ -20,12 +21,21 @@ import {
 import { LANDED_SECONDS } from '../run.ts';
 
 describe('clip switching', () => {
-  it('starts in the riding stance', () => {
+  it('starts in the riding stance unless told otherwise', () => {
     expect(startClips().clip).toBe('stance');
+    expect(startClips('ready').clip).toBe('ready');
   });
 
-  it('has the six rider clips in button order', () => {
-    expect(CLIPS).toEqual(['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall']);
+  it('has the seven rider clips in button order, the standing ready pose last', () => {
+    expect(CLIPS).toEqual([
+      'stance',
+      'carve_left',
+      'carve_right',
+      'jump',
+      'landing',
+      'fall',
+      'ready',
+    ]);
   });
 
   it('cross-fades over a fifth of a second', () => {
@@ -71,6 +81,7 @@ describe('clip switching', () => {
       'once-hold',
       'once',
       'once-hold',
+      'loop',
     ]);
   });
 });
@@ -148,14 +159,20 @@ describe('fadeLevel', () => {
 
 describe('fadeSeconds', () => {
   it('gives the landing a longer fade so the jump pose settles into it', () => {
-    expect(fadeSeconds('landing')).toBeCloseTo(LANDING_FADE_SECONDS, 6);
+    expect(fadeSeconds('jump', 'landing')).toBeCloseTo(LANDING_FADE_SECONDS, 6);
     expect(LANDING_FADE_SECONDS).toBeCloseTo(0.3, 6);
     expect(LANDING_FADE_SECONDS).toBeLessThan(LANDED_SECONDS);
   });
 
-  it('keeps the standard fade for every other clip', () => {
+  it('turns her from standing into the ride over the slower start fade', () => {
+    expect(fadeSeconds('ready', 'stance')).toBeCloseTo(READY_FADE_SECONDS, 6);
+    expect(READY_FADE_SECONDS).toBeCloseTo(0.5, 6);
+  });
+
+  it('keeps the standard fade for every other switch', () => {
     for (const clip of CLIPS.filter((name) => name !== 'landing')) {
-      expect(fadeSeconds(clip)).toBe(CROSS_FADE_SECONDS);
+      expect(fadeSeconds('stance', clip)).toBe(CROSS_FADE_SECONDS);
     }
+    expect(fadeSeconds(null, 'ready')).toBe(CROSS_FADE_SECONDS);
   });
 });

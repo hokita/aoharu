@@ -51,7 +51,7 @@ export function isMoving(run: Run): boolean {
 }
 
 const PHASE_CLIP: Record<Phase, ClipName> = {
-  ready: 'stance',
+  ready: 'ready',
   riding: 'stance',
   air: 'jump',
   landed: 'landing',

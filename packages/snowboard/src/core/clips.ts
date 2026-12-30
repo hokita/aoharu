@@ -1,6 +1,14 @@
 import { SLOPE_GRAVITY } from './ride.ts';
 
-export const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'] as const;
+export const CLIPS = [
+  'stance',
+  'carve_left',
+  'carve_right',
+  'jump',
+  'landing',
+  'fall',
+  'ready',
+] as const;
 
 export type ClipName = (typeof CLIPS)[number];
 
@@ -10,6 +18,7 @@ export type ClipState = { clip: ClipName; switches: number };
 
 export const CROSS_FADE_SECONDS = 0.2;
 export const LANDING_FADE_SECONDS = 0.3;
+export const READY_FADE_SECONDS = 0.5;
 export const CARVE_EASE_SECONDS = 0.15;
 export const JUMP_TUCK_SECONDS = 0.73;
 const MAX_JUMP_TIME_SCALE = 3;
@@ -29,6 +38,7 @@ const PLAYBACK: Record<ClipName, Playback> = {
   jump: 'once-hold',
   landing: 'once',
   fall: 'once-hold',
+  ready: 'loop',
 };
 
 const NEXT: Partial<Record<ClipName, ClipName>> = { jump: 'landing', landing: 'stance' };
@@ -37,8 +47,8 @@ export function playback(clip: ClipName): Playback {
   return PLAYBACK[clip];
 }
 
-export function startClips(): ClipState {
-  return { clip: 'stance', switches: 0 };
+export function startClips(clip: ClipName = 'stance'): ClipState {
+  return { clip, switches: 0 };
 }
 
 export function requestClip(state: ClipState, clip: ClipName): ClipState {
@@ -61,8 +71,9 @@ export function carveWeights(edge: number): CarveWeights {
   };
 }
 
-export function fadeSeconds(to: ClipName): number {
-  return to === 'landing' ? LANDING_FADE_SECONDS : CROSS_FADE_SECONDS;
+export function fadeSeconds(from: ClipName | null, to: ClipName): number {
+  if (to === 'landing') return LANDING_FADE_SECONDS;
+  return from === 'ready' ? READY_FADE_SECONDS : CROSS_FADE_SECONDS;
 }
 
 export function fadeLevel(elapsed: number, seconds: number): number {

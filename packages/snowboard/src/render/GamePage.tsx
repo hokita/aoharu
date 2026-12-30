@@ -15,7 +15,7 @@ import {
   watchFrame,
 } from '../core/quality.ts';
 import { replayInput } from '../core/replay.ts';
-import type { Phase } from '../core/run.ts';
+import { clipFor, type Phase, startRun } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
 import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
@@ -98,7 +98,7 @@ export function GamePage() {
   const [tier, setTier] = useState<Tier>(startingTier);
   const tierWatch = useRef(startTierWatch(tier));
   const [sample, setSample] = useState<FrameSample | null>(null);
-  const [clips, setClips] = useState(startClips);
+  const [clips, setClips] = useState(() => startClips(clipFor(startRun())));
   const [phase, setPhase] = useState<Phase>('ready');
   const settings = TIERS[tier];
   const music = useMusic({ enabled: replay === null, phase, paused, speed });

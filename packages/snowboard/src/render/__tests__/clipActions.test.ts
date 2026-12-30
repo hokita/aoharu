@@ -1,7 +1,13 @@
 import { AnimationClip, AnimationMixer, NumberKeyframeTrack, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { CLIPS, CROSS_FADE_SECONDS, carveWeights, LANDING_FADE_SECONDS } from '../../core/clips.ts';
+import {
+  CLIPS,
+  CROSS_FADE_SECONDS,
+  carveWeights,
+  LANDING_FADE_SECONDS,
+  READY_FADE_SECONDS,
+} from '../../core/clips.ts';
 import { clipBlender } from '../clipActions.ts';
 
 function rig() {
@@ -45,6 +51,18 @@ describe('clipBlender.switchClip', () => {
     expect(early).toBeLessThan(0.2);
     expect(middle).toBeCloseTo(0.5, 5);
     expect(middle - early).toBeGreaterThan(early);
+  });
+
+  it('turns her from the ready pose into the ride over the start fade', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'ready');
+    advance(1);
+    blender.switchClip(actions, 'ready', 'stance');
+    advance(CROSS_FADE_SECONDS + 0.01);
+    expect(weight(actions, 'ready')).toBeGreaterThan(0);
+    advance(READY_FADE_SECONDS - CROSS_FADE_SECONDS);
+    expect(weight(actions, 'ready')).toBe(0);
+    expect(weight(actions, 'stance')).toBe(1);
   });
 
   it('settles the jump into the landing over the longer landing fade', () => {

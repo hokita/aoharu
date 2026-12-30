@@ -66,4 +66,8 @@ describe('clipFor', () => {
     expect(clipFor(stepRun(riding, 'takeoff', STEP))).toBe('jump');
     expect(clipFor(stepRun(riding, 'crash', STEP))).toBe('fall');
   });
+
+  it('stands her in the ready pose until the start', () => {
+    expect(clipFor(startRun())).toBe('ready');
+  });
 });

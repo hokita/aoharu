@@ -28,7 +28,7 @@ export const RIDER_BUDGET: Budget = {
   maxTextureSide: 1024,
   sharpTextures: 1,
   maxSharpTextureSide: 2048,
-  requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
+  requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall', 'ready'],
 };
 
 export const BOARD_BUDGET: Budget = {
