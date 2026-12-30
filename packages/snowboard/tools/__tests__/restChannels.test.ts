@@ -42,6 +42,23 @@ function riggedClip(): { document: Document; animation: Animation } {
 }
 
 describe('dropRestChannels', () => {
+  it('keeps a sampler that a surviving channel still uses', () => {
+    const { document, animation } = riggedClip();
+    const shared = animation.listChannels()[0].getSampler();
+    const moved = document.createNode('Hand').setTranslation([0.5, 0, 0]);
+    animation.addChannel(
+      document
+        .createAnimationChannel()
+        .setTargetNode(moved)
+        .setTargetPath('translation')
+        .setSampler(shared),
+    );
+    dropRestChannels(document);
+    const kept = animation.listChannels().find((channel) => channel.getTargetNode() === moved);
+    expect(kept?.getSampler()).toBe(shared);
+    expect(kept?.getSampler()?.getOutput()).not.toBeNull();
+  });
+
   it('drops channels that only repeat the bone rest value', () => {
     const { document, animation } = riggedClip();
     dropRestChannels(document);

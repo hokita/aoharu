@@ -1,4 +1,4 @@
-import type { Accessor, AnimationChannel, Document } from '@gltf-transform/core';
+import type { Accessor, AnimationChannel, AnimationSampler, Document } from '@gltf-transform/core';
 
 const TOLERANCE = 1e-4;
 
@@ -27,12 +27,16 @@ function disposeIfUnused(accessor: Accessor | null): void {
   }
 }
 
+function stillUsed(sampler: AnimationSampler): boolean {
+  return sampler.listParents().some((parent) => parent.propertyType === 'AnimationChannel');
+}
+
 export function dropRestChannels(document: Document): void {
   for (const animation of document.getRoot().listAnimations()) {
     for (const channel of animation.listChannels().filter(onlyRepeatsRest)) {
       const sampler = channel.getSampler();
       channel.dispose();
-      if (!sampler) continue;
+      if (!sampler || stillUsed(sampler)) continue;
       const accessors = [sampler.getInput(), sampler.getOutput()];
       sampler.dispose();
       for (const accessor of accessors) disposeIfUnused(accessor);
