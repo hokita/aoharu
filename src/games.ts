@@ -46,6 +46,15 @@ export const GAMES: GameEntry[] = [
     icon: 'snowboard',
     unreleased: true,
   },
+  {
+    title: 'キャラクター確認',
+    tagline: 'スノーボードのライダーを見る',
+    target: { href: '/snowboard/?debug=viewer' },
+    gameKey: 'snowboard-viewer',
+    accent: 0x7fdbd4,
+    icon: 'snowboard',
+    unreleased: true,
+  },
 ];
 
 export function visibleGames(games: GameEntry[], debug: boolean): GameEntry[] {
