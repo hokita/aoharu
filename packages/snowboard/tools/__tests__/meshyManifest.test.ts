@@ -26,18 +26,20 @@ const call: CallRecord = {
 
 describe('the Meshy manifest', () => {
   it('starts empty with nothing spent', () => {
-    expect(spentCredits(emptyManifest())).toBe(0);
+    expect(spentCredits(emptyManifest(), 'build')).toBe(0);
   });
 
-  it('adds up the credits every recorded call consumed', () => {
+  it("adds up the credits each budget's recorded calls consumed", () => {
     const manifest = recordCall(recordCall(emptyManifest(), call), {
       ...call,
       step: 'rig-check',
       taskId: 'task-2',
       consumedCredits: 1,
     });
-    expect(spentCredits(manifest)).toBe(31);
-    expect(manifest.calls.map((c) => c.taskId)).toEqual(['task-1', 'task-2']);
+    const withHead = recordCall(manifest, { ...call, step: 'head', taskId: 'task-3' });
+    expect(spentCredits(withHead, 'build')).toBe(31);
+    expect(spentCredits(withHead, 'head')).toBe(30);
+    expect(withHead.calls.map((c) => c.taskId)).toEqual(['task-1', 'task-2', 'task-3']);
   });
 
   it('round-trips through JSON', () => {

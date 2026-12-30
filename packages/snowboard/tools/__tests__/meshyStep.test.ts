@@ -114,7 +114,40 @@ describe('runStep', () => {
     const spent = withCalls(done('character', 'c', 180));
     await expect(
       runStep({ kind: 'board' }, { meshy, files, manifest: spent, now, log, save }),
-    ).rejects.toThrow('over the 200 cap');
+    ).rejects.toThrow('over the 200 build cap');
+    expect(created).toEqual([]);
+  });
+
+  it('generates the head from the three face sheet views, outside the spent build budget', async () => {
+    const { meshy, created } = fakeMeshy(
+      { model_urls: { glb: 'https://assets.meshy.ai/h.glb' } },
+      30,
+    );
+    const { files, written } = memoryFiles();
+    const built = withCalls(done('character', 'c', 144));
+    const manifest = await runStep(
+      { kind: 'head' },
+      { meshy, files, manifest: built, now, log, save },
+    );
+
+    expect(created[0]?.path).toBe('/multi-image-to-3d');
+    expect(created[0]?.body).toMatchObject({ ai_model: 'meshy-7.5', texture_resolution: '2k' });
+    expect(created[0]?.body).not.toHaveProperty('pose_mode');
+    expect(manifest.calls[1]?.request.image_urls).toEqual([
+      { file: 'crops/face_front.png', sha256: expect.any(String) },
+      { file: 'crops/face_three_quarter.png', sha256: expect.any(String) },
+      { file: 'crops/face_side.png', sha256: expect.any(String) },
+    ]);
+    expect(written.get('raw/head.glb')).toEqual(new Uint8Array([7, 7]));
+  });
+
+  it('refuses a third head attempt before creating anything', async () => {
+    const { meshy, created } = fakeMeshy({}, 30);
+    const { files } = memoryFiles();
+    const twice = withCalls(done('head', 'h1', 30), done('head', 'h2', 30));
+    await expect(
+      runStep({ kind: 'head' }, { meshy, files, manifest: twice, now, log, save }),
+    ).rejects.toThrow('over the 60 head cap');
     expect(created).toEqual([]);
   });
 

@@ -10,7 +10,7 @@ import {
   spentCredits,
   unretrievedCall,
 } from './manifest.ts';
-import { capProblem, type Step, stepCost } from './plan.ts';
+import { budgetOf, capProblem, type Step, stepCost } from './plan.ts';
 import { stepName, stepRequest } from './requests.ts';
 
 export type StepFiles = {
@@ -79,7 +79,9 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
     return retrieve(pending, await meshy.waitFor(pending.taskId), step, deps, manifest);
   }
 
-  const problem = capProblem(spentCredits(manifest), stepCost(step));
+  const budget = budgetOf(stepName(step));
+  const spent = spentCredits(manifest, budget);
+  const problem = capProblem(spent, stepCost(step), budget);
   if (problem) throw new CapError(problem);
 
   const request = stepRequest(step);

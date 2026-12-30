@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 
 from sheet.prep import crop_view, cutout, foreground
+from sheet.views import FACE_VIEWS
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -64,3 +65,11 @@ class CutoutTest(unittest.TestCase):
         big[..., :3] = GREY
         big[100:1300, 100:200, :3] = 0.1
         self.assertEqual(cutout(big, padding=0).shape, (1200, 100, 4))
+
+
+class FaceViewsTest(unittest.TestCase):
+    def test_face_sheet_views_are_its_three_equal_columns(self):
+        pixels = np.zeros((420, 1260, 4), dtype=np.float32)
+        names = ('face_front', 'face_three_quarter', 'face_side')
+        shapes = [crop_view(pixels, FACE_VIEWS[name]).shape[:2] for name in names]
+        self.assertEqual(shapes, [(420, 420)] * 3)

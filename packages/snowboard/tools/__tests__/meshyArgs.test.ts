@@ -8,6 +8,7 @@ describe('parseStep', () => {
     ['board', { kind: 'board' }],
     ['rig-check', { kind: 'rig-check' }],
     ['rig', { kind: 'rig' }],
+    ['head', { kind: 'head' }],
     ['motion:jump', { kind: 'motion', clip: 'jump' }],
     ['animate:carve_left', { kind: 'animate', clip: 'carve_left' }],
   ])('reads %s', (arg, step) => {

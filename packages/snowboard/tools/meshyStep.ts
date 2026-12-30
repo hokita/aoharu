@@ -13,7 +13,7 @@ import {
   parseManifest,
   spentCredits,
 } from './meshy/manifest.ts';
-import { CREDIT_CAP } from './meshy/plan.ts';
+import { BUDGETS, budgetOf } from './meshy/plan.ts';
 import { CapError, runStep } from './meshy/step.ts';
 
 const STOPPED = 2;
@@ -71,8 +71,10 @@ try {
   });
   await save(after);
   const call = after.calls.at(-1);
+  const budget = budgetOf(call?.step ?? '');
+  const spent = spentCredits(after, budget);
   console.log(
-    `${arg}: ${call?.consumedCredits} credits, balance ${call?.balanceBefore} -> ${call?.balanceAfter}, running total ${spentCredits(after)} of ${CREDIT_CAP}`,
+    `${arg}: ${call?.consumedCredits} credits, balance ${call?.balanceBefore} -> ${call?.balanceAfter}, ${budget} running total ${spent} of ${BUDGETS[budget]}`,
   );
 } catch (error) {
   const message = redactKey(error instanceof Error ? error.message : String(error), key);

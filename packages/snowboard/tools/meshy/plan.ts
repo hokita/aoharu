@@ -1,4 +1,10 @@
-export const CREDIT_CAP = 200;
+export type Budget = 'build' | 'head';
+
+export const BUDGETS: Record<Budget, number> = { build: 200, head: 60 };
+
+export function budgetOf(stepName: string): Budget {
+  return stepName === 'head' ? 'head' : 'build';
+}
 
 export const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'] as const;
 
@@ -7,6 +13,7 @@ export type Clip = (typeof CLIPS)[number];
 export type Step =
   | { kind: 'character' }
   | { kind: 'board' }
+  | { kind: 'head' }
   | { kind: 'rig-check' }
   | { kind: 'rig' }
   | { kind: 'motion'; clip: Clip }
@@ -15,6 +22,7 @@ export type Step =
 const PRICES: Record<Step['kind'], number> = {
   character: 30,
   board: 30,
+  head: 30,
   'rig-check': 1,
   rig: 5,
   motion: 10,
@@ -38,8 +46,9 @@ export function plannedCredits(plan: Step[]): number {
   return plan.reduce((total, step) => total + stepCost(step), 0);
 }
 
-export function capProblem(spent: number, cost: number): string | null {
+export function capProblem(spent: number, cost: number, budget: Budget): string | null {
   const total = spent + cost;
-  if (total <= CREDIT_CAP) return null;
-  return `this call costs ${cost} credits: ${spent} spent + ${cost} = ${total}, over the ${CREDIT_CAP} cap`;
+  const cap = BUDGETS[budget];
+  if (total <= cap) return null;
+  return `this call costs ${cost} credits: ${spent} spent + ${cost} = ${total}, over the ${cap} ${budget} cap`;
 }

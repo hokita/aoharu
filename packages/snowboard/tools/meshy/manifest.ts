@@ -1,3 +1,5 @@
+import { type Budget, budgetOf } from './plan.ts';
+
 export type OutputFile = { source: string; file: string; sha256: string; bytes: number };
 
 export type CallRecord = {
@@ -80,8 +82,11 @@ export function unretrievedCall(manifest: Manifest, step: string): CallRecord | 
   return manifest.calls.find((c) => c.step === step && !c.retrieved);
 }
 
-export function spentCredits(manifest: Manifest): number {
-  return manifest.calls.reduce((total, call) => total + call.consumedCredits, 0);
+export function spentCredits(manifest: Manifest, budget: Budget): number {
+  return manifest.calls.reduce(
+    (total, call) => (budgetOf(call.step) === budget ? total + call.consumedCredits : total),
+    0,
+  );
 }
 
 export function manifestJson(manifest: Manifest, key: string): string {

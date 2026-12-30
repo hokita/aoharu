@@ -5,6 +5,7 @@ const RIDER_HEIGHT_METERS = 1.66;
 
 const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
 const BOARD_CROPS = ['deck', 'base'] as const;
+const FACE_CROPS = ['face_front', 'face_three_quarter', 'face_side'] as const;
 
 const GENERATION = {
   ai_model: 'meshy-7.5',
@@ -49,6 +50,18 @@ export function stepRequest(step: Step): StepRequest {
         crops: BOARD_CROPS,
         body: ({ images }) => ({ ...GENERATION, image_urls: images, target_polycount: 4000 }),
         downloads: [{ source: 'model_urls.glb', file: 'raw/board.glb' }],
+      };
+    case 'head':
+      return {
+        endpoint: '/multi-image-to-3d',
+        crops: FACE_CROPS,
+        body: ({ images }) => ({
+          ...GENERATION,
+          image_urls: images,
+          enable_pbr: true,
+          target_polycount: 20000,
+        }),
+        downloads: [{ source: 'model_urls.glb', file: 'raw/head.glb' }],
       };
     case 'rig-check':
       return {
