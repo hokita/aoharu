@@ -4,6 +4,7 @@ import {
   clipFor,
   FALL_PENALTY_SECONDS,
   FALLEN_SECONDS,
+  isMoving,
   LANDED_SECONDS,
   startRun,
   stepRun,
@@ -45,6 +46,16 @@ describe('stepRun', () => {
     expect(up.time).toBeCloseTo(fallen.time + FALLEN_SECONDS + FALL_PENALTY_SECONDS, 1);
   });
 
+  it('snaps onto a rail from the air, grinds, and leaves it into the air or a fall', () => {
+    const air = stepRun(stepRun(startRun(), 'start', STEP), 'takeoff', STEP);
+    const grinding = stepRun(air, 'snap', STEP);
+    expect(grinding.phase).toBe('grind');
+    expect(isMoving(grinding)).toBe(true);
+    expect(stepRun(grinding, 'takeoff', STEP).phase).toBe('air');
+    expect(stepRun(grinding, 'crash', STEP).phase).toBe('fallen');
+    expect(stepRun(stepRun(startRun(), 'start', STEP), 'snap', STEP).phase).toBe('riding');
+  });
+
   it('stops the clock at the finish', () => {
     const riding = after(stepRun(startRun(), 'start', STEP), 1);
     const finished = after(stepRun(riding, 'finish', STEP), 3);
@@ -65,6 +76,7 @@ describe('clipFor', () => {
     expect(clipFor(riding)).toBe('stance');
     expect(clipFor(stepRun(riding, 'takeoff', STEP))).toBe('jump');
     expect(clipFor(stepRun(riding, 'crash', STEP))).toBe('fall');
+    expect(clipFor(stepRun(stepRun(riding, 'takeoff', STEP), 'snap', STEP))).toBe('grind');
   });
 
   it('stands her in the ready pose until the start', () => {

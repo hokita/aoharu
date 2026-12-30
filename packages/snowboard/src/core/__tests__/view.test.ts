@@ -6,12 +6,15 @@ import {
   blendRide,
   CHASE_UP,
   chaseCamera,
+  GRIND_LEAN,
+  grindLean,
   riderLocal,
   riderYaw,
   ridingOf,
   shownFlip,
   shownRide,
   shownSpin,
+  slideTurn,
   verticalFov,
 } from '../view.ts';
 
@@ -159,5 +162,22 @@ describe('shownFlip', () => {
 
   it('shows upright straight away after a respawn', () => {
     expect(shownFlip(at(2), at(0, 1), 0.3)).toBe(0);
+  });
+});
+
+describe('grindLean', () => {
+  it('tips her toward the side the balance meter shows, up to a limit', () => {
+    expect(grindLean(1)).toBeCloseTo(GRIND_LEAN);
+    expect(grindLean(-0.5)).toBeCloseTo(-GRIND_LEAN / 2);
+    expect(grindLean(3)).toBeCloseTo(GRIND_LEAN);
+  });
+});
+
+describe('slideTurn', () => {
+  it('holds the board across the rail while she slides, then turns it back after', () => {
+    expect(slideTurn(0, 1.5, 0.016)).toBe(1.5);
+    const after = slideTurn(1.5, null, 0.3);
+    expect(after).toBeGreaterThan(0);
+    expect(after).toBeLessThan(0.2);
   });
 });

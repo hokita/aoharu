@@ -8,11 +8,13 @@ type Props = {
   speed: RefObject<HTMLSpanElement | null>;
   score: RefObject<HTMLParagraphElement | null>;
   trick: RefObject<HTMLParagraphElement | null>;
+  balance: RefObject<HTMLDivElement | null>;
+  grinding: boolean;
   onPause: (() => void) | null;
   music: MusicToggle | null;
 };
 
-export function Hud({ speed, score, trick, onPause, music }: Props) {
+export function Hud({ speed, score, trick, balance, grinding, onPause, music }: Props) {
   return (
     <div className="hud">
       <p className="speed">
@@ -39,6 +41,11 @@ export function Hud({ speed, score, trick, onPause, music }: Props) {
         )}
       </div>
       <p className="trick" ref={trick} role="status" />
+      {grinding && (
+        <div className="balance" ref={balance} aria-hidden="true">
+          <span />
+        </div>
+      )}
     </div>
   );
 }

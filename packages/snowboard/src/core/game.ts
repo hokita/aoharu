@@ -1,5 +1,12 @@
-import { COURSE_HALF_WIDTH, groundHeight, kickerHeight, PISTE_HALF_WIDTH } from './course.ts';
+import {
+  besideRails,
+  COURSE_HALF_WIDTH,
+  groundHeight,
+  kickerHeight,
+  PISTE_HALF_WIDTH,
+} from './course.ts';
 import { type Flip, flipInAir, judgeFlip, restingFlip, takeOffFlip } from './flip.ts';
+import { grindControl, grindObserve, snapFromAir, snapped } from './gameGrind.ts';
 import {
   type AirGrab,
   type GrabInput,
@@ -8,6 +15,7 @@ import {
   restingGrabInput,
   takeOffGrab,
 } from './grab.ts';
+import type { Grind, GrindTrick } from './grind.ts';
 import {
   type InputFrame,
   type InputState,
@@ -53,6 +61,8 @@ export type Game = {
   spin: Spin;
   grab: AirGrab;
   flip: Flip;
+  grind: Grind | null;
+  grinded: GrindTrick | null;
   trick: Trick | null;
 };
 
@@ -62,6 +72,7 @@ export type Observed = { position: Vec3; velocity: Vec3; grounded: boolean; hit:
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 const RESPAWN_EDGE_MARGIN = 2;
+const RESPAWN_RAIL_CLEARANCE = 1;
 export const GROUND_MARGIN = 0.15;
 const RESPAWN_LIFT = GROUND_MARGIN / 3;
 
@@ -86,6 +97,8 @@ export function startGame(): Game {
     spin: startSpin(),
     grab: restingGrab(),
     flip: restingFlip(),
+    grind: null,
+    grinded: null,
     trick: null,
   };
 }
@@ -108,7 +121,7 @@ export function controlStep(
   dt: number,
 ): { game: Game; command: Command } {
   const waiting = game.run.phase === 'ready';
-  const flying = game.ride.air && isMoving(game.run);
+  const flying = game.ride.air && isMoving(game.run) && !game.grind;
   const read = readInput(waiting || flying ? swallowCrouch(game.input) : game.input, frame, dt);
   const starting = start && waiting;
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
@@ -137,12 +150,15 @@ export function controlStep(
         spin: startSpin(),
         grab: restingGrab(),
         flip: restingFlip(),
+        grind: null,
+        grinded: null,
         ride: { position: game.respawn, velocity, heading: 0, air: false },
       },
       command: { velocity, place: game.respawn, hold: false },
     };
   }
   if (!isMoving(run)) return { game: base, command: { velocity: STILL, place: null, hold: true } };
+  if (game.grind) return grindControl(base, game.grind, read.intent, dt);
   const motion = { velocity: ride.velocity, grounded: !ride.air };
   const board = steer(ride.heading, read.intent, motion, dt);
   return {
@@ -158,8 +174,9 @@ export function controlStep(
 function respawnAt(position: Vec3): Vec3 {
   const limit = PISTE_HALF_WIDTH - RESPAWN_EDGE_MARGIN;
   const centre = centreX(position.z);
-  const x = centre + Math.max(-limit, Math.min(limit, position.x - centre));
-  return { x, y: groundHeight(x, position.z) + RESPAWN_LIFT, z: position.z };
+  const onPiste = centre + Math.max(-limit, Math.min(limit, position.x - centre));
+  const { x, z } = besideRails(onPiste, position.z, RESPAWN_RAIL_CLEARANCE);
+  return { x, y: groundHeight(x, z) + RESPAWN_LIFT, z };
 }
 
 function nextGrab(game: Game, event: RunEvent | null, touchdown: boolean): AirGrab {
@@ -174,6 +191,9 @@ function nextFlip(game: Game, event: RunEvent | null, touchdown: boolean, rise: 
 }
 
 export function observeStep(game: Game, observed: Observed, dt: number): Game {
+  if (game.grind) return grindObserve(game, game.grind, observed, dt);
+  const snap = snapFromAir(game, observed);
+  if (snap) return snapped(game, snap, dt);
   const before = {
     wasGrounded: !game.ride.air,
     impact: game.ride.velocity.y,
@@ -198,7 +218,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   };
   const trick =
     event === 'clean-landing' && landing && flipLanding
-      ? landedTrick(landing, game.grab, flipLanding)
+      ? landedTrick(landing, game.grab, flipLanding, game.grinded)
       : null;
   const score = scoreStep(game.score, moment, dt);
   return {
@@ -209,6 +229,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     spin: event === 'takeoff' ? takeOff(game.spin, game.intent.edge) : game.spin,
     grab: nextGrab(game, event, touchdown),
     flip: nextFlip(game, event, touchdown, observed.velocity.y),
+    grinded: touchdown || event === 'crash' ? null : game.grinded,
     ride: {
       ...game.ride,
       position: observed.position,

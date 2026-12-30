@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+
+import { featurePoint, type Rail, segmentItems } from '../course.ts';
+import type { Game } from '../game.ts';
+import type { InputFrame } from '../input.ts';
+import { RAILS } from '../railShape.ts';
+import { scoreTotal } from '../score.ts';
+import { DEGREES, held, idle, play, started, step, untilDown } from './gameSteps.ts';
+
+const box = segmentItems(3).rails[0] as Rail;
+
+function aboveBox(across = 0, spinDegrees = 0, speed = 8): Game {
+  const game = play(started(), idle, 0.2);
+  const spot = featurePoint(box, across, 0.5);
+  const velocity = { x: Math.sin(box.yaw) * speed, y: -0.5, z: Math.cos(box.yaw) * speed };
+  return {
+    ...game,
+    run: { ...game.run, phase: 'air' },
+    ride: {
+      position: { x: spot.x, y: RAILS.box.top + 0.05, z: spot.z },
+      velocity,
+      heading: box.yaw,
+      air: true,
+    },
+    spin: { ...game.spin, angle: spinDegrees * DEGREES, takeoff: 0, armed: true },
+  };
+}
+
+const balancing = (game: Game): InputFrame => ({
+  ...idle,
+  stick: game.grind ? -Math.sign(game.grind.balance) * 0.9 : null,
+});
+
+function grindOut(game: Game, frame: (game: Game) => InputFrame = balancing): Game {
+  let current = game;
+  for (let i = 0; i < 300 && current.run.phase !== 'air' && current.run.phase !== 'fallen'; i++) {
+    current = step(current, frame(current)).game;
+  }
+  return current;
+}
+
+describe('grinds', () => {
+  it('snaps onto a box from the air and slides along its top', () => {
+    const grinding = step(aboveBox(), idle).game;
+    expect(grinding.run.phase).toBe('grind');
+    const along = play(grinding, idle, 0.2);
+    expect(along.run.phase).toBe('grind');
+    expect(along.ride.position.y).toBeCloseTo(RAILS.box.top, 2);
+    expect(along.grind?.along).toBeGreaterThan(grinding.grind?.along ?? 0);
+  });
+
+  it('rides off the end, lands, and scores the grind', () => {
+    const plain = untilDown(play(started(), idle, 0.2));
+    const off = grindOut(step(aboveBox(), idle).game);
+    expect(off.run.phase).toBe('air');
+    expect(off.grind).toBeNull();
+    const landed = untilDown(off);
+    expect(landed.run.phase).toBe('landed');
+    expect(landed.trick).toMatchObject({ grind: { kind: 'box', slide: false } });
+    expect(landed.trick?.points).toBeGreaterThan(0);
+    expect(scoreTotal(landed.score)).toBeGreaterThan(scoreTotal(plain.score));
+  });
+
+  it('falls off when nobody keeps her balanced', () => {
+    const fallen = grindOut(step(aboveBox(0.3), idle).game, () => idle);
+    expect(fallen.run.phase).toBe('fallen');
+    expect(fallen.grind).toBeNull();
+  });
+
+  it('ollies off early when jump is pressed and let go on the box', () => {
+    const grinding = play(step(aboveBox(), idle).game, held('Space'), 0.15);
+    const off = step(grinding, idle).game;
+    expect(off.run.phase).toBe('air');
+    expect(off.ride.velocity.y).toBeGreaterThan(0);
+  });
+
+  it('takes a boardslide with the board across the box', () => {
+    const landed = untilDown(grindOut(step(aboveBox(0, 90), idle).game));
+    expect(landed.trick).toMatchObject({ grind: { kind: 'box', slide: true } });
+  });
+
+  it('does not snap at a board angle between along and across', () => {
+    expect(step(aboveBox(0, 45), idle).game.run.phase).not.toBe('grind');
+  });
+});

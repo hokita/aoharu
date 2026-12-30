@@ -98,3 +98,15 @@ export function verticalFov(aspect: number): number {
   const portrait = (2 * Math.atan(Math.tan(MIN_ACROSS_RADIANS / 2) / aspect) * 180) / Math.PI;
   return Math.max(LANDSCAPE_FOV, portrait);
 }
+
+export const GRIND_LEAN = 0.2;
+const SLIDE_TURN_SECONDS = 0.12;
+
+export function grindLean(balance: number): number {
+  return GRIND_LEAN * Math.max(-1, Math.min(1, balance));
+}
+
+export function slideTurn(current: number, grindTurn: number | null, dt: number): number {
+  if (grindTurn !== null) return grindTurn;
+  return current * Math.exp(-dt / SLIDE_TURN_SECONDS);
+}

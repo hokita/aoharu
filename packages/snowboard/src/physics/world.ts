@@ -1,8 +1,15 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 
-import { rollerHeight, SEGMENT_LENGTH, segmentItems, segmentWindow } from '../core/course.ts';
+import {
+  featurePoint,
+  rollerHeight,
+  SEGMENT_LENGTH,
+  segmentItems,
+  segmentWindow,
+} from '../core/course.ts';
 import { ROCK } from '../core/forest.ts';
 import { type Command, type Game, GROUND_MARGIN, type Observed } from '../core/game.ts';
+import { RAILS } from '../core/railShape.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { kickerGeometry } from '../shapes/kicker.ts';
 
@@ -12,6 +19,7 @@ const RIDER_RADIUS = 0.35;
 const PINE_COLLIDER = { radius: 0.55, halfHeight: 2 };
 const POLE_HALF = { width: 0.11, height: 0.75 };
 const NET_HALF = { thickness: 0.05, height: 0.55 };
+const RAIL_SIDE_BELOW_TOP = 0.08;
 const GROUND_SPAN = 1000;
 const GROUND_ROWS = SEGMENT_LENGTH;
 const COLLIDERS_PER_STEP = 6;
@@ -173,6 +181,16 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
         ).setTranslation(pole.x, POLE_HALF.height + rollerHeight(pole.z), pole.z),
       ),
     ),
+    ...items.rails.map((rail) => {
+      const { length, width, top } = RAILS[rail.kind];
+      const middle = featurePoint(rail, 0, length / 2);
+      const half = (top - RAIL_SIDE_BELOW_TOP) / 2;
+      return obstacle(
+        rapier.ColliderDesc.cuboid(width / 2, half, length / 2)
+          .setTranslation(middle.x, half + rollerHeight(middle.z), middle.z)
+          .setRotation(turned(rail.yaw)),
+      );
+    }),
     ...items.nets.map((net) =>
       obstacle(
         rapier.ColliderDesc.cuboid(NET_HALF.thickness, NET_HALF.height, net.length / 2)

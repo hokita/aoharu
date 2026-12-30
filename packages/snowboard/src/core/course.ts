@@ -1,5 +1,6 @@
 import { crownSpot, type PineKind, pineKind } from './forest.ts';
 import { KICKER, KICKER_HALF_FOOTPRINT, kickerSurface } from './kickerShape.ts';
+import { RAILS, type RailKind } from './railShape.ts';
 import { centreHeading, centreX, rollerWave } from './terrain.ts';
 
 export { KICKER };
@@ -27,6 +28,10 @@ const ROCK_TRIES = 8;
 const FLAT_BEFORE_KICKER = 6;
 const FLAT_AFTER_LIP = 18;
 const FLAT_EASE = 8;
+const FIRST_RAIL_SEGMENT = 3;
+const RAIL_EDGE_CLEARANCE = 3;
+const FLAT_AROUND_RAIL = 6;
+const RAIL_SEGMENT_MARGIN = 2;
 export const NET_SECTION_LENGTH = 4;
 
 type Spot = { x: number; z: number };
@@ -34,23 +39,25 @@ type Turned = Spot & { yaw: number };
 type NetSection = Turned & { length: number };
 type Pine = Spot & { scale: number; yaw: number; kind: PineKind };
 type Rock = Spot & { scale: number; yaw: number };
+export type Rail = Turned & { kind: RailKind };
 export type SegmentItems = {
   pines: Pine[];
   poles: Spot[];
   nets: NetSection[];
   kickers: Turned[];
+  rails: Rail[];
   rocks: Rock[];
 };
 
 const onPiste = <T extends Spot>(spot: T): T => ({ ...spot, x: spot.x + centreX(spot.z) });
 
-export function kickerPoint(kicker: Turned, across: number, along: number): Spot {
+export function featurePoint(kicker: Turned, across: number, along: number): Spot {
   const cos = Math.cos(kicker.yaw);
   const sin = Math.sin(kicker.yaw);
   return { x: kicker.x + across * cos + along * sin, z: kicker.z - across * sin + along * cos };
 }
 
-function kickerLocal(kicker: Turned, x: number, z: number): { across: number; along: number } {
+function featureLocal(kicker: Turned, x: number, z: number): { across: number; along: number } {
   const dx = x - kicker.x;
   const dz = z - kicker.z;
   const cos = Math.cos(kicker.yaw);
@@ -134,6 +141,40 @@ function kickers(index: number): Turned[] {
   ];
 }
 
+function railKind(index: number): RailKind | null {
+  if (index < FIRST_RAIL_SEGMENT || index % 2 === 0) return null;
+  return ((index - FIRST_RAIL_SEGMENT) / 2) % 2 === 0 ? 'box' : 'rail';
+}
+
+type Span = { from: number; to: number };
+type PlacedRail = { rail: Rail; flat: Span };
+
+function kickerFlat(kicker: Turned): Span {
+  const lip = featurePoint(kicker, 0, KICKER.length).z;
+  return { from: kicker.z - FLAT_BEFORE_KICKER, to: lip + FLAT_AFTER_LIP };
+}
+
+function placedRail(index: number): PlacedRail | null {
+  const kind = railKind(index);
+  if (!kind) return null;
+  const { length } = RAILS[kind];
+  const start = index * SEGMENT_LENGTH;
+  const before = kickers(index - 1).map(kickerFlat)[0]?.to ?? start;
+  const after = kickers(index + 1).map(kickerFlat)[0]?.from ?? start + 2 * SEGMENT_LENGTH;
+  const random = seeded(index * 15485863 + 7);
+  const across = (random() * 2 - 1) * (PISTE_HALF_WIDTH - RAIL_EDGE_CLEARANCE);
+  const tail = Math.max(before + FLAT_AROUND_RAIL, start + RAIL_SEGMENT_MARGIN);
+  const yaw = centreHeading(tail + length / 2);
+  const end = tail + length + FLAT_AROUND_RAIL;
+  const rail = { kind, x: centreX(tail) + across, z: tail, yaw };
+  return { rail, flat: { from: before, to: after - end < 2 * FLAT_EASE ? after : end } };
+}
+
+function rails(index: number): Rail[] {
+  const placed = placedRail(index);
+  return placed ? [placed.rail] : [];
+}
+
 export function segmentItems(index: number): SegmentItems {
   const random = seeded(index * 7919 + 17);
   const start = index * SEGMENT_LENGTH;
@@ -147,6 +188,7 @@ export function segmentItems(index: number): SegmentItems {
       netSection(start + i * NET_SECTION_LENGTH),
     ),
     kickers: kickers(index),
+    rails: rails(index),
     rocks: rocks(index, trees).map(onPiste),
   };
 }
@@ -167,17 +209,43 @@ function kickersNear(z: number): Turned[] {
   return [segment - 1, segment, segment + 1].flatMap(kickers);
 }
 
-function flatness(z: number): number {
-  let flat = 0;
-  for (const kicker of kickersNear(z)) {
-    const lip = kickerPoint(kicker, 0, KICKER.length).z;
-    const before = kicker.z - FLAT_BEFORE_KICKER - z;
-    const after = z - (lip + FLAT_AFTER_LIP);
-    const outside = Math.max(before, after, 0) / FLAT_EASE;
-    const t = Math.min(outside, 1);
-    flat = Math.max(flat, 1 - t * t * (3 - 2 * t));
+export function railsNear(z: number): Rail[] {
+  const segment = Math.floor(z / SEGMENT_LENGTH);
+  return [segment - 1, segment, segment + 1].flatMap(rails);
+}
+
+export function railLocal(rail: Rail, x: number, z: number): { across: number; along: number } {
+  return featureLocal(rail, x, z);
+}
+
+export function besideRails(x: number, z: number, clearance: number): Spot {
+  let spot = { x, z };
+  for (const rail of railsNear(z)) {
+    const { length, width } = RAILS[rail.kind];
+    const local = railLocal(rail, spot.x, spot.z);
+    const reach = width / 2 + clearance;
+    const alongside = local.along > -clearance && local.along < length + clearance;
+    if (!alongside || Math.abs(local.across) >= reach) continue;
+    const middle = railLocal(rail, centreX(spot.z), spot.z).across;
+    spot = featurePoint(rail, middle >= local.across ? reach : -reach, local.along);
   }
-  return flat;
+  return spot;
+}
+
+function railFlatsNear(z: number): Span[] {
+  const segment = Math.floor(z / SEGMENT_LENGTH);
+  return [segment - 1, segment, segment + 1].flatMap((index) => placedRail(index)?.flat ?? []);
+}
+
+function flatSpan(z: number, { from, to }: Span): number {
+  const outside = Math.max(from - z, z - to, 0) / FLAT_EASE;
+  const t = Math.min(outside, 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+function flatness(z: number): number {
+  const spans = [...railFlatsNear(z), ...kickersNear(z).map(kickerFlat)];
+  return 1 - spans.reduce((rolling, span) => rolling * (1 - flatSpan(z, span)), 1);
 }
 
 export function rollerHeight(z: number): number {
@@ -188,7 +256,7 @@ export function kickerHeight(x: number, z: number): number {
   return Math.max(
     0,
     ...kickersNear(z).map((kicker) => {
-      const { across, along } = kickerLocal(kicker, x, z);
+      const { across, along } = featureLocal(kicker, x, z);
       return kickerSurface(across, along);
     }),
   );

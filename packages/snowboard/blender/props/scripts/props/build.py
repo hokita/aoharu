@@ -9,6 +9,7 @@ from props.mountains import NEAR as RANGE_NEAR
 from props.mountains import build_range
 from props.net import build_net
 from props.pole import build_pole
+from props.rails import build_box, build_rail
 from props.rock import build_rock
 from props.spruce import FAR, NEAR, build_spruce
 
@@ -21,6 +22,8 @@ BUILDERS = {
     'larch': lambda: build_larch(LARCH_NEAR),
     'larch_far': lambda: build_larch(LARCH_FAR),
     'rock': build_rock,
+    'box': build_box,
+    'rail': build_rail,
 }
 BACKDROP_BUILDERS = {
     'range_near': lambda: build_range(RANGE_NEAR),

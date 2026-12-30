@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FOG_FAR,
+  featurePoint,
   groundHeight,
   KICKER,
   kickerHeight,
-  kickerPoint,
   NET_SECTION_LENGTH,
   nearBandStart,
   PISTE_HALF_WIDTH,
@@ -18,6 +18,7 @@ import {
 } from '../course.ts';
 import { crownSpot } from '../forest.ts';
 import { bankRun, KICKER_HALF_FOOTPRINT } from '../kickerShape.ts';
+import { RAILS } from '../railShape.ts';
 import { centreHeading, centreX } from '../terrain.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
@@ -89,7 +90,7 @@ describe('segmentItems', () => {
     expect(kickerSegment).toBeDefined();
     for (let i = 2; i < 30; i++) {
       for (const kicker of segmentItems(i).kickers) {
-        const middle = kickerPoint(kicker, 0, KICKER.length / 2);
+        const middle = featurePoint(kicker, 0, KICKER.length / 2);
         expect(Math.abs(middle.x - centreX(middle.z)) + KICKER_HALF_FOOTPRINT).toBeLessThan(
           PISTE_HALF_WIDTH,
         );
@@ -99,10 +100,46 @@ describe('segmentItems', () => {
   });
 });
 
+describe('rails and boxes', () => {
+  it('puts a box or a rail on each odd segment from the third, alternating', () => {
+    expect([0, 1, 2, 4, 6].map((i) => segmentItems(i).rails)).toEqual([[], [], [], [], []]);
+    expect([3, 5, 7, 9].map((i) => segmentItems(i).rails.map((rail) => rail.kind))).toEqual([
+      ['box'],
+      ['rail'],
+      ['box'],
+      ['rail'],
+    ]);
+  });
+
+  it('lays each one along the piste, inside its edges and inside its segment', () => {
+    for (let i = 3; i < 40; i += 2) {
+      for (const rail of segmentItems(i).rails) {
+        const { length } = RAILS[rail.kind];
+        const end = featurePoint(rail, 0, length);
+        const middle = featurePoint(rail, 0, length / 2);
+        expect(rail.yaw).toBeCloseTo(centreHeading(middle.z));
+        expect(Math.abs(middle.x - centreX(middle.z))).toBeLessThan(PISTE_HALF_WIDTH - 2);
+        expect(rail.z).toBeGreaterThanOrEqual(i * SEGMENT_LENGTH);
+        expect(end.z).toBeLessThan((i + 1) * SEGMENT_LENGTH);
+      }
+    }
+  });
+
+  it('levels the rollers from before each one to past its end', () => {
+    for (const i of [3, 5]) {
+      const [rail] = segmentItems(i).rails;
+      if (!rail) throw new Error(`segment ${i} has no rail`);
+      for (const along of [-4, 0, RAILS[rail.kind].length, RAILS[rail.kind].length + 4]) {
+        expect(rollerHeight(featurePoint(rail, 0, along).z)).toBeCloseTo(0, 6);
+      }
+    }
+  });
+});
+
 describe('groundHeight', () => {
   const kicker = segmentItems(6).kickers[0] ?? { x: 0, z: 0, yaw: 0 };
   const at = (across: number, along: number) => {
-    const point = kickerPoint(kicker, across, along);
+    const point = featurePoint(kicker, across, along);
     return groundHeight(point.x, point.z);
   };
 
@@ -115,14 +152,14 @@ describe('groundHeight', () => {
 
   it('is flat around a kicker, from its run-in to past its landing', () => {
     for (const along of [-6, -2, 0, KICKER.length, KICKER.length + 10, KICKER.length + 18]) {
-      expect(rollerHeight(kickerPoint(kicker, 0, along).z)).toBeCloseTo(0, 6);
+      expect(rollerHeight(featurePoint(kicker, 0, along).z)).toBeCloseTo(0, 6);
     }
     expect(at(0, -2)).toBeCloseTo(0, 6);
     expect(at(KICKER.width, 3)).toBeCloseTo(0, 6);
   });
 
   it('measures how far a kicker raises the snow, apart from the rollers', () => {
-    const lip = kickerPoint(kicker, 0, KICKER.length - 0.01);
+    const lip = featurePoint(kicker, 0, KICKER.length - 0.01);
     expect(kickerHeight(lip.x, lip.z)).toBeCloseTo(KICKER.height, 1);
     const z = 6 * SEGMENT_LENGTH - 30;
     expect(kickerHeight(centreX(z), z)).toBe(0);

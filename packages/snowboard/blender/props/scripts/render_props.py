@@ -36,7 +36,7 @@ def add_camera(scene, location, target):
 
 out = pathlib.Path(sys.argv[sys.argv.index('--') + 1])
 reset_scene()
-spruce, spruce_far, kicker, net, pole, larch, larch_far, rock = build_props()
+spruce, spruce_far, kicker, net, pole, larch, larch_far, rock, box, rail = build_props()
 larch.location = (-4.5, 7, 0)
 larch_far.hide_render = True
 rock.location = (2.6, -1.5, 0)
@@ -46,6 +46,8 @@ kicker.scale = (5, 6, 1.2)
 kicker.location = (5, 2, 0)
 net.location = (-4.5, -2, 0)
 pole.location = (1.6, -3, 0)
+box.location = (-1.2, -4, 0)
+rail.location = (0.4, -4.5, 0)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_EEVEE'
 scene.render.resolution_x = 900

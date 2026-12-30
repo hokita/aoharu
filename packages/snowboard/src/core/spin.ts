@@ -1,5 +1,7 @@
 import { type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
 import { type AirGrab, type GrabKind, grabPoints } from './grab.ts';
+import { type GrindTrick, grindPoints } from './grind.ts';
+import type { RailKind } from './railShape.ts';
 
 const DEGREES = Math.PI / 180;
 const HALF_TURN = Math.PI;
@@ -67,22 +69,30 @@ export type Trick = Omit<Landing, 'clean'> & {
   grab: GrabKind | null;
   flip: FlipDirection | null;
   flips: number;
+  grind: { kind: RailKind; slide: boolean } | null;
   points: number;
   seconds: number;
 };
 
-export function landedTrick(landing: Landing, airGrab: AirGrab, flip: FlipLanding): Trick | null {
+export function landedTrick(
+  landing: Landing,
+  airGrab: AirGrab,
+  flip: FlipLanding,
+  grinded: GrindTrick | null,
+): Trick | null {
   const { clean, halfTurns, switchStance } = landing;
   const grabbed = grabPoints(airGrab);
   const flipped = flipPoints(flip);
-  if (!clean || (halfTurns === 0 && grabbed === 0 && flipped === 0)) return null;
+  const ground = grinded ? grindPoints(grinded) : 0;
+  if (!clean || (halfTurns === 0 && grabbed === 0 && flipped === 0 && ground === 0)) return null;
   return {
     halfTurns,
     switchStance,
     grab: grabbed > 0 ? airGrab.kind : null,
     flip: flipped > 0 ? flip.direction : null,
     flips: flipped > 0 ? flip.turns : 0,
-    points: trickPoints(halfTurns) + grabbed + flipped,
+    grind: grinded ? { kind: grinded.kind, slide: grinded.slide } : null,
+    points: trickPoints(halfTurns) + grabbed + flipped + ground,
     seconds: TRICK_SECONDS,
   };
 }

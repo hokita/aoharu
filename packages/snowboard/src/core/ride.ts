@@ -30,7 +30,7 @@ const FRICTION_PULL = -SNOW_FRICTION * SLOPE_GRAVITY.y;
 const AIR_DRAG = (SLOPE_GRAVITY.z - FRICTION_PULL) / TOP_SPEED ** 2;
 export const OLLIE_HEIGHT = { tap: 0.25, full: 0.7 };
 
-function popSpeed(charge: number): number {
+export function popSpeed(charge: number): number {
   const height = OLLIE_HEIGHT.tap + (OLLIE_HEIGHT.full - OLLIE_HEIGHT.tap) * charge;
   return Math.sqrt(2 * -SLOPE_GRAVITY.y * height);
 }

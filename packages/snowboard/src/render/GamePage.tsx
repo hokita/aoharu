@@ -54,6 +54,7 @@ function ReadyHint() {
       </p>
       <p>{touch ? 'グラブは空中でJUMPかBRAKEを長押し' : 'グラブは空中でスペースか ↓ を長押し'}</p>
       <p>{touch ? 'キッカーでスティックを上下でフリップ' : 'キッカーで ↑ ↓ を押すとフリップ'}</p>
+      <p>{touch ? 'レールの上は左右でバランス' : 'レールの上は ← → でバランス'}</p>
     </div>
   );
 }
@@ -87,6 +88,7 @@ export function GamePage() {
   const speed = useRef(0);
   const score = useRef<HTMLParagraphElement>(null);
   const trick = useRef<HTMLParagraphElement>(null);
+  const balance = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [restarts, setRestarts] = useState(0);
   const charge = useRef<HTMLButtonElement>(null);
@@ -116,6 +118,7 @@ export function GamePage() {
     speed,
     score,
     trick,
+    balance,
     restarts,
     charge,
     blobShadow: !settings.shadows,
@@ -186,6 +189,8 @@ export function GamePage() {
           speed={hud}
           score={score}
           trick={trick}
+          balance={balance}
+          grinding={phase === 'grind'}
           onPause={replay === null ? pause : null}
           music={replay === null ? { silent, onToggle: toggleMute } : null}
         />

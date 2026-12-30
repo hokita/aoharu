@@ -29,6 +29,7 @@ describe('trickText', () => {
         grab: null,
         flip: null,
         flips: 0,
+        grind: null,
         seconds: 1,
       }),
     ).toBe('360 +800');
@@ -40,6 +41,7 @@ describe('trickText', () => {
         grab: null,
         flip: null,
         flips: 0,
+        grind: null,
         seconds: 1,
       }),
     ).toBe('スイッチ 180 +300');
@@ -56,6 +58,7 @@ describe('trickText', () => {
       switchStance: false,
       flip: null,
       flips: 0,
+      grind: null,
       seconds: 1,
     };
     expect(trickText({ ...trick, grab: 'indy' })).toBe('インディ 360 +1,050');
@@ -73,6 +76,7 @@ describe('trickText', () => {
         grab: 'indy',
         flip: 'back',
         flips: 1,
+        grind: null,
         seconds: 1,
       }),
     ).toBe('バックフリップ インディ +1,350');
@@ -84,9 +88,28 @@ describe('trickText', () => {
         grab: null,
         flip: 'front',
         flips: 1,
+        grind: null,
         seconds: 1,
       }),
     ).toBe('フロントフリップ 360 +1,800');
+  });
+
+  it('names the grind first, as the feature and how the board sat on it', () => {
+    const trick = {
+      halfTurns: 2,
+      points: 900,
+      switchStance: false,
+      grab: null,
+      flip: null,
+      flips: 0,
+      seconds: 1,
+    };
+    expect(trickText({ ...trick, grind: { kind: 'box', slide: false } })).toBe(
+      'ボックス 50-50 360 +900',
+    );
+    expect(trickText({ ...trick, halfTurns: 0, grind: { kind: 'rail', slide: true } })).toBe(
+      'レール ボードスライド +900',
+    );
   });
 
   it('shows a grab without a spin as the grab and its points', () => {
@@ -98,6 +121,7 @@ describe('trickText', () => {
         grab: 'tail',
         flip: null,
         flips: 0,
+        grind: null,
         seconds: 1,
       }),
     ).toBe('テール +350');
@@ -108,17 +132,22 @@ describe('trickLine', () => {
   const grab = { kind: 'nose' as const, seconds: 0.3, holding: true, blocked: false };
 
   it('names the grab while she holds it', () => {
-    expect(trickLine(null, grab, restingFlip())).toBe('ノーズ');
+    expect(trickLine(null, grab, restingFlip(), null)).toBe('ノーズ');
   });
 
   it('names the flip while she turns it, with the grab she holds', () => {
     const flipping = { ...restingFlip(), direction: 'front' as const, angle: 1 };
-    expect(trickLine(null, restingGrab(), flipping)).toBe('フロントフリップ');
-    expect(trickLine(null, grab, flipping)).toBe('フロントフリップ ノーズ');
+    expect(trickLine(null, restingGrab(), flipping, null)).toBe('フロントフリップ');
+    expect(trickLine(null, grab, flipping, null)).toBe('フロントフリップ ノーズ');
+  });
+
+  it('names the grind while she is on it', () => {
+    const grinding = { kind: 'rail' as const, slide: false };
+    expect(trickLine(null, restingGrab(), restingFlip(), grinding)).toBe('レール 50-50');
   });
 
   it('shows nothing once the grab is let go before the landing pays it', () => {
-    expect(trickLine(null, { ...grab, holding: false }, restingFlip())).toBe('');
+    expect(trickLine(null, { ...grab, holding: false }, restingFlip(), null)).toBe('');
   });
 
   it('shows the landed trick over the grab', () => {
@@ -129,8 +158,9 @@ describe('trickLine', () => {
       grab: 'nose' as const,
       flip: null,
       flips: 0,
+      grind: null,
       seconds: 1,
     };
-    expect(trickLine(trick, restingGrab(), restingFlip())).toBe('ノーズ +320');
+    expect(trickLine(trick, restingGrab(), restingFlip(), null)).toBe('ノーズ +320');
   });
 });

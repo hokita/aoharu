@@ -1,5 +1,6 @@
 import type { Flip, FlipDirection } from './flip.ts';
 import type { AirGrab, GrabKind } from './grab.ts';
+import type { RailKind } from './railShape.ts';
 import type { Trick } from './spin.ts';
 
 const KMH_PER_MS = 3.6;
@@ -27,10 +28,19 @@ const FLIP_NAMES: Record<FlipDirection, string> = {
   back: 'バックフリップ',
 };
 
+const RAIL_NAMES: Record<RailKind, string> = { box: 'ボックス', rail: 'レール' };
+
+type GrindName = { kind: RailKind; slide: boolean };
+
+function grindName({ kind, slide }: GrindName): string {
+  return `${RAIL_NAMES[kind]} ${slide ? 'ボードスライド' : '50-50'}`;
+}
+
 export function trickText(trick: Trick | null): string {
   if (!trick) return '';
   const parts = [
     trick.switchStance ? 'スイッチ' : null,
+    trick.grind ? grindName(trick.grind) : null,
     trick.flip ? FLIP_NAMES[trick.flip] : null,
     trick.grab ? GRAB_NAMES[trick.grab] : null,
     trick.halfTurns > 0 ? String(trick.halfTurns * DEGREES_PER_HALF_TURN) : null,
@@ -39,7 +49,13 @@ export function trickText(trick: Trick | null): string {
   return parts.filter((part) => part !== null).join(' ');
 }
 
-export function trickLine(trick: Trick | null, grab: AirGrab, flip: Flip): string {
+export function trickLine(
+  trick: Trick | null,
+  grab: AirGrab,
+  flip: Flip,
+  grind: GrindName | null,
+): string {
+  if (grind) return grindName(grind);
   if (trick) return trickText(trick);
   const parts = [
     flip.direction ? FLIP_NAMES[flip.direction] : null,

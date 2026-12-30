@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+
+import { featurePoint, type Rail } from '../course.ts';
+import {
+  GRIND,
+  type Grind,
+  grindPlace,
+  grindPoints,
+  grindStep,
+  grindVelocity,
+  snapOn,
+} from '../grind.ts';
+import { RAILS } from '../railShape.ts';
+
+const STEP = 1 / 60;
+const DEGREES = Math.PI / 180;
+const box: Rail = { kind: 'box', x: 0, z: 100, yaw: 0 };
+const rail: Rail = { kind: 'rail', x: 3, z: 200, yaw: 0.1 };
+const SPEED = 10;
+
+function over(feature: Rail, across: number, along: number, height: number) {
+  const spot = featurePoint(feature, across, along);
+  return { x: spot.x, y: RAILS[feature.kind].top + height, z: spot.z };
+}
+
+const falling = (yaw: number, speed = SPEED) => ({
+  x: Math.sin(yaw) * speed,
+  y: -1,
+  z: Math.cos(yaw) * speed,
+});
+
+function grindFor(grind: Grind, edge: (g: Grind) => number, seconds: number) {
+  let current = grind;
+  let fell = false;
+  let ended = false;
+  for (let t = 0; t < seconds && !fell && !ended; t += STEP) {
+    const next = grindStep(current, edge(current), STEP);
+    current = next.grind;
+    fell = next.fell;
+    ended = next.ended;
+  }
+  return { grind: current, fell, ended };
+}
+
+const steerBack = (g: Grind) => Math.max(-1, Math.min(1, -3 * g.balance));
+
+const onBox = (across = 0, spin = 0) => snapOn([box], over(box, across, 1, 0.05), falling(0), spin);
+
+describe('snapOn', () => {
+  it('snaps onto a box from above, coming down along it', () => {
+    const grind = onBox();
+    expect(grind).toMatchObject({ rail: box, slide: false });
+    expect(grind?.along).toBeCloseTo(1, 1);
+    expect(grind?.speed).toBeCloseTo(SPEED, 0);
+  });
+
+  it('takes a boardslide when the board is across the box', () => {
+    expect(onBox(0, 90 * DEGREES)?.slide).toBe(true);
+    expect(onBox(0, -80 * DEGREES)?.slide).toBe(true);
+    expect(onBox(0, 180 * DEGREES)?.slide).toBe(false);
+  });
+
+  it('misses at a board angle between along and across', () => {
+    expect(onBox(0, 45 * DEGREES)).toBeNull();
+  });
+
+  it('misses outside the snap width, below the top, too high, or going up', () => {
+    const { snap, top } = RAILS.box;
+    expect(onBox(snap + 0.05)).toBeNull();
+    expect(snapOn([box], over(box, 0, 1, -0.3), falling(0), 0)).toBeNull();
+    expect(snapOn([box], over(box, 0, 1, 0.5), falling(0), 0)).toBeNull();
+    expect(snapOn([box], over(box, 0, 1, 0.05), { x: 0, y: 1, z: SPEED }, 0)).toBeNull();
+    expect(top).toBeGreaterThan(0);
+  });
+
+  it('misses when travelling across the line', () => {
+    expect(snapOn([box], over(box, 0, 1, 0.05), falling(40 * DEGREES), 0)).toBeNull();
+  });
+
+  it('snaps onto a rail at its own yaw and narrower width', () => {
+    expect(snapOn([rail], over(rail, 0.15, 2, 0), falling(0.1), 0)?.rail).toBe(rail);
+    expect(snapOn([rail], over(rail, 0.25, 2, 0), falling(0.1), 0)).toBeNull();
+  });
+
+  it('starts the balance off to the side she landed on', () => {
+    const left = onBox(-0.3);
+    const right = onBox(0.3);
+    expect(left?.balance).toBeLessThan(0);
+    expect(right?.balance).toBeGreaterThan(0);
+    expect(onBox(0)?.balance).toBe(0);
+  });
+});
+
+describe('grindStep', () => {
+  const start = () => onBox(0.1) as Grind;
+
+  it('slides along the top, slowing with friction', () => {
+    const { grind } = grindFor(start(), () => 0, 0.3);
+    expect(grind.along).toBeGreaterThan(start().along + 2);
+    expect(grind.speed).toBeCloseTo(SPEED - 0.3 * GRIND.friction, 1);
+  });
+
+  it('tips over and falls when nobody balances her', () => {
+    const slow = { ...(onBox(0.2) as Grind), speed: 4 };
+    expect(grindFor(slow, () => 0, 5).fell).toBe(true);
+  });
+
+  it('stays on to the end when the balance is pushed back', () => {
+    const slow = { ...(onBox(0.2) as Grind), speed: 4 };
+    const result = grindFor(slow, steerBack, 5);
+    expect(result.fell).toBe(false);
+    expect(result.ended).toBe(true);
+  });
+
+  it('ends at the far end of the feature', () => {
+    const { grind, ended } = grindFor(start(), steerBack, 5);
+    expect(ended).toBe(true);
+    expect(grind.along).toBeGreaterThanOrEqual(RAILS.box.length);
+  });
+
+  it('moves the balance the way the stick or key is pushed', () => {
+    const level = { ...(onBox(0) as Grind), speed: 4 };
+    expect(grindFor(level, () => 1, 0.1).grind.balance).toBeGreaterThan(0);
+    expect(grindFor(level, () => -1, 0.1).grind.balance).toBeLessThan(0);
+  });
+
+  it('ends when she runs out of speed', () => {
+    const slow = { ...start(), speed: 0.6 };
+    expect(grindFor(slow, steerBack, 2).ended).toBe(true);
+  });
+});
+
+describe('grindPlace and grindVelocity', () => {
+  it('holds her on the top line, moving along it', () => {
+    const grind = { ...(onBox(0.2) as Grind), along: 3 };
+    const place = grindPlace(grind);
+    const line = featurePoint(box, 0, 3);
+    expect(place.x).toBeCloseTo(line.x);
+    expect(place.z).toBeCloseTo(line.z);
+    expect(place.y).toBeCloseTo(RAILS.box.top);
+    const velocity = grindVelocity(grind);
+    expect(velocity.y).toBe(0);
+    expect(Math.hypot(velocity.x, velocity.z)).toBeCloseTo(grind.speed);
+  });
+});
+
+describe('grindPoints', () => {
+  it('pays a base and a rate for the time on it, more on a rail and in a boardslide', () => {
+    const box50 = { kind: 'box' as const, slide: false, seconds: 1 };
+    expect(grindPoints(box50)).toBe(GRIND.points.box.base + GRIND.points.box.perSecond);
+    expect(grindPoints({ ...box50, kind: 'rail' })).toBeGreaterThan(grindPoints(box50));
+    expect(grindPoints({ ...box50, slide: true })).toBe(
+      Math.round(grindPoints(box50) * GRIND.slideBonus),
+    );
+  });
+});

@@ -2,9 +2,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  featurePoint,
   groundHeight,
   KICKER,
-  kickerPoint,
   rollerHeight,
   segmentItems,
   segmentWindow,
@@ -60,7 +60,7 @@ function ride(setupState: ReturnType<typeof setup>, seconds: number) {
 
 const kicker = segmentItems(4).kickers[0] ?? { x: 0, z: 0, yaw: 0 };
 const kickerStart = (across: number, along: number): Vec3 => ({
-  ...kickerPoint(kicker, across, along),
+  ...featurePoint(kicker, across, along),
   y: 0,
 });
 const pine = segmentItems(1).pines[0] ?? { x: 0, z: 0, scale: 1, yaw: 0 };
@@ -148,7 +148,7 @@ describe('the rider on the Rapier course', () => {
     expect(phases.has('landed')).toBe(true);
     expect(phases.has('fallen')).toBe(false);
     expect(peak).toBeGreaterThan(KICKER.height + 0.3);
-    expect(game.ride.position.z).toBeGreaterThan(kickerPoint(kicker, 0, KICKER.length).z + 5);
+    expect(game.ride.position.z).toBeGreaterThan(featurePoint(kicker, 0, KICKER.length).z + 5);
   });
 
   function flipOffKicker(tuck: InputFrame, early: boolean) {
@@ -180,6 +180,42 @@ describe('the rider on the Rapier course', () => {
   it('flips from a short diagonal stick push held from before the lip', () => {
     const { trick } = flipOffKicker({ ...idle, stick: 0.3, lift: -0.4 }, true);
     expect(trick).toMatchObject({ flip: 'back', flips: 1 });
+  });
+
+  const box = segmentItems(3).rails[0] ?? { kind: 'box' as const, x: 0, z: 0, yaw: 0 };
+
+  it('grinds a box from an ollie, rides off the end and lands', () => {
+    const start = { ...featurePoint(box, 0, -4), y: 0 };
+    const state = setup(start, box.yaw, 7);
+    let game = state.game;
+    const phases = new Set<string>();
+    let trick = game.trick;
+    for (let t = 0; t < 3; t += STEP) {
+      const charging = t < 0.25;
+      const balance = game.grind ? -Math.sign(game.grind.balance) * 0.9 : null;
+      const frame: InputFrame = charging
+        ? { ...idle, keys: new Set(['Space']) }
+        : { ...idle, stick: balance };
+      const control = controlStep(game, frame, false, STEP);
+      applyCommand(state.rider, control.command);
+      state.world.step();
+      game = observeStep(
+        control.game,
+        observe(RAPIER, state.world, state.rider, state.course.obstacles),
+        STEP,
+      );
+      phases.add(game.run.phase);
+      trick = trick ?? game.trick;
+    }
+    expect(phases).toContain('grind');
+    expect(phases).not.toContain('fallen');
+    expect(trick).toMatchObject({ grind: { kind: 'box' } });
+  });
+
+  it('falls when riding into the side of a box on the snow', () => {
+    const start = { ...featurePoint(box, -1.5, 2), y: 0 };
+    const { phases } = ride(setup(start, box.yaw + Math.PI / 2, 6), 1);
+    expect(phases).toContain('fallen');
   });
 
   it('rides over a kicker side bank instead of being flung off it', () => {

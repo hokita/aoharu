@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type FlipLanding, flipPoints } from '../flip.ts';
 import { type AirGrab, type GrabKind, grabPoints, restingGrab } from '../grab.ts';
+import { grindPoints } from '../grind.ts';
 import {
   judgeLanding,
   type Landing,
@@ -124,7 +125,7 @@ describe('landedTrick', () => {
 
   it('pays a released grab on a clean landing without a spin', () => {
     const grab = released('indy', 0.5);
-    expect(landedTrick(clean(0), grab, NO_FLIP)).toMatchObject({
+    expect(landedTrick(clean(0), grab, NO_FLIP, null)).toMatchObject({
       halfTurns: 0,
       grab: 'indy',
       points: grabPoints(grab),
@@ -133,7 +134,7 @@ describe('landedTrick', () => {
 
   it('adds the grab to the spin', () => {
     const grab = released('melon', 1);
-    expect(landedTrick(clean(2), grab, NO_FLIP)).toMatchObject({
+    expect(landedTrick(clean(2), grab, NO_FLIP, null)).toMatchObject({
       halfTurns: 2,
       grab: 'melon',
       points: trickPoints(2) + grabPoints(grab),
@@ -142,35 +143,53 @@ describe('landedTrick', () => {
 
   it('drops a grab still held at touchdown and keeps the spin', () => {
     const held = { ...released('tail', 1), holding: true };
-    expect(landedTrick(clean(1), held, NO_FLIP)).toMatchObject({
+    expect(landedTrick(clean(1), held, NO_FLIP, null)).toMatchObject({
       grab: null,
       points: trickPoints(1),
     });
-    expect(landedTrick(clean(0), held, NO_FLIP)).toBeNull();
+    expect(landedTrick(clean(0), held, NO_FLIP, null)).toBeNull();
   });
 
   it('pays nothing for a sideways landing', () => {
-    expect(landedTrick({ ...clean(2), clean: false }, released('nose', 1), NO_FLIP)).toBeNull();
+    expect(
+      landedTrick({ ...clean(2), clean: false }, released('nose', 1), NO_FLIP, null),
+    ).toBeNull();
   });
 
   it('adds a landed flip to the spin and the grab', () => {
     const grab = released('indy', 0.5);
     const flip: FlipLanding = { clean: true, direction: 'back', turns: 1 };
-    expect(landedTrick(clean(0), grab, flip)).toMatchObject({
+    expect(landedTrick(clean(0), grab, flip, null)).toMatchObject({
       flip: 'back',
       flips: 1,
       grab: 'indy',
       points: flipPoints(flip) + grabPoints(grab),
     });
-    expect(landedTrick(clean(0), restingGrab(), flip)).toMatchObject({ points: flipPoints(flip) });
+    expect(landedTrick(clean(0), restingGrab(), flip, null)).toMatchObject({
+      points: flipPoints(flip),
+    });
   });
 
   it('names no flip that never came round a whole turn', () => {
     const opened: FlipLanding = { clean: true, direction: 'front', turns: 0 };
-    expect(landedTrick(clean(2), restingGrab(), opened)).toMatchObject({ flip: null, flips: 0 });
+    expect(landedTrick(clean(2), restingGrab(), opened, null)).toMatchObject({
+      flip: null,
+      flips: 0,
+    });
+  });
+
+  it('pays a grind on the landing after it, added to what came after it in the air', () => {
+    const grinded = { kind: 'box' as const, slide: true, seconds: 0.8 };
+    expect(landedTrick(clean(0), restingGrab(), NO_FLIP, grinded)).toMatchObject({
+      grind: { kind: 'box', slide: true },
+      points: grindPoints(grinded),
+    });
+    expect(landedTrick(clean(2), restingGrab(), NO_FLIP, grinded)?.points).toBe(
+      grindPoints(grinded) + trickPoints(2),
+    );
   });
 
   it('pays nothing without a spin or a grab', () => {
-    expect(landedTrick(clean(0), restingGrab(), NO_FLIP)).toBeNull();
+    expect(landedTrick(clean(0), restingGrab(), NO_FLIP, null)).toBeNull();
   });
 });

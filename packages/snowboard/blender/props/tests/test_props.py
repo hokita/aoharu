@@ -34,7 +34,7 @@ class PropsTest(unittest.TestCase):
         return bpy.data.objects[name]
 
     def test_builds_one_mesh_object_per_prop(self):
-        self.assertEqual(sorted(PROP_NAMES), ['kicker', 'larch', 'larch_far', 'net', 'pole', 'rock', 'spruce', 'spruce_far'])
+        self.assertEqual(sorted(PROP_NAMES), ['box', 'kicker', 'larch', 'larch_far', 'net', 'pole', 'rail', 'rock', 'spruce', 'spruce_far'])
         self.assertEqual(sorted(BACKDROP_NAMES), ['range_far', 'range_near'])
         for name in PROP_NAMES + BACKDROP_NAMES:
             self.assertEqual(self.prop(name).type, 'MESH')

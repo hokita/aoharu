@@ -1,8 +1,8 @@
 import type { ClipName } from './clips.ts';
 
-export type Phase = 'ready' | 'riding' | 'air' | 'landed' | 'fallen' | 'finished';
+export type Phase = 'ready' | 'riding' | 'air' | 'grind' | 'landed' | 'fallen' | 'finished';
 
-export type RunEvent = 'start' | 'takeoff' | 'clean-landing' | 'crash' | 'finish';
+export type RunEvent = 'start' | 'takeoff' | 'snap' | 'clean-landing' | 'crash' | 'finish';
 
 export type Run = { phase: Phase; phaseSeconds: number; time: number };
 
@@ -12,7 +12,8 @@ export const FALL_PENALTY_SECONDS = 2;
 const MOVES: Record<Phase, Partial<Record<RunEvent, Phase>>> = {
   ready: { start: 'riding' },
   riding: { takeoff: 'air', crash: 'fallen', finish: 'finished' },
-  air: { 'clean-landing': 'landed', crash: 'fallen', finish: 'finished' },
+  air: { 'clean-landing': 'landed', snap: 'grind', crash: 'fallen', finish: 'finished' },
+  grind: { takeoff: 'air', crash: 'fallen', finish: 'finished' },
   landed: { takeoff: 'air', crash: 'fallen', finish: 'finished' },
   fallen: {},
   finished: {},
@@ -47,13 +48,14 @@ export function stepRun(run: Run, event: RunEvent | null, dt: number): Run {
 }
 
 export function isMoving(run: Run): boolean {
-  return run.phase === 'riding' || run.phase === 'air' || run.phase === 'landed';
+  return ['riding', 'air', 'grind', 'landed'].includes(run.phase);
 }
 
 const PHASE_CLIP: Record<Phase, ClipName> = {
   ready: 'ready',
   riding: 'stance',
   air: 'jump',
+  grind: 'grind',
   landed: 'landing',
   fallen: 'fall',
   finished: 'stance',

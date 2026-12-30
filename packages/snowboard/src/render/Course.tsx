@@ -97,12 +97,22 @@ type Layer =
   | 'rocks'
   | 'poles'
   | 'nets'
-  | 'kickers';
+  | 'kickers'
+  | 'boxes'
+  | 'rails';
 
 type Gathered = SegmentItems & { farPines: SegmentItems['pines'] };
 
 function gather(first: number, last: number, bandStart: number, downhill: boolean): Gathered {
-  const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [], rocks: [] };
+  const all: Gathered = {
+    pines: [],
+    farPines: [],
+    poles: [],
+    nets: [],
+    kickers: [],
+    rails: [],
+    rocks: [],
+  };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
     const detail = spruceDetail(i, bandStart, downhill);
@@ -111,6 +121,7 @@ function gather(first: number, last: number, bandStart: number, downhill: boolea
     all.poles.push(...items.poles);
     all.nets.push(...items.nets);
     all.kickers.push(...items.kickers);
+    all.rails.push(...items.rails);
     all.rocks.push(...items.rocks);
   }
   return all;
@@ -155,6 +166,8 @@ export function Course({ glints, rider }: CourseProps) {
     poles: [],
     nets: [],
     kickers: [],
+    boxes: [],
+    rails: [],
   });
   const [ground] = useState(() => ({
     piste: groundStrip(GROUND_ROWS, PISTE_STRIP),
@@ -198,6 +211,8 @@ export function Course({ glints, rider }: CourseProps) {
       pole: propParts(scene, 'pole'),
       net: propParts(scene, 'net'),
       kicker: propParts(scene, 'kicker'),
+      box: propParts(scene, 'box'),
+      rail: propParts(scene, 'rail'),
     };
   }, [scene, attributes]);
   const snow = useMemo(() => pisteMaterials(), []);
@@ -253,6 +268,14 @@ export function Course({ glints, rider }: CourseProps) {
         items.nets.map((net) => ({ ...net, size: [1, 1, net.length / NET_SECTION_LENGTH] })),
       );
       place(m.kickers, items.kickers, KICKER_SIZE);
+      place(
+        m.boxes,
+        items.rails.filter((rail) => rail.kind === 'box'),
+      );
+      place(
+        m.rails,
+        items.rails.filter((rail) => rail.kind === 'rail'),
+      );
     }
     fadeCrowns(attributes.spruceFade, nearCrowns.current.spruces, eye, rider.current);
     fadeCrowns(attributes.larchFade, nearCrowns.current.larches, eye, rider.current);
@@ -317,6 +340,8 @@ export function Course({ glints, rider }: CourseProps) {
         bind={bind('kickers')}
         receiveShadow
       />
+      <PropLayer parts={props.box} count={WINDOW_SEGMENTS} bind={bind('boxes')} />
+      <PropLayer parts={props.rail} count={WINDOW_SEGMENTS} bind={bind('rails')} />
     </>
   );
 }

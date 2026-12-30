@@ -1,0 +1,78 @@
+import { railsNear } from './course.ts';
+import { restingFlip, takeOffFlip } from './flip.ts';
+import type { Command, Game, Observed } from './game.ts';
+import { restingGrab, takeOffGrab } from './grab.ts';
+import { alongStance, type Grind, grindPlace, grindStep, grindVelocity, snapOn } from './grind.ts';
+import type { Intent } from './input.ts';
+import { popSpeed } from './ride.ts';
+import { stepRun } from './run.ts';
+import { fadeTrick, takeOff } from './spin.ts';
+
+export function snapFromAir(game: Game, observed: Observed): Grind | null {
+  if (game.run.phase !== 'air' || observed.grounded || !isUpright(game)) return null;
+  return snapOn(
+    railsNear(observed.position.z),
+    observed.position,
+    observed.velocity,
+    game.spin.angle,
+  );
+}
+
+function isUpright(game: Game): boolean {
+  return game.flip.direction === null || Math.abs(Math.sin(game.flip.angle / 2)) < 0.3;
+}
+
+export function snapped(game: Game, grind: Grind, dt: number): Game {
+  const stance = alongStance(game.spin.angle);
+  const place = grindPlace(grind);
+  return {
+    ...game,
+    run: stepRun(game.run, 'snap', dt),
+    grind,
+    grab: restingGrab(),
+    flip: restingFlip(),
+    spin: { ...game.spin, angle: stance, rate: 0, takeoff: stance },
+    trick: fadeTrick(game.trick, dt),
+    ride: { position: place, velocity: grindVelocity(grind), heading: grind.rail.yaw, air: true },
+  };
+}
+
+export function grindControl(
+  game: Game,
+  grind: Grind,
+  intent: Intent,
+  dt: number,
+): { game: Game; command: Command } {
+  const stepped = grindStep(grind, intent.edge, dt);
+  const ollie = intent.jump !== null;
+  const next = { ...stepped.grind, leaving: ollie || stepped.ended, fell: stepped.fell };
+  const along = grindVelocity(next);
+  const velocity = ollie ? { ...along, y: popSpeed(intent.jump ?? 0) } : along;
+  const place = next.leaving ? null : grindPlace(next);
+  return {
+    game: {
+      ...game,
+      grind: next,
+      ride: { ...game.ride, position: place ?? game.ride.position, velocity },
+    },
+    command: { velocity, place, hold: !next.leaving },
+  };
+}
+
+export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: number): Game {
+  const event = grind.fell || observed.hit ? 'crash' : grind.leaving ? 'takeoff' : null;
+  const run = stepRun(game.run, event, dt);
+  const ride = { ...game.ride, position: observed.position, velocity: observed.velocity };
+  const base = { ...game, run, ride, trick: fadeTrick(game.trick, dt) };
+  if (event === 'crash') return { ...base, grind: null, grinded: null };
+  if (event !== 'takeoff') return base;
+  return {
+    ...base,
+    grind: null,
+    grinded: { kind: grind.rail.kind, slide: grind.slide, seconds: grind.seconds },
+    spin: takeOff(game.spin, game.intent.edge),
+    grab: takeOffGrab(game.intent.grab),
+    flip: takeOffFlip(observed.velocity.y),
+    ride: { ...ride, air: true },
+  };
+}

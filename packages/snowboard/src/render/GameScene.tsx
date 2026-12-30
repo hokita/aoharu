@@ -19,7 +19,15 @@ import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { SprayStyle } from '../core/spray.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderLocal, riderYaw, shownFlip, shownRide, shownSpin } from '../core/view.ts';
+import {
+  grindLean,
+  riderLocal,
+  riderYaw,
+  shownFlip,
+  shownRide,
+  shownSpin,
+  slideTurn,
+} from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -45,6 +53,7 @@ type Props = {
   speed: RefObject<number>;
   score: RefObject<HTMLParagraphElement | null>;
   trick: RefObject<HTMLParagraphElement | null>;
+  balance: RefObject<HTMLDivElement | null>;
   restarts: number;
   charge: RefObject<HTMLElement | null>;
   step: Stepper | null;
@@ -65,6 +74,7 @@ export function GameScene({
   speed,
   score,
   trick,
+  balance,
   restarts,
   charge,
   step,
@@ -77,6 +87,7 @@ export function GameScene({
   const rider = useRef<Group>(null);
   const flipPivot = useRef<Group>(null);
   const body = useRef<Group>(null);
+  const turn = useRef(0);
   const blob = useRef<Mesh>(null);
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
@@ -121,9 +132,13 @@ export function GameScene({
     shownRider.current = shown.position;
     rider.current?.position.set(x, y, z);
     const headingRate = (state.current.ride.heading - state.previous.ride.heading) / STEP_SECONDS;
-    const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
+    const grinding = state.current.grind;
+    const target = grinding
+      ? grindLean(grinding.balance)
+      : turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
     lean.current = easeLean(lean.current, target, delta);
-    const spin = shownSpin(state.previous, state.current, next.alpha);
+    turn.current = slideTurn(turn.current, grinding?.turn ?? null, delta);
+    const spin = shownSpin(state.previous, state.current, next.alpha) + turn.current;
     const facing = riderYaw(shown.heading + spin);
     rider.current?.rotation.set(0, shown.heading, 0);
     flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
@@ -156,7 +171,12 @@ export function GameScene({
     speed.current = groundSpeed(ride.velocity);
     showText(hud.current, speedText(speed.current));
     showText(score.current, scoreText(scoreTotal(state.current.score)));
-    showText(trick.current, trickLine(state.current.trick, state.current.grab, state.current.flip));
+    const grindName = grinding ? { kind: grinding.rail.kind, slide: grinding.slide } : null;
+    showText(
+      trick.current,
+      trickLine(state.current.trick, state.current.grab, state.current.flip, grindName),
+    );
+    balance.current?.style.setProperty('--balance', (grinding?.balance ?? 0).toFixed(3));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
   });
 

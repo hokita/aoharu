@@ -12,6 +12,7 @@ export const CLIPS = [
   'grab_melon',
   'grab_nose',
   'grab_tail',
+  'grind',
 ] as const;
 
 export type ClipName = (typeof CLIPS)[number];
@@ -51,6 +52,7 @@ const PLAYBACK: Record<ClipName, Playback> = {
   grab_melon: 'loop',
   grab_nose: 'loop',
   grab_tail: 'loop',
+  grind: 'loop',
 };
 
 const NEXT: Partial<Record<ClipName, ClipName>> = { jump: 'landing', landing: 'stance' };

@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   COURSE_HALF_WIDTH,
+  featurePoint,
   groundHeight,
   KICKER,
   PISTE_HALF_WIDTH,
+  railLocal,
   segmentItems,
 } from '../course.ts';
 import { controlStep, GROUND_MARGIN, observeStep, restartGame, startGame } from '../game.ts';
 import type { InputFrame } from '../input.ts';
+import { RAILS } from '../railShape.ts';
 import { groundSpeed, PUSH_OFF_SPEED } from '../ride.ts';
 import { FALLEN_SECONDS } from '../run.ts';
 import { scoreTotal } from '../score.ts';
@@ -199,6 +202,16 @@ describe('respawn height', () => {
     const waiting = respawnAfterCrashAt(1, 0.12, 30);
     expect(waiting.respawn?.y).toBeGreaterThan(0);
     expect(waiting.respawn?.y).toBeLessThan(GROUND_MARGIN / 2);
+  });
+
+  it('puts her beside a box she crashed into, not inside it', () => {
+    const box = segmentItems(3).rails[0] ?? { kind: 'box' as const, x: 0, z: 0, yaw: 0 };
+    const end = featurePoint(box, 0, 0.3);
+    const waiting = respawnAfterCrashAt(end.x, 0.12, end.z);
+    const spot = waiting.respawn ?? { x: end.x, z: end.z };
+    const local = railLocal(box, spot.x, spot.z);
+    expect(Math.abs(local.across)).toBeGreaterThan(RAILS.box.width / 2 + 0.5);
+    expect(Math.abs(spot.x - centreX(spot.z))).toBeLessThan(PISTE_HALF_WIDTH);
   });
 
   it('puts her on the ramp surface when she crashed on a kicker', () => {
