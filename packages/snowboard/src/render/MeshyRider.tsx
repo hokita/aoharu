@@ -1,11 +1,12 @@
 import { useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
 import { CLIPS, type ClipName, type ClipState } from '../core/clips.ts';
 import { modelUrl } from '../core/modelUrl.ts';
+import { clipRoll, extraLean, levelFeet, placeLevelled } from '../core/riderPose.ts';
 import { switchClip } from './clipActions.ts';
 
 const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
@@ -20,21 +21,29 @@ function findBone(root: Object3D, suffix: string): Object3D {
   return found;
 }
 
-type Props = { state: ClipState; onFinished: (clip: ClipName) => void };
+type Props = {
+  state: ClipState;
+  onFinished: (clip: ClipName) => void;
+  lean?: RefObject<number>;
+};
 
-export function MeshyRider({ state, onFinished }: Props) {
+const ORIGIN = { x: 0, y: 0, z: 0 };
+
+export function MeshyRider({ state, onFinished, lean }: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
+  const roll = useRef<Object3D>(null);
   const { actions, mixer } = useAnimations(rider.animations, rider.scene);
   const playing = useRef<AnimationAction | null>(null);
-  const feet = useRef<{ back: Object3D; front: Object3D } | null>(null);
-  const points = useRef({ back: new Vector3(), front: new Vector3() });
+  const bones = useRef<{ back: Object3D; front: Object3D; head: Object3D } | null>(null);
+  const points = useRef({ back: new Vector3(), front: new Vector3(), head: new Vector3() });
 
   useEffect(() => {
-    feet.current = {
+    bones.current = {
       back: findBone(rider.scene, 'RightFoot'),
       front: findBone(rider.scene, 'LeftFoot'),
+      head: findBone(rider.scene, 'Head'),
     };
   }, [rider.scene]);
 
@@ -56,19 +65,29 @@ export function MeshyRider({ state, onFinished }: Props) {
 
   useFrame(() => {
     const parent = group.current;
-    if (!feet.current || !parent) return;
-    const { back, front } = points.current;
-    parent.worldToLocal(feet.current.back.getWorldPosition(back));
-    parent.worldToLocal(feet.current.front.getWorldPosition(front));
+    const found = bones.current;
+    if (!found || !parent) return;
+    const { back, front, head } = points.current;
+    parent.worldToLocal(found.back.getWorldPosition(back));
+    parent.worldToLocal(found.front.getWorldPosition(front));
     const pose = boardPose(back, front);
     board.scene.position.set(pose.position.x, pose.position.y, pose.position.z);
     board.scene.rotation.set(0, pose.yaw, pose.pitch, 'YZX');
+    if (!lean) return;
+    const levelled = levelFeet(back, front);
+    const shift = placeLevelled(levelled, ORIGIN);
+    parent.rotation.set(0, -levelled.yaw, -levelled.pitch, 'ZYX');
+    parent.position.set(shift.x, shift.y, shift.z);
+    parent.worldToLocal(found.head.getWorldPosition(head));
+    roll.current?.rotation.set(extraLean(lean.current, clipRoll(levelled, head)), 0, 0);
   });
 
   return (
-    <group ref={group}>
-      <primitive object={rider.scene} />
-      <primitive object={board.scene} />
+    <group ref={roll}>
+      <group ref={group}>
+        <primitive object={rider.scene} />
+        <primitive object={board.scene} />
+      </group>
     </group>
   );
 }

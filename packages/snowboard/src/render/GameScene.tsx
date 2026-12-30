@@ -6,7 +6,9 @@ import { type ClipState, requestClip } from '../core/clips.ts';
 import { startGame } from '../core/game.ts';
 import { type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
+import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed } from '../core/ride.ts';
+import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
 import { Course } from './Course.tsx';
@@ -28,6 +30,7 @@ type Props = {
 export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: Props) {
   const rider = useRef<Group>(null);
   const loop = useRef(startLoop(startGame()));
+  const lean = useRef(0);
 
   useFrame(({ camera }, delta) => {
     const next = stepLoop(loop.current, delta, step, input);
@@ -36,6 +39,9 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
     const shown = blendRide(state.previous.ride, state.current.ride, next.alpha);
     const { x, y, z } = shown.position;
     rider.current?.position.set(x, y, z);
+    const headingRate = (state.current.ride.heading - state.previous.ride.heading) / STEP_SECONDS;
+    const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
+    lean.current = easeLean(lean.current, target, delta);
     rider.current?.rotation.set(0, riderYaw(shown.heading), 0);
     const view = chaseCamera(shown.position, shown.heading);
     camera.position.set(view.position.x, view.position.y, view.position.z);
@@ -51,7 +57,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
   return (
     <>
       <group ref={rider}>
-        <MeshyRider state={clips} onFinished={ignoreFinished} />
+        <MeshyRider state={clips} onFinished={ignoreFinished} lean={lean} />
       </group>
       <Course />
     </>
