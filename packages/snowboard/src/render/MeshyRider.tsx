@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
-import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clips.ts';
+import { CLIPS, type ClipName, type ClipState, liveShares } from '../core/clips.ts';
 import { easeGaze, gazeTarget, splitTurn } from '../core/gaze.ts';
 import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
@@ -32,6 +32,7 @@ type Props = {
   riding?: RefObject<Riding>;
   jumpScale?: RefObject<number>;
   spinRate?: RefObject<number>;
+  landingImpact?: RefObject<number>;
 };
 
 type Bones = {
@@ -47,7 +48,16 @@ const SPINE_BONES = ['Spine', 'Spine1', 'Spine2'];
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
-export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, spinRate }: Props) {
+export function MeshyRider({
+  state,
+  onFinished,
+  lean,
+  carve,
+  riding,
+  jumpScale,
+  spinRate,
+  landingImpact,
+}: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
@@ -98,7 +108,7 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, 
     blender.step(
       actions,
       delta,
-      carve && state.clip === 'stance' ? carveWeights(carve.current) : undefined,
+      liveShares(state.clip, carve?.current ?? null, landingImpact?.current ?? null),
     );
     const parent = group.current;
     const found = bones.current;

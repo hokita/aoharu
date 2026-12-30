@@ -82,6 +82,7 @@ export function GameScene({
   const riding = useRef<Riding>('regular');
   const jumpScale = useRef(1);
   const spinRate = useRef(0);
+  const landingImpact = useRef(0);
   const [follow] = useState(chaseFollower);
   const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
 
@@ -131,6 +132,7 @@ export function GameScene({
     poseLean.current = riderLocal(lean.current, spin);
     poseCarve.current = riderLocal(carve.current, spin);
     spinRate.current = state.current.spin.rate;
+    landingImpact.current = state.current.landingImpact;
     riding.current = spottedRiding(spin, spinRate.current);
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const feed = spray.current;
@@ -163,6 +165,7 @@ export function GameScene({
           riding={riding}
           jumpScale={jumpScale}
           spinRate={spinRate}
+          landingImpact={landingImpact}
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}

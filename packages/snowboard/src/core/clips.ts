@@ -19,6 +19,9 @@ export type ClipState = { clip: ClipName; switches: number };
 export const CROSS_FADE_SECONDS = 0.2;
 export const LANDING_FADE_SECONDS = 0.3;
 export const READY_FADE_SECONDS = 0.5;
+export const LANDING_MIN_ABSORB = 0.55;
+export const LANDING_FULL_SPEED = 8;
+const LANDING_SOFT_SPEED = 2.2;
 export const CARVE_EASE_SECONDS = 0.15;
 export const JUMP_TUCK_SECONDS = 0.73;
 const MAX_JUMP_TIME_SCALE = 3;
@@ -85,8 +88,35 @@ export function easeCarve(current: number, target: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-dt / CARVE_EASE_SECONDS));
 }
 
+export type Shares = Partial<Record<ClipName, number>>;
+
+export function landingWeights(impact: number): { landing: number; stance: number } {
+  const hardness = (impact - LANDING_SOFT_SPEED) / (LANDING_FULL_SPEED - LANDING_SOFT_SPEED);
+  const landing =
+    LANDING_MIN_ABSORB + (1 - LANDING_MIN_ABSORB) * Math.min(Math.max(hardness, 0), 1);
+  return { landing, stance: 1 - landing };
+}
+
+export function liveShares(
+  clip: ClipName,
+  edge: number | null,
+  impact: number | null,
+): Shares | undefined {
+  if (clip === 'stance' && edge !== null) return carveWeights(edge);
+  if (clip === 'landing' && impact !== null) return landingWeights(impact);
+  return undefined;
+}
+
+export function restingShares(clip: ClipName): Shares {
+  if (clip === 'stance') return carveWeights(0);
+  if (clip === 'landing') return { landing: 1, stance: 0 };
+  return { [clip]: 1 };
+}
+
 function family(clip: ClipName): ClipName[] {
-  return clip === 'stance' ? [...RIDING] : [clip];
+  if (clip === 'stance') return [...RIDING];
+  if (clip === 'landing') return ['landing', 'stance'];
+  return [clip];
 }
 
 export function transition(from: ClipName, to: ClipName): Transition {

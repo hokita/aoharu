@@ -12,9 +12,14 @@ import {
   JUMP_TUCK_SECONDS,
   jumpTimeScale,
   LANDING_FADE_SECONDS,
+  LANDING_FULL_SPEED,
+  LANDING_MIN_ABSORB,
+  landingWeights,
+  liveShares,
   playback,
   READY_FADE_SECONDS,
   requestClip,
+  restingShares,
   startClips,
   transition,
 } from '../clips.ts';
@@ -121,11 +126,59 @@ describe('transition', () => {
     });
   });
 
+  it('lands on the landing clip with the stance under it, so the absorb depth can follow the impact', () => {
+    expect(transition('jump', 'landing')).toEqual({
+      fadeIn: ['landing', 'stance'],
+      fadeOut: ['jump'],
+    });
+  });
+
   it('plays a single carve clip on its own when one is picked directly', () => {
     expect(transition('stance', 'carve_left')).toEqual({
       fadeIn: ['carve_left'],
       fadeOut: ['stance', 'carve_right'],
     });
+  });
+});
+
+describe('landing absorb', () => {
+  it('absorbs fully on a hard landing', () => {
+    expect(landingWeights(LANDING_FULL_SPEED)).toEqual({ landing: 1, stance: 0 });
+    expect(landingWeights(10.5)).toEqual({ landing: 1, stance: 0 });
+  });
+
+  it('absorbs a soft ollie landing only part of the way', () => {
+    const tap = landingWeights(2.2);
+    expect(tap.landing).toBeCloseTo(LANDING_MIN_ABSORB, 2);
+    expect(tap.landing + tap.stance).toBe(1);
+    const full = landingWeights(3.7);
+    expect(full.landing).toBeGreaterThan(tap.landing);
+    expect(full.landing).toBeLessThan(0.75);
+  });
+
+  it('never drops below the soft absorb, even for a landing with no fall', () => {
+    expect(landingWeights(0).landing).toBe(LANDING_MIN_ABSORB);
+  });
+});
+
+describe('liveShares', () => {
+  it('blends the carves while riding and the absorb while landing, and leaves other clips alone', () => {
+    expect(liveShares('stance', 0.5, 3)).toEqual(carveWeights(0.5));
+    expect(liveShares('landing', 0.5, 3)).toEqual(landingWeights(3));
+    expect(liveShares('jump', 0.5, 3)).toBeUndefined();
+  });
+
+  it('gives no live shares where the game supplies no edge or impact, as in the viewer', () => {
+    expect(liveShares('stance', null, null)).toBeUndefined();
+    expect(liveShares('landing', null, null)).toBeUndefined();
+  });
+});
+
+describe('restingShares', () => {
+  it('rides on stance alone, lands on the landing alone, and plays any other clip alone', () => {
+    expect(restingShares('stance')).toEqual(carveWeights(0));
+    expect(restingShares('landing')).toEqual({ landing: 1, stance: 0 });
+    expect(restingShares('jump')).toEqual({ jump: 1 });
   });
 });
 

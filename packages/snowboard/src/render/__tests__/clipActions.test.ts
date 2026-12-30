@@ -6,6 +6,7 @@ import {
   CROSS_FADE_SECONDS,
   carveWeights,
   LANDING_FADE_SECONDS,
+  landingWeights,
   READY_FADE_SECONDS,
 } from '../../core/clips.ts';
 import { clipBlender } from '../clipActions.ts';
@@ -21,7 +22,11 @@ function rig() {
     blender.step(actions, seconds, carve === undefined ? undefined : carveWeights(carve));
     mixer.update(seconds);
   };
-  return { mixer, actions, blender, advance };
+  const land = (seconds: number, impact: number) => {
+    blender.step(actions, seconds, landingWeights(impact));
+    mixer.update(seconds);
+  };
+  return { mixer, actions, blender, advance, land };
 }
 
 const weight = (actions: ReturnType<typeof rig>['actions'], name: string) =>
@@ -63,6 +68,44 @@ describe('clipBlender.switchClip', () => {
     advance(READY_FADE_SECONDS - CROSS_FADE_SECONDS);
     expect(weight(actions, 'ready')).toBe(0);
     expect(weight(actions, 'stance')).toBe(1);
+  });
+
+  it('absorbs a soft landing partly, keeping the stance under the landing clip', () => {
+    const { actions, blender, advance, land } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(0.5);
+    blender.switchClip(actions, 'jump', 'landing');
+    land(LANDING_FADE_SECONDS + 0.01, 2.2);
+    const soft = landingWeights(2.2);
+    expect(weight(actions, 'landing')).toBeCloseTo(soft.landing, 5);
+    expect(weight(actions, 'stance')).toBeCloseTo(soft.stance, 5);
+    expect(weight(actions, 'jump')).toBe(0);
+  });
+
+  it('lands on the landing clip alone when no impact is given', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(0.5);
+    blender.switchClip(actions, 'jump', 'landing');
+    advance(LANDING_FADE_SECONDS + 0.01);
+    expect(weight(actions, 'landing')).toBe(1);
+    expect(weight(actions, 'stance')).toBe(0);
+  });
+
+  it('rides on from the stance a soft landing left showing', () => {
+    const { actions, blender, advance, land } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(0.5);
+    blender.switchClip(actions, 'jump', 'landing');
+    land(0.4, 2.2);
+    const stanceTime = actions.stance?.time ?? 0;
+    blender.switchClip(actions, 'landing', 'stance');
+    advance(0.01, 0);
+    expect(weight(actions, 'stance')).toBeGreaterThanOrEqual(landingWeights(2.2).stance);
+    expect(actions.stance?.time).toBeGreaterThan(stanceTime);
+    advance(CROSS_FADE_SECONDS, 0);
+    expect(weight(actions, 'stance')).toBe(1);
+    expect(weight(actions, 'landing')).toBe(0);
   });
 
   it('settles the jump into the landing over the longer landing fade', () => {

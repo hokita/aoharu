@@ -1,20 +1,18 @@
 import { type AnimationAction, LoopOnce, LoopRepeat } from 'three';
 
 import {
-  type CarveWeights,
   type ClipName,
-  carveWeights,
   fadeLevel,
   fadeSeconds,
   playback,
+  restingShares,
+  type Shares,
   transition,
 } from '../core/clips.ts';
 
 export type Actions = Partial<Record<string, AnimationAction | null>>;
 
 type Fade = { from: number; out: boolean; elapsed: number; seconds: number };
-
-const FLAT: Partial<Record<ClipName, number>> = carveWeights(0);
 
 function start(action: AnimationAction, clip: ClipName): void {
   const mode = playback(clip);
@@ -29,7 +27,7 @@ function shown(action: AnimationAction | null | undefined): number {
 
 export function clipBlender() {
   const fades = new Map<ClipName, Fade>();
-  let shares: Partial<Record<ClipName, number>> = FLAT;
+  let shares: Shares = restingShares('stance');
 
   function fadeTo(actions: Actions, clip: ClipName, out: boolean, seconds: number): number {
     const from = shown(actions[clip]);
@@ -48,7 +46,7 @@ export function clipBlender() {
       }
       if (from === to && action?.isRunning()) return;
       const { fadeIn, fadeOut } = from && from !== to ? transition(from, to) : transition(to, to);
-      shares = fadeIn.length === 1 ? { ...shares, [to]: 1 } : { ...shares, ...FLAT };
+      shares = { ...shares, ...restingShares(to) };
       const seconds = fadeSeconds(from, to);
       for (const clip of fadeIn) {
         const incoming = actions[clip];
@@ -63,8 +61,8 @@ export function clipBlender() {
       for (const clip of fadeOut) fadeTo(actions, clip, true, seconds);
     },
 
-    step(actions: Actions, seconds: number, carve?: CarveWeights): void {
-      if (carve) shares = { ...shares, ...carve };
+    step(actions: Actions, seconds: number, live?: Shares): void {
+      if (live) shares = { ...shares, ...live };
       for (const [clip, fade] of fades) {
         fade.elapsed += seconds;
         const action = actions[clip];
