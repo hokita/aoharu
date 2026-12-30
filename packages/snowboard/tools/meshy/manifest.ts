@@ -9,8 +9,9 @@ export type CallRecord = {
   status: string;
   consumedCredits: number;
   balanceBefore: number;
-  balanceAfter: number;
+  balanceAfter: number | null;
   finishedAt: string;
+  retrieved: boolean;
   outputs: OutputFile[];
 };
 
@@ -43,8 +44,9 @@ function isCall(value: unknown): value is CallRecord {
     typeof value.status === 'string' &&
     typeof value.consumedCredits === 'number' &&
     typeof value.balanceBefore === 'number' &&
-    typeof value.balanceAfter === 'number' &&
+    (value.balanceAfter === null || typeof value.balanceAfter === 'number') &&
     typeof value.finishedAt === 'string' &&
+    typeof value.retrieved === 'boolean' &&
     Array.isArray(value.outputs) &&
     value.outputs.every(isOutput)
   );
@@ -65,6 +67,17 @@ export function parseManifest(value: unknown): Manifest {
 
 export function recordCall(manifest: Manifest, call: CallRecord): Manifest {
   return { ...manifest, calls: [...manifest.calls, call] };
+}
+
+export function replaceCall(manifest: Manifest, call: CallRecord): Manifest {
+  return {
+    ...manifest,
+    calls: manifest.calls.map((c) => (c.taskId === call.taskId ? call : c)),
+  };
+}
+
+export function unretrievedCall(manifest: Manifest, step: string): CallRecord | undefined {
+  return manifest.calls.find((c) => c.step === step && !c.retrieved);
 }
 
 export function spentCredits(manifest: Manifest): number {

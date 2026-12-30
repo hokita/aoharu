@@ -60,7 +60,7 @@ The rider and board come from the Meshy API (paid plan, approved by the user, ca
 |---|---|---|
 | `pnpm meshy:prep` | Cuts the front, side and back views and the board deck and base out of the sheet into `blender/meshy/crops/` | Blender 5.3.1 |
 | `pnpm meshy:step balance` | Prints the credit balance (free) | `MESHY_API_KEY` |
-| `pnpm meshy:step <step>` | Runs one paid step (`character`, `rig-check`, `rig`, `motion:<clip>`, `animate:<clip>`, `board`), downloads its files to `blender/meshy/raw/` and appends it to the manifest. Refuses a call that would pass 200 credits; stops without retrying on 402 or 403; never runs in CI | `MESHY_API_KEY` |
+| `pnpm meshy:step <step>` | Runs one paid step (`character`, `rig-check`, `rig`, `motion:<clip>`, `animate:<clip>`, `board`), downloads its files to `blender/meshy/raw/` and records it in the manifest as soon as the task succeeds, before downloading; if a download fails, running the same step again fetches that task's files without paying for a new one. Refuses a call that would pass 200 credits; stops without retrying on 402 or 403; never runs in CI | `MESHY_API_KEY` |
 | `pnpm meshy:source` | Copies the rig and board into `blender/meshy/source/` and strips textures from the clips | Node |
 | `pnpm meshy:build [folder]` | Merges the clips onto the rig, removes horizontal hip drift, pins the feet to the stance width, repaints skin-coloured palms in the glove colour, decimates to 18,000 triangles, shrinks textures to 1024 px WebP, lays the board flat at 1.55 m and 4,000 triangles, optimises both and checks their budgets | Blender 5.3.1 |
 | `pnpm assets:test` | Blender-side unit tests in `blender/tests/` | Blender 5.3.1 |

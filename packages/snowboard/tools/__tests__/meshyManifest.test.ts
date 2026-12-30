@@ -20,6 +20,7 @@ const call: CallRecord = {
   balanceBefore: 1000,
   balanceAfter: 970,
   finishedAt: '2026-12-30T00:00:00.000Z',
+  retrieved: true,
   outputs: [{ source: 'model_urls.glb', file: 'raw/character.glb', sha256: 'bb', bytes: 4 }],
 };
 

@@ -38,6 +38,7 @@
       "balanceBefore": 1100,
       "balanceAfter": 1070,
       "finishedAt": "2026-12-30T00:06:42.089Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "model_urls.glb",
@@ -65,6 +66,7 @@
       "balanceBefore": 1070,
       "balanceAfter": 1069,
       "finishedAt": "2026-12-30T00:07:23.331Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -83,6 +85,7 @@
       "balanceBefore": 1069,
       "balanceAfter": 1064,
       "finishedAt": "2026-12-30T00:07:50.415Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "rigged_character_glb_url",
@@ -112,6 +115,7 @@
       "balanceBefore": 1064,
       "balanceAfter": 1054,
       "finishedAt": "2026-12-30T00:08:21.960Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -134,6 +138,7 @@
       "balanceBefore": 1054,
       "balanceAfter": 1044,
       "finishedAt": "2026-12-30T00:08:39.510Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -156,6 +161,7 @@
       "balanceBefore": 1044,
       "balanceAfter": 1034,
       "finishedAt": "2026-12-30T00:08:56.820Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -178,6 +184,7 @@
       "balanceBefore": 1034,
       "balanceAfter": 1024,
       "finishedAt": "2026-12-30T00:09:14.761Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -200,6 +207,7 @@
       "balanceBefore": 1024,
       "balanceAfter": 1014,
       "finishedAt": "2026-12-30T00:09:32.091Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -222,6 +230,7 @@
       "balanceBefore": 1014,
       "balanceAfter": 1004,
       "finishedAt": "2026-12-30T00:09:46.117Z",
+      "retrieved": true,
       "outputs": []
     },
     {
@@ -238,6 +247,7 @@
       "balanceBefore": 1004,
       "balanceAfter": 1001,
       "finishedAt": "2026-12-30T00:10:02.544Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -261,6 +271,7 @@
       "balanceBefore": 1001,
       "balanceAfter": 998,
       "finishedAt": "2026-12-30T00:10:15.428Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -284,6 +295,7 @@
       "balanceBefore": 998,
       "balanceAfter": 995,
       "finishedAt": "2026-12-30T00:10:28.610Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -307,6 +319,7 @@
       "balanceBefore": 995,
       "balanceAfter": 992,
       "finishedAt": "2026-12-30T00:10:41.765Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -330,6 +343,7 @@
       "balanceBefore": 992,
       "balanceAfter": 989,
       "finishedAt": "2026-12-30T00:10:54.656Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -353,6 +367,7 @@
       "balanceBefore": 989,
       "balanceAfter": 986,
       "finishedAt": "2026-12-30T00:11:07.715Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "animation_glb_url",
@@ -393,6 +408,7 @@
       "balanceBefore": 986,
       "balanceAfter": 956,
       "finishedAt": "2026-12-30T00:11:44.696Z",
+      "retrieved": true,
       "outputs": [
         {
           "source": "model_urls.glb",

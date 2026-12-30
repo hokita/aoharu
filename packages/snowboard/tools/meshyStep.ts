@@ -6,7 +6,13 @@ import { MESHY_DIR, MESHY_MANIFEST } from './assetFiles.ts';
 import { parseStep } from './meshy/args.ts';
 import { MeshyError, openMeshy } from './meshy/client.ts';
 import { redactKey, requireKey } from './meshy/key.ts';
-import { emptyManifest, manifestJson, parseManifest, spentCredits } from './meshy/manifest.ts';
+import {
+  emptyManifest,
+  type Manifest,
+  manifestJson,
+  parseManifest,
+  spentCredits,
+} from './meshy/manifest.ts';
 import { CREDIT_CAP } from './meshy/plan.ts';
 import { CapError, runStep } from './meshy/step.ts';
 
@@ -46,11 +52,13 @@ try {
   }
   const step = parseStep(arg);
   const before = await readManifest();
+  const save = (manifest: Manifest) => writeFile(MESHY_MANIFEST, manifestJson(manifest, key));
   const after = await runStep(step, {
     meshy,
     manifest: before,
     now: () => new Date(),
     log: (line) => console.log(line),
+    save,
     files: {
       readCrop: async (name) =>
         new Uint8Array(await readFile(join(MESHY_DIR, 'crops', `${name}.png`))),
@@ -61,7 +69,7 @@ try {
       },
     },
   });
-  await writeFile(MESHY_MANIFEST, manifestJson(after, key));
+  await save(after);
   const call = after.calls.at(-1);
   console.log(
     `${arg}: ${call?.consumedCredits} credits, balance ${call?.balanceBefore} -> ${call?.balanceAfter}, running total ${spentCredits(after)} of ${CREDIT_CAP}`,

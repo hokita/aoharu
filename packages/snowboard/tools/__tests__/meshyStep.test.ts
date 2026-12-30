@@ -39,6 +39,7 @@ function memoryFiles() {
 
 const now = () => new Date('2026-12-30T01:02:03.000Z');
 const log = () => {};
+const save = async () => {};
 
 function done(step: string, taskId: string, credits = 0): CallRecord {
   return {
@@ -52,6 +53,7 @@ function done(step: string, taskId: string, credits = 0): CallRecord {
     balanceBefore: 0,
     balanceAfter: 0,
     finishedAt: '2026-12-30T00:00:00.000Z',
+    retrieved: true,
     outputs: [],
   };
 }
@@ -69,7 +71,7 @@ describe('runStep', () => {
     const { files, written } = memoryFiles();
     const manifest = await runStep(
       { kind: 'character' },
-      { meshy, files, manifest: emptyManifest(), now, log },
+      { meshy, files, manifest: emptyManifest(), now, log, save },
     );
 
     expect(created[0]?.path).toBe('/multi-image-to-3d');
@@ -111,7 +113,7 @@ describe('runStep', () => {
     const { files } = memoryFiles();
     const spent = withCalls(done('character', 'c', 180));
     await expect(
-      runStep({ kind: 'board' }, { meshy, files, manifest: spent, now, log }),
+      runStep({ kind: 'board' }, { meshy, files, manifest: spent, now, log, save }),
     ).rejects.toThrow('over the 200 cap');
     expect(created).toEqual([]);
   });
@@ -120,7 +122,7 @@ describe('runStep', () => {
     const { meshy, created } = fakeMeshy({}, 5);
     const { files } = memoryFiles();
     await expect(
-      runStep({ kind: 'rig' }, { meshy, files, manifest: emptyManifest(), now, log }),
+      runStep({ kind: 'rig' }, { meshy, files, manifest: emptyManifest(), now, log, save }),
     ).rejects.toThrow('run the character step first');
     expect(created).toEqual([]);
   });
@@ -133,7 +135,7 @@ describe('runStep', () => {
     const { files, written } = memoryFiles();
     await runStep(
       { kind: 'rig' },
-      { meshy, files, manifest: withCalls(done('character', 'c1')), now, log },
+      { meshy, files, manifest: withCalls(done('character', 'c1')), now, log, save },
     );
     expect(created[0]).toEqual({
       path: '/rigging',
@@ -152,7 +154,7 @@ describe('runStep', () => {
     const { files } = memoryFiles();
     const manifest = await runStep(
       { kind: 'rig-check' },
-      { meshy, files, manifest: withCalls(done('character', 'c1')), now, log },
+      { meshy, files, manifest: withCalls(done('character', 'c1')), now, log, save },
     );
     expect(manifest.calls.at(-1)?.answer).toEqual({ riggable: true, animation_type: 'biped' });
   });
@@ -162,7 +164,7 @@ describe('runStep', () => {
     const { files } = memoryFiles();
     const manifest = await runStep(
       { kind: 'motion', clip: 'jump' },
-      { meshy, files, manifest: emptyManifest(), now, log },
+      { meshy, files, manifest: emptyManifest(), now, log, save },
     );
     expect(created[0]?.path).toBe('/text-to-motion');
     expect(created[0]?.body).toMatchObject({ mode: 'prime', duration: 2 });
@@ -174,7 +176,7 @@ describe('runStep', () => {
     const { meshy, created } = fakeMeshy({ animation_glb_url: 'https://assets.meshy.ai/a.glb' }, 3);
     const { files, written } = memoryFiles();
     const manifest = withCalls(done('rig', 'r1'), done('motion:fall', 'm1'));
-    await runStep({ kind: 'animate', clip: 'fall' }, { meshy, files, manifest, now, log });
+    await runStep({ kind: 'animate', clip: 'fall' }, { meshy, files, manifest, now, log, save });
     expect(created[0]).toEqual({
       path: '/animations',
       body: { rig_task_id: 'r1', motion_task_id: 'm1' },
@@ -188,10 +190,87 @@ describe('runStep', () => {
       30,
     );
     const { files, written } = memoryFiles();
-    await runStep({ kind: 'board' }, { meshy, files, manifest: emptyManifest(), now, log });
+    await runStep({ kind: 'board' }, { meshy, files, manifest: emptyManifest(), now, log, save });
     expect(created[0]?.body).toMatchObject({ target_polycount: 4000, ai_model: 'meshy-7.5' });
     const images = created[0]?.body.image_urls;
     expect(Array.isArray(images) && images.length).toBe(2);
     expect(written.has('raw/board.glb')).toBe(true);
+  });
+
+  it('saves the task id and its credits before downloading, so a failed download keeps them', async () => {
+    const { meshy } = fakeMeshy({ model_urls: { glb: 'https://assets.meshy.ai/c.glb' } }, 30);
+    const failing: Meshy = {
+      ...meshy,
+      download: async () => {
+        throw new Error('download failed');
+      },
+    };
+    const { files } = memoryFiles();
+    const saved: Manifest[] = [];
+    await expect(
+      runStep(
+        { kind: 'character' },
+        {
+          meshy: failing,
+          files,
+          manifest: emptyManifest(),
+          now,
+          log,
+          save: async (m) => {
+            saved.push(m);
+          },
+        },
+      ),
+    ).rejects.toThrow('download failed');
+    expect(saved.at(-1)?.calls).toEqual([
+      expect.objectContaining({
+        step: 'character',
+        taskId: 'task-1',
+        status: 'SUCCEEDED',
+        consumedCredits: 30,
+        balanceBefore: 500,
+        balanceAfter: null,
+        retrieved: false,
+        outputs: [],
+      }),
+    ]);
+  });
+
+  it('resumes the downloads of a paid task without creating a new one', async () => {
+    const { meshy, created } = fakeMeshy(
+      { model_urls: { glb: 'https://assets.meshy.ai/c.glb' } },
+      30,
+    );
+    const asked: string[] = [];
+    const watching: Meshy = {
+      ...meshy,
+      waitFor: async (id) => {
+        asked.push(id);
+        return meshy.waitFor(id);
+      },
+    };
+    const { files, written } = memoryFiles();
+    const pending: CallRecord = {
+      ...done('character', 'task-9', 30),
+      balanceBefore: 600,
+      balanceAfter: null,
+      retrieved: false,
+    };
+    const manifest = await runStep(
+      { kind: 'character' },
+      { meshy: watching, files, manifest: withCalls(pending), now, log, save },
+    );
+    expect(created).toEqual([]);
+    expect(asked).toEqual(['task-9']);
+    expect(written.get('raw/character.glb')).toEqual(new Uint8Array([7, 7]));
+    expect(manifest.calls).toEqual([
+      expect.objectContaining({
+        taskId: 'task-9',
+        consumedCredits: 30,
+        balanceBefore: 600,
+        retrieved: true,
+        outputs: [expect.objectContaining({ file: 'raw/character.glb', bytes: 2 })],
+      }),
+    ]);
   });
 });

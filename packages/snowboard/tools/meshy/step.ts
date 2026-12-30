@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto';
 
-import type { Meshy } from './client.ts';
-import { type Manifest, type OutputFile, recordCall, spentCredits } from './manifest.ts';
+import type { FinishedTask, Meshy as MeshyClient } from './client.ts';
+import {
+  type CallRecord,
+  type Manifest,
+  type OutputFile,
+  recordCall,
+  replaceCall,
+  spentCredits,
+  unretrievedCall,
+} from './manifest.ts';
 import { capProblem, type Step, stepCost } from './plan.ts';
 import { stepName, stepRequest } from './requests.ts';
 
@@ -11,11 +19,12 @@ export type StepFiles = {
 };
 
 export type StepDeps = {
-  meshy: Meshy;
+  meshy: MeshyClient;
   files: StepFiles;
   manifest: Manifest;
   now: () => Date;
   log: (line: string) => void;
+  save: (manifest: Manifest) => Promise<void>;
 };
 
 export class CapError extends Error {}
@@ -44,8 +53,32 @@ function succeededTask(manifest: Manifest, step: string): string {
   return call.taskId;
 }
 
+async function retrieve(
+  call: CallRecord,
+  task: FinishedTask,
+  step: Step,
+  deps: StepDeps,
+  manifest: Manifest,
+): Promise<Manifest> {
+  const downloads = stepRequest(step).downloads;
+  const outputs: OutputFile[] = [];
+  for (const download of downloads) {
+    const bytes = await deps.meshy.download(pick(task.output, download.source));
+    await deps.files.write(download.file, bytes);
+    outputs.push({ ...download, sha256: sha256(bytes), bytes: bytes.length });
+  }
+  const balanceAfter = await deps.meshy.balance();
+  return replaceCall(manifest, { ...call, balanceAfter, retrieved: true, outputs });
+}
+
 export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
   const { meshy, files, manifest } = deps;
+  const pending = unretrievedCall(manifest, stepName(step));
+  if (pending) {
+    deps.log(`${stepName(step)}: retrieving the outputs of paid task ${pending.taskId}`);
+    return retrieve(pending, await meshy.waitFor(pending.taskId), step, deps, manifest);
+  }
+
   const problem = capProblem(spentCredits(manifest), stepCost(step));
   if (problem) throw new CapError(problem);
 
@@ -66,14 +99,6 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
   );
   const task = await meshy.waitFor(id);
 
-  const outputs: OutputFile[] = [];
-  for (const download of request.downloads) {
-    const bytes = await meshy.download(pick(task.output, download.source));
-    await files.write(download.file, bytes);
-    outputs.push({ ...download, sha256: sha256(bytes), bytes: bytes.length });
-  }
-  const balanceAfter = await meshy.balance();
-
   const recorded =
     crops.length > 0
       ? {
@@ -84,7 +109,7 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
           })),
         }
       : body;
-  return recordCall(manifest, {
+  const call: CallRecord = {
     step: stepName(step),
     endpoint: request.endpoint,
     taskId: id,
@@ -93,8 +118,12 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
     status: task.status,
     consumedCredits: task.consumedCredits,
     balanceBefore,
-    balanceAfter,
+    balanceAfter: null,
     finishedAt: deps.now().toISOString(),
-    outputs,
-  });
+    retrieved: false,
+    outputs: [],
+  };
+  const paid = recordCall(manifest, call);
+  await deps.save(paid);
+  return retrieve(call, task, step, deps, paid);
 }
