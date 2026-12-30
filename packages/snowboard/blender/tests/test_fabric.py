@@ -76,7 +76,7 @@ class OpeningShellTest(unittest.TestCase):
         reset_scene()
         calls = []
         obj = bpy.data.objects.new('hair', bpy.data.meshes.new('hair'))
-        obj.data.from_pydata([(0, 0, 0), (0.02, 0, 0), (0.02, 0, 0.02), (0, 0, 0.02)], [], [(0, 1, 2, 3)])
+        obj.data.from_pydata([(0, 0, 0), (0.01, 0, 0), (0.01, 0, 0.01), (0, 0, 0.01)], [], [(0, 1, 2, 3)])
         layer = obj.data.uv_layers.new()
         for loop, uv in zip(layer.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
             loop.uv = uv
