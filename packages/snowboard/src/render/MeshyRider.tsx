@@ -1,12 +1,12 @@
 import { useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useEffect, useRef } from 'react';
-import { type AnimationAction, type Object3D, Vector3 } from 'three';
+import { type AnimationAction, type Object3D, Quaternion, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
 import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clips.ts';
 import { modelUrl } from '../core/modelUrl.ts';
-import { clipRoll, extraLean, levelFeet, placeLevelled } from '../core/riderPose.ts';
+import { clipRoll, extraLean, headTurn, levelFeet, placeLevelled } from '../core/riderPose.ts';
 import { blendCarve, switchClip } from './clipActions.ts';
 
 const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
@@ -30,6 +30,15 @@ type Props = {
 };
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
+const UP = new Vector3(0, 1, 0);
+
+function turnHead(head: Object3D, body: Object3D, angle: number): void {
+  const toHead = head.getWorldQuaternion(new Quaternion()).invert();
+  const axis = UP.clone()
+    .applyQuaternion(body.getWorldQuaternion(new Quaternion()))
+    .applyQuaternion(toHead);
+  head.quaternion.multiply(new Quaternion().setFromAxisAngle(axis.normalize(), angle));
+}
 
 export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props) {
   const rider = useGLTF(RIDER_URL);
@@ -70,6 +79,7 @@ export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props)
     const parent = group.current;
     const found = bones.current;
     if (!found || !parent) return;
+    if (carve) turnHead(found.head, parent, headTurn(carve.current));
     const { back, front, head } = points.current;
     parent.worldToLocal(found.back.getWorldPosition(back));
     parent.worldToLocal(found.front.getWorldPosition(front));

@@ -4,7 +4,9 @@ import {
   clipRoll,
   easeLean,
   extraLean,
+  headTurn,
   levelFeet,
+  MAX_HEAD_TURN,
   MAX_LEAN,
   placeLevelled,
   turnLean,
@@ -86,5 +88,17 @@ describe('extraLean', () => {
 
   it('leaves the clip alone when riding straight', () => {
     expect(extraLean(0, 0.2)).toBe(0);
+  });
+});
+
+describe('headTurn', () => {
+  it('looks straight along the board when it runs flat', () => {
+    expect(headTurn(0)).toBeCloseTo(0, 10);
+  });
+
+  it('turns the head the way the heading turns in the carve, up to the limit', () => {
+    expect(headTurn(0.5)).toBeCloseTo(-MAX_HEAD_TURN / 2, 5);
+    expect(headTurn(-3)).toBeCloseTo(MAX_HEAD_TURN, 5);
+    expect(MAX_HEAD_TURN).toBeCloseTo((40 * Math.PI) / 180, 5);
   });
 });

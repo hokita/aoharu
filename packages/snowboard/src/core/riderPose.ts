@@ -49,3 +49,9 @@ export function extraLean(target: number, roll: number): number {
   const remaining = target - roll;
   return Math.sign(remaining) === Math.sign(target) ? remaining : 0;
 }
+
+export const MAX_HEAD_TURN = (40 * Math.PI) / 180;
+
+export function headTurn(edge: number): number {
+  return Math.max(-1, Math.min(1, -edge)) * MAX_HEAD_TURN;
+}
