@@ -503,6 +503,105 @@
           "bytes": 254062860
         }
       ]
+    },
+    {
+      "step": "v2-character",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2c52a-f996-75a7-8314-59067c085c1d",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "target_formats": [
+          "glb"
+        ],
+        "should_remesh": false,
+        "image_urls": [
+          {
+            "file": "crops/v2_front.png",
+            "sha256": "d930d6b4b88c6fb6aacaf7eed7c263368aa0c25fbb023dfb107988b838da1774"
+          },
+          {
+            "file": "crops/v2_side.png",
+            "sha256": "af992ed10c4b0ae2e27ff011a54ea5c30d694391f7d487b8905d89035139c795"
+          },
+          {
+            "file": "crops/v2_back.png",
+            "sha256": "d4b218bf04f3b533af25939a78bc44d65c838cbe0ca2cf674f97bd3fe1dd31a2"
+          }
+        ],
+        "enable_pbr": true,
+        "pose_mode": "a-pose"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 896,
+      "balanceAfter": 866,
+      "finishedAt": "2026-12-30T04:19:19.936Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/character.glb",
+          "sha256": "743c9cce6351b8a6e393041ba76c01908c49848370fe93a912fa941815bbb811",
+          "bytes": 62372784
+        }
+      ]
+    },
+    {
+      "step": "v2-rig-check",
+      "endpoint": "/rigging/check",
+      "taskId": "01a2c52d-6ef1-76cb-b6f9-1853ebce1c7d",
+      "request": {
+        "input_task_id": "01a2c52a-f996-75a7-8314-59067c085c1d"
+      },
+      "answer": {
+        "riggable": false,
+        "animation_type": "biped",
+        "animatable": false,
+        "reasons": [
+          {
+            "code": "too_many_faces",
+            "message": "The model has 1,844,890 triangles, over the 380,000 triangle limit for rigging (a quad face counts as two triangles). Remesh it with POST /openapi/v2/remesh and a target_polycount of 300000 or less (150000 or less with topology quad), then rig the remeshed task."
+          }
+        ]
+      },
+      "status": "SUCCEEDED",
+      "consumedCredits": 1,
+      "balanceBefore": 866,
+      "balanceAfter": 865,
+      "finishedAt": "2026-12-30T04:20:29.512Z",
+      "retrieved": true,
+      "outputs": []
+    },
+    {
+      "step": "v2-remesh",
+      "endpoint": "/remesh",
+      "taskId": "01a2c52e-fd30-765d-99e1-6afbf9c59d01",
+      "request": {
+        "input_task_id": "01a2c52a-f996-75a7-8314-59067c085c1d",
+        "target_polycount": 50000,
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ]
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 5,
+      "balanceBefore": 865,
+      "balanceAfter": 860,
+      "finishedAt": "2026-12-30T04:22:16.611Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/character.remeshed.glb",
+          "sha256": "4ae2621cee0b34d7880c9a86cb98bf87d2e87b217dce312255a86fe4d66493af",
+          "bytes": 15568404
+        }
+      ]
     }
   ]
 }
