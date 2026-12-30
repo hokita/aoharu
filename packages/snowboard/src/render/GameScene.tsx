@@ -6,6 +6,7 @@ import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/c
 import { groundHeight } from '../core/course.ts';
 import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
+import { spottedRiding } from '../core/gaze.ts';
 import { scoreText, speedText, trickText } from '../core/hud.ts';
 import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
@@ -16,7 +17,7 @@ import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderLocal, riderYaw, ridingOf, shownRide, shownSpin } from '../core/view.ts';
+import { riderLocal, riderYaw, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -75,6 +76,7 @@ export function GameScene({
   const poseCarve = useRef(0);
   const riding = useRef<Riding>('regular');
   const jumpScale = useRef(1);
+  const spinRate = useRef(0);
   const [follow] = useState(chaseFollower);
   const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
 
@@ -122,7 +124,8 @@ export function GameScene({
     carve.current = easeCarve(carve.current, intent.edge, delta);
     poseLean.current = riderLocal(lean.current, spin);
     poseCarve.current = riderLocal(carve.current, spin);
-    riding.current = ridingOf(spin);
+    spinRate.current = state.current.spin.rate;
+    riding.current = spottedRiding(spin, spinRate.current);
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const feed = spray.current;
     feed.position = shown.position;
@@ -152,6 +155,7 @@ export function GameScene({
           carve={poseCarve}
           riding={riding}
           jumpScale={jumpScale}
+          spinRate={spinRate}
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}

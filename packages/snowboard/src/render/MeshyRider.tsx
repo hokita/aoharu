@@ -5,18 +5,12 @@ import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
 import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clips.ts';
+import { easeGaze, gazeTarget, splitTurn } from '../core/gaze.ts';
 import { modelUrl } from '../core/modelUrl.ts';
-import {
-  clipRoll,
-  extraLean,
-  headTurn,
-  levelFeet,
-  placeLevelled,
-  type Riding,
-} from '../core/riderPose.ts';
+import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
 import { blendCarve, switchClip } from './clipActions.ts';
-import { headTurner } from './headTurner.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
+import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
 
 const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
 const BOARD_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/board.glb', __MODEL_VERSIONS__);
@@ -37,27 +31,49 @@ type Props = {
   carve?: RefObject<number>;
   riding?: RefObject<Riding>;
   jumpScale?: RefObject<number>;
+  spinRate?: RefObject<number>;
 };
+
+type Bones = {
+  back: Object3D;
+  front: Object3D;
+  spine: Object3D[];
+  neck: Object3D;
+  head: Object3D;
+  markers: FaceMarkers;
+};
+
+const SPINE_BONES = ['Spine', 'Spine1', 'Spine2'];
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
-export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale }: Props) {
+export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, spinRate }: Props) {
   const rider = useGLTF(RIDER_URL);
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
   const roll = useRef<Object3D>(null);
   const { actions, mixer } = useAnimations(rider.animations, rider.scene);
   const playing = useRef<ClipName | null>(null);
-  const bones = useRef<{ back: Object3D; front: Object3D; head: Object3D } | null>(null);
+  const bones = useRef<Bones | null>(null);
   const points = useRef({ back: new Vector3(), front: new Vector3(), head: new Vector3() });
-  const [turnHead] = useState(headTurner);
+  const [turner] = useState(upperBodyTurner);
+  const gaze = useRef(0);
 
   useEffect(() => {
     applyRiderRim(rider.scene);
+    const head = findBone(rider.scene, 'Head');
     bones.current = {
       back: findBone(rider.scene, 'RightFoot'),
       front: findBone(rider.scene, 'LeftFoot'),
-      head: findBone(rider.scene, 'Head'),
+      spine: SPINE_BONES.map((name) => findBone(rider.scene, name)),
+      neck: findBone(rider.scene, 'Neck'),
+      head,
+      markers: {
+        left: findBone(rider.scene, 'LeftArm'),
+        right: findBone(rider.scene, 'RightArm'),
+        head,
+        face: findBone(rider.scene, 'headfront'),
+      },
     };
   }, [rider.scene]);
 
@@ -77,7 +93,7 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale }
     return () => mixer.removeEventListener('finished', finished);
   }, [actions, mixer, onFinished]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (carve && state.clip === 'stance') blendCarve(actions, carveWeights(carve.current));
     const parent = group.current;
     const found = bones.current;
@@ -85,7 +101,9 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale }
     if (carve) {
       const stance = riding?.current ?? 'regular';
       const edge = stance === 'switch' ? -carve.current : carve.current;
-      turnHead(found.head, parent, headTurn(edge, stance));
+      const target = gazeTarget(edge, stance, spinRate?.current ?? 0);
+      gaze.current = easeGaze(gaze.current, target, delta);
+      turnUpperBody(found, parent, gaze.current);
     }
     const { back, front, head } = points.current;
     parent.worldToLocal(found.back.getWorldPosition(back));
@@ -101,6 +119,16 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale }
     parent.worldToLocal(found.head.getWorldPosition(head));
     roll.current?.rotation.set(extraLean(lean.current, clipRoll(levelled, head)), 0, 0);
   });
+
+  function turnUpperBody(found: Bones, parent: Object3D, angle: number): void {
+    const chain = [...found.spine, found.neck, found.head];
+    turner.restore(chain);
+    parent.updateMatrixWorld(true);
+    const turn = splitTurn(angle, faceYaw(parent, found.markers));
+    for (const bone of found.spine) turner.turn(bone, parent, turn.spine / found.spine.length);
+    turner.turn(found.neck, parent, turn.neck);
+    turner.turn(found.head, parent, turn.head);
+  }
 
   return (
     <group ref={roll}>
