@@ -17,6 +17,7 @@ from .uv import base_colour_image
 
 STANCE = 'stance'
 HIP_RANGES = {'carve_left': carve_range, 'carve_right': carve_range, 'landing': landing_range}
+HEEL_LEANS = {'carve_left': math.radians(30)}
 UNPINNED = {'fall'}
 BOARD_LENGTH = 1.55
 BOARD_TRIANGLES = 4000
@@ -37,7 +38,7 @@ def build_rider(raw):
     for action in clips:
         if action.name not in UNPINNED:
             hip_range = HIP_RANGES.get(action.name, steady_range)(rig, width)
-            pin_feet(rig, action, width, hip_range)
+            pin_feet(rig, action, width, hip_range, HEEL_LEANS.get(action.name, 0.0))
             ride_posture(rig, action)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'

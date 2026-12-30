@@ -1,7 +1,7 @@
 import math
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 FRONT, REAR = 'Left', 'Right'
 SIDES = (FRONT, REAR)
@@ -12,6 +12,7 @@ HIP_SOFTNESS = 0.03
 KNEE_SEED = math.radians(5)
 ABSORB_DEPTH = 0.14
 ABSORB_SPAN = 0.6
+UPRIGHT_SHARE = 0.25
 
 
 def pose_bone(rig, name):
@@ -167,10 +168,49 @@ def seed_knees(rig, action):
             knee.keyframe_insert('rotation_euler', frame=frame)
 
 
-def pin_feet(rig, action, width, hip_range):
+def key_pose(bone, matrix, frame):
+    bone.matrix = matrix
+    bpy.context.view_layer.update()
+    bone.keyframe_insert('location', frame=frame)
+    path = 'rotation_quaternion' if bone.rotation_mode == 'QUATERNION' else 'rotation_euler'
+    bone.keyframe_insert(path, frame=frame)
+
+
+def rolled(matrix, pivot, rotation):
+    return Matrix.Translation(pivot) @ rotation.to_matrix().to_4x4() @ Matrix.Translation(-pivot) @ matrix
+
+
+def heel_rotation(rig, targets, angle):
+    to_rig = rig.matrix_world.inverted()
+    front, back = (to_rig @ targets[side].matrix_world.translation for side in SIDES)
+    up = (to_rig.to_3x3() @ Vector((0, 0, 1))).normalized()
+    along = front - back
+    along = (along - up * along.dot(up)).normalized()
+    return (front + back) / 2, Quaternion(along, -angle)
+
+
+def lean_over_heel(rig, action, targets, angle):
+    hips = pose_bone(rig, 'Hips')
+    spine = pose_bone(rig, 'Spine')
+    leaned = []
+    for frame in frames(action):
+        bpy.context.scene.frame_set(frame)
+        pivot, rotation = heel_rotation(rig, targets, angle)
+        moved_spine = rolled(spine.matrix, pivot, rotation)
+        upright = Quaternion().slerp(rotation.inverted(), UPRIGHT_SHARE)
+        leaned.append((frame, rolled(hips.matrix, pivot, rotation), rolled(moved_spine, moved_spine.translation.copy(), upright)))
+    for frame, hips_matrix, spine_matrix in leaned:
+        bpy.context.scene.frame_set(frame)
+        key_pose(hips, hips_matrix, frame)
+        key_pose(spine, spine_matrix, frame)
+
+
+def pin_feet(rig, action, width, hip_range, heel_lean=0.0):
     use_action(rig, action)
     targets = key_targets(rig, action, width)
     settle_hips(rig, action, hip_range)
+    if heel_lean:
+        lean_over_heel(rig, action, targets, heel_lean)
     seed_knees(rig, action)
     add_ik(rig, targets)
     bake_legs(rig, action)

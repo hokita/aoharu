@@ -22,6 +22,7 @@ from meshy_rider.fixture import build_rig
 from common.export import export_glb
 from common.scene import reset_scene
 from test_clips import PIN_TOLERANCE, fixture_files, glb_json
+from test_lean import feet_middle, point, roll_over_heel, sample
 
 
 def prepared_mesh_glb(path):
@@ -70,6 +71,10 @@ def thick_board_glb(folder, scale=(0.3, 0.07, 0.01)):
     return path
 
 
+def hip_rolls(rig, action):
+    return sample(rig, action, lambda: roll_over_heel(point(rig, 'Hips') - feet_middle(rig)))
+
+
 class BuildRiderTest(unittest.TestCase):
     def test_exports_every_clip_with_the_feet_pinned(self):
         raw = raw_folder()
@@ -82,6 +87,16 @@ class BuildRiderTest(unittest.TestCase):
         export_glb(out)
         names = sorted(a['name'] for a in glb_json(out)['animations'])
         self.assertEqual(names, ['jump', 'ready', 'stance'])
+
+    def test_the_left_carve_leans_her_hips_over_the_heel_edge(self):
+        raw = raw_folder()
+        shutil.copy(raw / 'clips' / 'stance.glb', raw / 'clips' / 'carve_left.glb')
+        reset_scene()
+        rig, _ = build_rider(raw)
+        stance = hip_rolls(rig, bpy.data.actions['stance'])
+        carve = hip_rolls(rig, bpy.data.actions['carve_left'])
+        for leaned, upright in zip(carve, stance):
+            self.assertGreater(leaned - upright, 15)
 
     def test_the_rider_is_one_body_with_palette_samples(self):
         raw = raw_folder()
