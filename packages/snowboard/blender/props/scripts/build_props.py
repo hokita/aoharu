@@ -26,6 +26,6 @@ bpy.ops.export_scene.gltf(
     export_lights=False,
     export_yup=True,
     export_vertex_color='MATERIAL',
-    export_image_format='AUTO',
+    export_image_format='WEBP',
     export_copyright='aoharu',
 )

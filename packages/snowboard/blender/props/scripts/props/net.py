@@ -1,3 +1,5 @@
+import math
+
 import bmesh
 import bpy
 
@@ -7,23 +9,29 @@ LENGTH = 4.0
 BOTTOM = 0.1
 TOP = 1.2
 POST_HEIGHT = 1.3
-POST_HALF = 0.03
+POST_RADIUS = 0.035
+POST_SIDES = 6
 SAG = 0.06
 COLUMNS = 8
 MESH = 0.2
 CELLS_PER_TILE = 8
-TILE = 64
-STRAND = (0xf0 / 255, 0x7a / 255, 0x1e / 255, 1.0)
+TILE = 128
+STRAND_WIDTH = 6
+STRAND = (0xf0 / 255, 0x7a / 255, 0x1e / 255)
+POST_COLOUR = 'e8701a'
+
+
+def is_strand(x, y):
+    cell = TILE // CELLS_PER_TILE
+    return (x + y) % cell < STRAND_WIDTH or (x - y) % cell < STRAND_WIDTH
 
 
 def netting_image():
     image = bpy.data.images.new('netting', TILE, TILE, alpha=True)
-    cell = TILE // CELLS_PER_TILE
     pixels = []
     for y in range(TILE):
         for x in range(TILE):
-            strand = x % cell < 2 or y % cell < 2
-            pixels.extend(STRAND if strand else (0.0, 0.0, 0.0, 0.0))
+            pixels.extend((*STRAND, 1.0 if is_strand(x, y) else 0.0))
     image.pixels.foreach_set(pixels)
     image.pack()
     return image
@@ -37,25 +45,21 @@ def netting_material():
     shader = nodes['Principled BSDF']
     texture = nodes.new('ShaderNodeTexImage')
     texture.image = netting_image()
-    texture.interpolation = 'Closest'
-    clip = nodes.new('ShaderNodeMath')
-    clip.operation = 'ROUND'
     links.new(texture.outputs['Color'], shader.inputs['Base Color'])
-    links.new(texture.outputs['Alpha'], clip.inputs[0])
-    links.new(clip.outputs['Value'], shader.inputs['Alpha'])
-    material.surface_render_method = 'DITHERED'
+    links.new(texture.outputs['Alpha'], shader.inputs['Alpha'])
+    material.surface_render_method = 'BLENDED'
     return material
 
 
 def add_post(bm, y):
-    corners = [(-POST_HALF, y - POST_HALF), (POST_HALF, y - POST_HALF),
-               (POST_HALF, y + POST_HALF), (-POST_HALF, y + POST_HALF)]
-    low = [bm.verts.new((x, v, 0.0)) for x, v in corners]
-    high = [bm.verts.new((x, v, POST_HEIGHT)) for x, v in corners]
-    faces = [bm.faces.new((low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i])) for i in range(4)]
-    faces.append(bm.faces.new(high))
-    for face in faces:
-        face.material_index = 0
+    ring = [(POST_RADIUS * math.cos(a), y + POST_RADIUS * math.sin(a))
+            for a in (2 * math.pi * i / POST_SIDES for i in range(POST_SIDES))]
+    low = [bm.verts.new((x, v, 0.0)) for x, v in ring]
+    high = [bm.verts.new((x, v, POST_HEIGHT)) for x, v in ring]
+    for i in range(POST_SIDES):
+        j = (i + 1) % POST_SIDES
+        bm.faces.new((low[i], low[j], high[j], high[i])).material_index = 0
+    bm.faces.new(high).material_index = 0
 
 
 def add_netting(bm):
@@ -78,7 +82,7 @@ def add_netting(bm):
 
 def build_net():
     bm = bmesh.new()
-    add_post(bm, LENGTH / 2 - POST_HALF)
+    add_post(bm, LENGTH / 2 - POST_RADIUS)
     add_post(bm, 0.0)
     add_netting(bm)
-    return finish(bm, 'net', [solid_material('net_post', '3d3a36'), netting_material()])
+    return finish(bm, 'net', [solid_material('net_post', POST_COLOUR, roughness=0.6), netting_material()])

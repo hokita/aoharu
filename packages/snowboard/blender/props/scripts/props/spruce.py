@@ -4,7 +4,8 @@ from typing import NamedTuple
 
 import bmesh
 
-from props.paint import finish, linear, paint_faces, vertex_colour_material
+from props.branches import BARK_TOP, NEEDLE_COLUMN, NOTCH_REACH, SNOW_COLUMNS, branch_material, column_u, radial_v
+from props.paint import finish, linear
 
 SEED = 7
 
@@ -16,19 +17,26 @@ class Detail(NamedTuple):
 
 
 NEAR = Detail('spruce', 11, 10)
-FAR = Detail('spruce_far', 6, 6)
+FAR = Detail('spruce_far', 5, 5)
 HEIGHT = 6.9
 TRUNK_BASE = 0.2
 TRUNK_SIDES = 6
+TOP_SIDES = 5
 FIRST_WHORL = 0.9
 CROWN = 2.15
-DROOP = 0.55
+DROOP = 0.7
 THICKNESS = 0.35
-SNOW_LINE = 0.45
-NEEDLES = linear('1e3b2a')
-NEEDLES_DEEP = linear('142a1e')
-SNOW = linear('f1f5fc')
-BARK = linear('4a3528')
+LIT = (1.0, 1.0, 1.0, 1.0)
+UNDERSIDE = linear('8c968c')
+INNER_SHADE = 0.82
+
+
+def whorl_spacing(detail):
+    return (HEIGHT - 0.7 - FIRST_WHORL) / (detail.whorls - 1)
+
+
+def tier_depth(detail):
+    return whorl_spacing(detail) / whorl_spacing(NEAR)
 
 
 def whorl_radius(height):
@@ -36,73 +44,84 @@ def whorl_radius(height):
     return CROWN * (1 - rise) ** 1.05 + 0.12
 
 
-def add_trunk(bm, bark_faces):
+class Painter:
+    def __init__(self, bm):
+        self.bm = bm
+        self.uv = bm.loops.layers.uv.new('UVMap')
+        self.col = bm.loops.layers.float_color.new('Col')
+
+    def face(self, verts, uvs, colour):
+        face = self.bm.faces.new(verts)
+        for loop, uv in zip(face.loops, uvs):
+            loop[self.uv].uv = uv
+            loop[self.col] = colour
+        return face
+
+
+def fan_uvs(column, notch_first):
+    crown = (column_u(column, 0.75 if notch_first else 0.25), radial_v(0.0))
+    tip_u = 1.0 if notch_first else 0.0
+    notch = (column_u(column, 0.5), radial_v(NOTCH_REACH))
+    tip = (column_u(column, tip_u), radial_v(1.0))
+    return (crown, notch, tip) if notch_first else (crown, tip, notch)
+
+
+def add_trunk(painter):
     rings = []
     for z, radius in ((0.0, TRUNK_BASE), (HEIGHT * 0.92, 0.03)):
-        rings.append([bm.verts.new((radius * math.cos(a), radius * math.sin(a), z))
+        rings.append([painter.bm.verts.new((radius * math.cos(a), radius * math.sin(a), z))
                       for a in (2 * math.pi * i / TRUNK_SIDES for i in range(TRUNK_SIDES))])
     for i in range(TRUNK_SIDES):
         j = (i + 1) % TRUNK_SIDES
-        bark_faces.add(bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i])))
+        u0, u1 = (column_u(NEEDLE_COLUMN, k / TRUNK_SIDES) for k in (i, i + 1))
+        painter.face((rings[0][i], rings[0][j], rings[1][j], rings[1][i]),
+                     ((u0, 0.0), (u1, 0.0), (u1, BARK_TOP), (u0, BARK_TOP)), LIT)
 
 
-def add_whorl(bm, detail, height, twist, rng, snowy, underside):
+def add_whorl(painter, detail, height, twist, rng):
+    bm = painter.bm
     radius = whorl_radius(height)
-    crown = bm.verts.new((0.0, 0.0, height + THICKNESS * (0.6 + radius / CROWN)))
+    depth = tier_depth(detail)
+    crown = bm.verts.new((0.0, 0.0, height + depth * THICKNESS * (0.6 + radius / CROWN)))
     core = bm.verts.new((0.0, 0.0, height - THICKNESS * 0.4))
     rim = []
     branches = detail.branches
     for i in range(branches * 2):
         tip = i % 2 == 0
         angle = twist + math.pi * i / branches + rng.uniform(-0.12, 0.12)
-        reach = radius * (rng.uniform(0.92, 1.08) if tip else rng.uniform(0.55, 0.68))
-        drop = DROOP * reach / CROWN * (1.0 if tip else 0.55) + rng.uniform(0.0, 0.08)
+        reach = radius * (rng.uniform(0.9, 1.1) if tip else rng.uniform(0.55, 0.68))
+        drop = depth * DROOP * reach / CROWN * (1.0 if tip else 0.5) + rng.uniform(0.0, 0.1)
         rim.append(bm.verts.new((reach * math.cos(angle), reach * math.sin(angle), height - drop)))
+    shade = INNER_SHADE + (1 - INNER_SHADE) * radius / CROWN
+    lit = (shade, shade, shade, 1.0)
     for i, vert in enumerate(rim):
         after = rim[(i + 1) % len(rim)]
-        snowy.add(bm.faces.new((crown, vert, after)))
-        underside.add(bm.faces.new((core, after, vert)))
+        notch_first = i % 2 == 1
+        column = rng.randrange(len(SNOW_COLUMNS))
+        painter.face((crown, vert, after), fan_uvs(column, notch_first), lit)
+        painter.face((core, after, vert), fan_uvs(NEEDLE_COLUMN, not notch_first), UNDERSIDE)
 
 
-def snow_colour(rng):
-    snowy_rim = {}
-
-    def colour(_face, loop):
-        vert = loop.vert
-        if abs(vert.co.x) < 1e-6 and abs(vert.co.y) < 1e-6:
-            return NEEDLES
-        if vert not in snowy_rim:
-            snowy_rim[vert] = rng.random() < SNOW_LINE
-        reach = vert.co.xy.length / max(whorl_radius(vert.co.z), 0.2)
-        if snowy_rim[vert] and reach < 0.8:
-            return SNOW
-        return NEEDLES
-
-    return colour
+def add_top(painter):
+    bm = painter.bm
+    tip = bm.verts.new((0.0, 0.0, HEIGHT))
+    ring = [bm.verts.new((0.18 * math.cos(a), 0.18 * math.sin(a), HEIGHT - 0.7))
+            for a in (2 * math.pi * i / TOP_SIDES for i in range(TOP_SIDES))]
+    column = len(SNOW_COLUMNS) - 1
+    for i in range(TOP_SIDES):
+        painter.face((tip, ring[i], ring[(i + 1) % TOP_SIDES]),
+                     ((column_u(column, 0.5), radial_v(0.0)), (column_u(column, 0.0), radial_v(1.0)),
+                      (column_u(column, 1.0), radial_v(1.0))), LIT)
 
 
 def build_spruce(detail):
     rng = random.Random(SEED)
     bm = bmesh.new()
-    bark, snowy, underside = set(), set(), set()
-    add_trunk(bm, bark)
+    painter = Painter(bm)
+    add_trunk(painter)
     for w in range(detail.whorls):
-        height = FIRST_WHORL + (HEIGHT - 0.7 - FIRST_WHORL) * w / (detail.whorls - 1)
-        add_whorl(bm, detail, height, w * 0.61, rng, snowy, underside)
-    tip = bm.verts.new((0.0, 0.0, HEIGHT))
-    top_ring = [bm.verts.new((0.18 * math.cos(a), 0.18 * math.sin(a), HEIGHT - 0.7))
-                for a in (2 * math.pi * i / 5 for i in range(5))]
-    for i in range(5):
-        snowy.add(bm.faces.new((tip, top_ring[i], top_ring[(i + 1) % 5])))
+        height = FIRST_WHORL + whorl_spacing(detail) * w
+        add_whorl(painter, detail, height, w * 0.61, rng)
+    add_top(painter)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    snow = snow_colour(rng)
-
-    def colour(face, loop):
-        if face in bark:
-            return BARK
-        if face in underside:
-            return NEEDLES_DEEP
-        return snow(face, loop)
-
-    paint_faces(bm, colour)
-    return finish(bm, detail.name, [vertex_colour_material(detail.name)])
+    return finish(bm, detail.name, [branch_material(detail.name)])

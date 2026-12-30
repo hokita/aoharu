@@ -64,4 +64,8 @@ describe('PROPS_BUDGET', () => {
     expect(PROPS_BUDGET).toMatchObject({ maxJoints: 0, maxMaterials: 4, requiredAnimations: [] });
     expect(PROPS_BUDGET.maxTriangles).toBeLessThanOrEqual(2400);
   });
+
+  it('allows the 512 px spruce branch texture and nothing larger', () => {
+    expect(PROPS_BUDGET.maxTextureSide).toBe(512);
+  });
 });

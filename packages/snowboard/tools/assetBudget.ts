@@ -41,7 +41,7 @@ export const PROPS_BUDGET: Budget = {
   maxTriangles: 2400,
   maxMaterials: 4,
   maxJoints: 0,
-  maxTextureSide: 256,
+  maxTextureSide: 512,
   requiredAnimations: [],
 };
 

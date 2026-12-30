@@ -68,12 +68,6 @@ class PropsTest(unittest.TestCase):
         self.assertAlmostEqual(near[1], far[1], places=2)
         self.assertLessEqual(triangles(self.prop('spruce_far')) * 3, triangles(self.prop('spruce')) + 40)
 
-    def test_spruce_carries_snow_in_its_vertex_colours(self):
-        colors = self.prop('spruce').data.color_attributes
-        self.assertEqual(len(colors), 1)
-        values = [tuple(c.color[:3]) for c in colors[0].data]
-        self.assertTrue(any(min(v) > 0.8 for v in values))
-        self.assertTrue(any(v[1] > v[0] and v[1] > v[2] and max(v) < 0.2 for v in values))
 
     def test_net_is_a_four_metre_section_along_z_with_posts(self):
         (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop('net'))
@@ -89,12 +83,68 @@ class PropsTest(unittest.TestCase):
         self.assertAlmostEqual(image.pixels[0], 0xf0 / 255, places=2)
         self.assertAlmostEqual(image.pixels[1], 0x7a / 255, places=2)
 
-    def test_pole_is_a_slim_marker_one_and_a_half_metres_tall(self):
-        (x0, x1), (y0, y1), _ = bounds(self.prop('pole'))
+    def test_pole_is_a_padded_marker_one_and_a_half_metres_tall(self):
+        (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop('pole'))
         self.assertAlmostEqual(y1 - y0, 1.5, places=2)
-        self.assertLess(x1 - x0, 0.12)
+        self.assertTrue(0.12 <= x1 - x0 <= 0.25, x1 - x0)
+        self.assertTrue(0.08 <= z1 - z0 <= 0.2, z1 - z0)
+
+    def test_pole_pad_is_marker_orange_under_a_dark_cap(self):
+        values = [tuple(c.color[:3]) for c in self.prop('pole').data.color_attributes[0].data]
+        self.assertTrue(any(v[0] > 0.7 and 0.1 < v[1] < 0.35 and v[2] < 0.05 for v in values))
+        self.assertTrue(any(max(v) < 0.05 for v in values))
+
+    def test_kicker_has_rounded_shoulders_narrower_than_its_base(self):
+        points = gltf_points(self.prop('kicker'))
+        lip = [x for x, y, z in points if y > 0.98]
+        base = [x for x, y, z in points if y < 0.02]
+        self.assertLess(max(lip) - min(lip), 0.97)
+        self.assertAlmostEqual(max(base) - min(base), 1.0, places=3)
+        shoulder = {round(x, 3) for x, y, z in points if 0.3 < z < 0.7 and abs(x) > 0.4}
+        self.assertGreaterEqual(len(shoulder), 3)
+
+    def test_kicker_lip_is_brighter_than_its_shaded_sides(self):
+        values = [sum(c.color[:3]) / 3 for c in self.prop('kicker').data.color_attributes[0].data]
+        self.assertGreater(max(values) - min(values), 0.25)
+
+    def test_spruces_share_one_needle_and_snow_texture_on_uvs(self):
+        for name in ('spruce', 'spruce_far'):
+            obj = self.prop(name)
+            self.assertEqual(len(obj.material_slots), 1)
+            images = [n.image for n in obj.material_slots[0].material.node_tree.nodes
+                      if n.type == 'TEX_IMAGE']
+            self.assertEqual([i.name for i in images], ['spruce_branches'])
+            self.assertEqual(len(obj.data.uv_layers), 1)
+        image = bpy.data.images['spruce_branches']
+        self.assertEqual(tuple(image.size), (512, 512))
+
+    def test_branch_texture_holds_snow_white_and_needle_green(self):
+        pixels = bpy.data.images['spruce_branches'].pixels[:]
+        texels = [pixels[i:i + 3] for i in range(0, len(pixels), 4 * 97)]
+        self.assertTrue(any(min(t) > 0.8 for t in texels))
+        self.assertTrue(any(t[1] > t[0] and t[1] > t[2] and max(t) < 0.25 for t in texels))
+
+    def test_transparent_netting_texels_keep_the_strand_colour(self):
+        image = bpy.data.images['netting']
+        pixels = image.pixels[:]
+        clear = [pixels[i:i + 3] for i in range(0, len(pixels), 4) if pixels[i + 3] == 0]
+        self.assertTrue(clear)
+        for rgb in clear:
+            self.assertAlmostEqual(rgb[0], 0xf0 / 255, places=2)
+
+    def test_netting_blends_so_distant_mesh_reads_as_translucent_orange(self):
+        self.assertEqual(bpy.data.materials['netting'].surface_render_method, 'BLENDED')
+        alpha = bpy.data.images['netting'].pixels[3::4]
+        coverage = sum(1 for a in alpha if a > 0.5) / len(alpha)
+        self.assertTrue(0.55 <= coverage <= 0.7, coverage)
+
+    def test_net_posts_are_marker_orange(self):
+        post = self.prop('net').material_slots[0].material
+        colour = post.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value
+        self.assertGreater(colour[0], 0.6)
+        self.assertLess(colour[2], 0.05)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 260, 'kicker': 400, 'net': 300, 'pole': 120}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 300, 'pole': 120}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)

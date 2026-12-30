@@ -3,6 +3,14 @@ import { BufferAttribute, type BufferGeometry, type Material, Mesh, type Object3
 export type PropPart = { geometry: BufferGeometry; material: Material | Material[] };
 
 const BAKED = ['position', 'normal'];
+const HOLE_ALPHA = 0.5;
+
+function withCutHoles(material: Material): Material {
+  if (!material.transparent || material.alphaTest > 0) return material;
+  const cut = material.clone();
+  cut.alphaTest = HOLE_ALPHA;
+  return cut;
+}
 
 function withFloatAttributes(source: BufferGeometry): BufferGeometry {
   const geometry = source.clone();
@@ -29,7 +37,9 @@ export function propParts(root: Object3D, name: string): PropPart[] {
     if (child instanceof Mesh) {
       parts.push({
         geometry: withFloatAttributes(child.geometry).applyMatrix4(child.matrixWorld),
-        material: child.material,
+        material: Array.isArray(child.material)
+          ? child.material.map(withCutHoles)
+          : withCutHoles(child.material),
       });
     }
   });

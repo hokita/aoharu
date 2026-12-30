@@ -44,6 +44,22 @@ describe('propParts', () => {
     expect(position?.getY(0)).toBeCloseTo(3.45);
   });
 
+  it('cuts the holes of blended materials at half alpha so their shadows keep them', () => {
+    const root = new Group();
+    const net = new Group();
+    net.name = 'net';
+    const blended = new MeshBasicMaterial({ transparent: true });
+    const solid = new MeshBasicMaterial();
+    net.add(new Mesh(new BoxGeometry(), solid), new Mesh(new BoxGeometry(), blended));
+    root.add(net);
+
+    const [post, netting] = propParts(root, 'net');
+
+    expect(post?.material).toBe(solid);
+    expect(netting?.material).toMatchObject({ transparent: true, alphaTest: 0.5 });
+    expect(blended.alphaTest).toBe(0);
+  });
+
   it('names the missing node', () => {
     expect(() => propParts(new Group(), 'spruce')).toThrow('spruce');
   });

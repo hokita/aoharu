@@ -25,7 +25,7 @@ Run from this folder.
 | `blender/VERSION` | The pinned Blender version. Every script exits if a different one runs it |
 | `blender/scripts/common/` | Scene reset, GLB export, the Blender version pin and studio render setup, shared by the scripts below |
 | `blender/assets.lock.json` | SHA-256 of `blender/scripts/` and of the rider GLB they produced |
-| `blender/props/scripts/` | The course props' source: `build_props.py`, `render_props.py` and one module per prop. The kicker is a unit box the game scales to `KICKER` |
+| `blender/props/scripts/` | The course props' source: `build_props.py`, `render_props.py` and one module per prop. The kicker is a unit box the game scales to `KICKER`; its top is 10% narrower than its base, so a rider on the outer edge rides 0.25 m beside the snow. `branches.py` paints the 512 px needle-and-snow texture both spruces share; the near and far spruce are 457 and 117 triangles |
 | `blender/props.lock.json` | SHA-256 of `blender/props/scripts/` and of `public/models/props.glb` |
 | `blender/out/` | Build output, not tracked: `meshy/rider.blend` to inspect by hand and the raw GLBs |
 | `blender/reference/design-sheet.png` | The design sheet the rider is made from |
@@ -73,4 +73,4 @@ The key is read only from the environment, sent only to api.meshy.ai, and never 
 
 ## Third-party assets
 
-None. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The course props and their netting texture come from the scripts in `blender/props/scripts/`. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.
+None. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The course props, the netting texture and the spruce branch texture come from the scripts in `blender/props/scripts/`. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.
