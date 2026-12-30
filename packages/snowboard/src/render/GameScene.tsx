@@ -19,6 +19,7 @@ import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
 import { MeshyRider } from './MeshyRider.tsx';
+import { Spray, type SprayFeed } from './Spray.tsx';
 
 function showText(element: HTMLElement | null, text: string) {
   if (element && element.textContent !== text) element.textContent = text;
@@ -70,6 +71,14 @@ export function GameScene({
       if (node instanceof Mesh) node.castShadow = true;
     });
   }, []);
+  const spray = useRef<SprayFeed>({
+    position: { x: 0, y: 0, z: 0 },
+    heading: 0,
+    speed: 0,
+    edge: 0,
+    grounded: false,
+    landing: null,
+  });
 
   const handledRestarts = useRef(restarts);
 
@@ -101,6 +110,14 @@ export function GameScene({
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
+    const feed = spray.current;
+    feed.position = shown.position;
+    feed.heading = shown.heading;
+    feed.speed = groundSpeed(shown.velocity);
+    feed.edge = carve.current;
+    feed.grounded = !shown.air;
+    if (run.phase === 'landed' && phase !== 'landed')
+      feed.landing = Math.abs(state.previous.ride.velocity.y);
     const clip = clipFor(run);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
@@ -121,6 +138,7 @@ export function GameScene({
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
+      <Spray feed={spray} />
       <Course glints={glints} rider={shownRider} />
     </group>
   );
