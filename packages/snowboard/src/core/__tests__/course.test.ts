@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FOG_FAR,
+  groundHeight,
   KICKER,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
@@ -59,5 +60,19 @@ describe('segmentItems', () => {
         expect(Math.abs(kicker.x) + KICKER.width / 2).toBeLessThan(PISTE_HALF_WIDTH);
       }
     }
+  });
+});
+
+describe('groundHeight', () => {
+  const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+
+  it('is the slope itself away from kickers', () => {
+    expect(groundHeight(kicker.x, kicker.z - 2)).toBe(0);
+    expect(groundHeight(kicker.x + KICKER.width, kicker.z + 3)).toBe(0);
+  });
+
+  it('follows the kicker ramp up to its lip', () => {
+    expect(groundHeight(kicker.x, kicker.z + KICKER.length / 2)).toBeCloseTo(KICKER.height / 4);
+    expect(groundHeight(kicker.x, kicker.z + KICKER.length - 1e-6)).toBeCloseTo(KICKER.height);
   });
 });

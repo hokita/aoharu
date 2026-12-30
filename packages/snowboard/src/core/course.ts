@@ -74,3 +74,13 @@ export function segmentItems(index: number): SegmentItems {
     kickers: kickers(index),
   };
 }
+
+export function groundHeight(x: number, z: number): number {
+  const segment = Math.floor(z / SEGMENT_LENGTH);
+  for (const kicker of segmentItems(segment).kickers) {
+    const along = (z - kicker.z) / KICKER.length;
+    const inside = Math.abs(x - kicker.x) <= KICKER.width / 2 && along >= 0 && along < 1;
+    if (inside) return KICKER.height * along * along;
+  }
+  return 0;
+}

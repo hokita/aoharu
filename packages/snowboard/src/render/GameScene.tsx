@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
+import { groundHeight } from '../core/course.ts';
 import { startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
@@ -12,11 +13,12 @@ import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { SLOPE_RADIANS, toWorld } from '../core/slope.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
-import { BlobShadow } from './BlobShadow.tsx';
+import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
 
 const ignoreFinished = () => {};
+const SLOPE_PROBE = 0.1;
 
 type Props = {
   input: LoopInput;
@@ -54,8 +56,13 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, bl
     const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
     lean.current = easeLean(lean.current, target, delta);
     rider.current?.rotation.set(0, riderYaw(shown.heading), 0);
-    blob.current?.position.set(x, blob.current.position.y, z);
-    blob.current?.rotation.set(-Math.PI / 2, 0, riderYaw(shown.heading));
+    const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
+    blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
+    blob.current?.rotation.set(
+      -Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE),
+      0,
+      riderYaw(shown.heading),
+    );
     const view = chaseCamera(shown.position, shown.heading);
     const eye = toWorld(view.position);
     const aim = toWorld(view.target);
