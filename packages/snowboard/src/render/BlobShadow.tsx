@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { CanvasTexture } from 'three';
+import { type Ref, useMemo } from 'react';
+import { CanvasTexture, type Mesh } from 'three';
 
 const BLOB_SIZE = 1.6;
 const BLOB_LIFT = 0.02;
@@ -26,10 +26,10 @@ function blobTexture(): CanvasTexture {
   return new CanvasTexture(canvas);
 }
 
-export function BlobShadow() {
+export function BlobShadow({ ref }: { ref: Ref<Mesh> }) {
   const texture = useMemo(blobTexture, []);
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={BLOB_LIFT} scale={[1.6, 1, 1]}>
+    <mesh ref={ref} rotation-x={-Math.PI / 2} position-y={BLOB_LIFT} scale={[1.6, 1, 1]}>
       <planeGeometry args={[BLOB_SIZE, BLOB_SIZE * 0.6]} />
       <meshBasicMaterial map={texture} transparent depthWrite={false} />
     </mesh>

@@ -31,6 +31,7 @@ type Props = {
 
 export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, blobShadow }: Props) {
   const rider = useRef<Group>(null);
+  const blob = useRef<Mesh>(null);
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
   const carve = useRef(0);
@@ -53,6 +54,8 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, bl
     const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
     lean.current = easeLean(lean.current, target, delta);
     rider.current?.rotation.set(0, riderYaw(shown.heading), 0);
+    blob.current?.position.set(x, blob.current.position.y, z);
+    blob.current?.rotation.set(-Math.PI / 2, 0, riderYaw(shown.heading));
     const view = chaseCamera(shown.position, shown.heading);
     const eye = toWorld(view.position);
     const aim = toWorld(view.target);
@@ -78,8 +81,8 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, bl
           carve={carve}
           jumpScale={jumpScale}
         />
-        {blobShadow && <BlobShadow />}
       </group>
+      {blobShadow && <BlobShadow ref={blob} />}
       <Course />
     </group>
   );
