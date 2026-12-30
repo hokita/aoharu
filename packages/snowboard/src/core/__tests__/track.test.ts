@@ -4,14 +4,15 @@ import { groundHeight } from '../course.ts';
 
 import {
   BOARD_WIDTH,
-  createTrack,
+  createTrack as createSizedTrack,
   recordTrack,
-  stripIndices,
+  TRACK_POINTS,
   TRACK_SPACING,
   trackStrip,
 } from '../track.ts';
 
 const SECONDS = 8;
+const createTrack = () => createSizedTrack(1024);
 
 const at = (z: number, grounded = true, edge = 0, segment = 0, skid = false) => ({
   position: { x: 0, y: 0, z },
@@ -108,7 +109,7 @@ describe('trackStrip', () => {
           );
         }
         const strip = trackStrip(track, 4, SECONDS);
-        const indices = stripIndices(strip.joins, 0);
+        const indices = strip.indices;
         expect(indices.length).toBe(3 * 4 * 3);
         const p = (v: number) => [0, 1, 2].map((k) => strip.positions[v * 3 + k] ?? 0);
         for (let t = 0; t < indices.length; t += 3) {
@@ -137,7 +138,7 @@ describe('trackStrip', () => {
     recordTrack(track, at(2, false), 0.2, SECONDS);
     recordTrack(track, at(3), 0.3, SECONDS);
     recordTrack(track, at(4), 0.4, SECONDS);
-    expect(trackStrip(track, 0.4, SECONDS).joins).toEqual([0, 3]);
+    expect(Array.from(trackStrip(track, 0.4, SECONDS).joins)).toEqual([0, 3]);
   });
 
   it('leaves no strip between where she fell and where she was put back', () => {
@@ -146,6 +147,31 @@ describe('trackStrip', () => {
     recordTrack(track, at(1), 0.1, SECONDS);
     recordTrack(track, at(30, true, 0, 1), 0.2, SECONDS);
     recordTrack(track, at(31, true, 0, 1), 0.3, SECONDS);
-    expect(trackStrip(track, 0.3, SECONDS).joins).toEqual([0, 2]);
+    expect(Array.from(trackStrip(track, 0.3, SECONDS).joins)).toEqual([0, 2]);
+  });
+
+  it('draws only the newest samples it has room for', () => {
+    const track = createSizedTrack(4);
+    for (let i = 0; i < 6; i++) recordTrack(track, at(i), i * 0.1, SECONDS);
+    const strip = trackStrip(track, 0.6, SECONDS);
+    expect(strip.alphas).toHaveLength(4 * TRACK_POINTS);
+    expect(strip.positions[2]).toBeCloseTo(2);
+    expect(Array.from(strip.joins)).toEqual([0, 1, 2]);
+    expect(strip.indices).toHaveLength(3 * (TRACK_POINTS - 1) * 6);
+  });
+
+  it('writes every frame into the same buffers instead of making new ones', () => {
+    const track = createTrack();
+    recordTrack(track, at(0), 0, SECONDS);
+    const samples = track.samples;
+    const first = trackStrip(track, 0, SECONDS);
+    recordTrack(track, at(1), 1, SECONDS);
+    recordTrack(track, at(2), SECONDS + 0.5, SECONDS);
+    const second = trackStrip(track, SECONDS + 0.5, SECONDS);
+    expect(track.samples).toBe(samples);
+    expect(track.samples).toHaveLength(2);
+    for (const key of ['positions', 'alphas', 'shades', 'joins', 'indices'] as const) {
+      expect(second[key].buffer).toBe(first[key].buffer);
+    }
   });
 });

@@ -25,14 +25,17 @@ type Sample = {
   time: number;
 };
 
-export type Track = { samples: Sample[] };
-
-export type Strip = {
+type StripBuffers = {
   positions: Float32Array;
   alphas: Float32Array;
   shades: Float32Array;
-  joins: number[];
+  joins: Uint16Array;
+  indices: Uint16Array;
 };
+
+export type Track = StripBuffers & { samples: Sample[]; capacity: number };
+
+export type Strip = StripBuffers;
 
 export const TRACK_SPACING = 0.25;
 export const BOARD_WIDTH = 0.28;
@@ -45,6 +48,7 @@ const GROOVE_SHARE = 0.7;
 
 const EDGE_NARROWING = 0.6;
 const LIFT = 0.01;
+const INDICES_PER_JOIN = (TRACK_POINTS - 1) * 6;
 
 function cut(input: TrackInput): Pick<Sample, 'width' | 'depth' | 'lip' | 'outward'> {
   const bite = Math.min(Math.abs(input.edge), 1);
@@ -65,12 +69,21 @@ function cut(input: TrackInput): Pick<Sample, 'width' | 'depth' | 'lip' | 'outwa
   };
 }
 
-export function createTrack(): Track {
-  return { samples: [] };
+export function createTrack(capacity: number): Track {
+  return {
+    samples: [],
+    capacity,
+    positions: new Float32Array(capacity * TRACK_POINTS * 3),
+    alphas: new Float32Array(capacity * TRACK_POINTS),
+    shades: new Float32Array(capacity * TRACK_POINTS),
+    joins: new Uint16Array(capacity),
+    indices: new Uint16Array(capacity * INDICES_PER_JOIN),
+  };
 }
 
 export function recordTrack(track: Track, input: TrackInput, now: number, seconds: number): void {
-  const fresh = track.samples.filter((sample) => now - sample.time <= seconds);
+  const fresh = track.samples;
+  while (fresh.length > 0 && now - (fresh[0]?.time ?? now) > seconds) fresh.shift();
   const last = fresh.at(-1);
   const { x, z } = input.position;
   const y = groundHeight(x, z);
@@ -79,49 +92,66 @@ export function recordTrack(track: Track, input: TrackInput, now: number, second
     const { heading, grounded, segment } = input;
     fresh.push({ x, y, z, heading, ...cut(input), grounded, segment, time: now });
   }
-  track.samples = fresh;
 }
 
 const joined = (a: Sample, b: Sample) => a.grounded && b.grounded && a.segment === b.segment;
 
-export function trackStrip(track: Track, now: number, seconds: number): Strip {
-  const samples = track.samples;
-  const positions = new Float32Array(samples.length * TRACK_POINTS * 3);
-  const alphas = new Float32Array(samples.length * TRACK_POINTS);
-  const shades = new Float32Array(samples.length * TRACK_POINTS);
-  const joins: number[] = [];
-  samples.forEach((sample, i) => {
-    const right = { x: -Math.cos(sample.heading), z: Math.sin(sample.heading) };
-    const y = sample.y + LIFT;
-    const half = sample.width / 2;
-    const lipOnRight = sample.outward > 0;
-    const boundary = lipOnRight
-      ? -half + sample.width * GROOVE_SHARE
-      : half - sample.width * GROOVE_SHARE;
-    [-half, boundary, half].forEach((offset, k) => {
-      positions.set(
-        [sample.x + right.x * offset, y, sample.z + right.z * offset],
-        (i * TRACK_POINTS + k) * 3,
-      );
-    });
-    const fade = sample.depth * (1 - (now - sample.time) / seconds);
-    alphas.set([fade, fade, fade], i * TRACK_POINTS);
-    shades.set(sample.outward > 0 ? [0, 0, sample.lip] : [sample.lip, 0, 0], i * TRACK_POINTS);
-    const next = samples[i + 1];
-    if (next && joined(sample, next)) joins.push(i);
-  });
-  return { positions, alphas, shades, joins };
+function writeSample(track: Track, sample: Sample, i: number, now: number, seconds: number) {
+  const rightX = -Math.cos(sample.heading);
+  const rightZ = Math.sin(sample.heading);
+  const y = sample.y + LIFT;
+  const half = sample.width / 2;
+  const groove = sample.width * GROOVE_SHARE;
+  const lipOnRight = sample.outward > 0;
+  const boundary = lipOnRight ? -half + groove : half - groove;
+  const fade = sample.depth * (1 - (now - sample.time) / seconds);
+  for (let k = 0; k < TRACK_POINTS; k++) {
+    const vertex = i * TRACK_POINTS + k;
+    const offset = k === 0 ? -half : k === 1 ? boundary : half;
+    track.positions[vertex * 3] = sample.x + rightX * offset;
+    track.positions[vertex * 3 + 1] = y;
+    track.positions[vertex * 3 + 2] = sample.z + rightZ * offset;
+    track.alphas[vertex] = fade;
+    const lipPoint = lipOnRight ? k === TRACK_POINTS - 1 : k === 0;
+    track.shades[vertex] = lipPoint ? sample.lip : 0;
+  }
 }
 
-export function stripIndices(joins: readonly number[], first: number): number[] {
-  const indices: number[] = [];
-  for (const join of joins) {
-    if (join < first) continue;
-    const a = (join - first) * TRACK_POINTS;
-    const b = a + TRACK_POINTS;
-    for (let band = 0; band < TRACK_POINTS - 1; band++) {
-      indices.push(a + band, a + band + 1, b + band, a + band + 1, b + band + 1, b + band);
+function writeJoin(track: Track, join: number, at: number) {
+  const a = join * TRACK_POINTS;
+  const b = a + TRACK_POINTS;
+  const out = track.indices;
+  for (let band = 0; band < TRACK_POINTS - 1; band++) {
+    const index = at * INDICES_PER_JOIN + band * 6;
+    out[index] = a + band;
+    out[index + 1] = a + band + 1;
+    out[index + 2] = b + band;
+    out[index + 3] = a + band + 1;
+    out[index + 4] = b + band + 1;
+    out[index + 5] = b + band;
+  }
+}
+
+export function trackStrip(track: Track, now: number, seconds: number): Strip {
+  const first = Math.max(0, track.samples.length - track.capacity);
+  const count = track.samples.length - first;
+  let joins = 0;
+  for (let i = 0; i < count; i++) {
+    const sample = track.samples[first + i];
+    if (!sample) continue;
+    writeSample(track, sample, i, now, seconds);
+    const next = track.samples[first + i + 1];
+    if (next && i + 1 < count && joined(sample, next)) {
+      track.joins[joins] = i;
+      writeJoin(track, i, joins);
+      joins += 1;
     }
   }
-  return indices;
+  return {
+    positions: track.positions.subarray(0, count * TRACK_POINTS * 3),
+    alphas: track.alphas.subarray(0, count * TRACK_POINTS),
+    shades: track.shades.subarray(0, count * TRACK_POINTS),
+    joins: track.joins.subarray(0, joins),
+    indices: track.indices.subarray(0, joins * INDICES_PER_JOIN),
+  };
 }
