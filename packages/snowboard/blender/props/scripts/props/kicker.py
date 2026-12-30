@@ -1,13 +1,11 @@
-import math
-
 import bmesh
 
 from props.paint import finish, linear, paint_faces, vertex_colour_material
 
 STEPS = 16
 COLUMNS = 6
-SHOULDER = ((0.0, 0.0), (0.02, 0.6), (0.035, 0.88), (0.05, 1.0))
-SCULPT = 0.012
+EDGE_DROP = 0.03
+SHOULDER = ((0.0, 0.0), (0.0, 1.0 - EDGE_DROP), (0.006, 1.0 - EDGE_DROP / 3), (0.012, 1.0))
 LIP_STEPS = 2
 SNOW = linear('eef3fa')
 LIP = linear('ffffff')
@@ -19,8 +17,7 @@ BACK = linear('b4c2d8')
 def cross_section(step):
     t = step / STEPS
     height = t * t
-    wobble = SCULPT * math.sin(step * 1.7) * height
-    side = [(-0.5 + inset * height + wobble * rise, rise * height) for inset, rise in SHOULDER]
+    side = [(-0.5 + inset, rise * height) for inset, rise in SHOULDER]
     edge = -side[-1][0]
     top = [(-edge + 2 * edge * c / COLUMNS, height) for c in range(1, COLUMNS)]
     left = side

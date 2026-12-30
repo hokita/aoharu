@@ -94,14 +94,23 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(any(v[0] > 0.7 and 0.1 < v[1] < 0.35 and v[2] < 0.05 for v in values))
         self.assertTrue(any(max(v) < 0.05 for v in values))
 
-    def test_kicker_has_rounded_shoulders_narrower_than_its_base(self):
-        points = gltf_points(self.prop('kicker'))
-        lip = [x for x, y, z in points if y > 0.98]
-        base = [x for x, y, z in points if y < 0.02]
-        self.assertLess(max(lip) - min(lip), 0.97)
-        self.assertAlmostEqual(max(base) - min(base), 1.0, places=3)
-        shoulder = {round(x, 3) for x, y, z in points if 0.3 < z < 0.7 and abs(x) > 0.4}
-        self.assertGreaterEqual(len(shoulder), 3)
+    def test_kicker_top_meets_the_collider_across_its_whole_width(self):
+        tolerance = 0.035
+        by_run = {}
+        for x, y, z in gltf_points(self.prop('kicker')):
+            by_run.setdefault(round(z, 4), []).append((x, y))
+        for run, points in by_run.items():
+            collider = run * run
+            top = max(y for _, y in points)
+            self.assertAlmostEqual(top, collider, places=4)
+            edge = [y for x, y in points if abs(x) >= 0.5 - 1e-6 and y >= collider - tolerance]
+            self.assertTrue(edge or collider < tolerance, run)
+
+    def test_kicker_walls_rise_straight_inside_the_collider(self):
+        for x, y, z in gltf_points(self.prop('kicker')):
+            self.assertLessEqual(abs(x), 0.5 + 1e-6)
+            if y < z * z * 0.9:
+                self.assertAlmostEqual(abs(x), 0.5, places=4)
 
     def test_kicker_lip_is_brighter_than_its_shaded_sides(self):
         values = [sum(c.color[:3]) / 3 for c in self.prop('kicker').data.color_attributes[0].data]
