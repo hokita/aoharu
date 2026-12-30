@@ -58,7 +58,7 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(6 <= y1 <= 7.5, y1)
         self.assertTrue(3.6 <= x1 - x0 <= 5, x1 - x0)
 
-    def test_far_spruce_keeps_the_silhouette_with_a_quarter_of_the_triangles(self):
+    def test_far_spruce_keeps_the_silhouette_with_a_third_of_the_triangles(self):
         def reach_and_height(name):
             points = gltf_points(self.prop(name))
             return max(math.hypot(x, z) for x, _, z in points), max(y for _, y, _ in points)
@@ -66,7 +66,7 @@ class PropsTest(unittest.TestCase):
         near, far = reach_and_height('spruce'), reach_and_height('spruce_far')
         self.assertAlmostEqual(near[0], far[0], delta=0.25)
         self.assertAlmostEqual(near[1], far[1], places=2)
-        self.assertLessEqual(triangles(self.prop('spruce_far')) * 4, triangles(self.prop('spruce')) + 40)
+        self.assertLessEqual(triangles(self.prop('spruce_far')) * 3, triangles(self.prop('spruce')) + 40)
 
     def test_spruce_carries_snow_in_its_vertex_colours(self):
         colors = self.prop('spruce').data.color_attributes
@@ -95,6 +95,6 @@ class PropsTest(unittest.TestCase):
         self.assertLess(x1 - x0, 0.12)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 1400, 'spruce_far': 260, 'kicker': 400, 'net': 300, 'pole': 120}
+        caps = {'spruce': 480, 'spruce_far': 260, 'kicker': 400, 'net': 300, 'pole': 120}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)

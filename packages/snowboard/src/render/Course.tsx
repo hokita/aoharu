@@ -5,6 +5,7 @@ import { type InstancedMesh, type Mesh, Object3D } from 'three';
 
 import {
   KICKER,
+  NEAR_SEGMENTS,
   NET_SECTION_LENGTH,
   netSections,
   PISTE_HALF_WIDTH,
@@ -16,6 +17,7 @@ import {
   spruceDetail,
 } from '../core/course.ts';
 import { modelUrl } from '../core/modelUrl.ts';
+import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
 import { type PropPart, propParts } from './propParts.ts';
 import { corduroyMaps, glintRoughness } from './snowTextures.ts';
@@ -24,14 +26,16 @@ const PROPS_URL = modelUrl(import.meta.env.BASE_URL, 'models/props.glb', __MODEL
 const WINDOW = segmentWindow(0);
 const WINDOW_SEGMENTS = WINDOW.last - WINDOW.first + 1;
 const WINDOW_LENGTH = WINDOW_SEGMENTS * SEGMENT_LENGTH;
-const MAX_PINES = WINDOW_SEGMENTS * segmentItems(0).pines.length;
+const PINES_PER_SEGMENT = segmentItems(0).pines.length;
+const MAX_PINES = WINDOW_SEGMENTS * PINES_PER_SEGMENT;
+const MAX_NEAR_PINES = NEAR_SEGMENTS * PINES_PER_SEGMENT;
 const MAX_POLES = WINDOW_SEGMENTS * (SEGMENT_LENGTH / POLE_SPACING);
 const MAX_NET_SECTIONS = WINDOW_SEGMENTS * (SEGMENT_LENGTH / NET_SECTION_LENGTH);
 const OFF_PISTE_SIZE = 260;
 const OFF_PISTE_COLOR = '#eef3f8';
 const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
 
-type Layer = 'spruces' | 'farSpruces' | 'poles' | 'nets' | 'kickers';
+type Layer = 'spruces' | 'spruceShadows' | 'farSpruces' | 'poles' | 'nets' | 'kickers';
 type Size = [number, number, number];
 type Spot = { x: number; z: number; scale?: number; yaw?: number };
 
@@ -60,8 +64,9 @@ function gather(first: number, last: number, eyeSegment: number): Gathered {
   const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [] };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
-    const pines = spruceDetail(i, eyeSegment) === 'near' ? all.pines : all.farPines;
-    pines.push(...items.pines);
+    const detail = spruceDetail(i, eyeSegment);
+    if (detail === 'near') all.pines.push(...items.pines);
+    if (detail === 'far') all.farPines.push(...items.pines);
     all.poles.push(...items.poles);
     all.nets.push(...items.nets.flatMap(netSections));
     all.kickers.push(...items.kickers);
@@ -75,13 +80,24 @@ type LayerProps = {
   bind: (index: number) => (mesh: InstancedMesh | null) => void;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  shadowOnly?: boolean;
 };
 
-function PropLayer({ parts, count, bind, castShadow = true, receiveShadow = false }: LayerProps) {
+function PropLayer({
+  parts,
+  count,
+  bind,
+  castShadow = true,
+  receiveShadow = false,
+  shadowOnly = false,
+}: LayerProps) {
   return parts.map((part, index) => (
     <instancedMesh
       key={part.geometry.uuid}
-      ref={bind(index)}
+      ref={(mesh) => {
+        if (mesh && shadowOnly) mesh.layers.set(SHADOW_ONLY_LAYER);
+        bind(index)(mesh);
+      }}
       args={[part.geometry, part.material, count]}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
@@ -92,6 +108,7 @@ function PropLayer({ parts, count, bind, castShadow = true, receiveShadow = fals
 export function Course({ glints }: { glints: boolean }) {
   const meshes = useRef<Record<Layer, (InstancedMesh | null)[]>>({
     spruces: [],
+    spruceShadows: [],
     farSpruces: [],
     poles: [],
     nets: [],
@@ -127,6 +144,7 @@ export function Course({ glints }: { glints: boolean }) {
     const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
     const m = meshes.current;
     place(m.spruces, items.pines);
+    place(m.spruceShadows, items.pines);
     place(m.farSpruces, items.farPines);
     place(m.poles, items.poles);
     place(m.nets, items.nets);
@@ -156,7 +174,18 @@ export function Course({ glints }: { glints: boolean }) {
           <meshLambertMaterial map={snow.corduroy.map} normalMap={snow.corduroy.normalMap} />
         )}
       </mesh>
-      <PropLayer parts={props.spruce} count={MAX_PINES} bind={bind('spruces')} />
+      <PropLayer
+        parts={props.spruce}
+        count={MAX_NEAR_PINES}
+        bind={bind('spruces')}
+        castShadow={false}
+      />
+      <PropLayer
+        parts={props.farSpruce}
+        count={MAX_NEAR_PINES}
+        bind={bind('spruceShadows')}
+        shadowOnly
+      />
       <PropLayer
         parts={props.farSpruce}
         count={MAX_PINES}

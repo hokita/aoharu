@@ -94,8 +94,11 @@ export function netSections(net: Spot): Spot[] {
 }
 
 const NEAR_SEGMENTS_AHEAD = 1;
+export const NEAR_SEGMENTS = NEAR_SEGMENTS_AHEAD + 1;
+const SEGMENTS_BEHIND_IN_VIEW = 1;
 
-export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far' {
+export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far' | 'none' {
   const ahead = segment - eyeSegment;
+  if (ahead < -SEGMENTS_BEHIND_IN_VIEW) return 'none';
   return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
 }

@@ -3,6 +3,7 @@ import { SUN_DIRECTION } from './sky.ts';
 import { toWorld } from './slope.ts';
 
 export const SHADOW_HALF_SIZE = 15;
+export const SHADOW_ONLY_LAYER = 1;
 const LIGHT_DISTANCE = 40;
 
 export type ShadowFrame = { light: Vec3; target: Vec3 };

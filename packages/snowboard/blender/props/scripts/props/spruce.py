@@ -15,7 +15,7 @@ class Detail(NamedTuple):
     branches: int
 
 
-NEAR = Detail('spruce', 13, 12)
+NEAR = Detail('spruce', 11, 10)
 FAR = Detail('spruce_far', 6, 6)
 HEIGHT = 6.9
 TRUNK_BASE = 0.2

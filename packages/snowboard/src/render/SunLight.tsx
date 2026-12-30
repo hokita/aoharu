@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { type DirectionalLight, Vector3 } from 'three';
 
-import { SHADOW_HALF_SIZE, shadowFrame } from '../core/shadow.ts';
+import { SHADOW_HALF_SIZE, SHADOW_ONLY_LAYER, shadowFrame } from '../core/shadow.ts';
 import { SKY } from '../core/sky.ts';
 
 const FOCUS_AHEAD = 5;
@@ -16,6 +16,10 @@ const forward = new Vector3();
 
 export function SunLight({ shadows, mapSize }: Props) {
   const light = useRef<DirectionalLight>(null);
+
+  useEffect(() => {
+    light.current?.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
+  });
 
   useFrame(({ camera }) => {
     const sun = light.current;
