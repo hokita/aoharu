@@ -4,7 +4,7 @@ import { followRig, type RigInput, startRig } from '../camera.ts';
 import { groundHeight, KICKER, pinesAround, segmentItems } from '../course.ts';
 import { crownFade, MIN_BOOM, PINE_CLEARANCE } from '../crowns.ts';
 import type { Ride, Vec3 } from '../ride.ts';
-import { chaseCamera } from '../view.ts';
+import { chaseCamera, dollyScale } from '../view.ts';
 
 const FRAME = 1 / 60;
 
@@ -12,7 +12,7 @@ function ride(x: number, y: number, z: number, vx = 0, vz = 12): Ride {
   return { position: { x, y, z }, velocity: { x: vx, y: 0, z: vz }, heading: 0, air: false };
 }
 
-const calm: Omit<RigInput, 'ride'> = { landed: false, reduceMotion: false, pines: [] };
+const calm: Omit<RigInput, 'ride'> = { landed: false, reduceMotion: false, pines: [], fov: 55 };
 
 function riderAngle(rig: { position: Vec3; target: Vec3 }, rider: Vec3): number {
   const look = {
@@ -35,14 +35,14 @@ const LANDSCAPE_HALF_VIEW = (27.5 * Math.PI) / 180;
 const VIEW_LIMIT = LANDSCAPE_HALF_VIEW - (0.5 * Math.PI) / 180;
 
 function settle(input: RigInput, seconds: number) {
-  let rig = startRig(ride(0, 0, 0), []);
+  let rig = startRig(ride(0, 0, 0), [], 55);
   for (let t = 0; t < seconds; t += FRAME) rig = followRig(rig, input, FRAME);
   return rig;
 }
 
 describe('followRig', () => {
   it('settles on the chase framing behind a rider riding straight', () => {
-    const at = ride(0, 0, 0);
+    const at = ride(0, 0, 0, 0, 5);
     const rig = settle({ ...calm, ride: at }, 3);
     const goal = chaseCamera(at.position, 0);
     expect(rig.position.x).toBeCloseTo(goal.position.x, 2);
@@ -51,18 +51,18 @@ describe('followRig', () => {
   });
 
   it('keeps the chase distance at full speed instead of trailing behind', () => {
-    let rig = startRig(ride(0, 0, 0), []);
+    let rig = startRig(ride(0, 0, 0), [], 55);
     for (let frame = 1; frame <= 240; frame++) {
       rig = followRig(rig, { ...calm, ride: ride(0, 0, frame * FRAME * 16.7, 0, 16.7) }, FRAME);
     }
     const riderZ = 240 * FRAME * 16.7;
-    const goal = chaseCamera({ x: 0, y: 0, z: riderZ }, 0).position;
+    const goal = chaseCamera({ x: 0, y: 0, z: riderZ }, 0, dollyScale(55, rig.fov)).position;
     expect(rig.position.z).toBeCloseTo(goal.z, 1);
     expect(rig.position.x).toBeCloseTo(goal.x, 1);
   });
 
   it('lags a jump in height more than it lags a sidestep', () => {
-    const start = startRig(ride(0, 0, 0), []);
+    const start = startRig(ride(0, 0, 0), [], 55);
     const up = followRig(start, { ...calm, ride: ride(0, 1, 0) }, 0.1);
     const side = followRig(start, { ...calm, ride: ride(1, 0, 0) }, 0.1);
     const goal = chaseCamera({ x: 0, y: 0, z: 0 }, 0).position;
@@ -71,7 +71,7 @@ describe('followRig', () => {
   });
 
   it('turns with the direction of travel gradually, not with each flick of the board', () => {
-    const start = startRig(ride(0, 0, 0), []);
+    const start = startRig(ride(0, 0, 0), [], 55);
     const flick = { ...ride(0, 0, 0), heading: 0.6 };
     const next = followRig(start, { ...calm, ride: flick }, FRAME);
     expect(next.heading).toBeCloseTo(0, 3);
@@ -82,15 +82,16 @@ describe('followRig', () => {
   });
 
   it('jumps with the rider when a respawn moves it far away', () => {
-    const start = startRig(ride(0, 0, 0), []);
+    const start = startRig(ride(0, 0, 0), [], 55);
     const respawned = followRig(start, { ...calm, ride: ride(0, 0, 80) }, FRAME);
-    expect(respawned.position.z).toBeCloseTo(chaseCamera({ x: 0, y: 0, z: 80 }, 0).position.z, 3);
+    const goal = chaseCamera({ x: 0, y: 0, z: 80 }, 0, dollyScale(55, respawned.fov));
+    expect(respawned.position.z).toBeCloseTo(goal.position.z, 3);
   });
 
   it('never goes under the snow, even over a kicker', () => {
     const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
     const lip = ride(kicker.x, KICKER.height, kicker.z + KICKER.length + 3.2);
-    let rig = startRig(lip, []);
+    let rig = startRig(lip, [], 55);
     for (let i = 0; i < 30; i++) {
       rig = followRig(rig, { ...calm, ride: lip }, FRAME);
       expect(rig.position.y).toBeGreaterThan(groundHeight(rig.position.x, rig.position.z) + 0.5);
@@ -124,7 +125,7 @@ describe('followRig', () => {
   ])('clears overlapping crowns in the generated forest around (%d, %d)', (x, z) => {
     const at = ride(x, 0, z, 0, 0);
     const pines = pinesAround(z);
-    let rig = startRig(at, pines);
+    let rig = startRig(at, pines, 55);
     for (let i = 0; i < 120; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
     const inside = pines.filter(
       (pine) =>
@@ -141,7 +142,7 @@ describe('followRig', () => {
   ])('holds still beside a rider standing in the trees at (%d, %d)', (x, z) => {
     const at = ride(x, 0, z, 0, 0);
     const pines = pinesAround(z);
-    let rig = startRig(at, pines);
+    let rig = startRig(at, pines, 55);
     for (let i = 0; i < 180; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
     let largest = 0;
     for (let i = 0; i < 120; i++) {
@@ -163,7 +164,7 @@ describe('followRig', () => {
   ])('keeps the rider inside the view after dodging crowns at (%d, %d)', (x, z) => {
     const at = ride(x, 0.15, z, 0, 0);
     const pines = pinesAround(z);
-    let rig = startRig(at, pines);
+    let rig = startRig(at, pines, 55);
     for (let i = 0; i < 180; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
     const look = {
       x: rig.target.x - rig.position.x,
@@ -182,7 +183,7 @@ describe('followRig', () => {
   });
 
   it('never passes through a crown while riding along the forest edge', () => {
-    let rig = startRig(ride(18, 0, 0, 0, 12), pinesAround(0));
+    let rig = startRig(ride(18, 0, 0, 0, 12), pinesAround(0), 55);
     for (let frame = 1; frame <= 300; frame++) {
       const z = frame * 0.2;
       const pines = pinesAround(z);
@@ -229,7 +230,7 @@ describe('followRig', () => {
   });
 
   it('keeps the rider in view on every frame of a run past the trees', () => {
-    let rig = startRig(ride(18, 0.15, 0, 0, 12), pinesAround(0));
+    let rig = startRig(ride(18, 0.15, 0, 0, 12), pinesAround(0), 55);
     for (let frame = 1; frame <= 300; frame++) {
       const at = ride(18, 0.15, frame * 0.2, 0, 12);
       rig = followRig(rig, { ...calm, ride: at, pines: pinesAround(at.position.z) }, FRAME);
@@ -240,7 +241,7 @@ describe('followRig', () => {
   it('keeps at least the shortest boom among overlapping crowns', () => {
     const at = ride(18.5, 0.15, 110.75, 0, 0);
     const pines = pinesAround(110.75);
-    let rig = startRig(at, pines);
+    let rig = startRig(at, pines, 55);
     for (let i = 0; i < 180; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
     const boom = Math.hypot(rig.position.x - at.position.x, rig.position.z - at.position.z);
     expect(boom).toBeGreaterThanOrEqual(MIN_BOOM - 1e-6);

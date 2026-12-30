@@ -57,13 +57,30 @@ export function lookTarget(eye: Vec3, rider: Vec3, scale: number): Vec3 {
   };
 }
 
-export function chaseCamera(rider: Vec3, heading: number): { position: Vec3; target: Vec3 } {
+export function chaseCamera(
+  rider: Vec3,
+  heading: number,
+  scale = 1,
+): { position: Vec3; target: Vec3 } {
   const position = {
-    x: rider.x - Math.sin(heading) * CHASE_BACK,
-    y: rider.y + CHASE_UP,
-    z: rider.z - Math.cos(heading) * CHASE_BACK,
+    x: rider.x - Math.sin(heading) * CHASE_BACK * scale,
+    y: rider.y + CHASE_UP * scale,
+    z: rider.z - Math.cos(heading) * CHASE_BACK * scale,
   };
-  return { position, target: lookTarget(position, rider, 1) };
+  return { position, target: lookTarget(position, rider, scale) };
+}
+
+const BOOST_FROM = 20 / 3.6;
+const BOOST_FULL = 70 / 3.6;
+const MAX_BOOST = 7;
+
+export function speedFovBoost(speed: number): number {
+  const t = Math.min(1, Math.max(0, (speed - BOOST_FROM) / (BOOST_FULL - BOOST_FROM)));
+  return MAX_BOOST * t;
+}
+
+export function dollyScale(baseFov: number, fov: number): number {
+  return Math.tan((baseFov * DEGREES) / 2) / Math.tan((fov * DEGREES) / 2);
 }
 
 const LANDSCAPE_FOV = 55;

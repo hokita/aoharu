@@ -1,4 +1,4 @@
-import type { Camera } from 'three';
+import { type Camera, PerspectiveCamera } from 'three';
 
 import { followRig, type Rig, startRig } from '../core/camera.ts';
 import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
@@ -6,6 +6,7 @@ import type { PineSpot } from '../core/crowns.ts';
 import type { Ride } from '../core/ride.ts';
 import type { Phase } from '../core/run.ts';
 import { toWorld } from '../core/slope.ts';
+import { verticalFov } from '../core/view.ts';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,9 +26,15 @@ export function chaseFollower(): ChaseFollower {
     }
     const landed = phase === 'landed' && lastPhase !== 'landed';
     lastPhase = phase;
+    const lens = camera instanceof PerspectiveCamera ? camera : null;
+    const fov = verticalFov(lens ? lens.aspect : 1);
     rig = rig
-      ? followRig(rig, { ride, landed, reduceMotion: reducedMotion(), pines }, dt)
-      : startRig(ride, pines);
+      ? followRig(rig, { ride, landed, reduceMotion: reducedMotion(), pines, fov }, dt)
+      : startRig(ride, pines, fov);
+    if (lens && lens.fov !== rig.fov) {
+      lens.fov = rig.fov;
+      lens.updateProjectionMatrix();
+    }
     const eye = toWorld(rig.position);
     const aim = toWorld(rig.target);
     camera.position.set(eye.x, eye.y, eye.z);

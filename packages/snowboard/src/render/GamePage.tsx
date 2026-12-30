@@ -19,7 +19,6 @@ import type { Phase } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
 import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
-import { CameraLens } from './CameraLens.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { Hud } from './Hud.tsx';
@@ -165,7 +164,6 @@ export function GamePage() {
           <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />
           <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
           <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
-          <CameraLens />
           <TextureCap cap={settings.textureCap} />
           <Sky />
           {settings.flare && <SunFlare />}
