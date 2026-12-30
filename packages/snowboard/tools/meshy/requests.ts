@@ -1,10 +1,10 @@
 import { MOTIONS } from './motions.ts';
 import type { Step } from './plan.ts';
 
-export const RIDER_HEIGHT_METERS = 1.66;
+const RIDER_HEIGHT_METERS = 1.66;
 
-export const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
-export const BOARD_CROPS = ['deck', 'base'] as const;
+const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
+const BOARD_CROPS = ['deck', 'base'] as const;
 
 const GENERATION = {
   ai_model: 'meshy-7.5',
@@ -15,7 +15,7 @@ const GENERATION = {
   target_formats: ['glb'],
 };
 
-export type Download = { source: string; file: string };
+type Download = { source: string; file: string };
 
 export type StepRequest = {
   endpoint: string;

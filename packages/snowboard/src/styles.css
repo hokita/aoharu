@@ -112,3 +112,34 @@ canvas {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
+
+.clips {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.clips button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.clips button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.clips button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}

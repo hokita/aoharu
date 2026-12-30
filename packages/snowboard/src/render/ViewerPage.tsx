@@ -1,11 +1,15 @@
 import { OrbitControls, PerformanceMonitor, useProgress } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
-import { Suspense, useState } from 'react';
+import { Suspense, useCallback, useState } from 'react';
 
+import { type ClipName, clipFinished, requestClip, startClips } from '../core/clips.ts';
 import { cameraDistance } from '../core/framing.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
+import { riderSource } from '../debug/flags.ts';
+import { ClipBar } from './ClipBar.tsx';
 import { type FrameSample, FrameStats } from './FrameStats.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
+import { MeshyRider } from './MeshyRider.tsx';
 import { Rider } from './Rider.tsx';
 import { SLOPE_RADIANS, Slope } from './Slope.tsx';
 
@@ -45,7 +49,14 @@ function Stats({ sample, tier }: { sample: FrameSample | null; tier: Tier }) {
 export function ViewerPage() {
   const [tier, setTier] = useState<Tier>(() => initialTier({ coarsePointer: coarsePointer() }));
   const [sample, setSample] = useState<FrameSample | null>(null);
+  const [clips, setClips] = useState(startClips);
+  const meshy = riderSource(window.location.search) === 'meshy';
   const settings = TIERS[tier];
+  const pick = useCallback((clip: ClipName) => setClips((state) => requestClip(state, clip)), []);
+  const finished = useCallback(
+    (clip: ClipName) => setClips((state) => clipFinished(state, clip)),
+    [],
+  );
 
   return (
     <LoadFailed>
@@ -73,7 +84,11 @@ export function ViewerPage() {
           />
           <Suspense fallback={null}>
             <group rotation-x={SLOPE_RADIANS}>
-              <Rider outline={settings.outline} />
+              {meshy ? (
+                <MeshyRider state={clips} onFinished={finished} />
+              ) : (
+                <Rider outline={settings.outline} />
+              )}
             </group>
           </Suspense>
           <Slope />
@@ -90,6 +105,7 @@ export function ViewerPage() {
           <FrameStats onSample={setSample} />
         </Canvas>
         <Stats sample={sample} tier={tier} />
+        {meshy && <ClipBar active={clips.clip} onPick={pick} />}
         <Loading />
       </div>
     </LoadFailed>
