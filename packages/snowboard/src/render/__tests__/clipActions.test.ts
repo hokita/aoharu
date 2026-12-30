@@ -2,7 +2,7 @@ import { AnimationClip, AnimationMixer, NumberKeyframeTrack, Object3D } from 'th
 import { describe, expect, it } from 'vitest';
 
 import { CLIPS, CROSS_FADE_SECONDS, carveWeights } from '../../core/clips.ts';
-import { blendCarve, switchClip } from '../clipActions.ts';
+import { clipBlender } from '../clipActions.ts';
 
 function rig() {
   const root = new Object3D();
@@ -10,84 +10,166 @@ function rig() {
   const clip = (name: string) =>
     new AnimationClip(name, 1, [new NumberKeyframeTrack('.position[x]', [0, 1], [0, 1])]);
   const actions = Object.fromEntries(CLIPS.map((name) => [name, mixer.clipAction(clip(name))]));
-  return { mixer, actions };
+  const blender = clipBlender();
+  const advance = (seconds: number, carve?: number) => {
+    blender.step(actions, seconds, carve === undefined ? undefined : carveWeights(carve));
+    mixer.update(seconds);
+  };
+  return { mixer, actions, blender, advance };
 }
 
 const weight = (actions: ReturnType<typeof rig>['actions'], name: string) =>
   actions[name]?.getEffectiveWeight() ?? Number.NaN;
 
-describe('switchClip', () => {
+describe('clipBlender.switchClip', () => {
   it('cross-fades from the playing clip into a new one', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
-    switchClip(actions, 'stance', 'jump');
-    mixer.update(CROSS_FADE_SECONDS / 2);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'jump');
+    advance(CROSS_FADE_SECONDS / 2);
     expect(weight(actions, 'jump')).toBeGreaterThan(0);
     expect(weight(actions, 'jump')).toBeLessThan(1);
     expect(weight(actions, 'stance')).toBeGreaterThan(0);
   });
 
+  it('eases the cross-fade in and out instead of changing weight at a constant rate', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'jump');
+    advance(CROSS_FADE_SECONDS / 4);
+    const early = weight(actions, 'jump');
+    advance(CROSS_FADE_SECONDS / 4);
+    const middle = weight(actions, 'jump');
+    expect(early).toBeLessThan(0.2);
+    expect(middle).toBeCloseTo(0.5, 5);
+    expect(middle - early).toBeGreaterThan(early);
+  });
+
   it('starts riding on stance alone, with the carves ready at zero', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
     expect(weight(actions, 'stance')).toBe(1);
     expect(weight(actions, 'carve_left')).toBe(0);
     expect(actions.carve_left?.isRunning()).toBe(true);
   });
 
   it('fades the whole riding family out on take-off', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
-    blendCarve(actions, carveWeights(0.5));
-    switchClip(actions, 'stance', 'jump');
-    mixer.update(CROSS_FADE_SECONDS + 0.01);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1, 0.5);
+    blender.switchClip(actions, 'stance', 'jump');
+    advance(CROSS_FADE_SECONDS + 0.01);
     expect(weight(actions, 'stance')).toBe(0);
     expect(weight(actions, 'carve_right')).toBe(0);
     expect(weight(actions, 'jump')).toBe(1);
   });
 
+  it('keeps the carve share while the riding family fades out', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1, 0.5);
+    blender.switchClip(actions, 'stance', 'jump');
+    advance(CROSS_FADE_SECONDS / 2);
+    expect(weight(actions, 'carve_right')).toBeCloseTo(weight(actions, 'stance'), 5);
+  });
+
   it('restarts the playing one-shot at full weight instead of fading it in from nothing', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'jump');
-    mixer.update(0.5);
-    switchClip(actions, 'jump', 'jump');
-    mixer.update(0.01);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(0.5);
+    blender.switchClip(actions, 'jump', 'jump');
+    advance(0.01);
     expect(weight(actions, 'jump')).toBe(1);
     expect(actions.jump?.time).toBeLessThan(0.05);
   });
 
+  it('starts a new clip at no weight even when the mixer runs before the blender', () => {
+    const { mixer, actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'jump');
+    mixer.update(0.01);
+    expect(weight(actions, 'jump')).toBe(0);
+    expect(weight(actions, 'stance')).toBe(1);
+  });
+
+  it('fades out of a one-shot that finished and holds its last pose', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(1.5);
+    blender.switchClip(actions, 'jump', 'landing');
+    advance(0.01);
+    expect(weight(actions, 'jump')).toBeGreaterThan(0.9);
+  });
+
+  it('restarts a one-shot picked again while it is still fading out', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(0.5);
+    blender.switchClip(actions, 'jump', 'stance');
+    advance(0.05);
+    blender.switchClip(actions, 'stance', 'jump');
+    advance(0.01);
+    expect(actions.jump?.time).toBeLessThan(0.05);
+  });
+
   it('restarts the riding family when every action was stopped under it', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
+    const { mixer, actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
     mixer.stopAllAction();
-    switchClip(actions, 'stance', 'stance');
-    mixer.update(1);
+    blender.switchClip(actions, 'stance', 'stance');
+    advance(1);
     expect(actions.stance?.isRunning()).toBe(true);
     expect(weight(actions, 'stance')).toBe(1);
   });
 
   it('plays a picked carve clip at full weight', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
-    switchClip(actions, 'stance', 'carve_left');
-    mixer.update(CROSS_FADE_SECONDS + 0.01);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'carve_left');
+    advance(CROSS_FADE_SECONDS + 0.01);
     expect(weight(actions, 'carve_left')).toBe(1);
     expect(weight(actions, 'stance')).toBe(0);
   });
 });
 
-describe('blendCarve', () => {
+describe('clipBlender in the clip viewer', () => {
+  it('cross-fades from a picked carve back into stance without dropping to the bind pose', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'carve_left');
+    advance(1);
+    blender.switchClip(actions, 'carve_left', 'stance');
+    advance(0.01);
+    expect(weight(actions, 'carve_left')).toBeGreaterThan(0.9);
+    expect(weight(actions, 'stance') + weight(actions, 'carve_left')).toBeCloseTo(1, 5);
+  });
+
+  it('returns to plain stance after a picked carve when no live carve is given', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    blender.switchClip(actions, 'stance', 'carve_left');
+    advance(1);
+    blender.switchClip(actions, 'carve_left', 'stance');
+    advance(1);
+    expect(weight(actions, 'stance')).toBe(1);
+    expect(weight(actions, 'carve_left')).toBe(0);
+  });
+});
+
+describe('clipBlender.step', () => {
   it('shares the riding pose between stance and the carve by the given weights', () => {
-    const { mixer, actions } = rig();
-    switchClip(actions, null, 'stance');
-    mixer.update(1);
-    blendCarve(actions, carveWeights(-0.3));
-    mixer.update(0.01);
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'stance');
+    advance(1);
+    advance(0.01, -0.3);
     expect(weight(actions, 'stance')).toBeCloseTo(0.7, 5);
     expect(weight(actions, 'carve_left')).toBeCloseTo(0.3, 5);
     expect(weight(actions, 'carve_right')).toBe(0);

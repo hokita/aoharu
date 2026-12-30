@@ -7,6 +7,7 @@ import {
   carveWeights,
   clipFinished,
   easeCarve,
+  fadeLevel,
   JUMP_TUCK_SECONDS,
   jumpTimeScale,
   playback,
@@ -128,5 +129,16 @@ describe('jump timing', () => {
   it('plays the clip at its own speed on a big kicker air and never faster than three times', () => {
     expect(jumpTimeScale(9)).toBe(1);
     expect(jumpTimeScale(0)).toBe(3);
+  });
+});
+
+describe('fadeLevel', () => {
+  it('runs from 0 to 1 over the fade, flat at both ends', () => {
+    expect(fadeLevel(0, 0.2)).toBe(0);
+    expect(fadeLevel(0.1, 0.2)).toBeCloseTo(0.5, 6);
+    expect(fadeLevel(0.2, 0.2)).toBe(1);
+    expect(fadeLevel(0.5, 0.2)).toBe(1);
+    expect(fadeLevel(0.01, 0.2)).toBeLessThan(0.01);
+    expect(1 - fadeLevel(0.19, 0.2)).toBeLessThan(0.01);
   });
 });

@@ -60,6 +60,11 @@ export function carveWeights(edge: number): CarveWeights {
   };
 }
 
+export function fadeLevel(elapsed: number, seconds: number): number {
+  const t = Math.min(Math.max(elapsed / seconds, 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
 export function easeCarve(current: number, target: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-dt / CARVE_EASE_SECONDS));
 }

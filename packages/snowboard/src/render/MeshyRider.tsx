@@ -8,7 +8,7 @@ import { CLIPS, type ClipName, type ClipState, carveWeights } from '../core/clip
 import { easeGaze, gazeTarget, splitTurn } from '../core/gaze.ts';
 import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
-import { blendCarve, switchClip } from './clipActions.ts';
+import { clipBlender } from './clipActions.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
 import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
 
@@ -57,6 +57,7 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, 
   const bones = useRef<Bones | null>(null);
   const points = useRef({ back: new Vector3(), front: new Vector3(), head: new Vector3() });
   const [turner] = useState(upperBodyTurner);
+  const [blender] = useState(clipBlender);
   const gaze = useRef(0);
 
   useEffect(() => {
@@ -80,9 +81,9 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, 
   useEffect(() => {
     const jump = actions.jump;
     if (jump) jump.timeScale = state.clip === 'jump' && jumpScale ? jumpScale.current : 1;
-    switchClip(actions, playing.current, state.clip);
+    blender.switchClip(actions, playing.current, state.clip);
     playing.current = state.clip;
-  }, [actions, state, jumpScale]);
+  }, [actions, state, jumpScale, blender]);
 
   useEffect(() => {
     const finished = (event: { action: AnimationAction }) => {
@@ -94,7 +95,11 @@ export function MeshyRider({ state, onFinished, lean, carve, riding, jumpScale, 
   }, [actions, mixer, onFinished]);
 
   useFrame((_, delta) => {
-    if (carve && state.clip === 'stance') blendCarve(actions, carveWeights(carve.current));
+    blender.step(
+      actions,
+      delta,
+      carve && state.clip === 'stance' ? carveWeights(carve.current) : undefined,
+    );
     const parent = group.current;
     const found = bones.current;
     if (!found || !parent) return;
