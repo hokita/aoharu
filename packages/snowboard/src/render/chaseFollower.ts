@@ -1,7 +1,8 @@
 import type { Camera } from 'three';
 
-import { followRig, type PineSpot, type Rig, startRig } from '../core/camera.ts';
+import { followRig, type Rig, startRig } from '../core/camera.ts';
 import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
+import type { PineSpot } from '../core/crowns.ts';
 import type { Ride } from '../core/ride.ts';
 import type { Phase } from '../core/run.ts';
 import { toWorld } from '../core/slope.ts';
@@ -26,7 +27,7 @@ export function chaseFollower(): ChaseFollower {
     lastPhase = phase;
     rig = rig
       ? followRig(rig, { ride, landed, reduceMotion: reducedMotion(), pines }, dt)
-      : startRig(ride);
+      : startRig(ride, pines);
     const eye = toWorld(rig.position);
     const aim = toWorld(rig.target);
     camera.position.set(eye.x, eye.y, eye.z);

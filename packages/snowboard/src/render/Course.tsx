@@ -2,7 +2,6 @@ import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { InstancedBufferAttribute, type InstancedMesh, type Mesh, Object3D } from 'three';
-import { crownFade, type PineSpot } from '../core/camera.ts';
 import {
   KICKER,
   NEAR_SEGMENTS,
@@ -16,6 +15,7 @@ import {
   segmentWindow,
   spruceDetail,
 } from '../core/course.ts';
+import { crownFade, type PineSpot } from '../core/crowns.ts';
 import { modelUrl } from '../core/modelUrl.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
