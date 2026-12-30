@@ -8,6 +8,7 @@ import {
   restingInput,
   STICK_DEAD_ZONE,
   stickEdge,
+  swallowCrouch,
 } from '../input.ts';
 
 const STEP = 1 / 60;
@@ -101,5 +102,22 @@ describe('stickEdge', () => {
 
   it('rises without a step as the stick leaves the dead zone', () => {
     expect(stickEdge(STICK_DEAD_ZONE + 0.01)).toBeLessThan(0.01);
+  });
+});
+
+describe('swallowCrouch', () => {
+  it('holds back a crouch already held until it is let go, then reads presses again', () => {
+    const space = frame({ keys: new Set(['Space']) });
+    let state = swallowCrouch(restingInput());
+    for (let t = 0; t < 0.4; t += STEP) {
+      const read = readInput(state, space, STEP);
+      expect(read.intent.crouch).toBe(false);
+      state = read.state;
+    }
+    const letGo = readInput(state, frame(), STEP);
+    expect(letGo.intent.jump).toBeNull();
+    let next = letGo.state;
+    for (let t = 0; t < 0.3; t += STEP) next = readInput(next, space, STEP).state;
+    expect(readInput(next, frame(), STEP).intent.jump).not.toBeNull();
   });
 });

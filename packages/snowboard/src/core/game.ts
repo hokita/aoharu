@@ -1,5 +1,12 @@
 import { COURSE_HALF_WIDTH, groundHeight, PISTE_HALF_WIDTH } from './course.ts';
-import { type InputFrame, type InputState, type Intent, readInput, restingInput } from './input.ts';
+import {
+  type InputFrame,
+  type InputState,
+  type Intent,
+  readInput,
+  restingInput,
+  swallowCrouch,
+} from './input.ts';
 import {
   contactEvent,
   groundSpeed,
@@ -74,8 +81,9 @@ export function controlStep(
   start: boolean,
   dt: number,
 ): { game: Game; command: Command } {
-  const read = readInput(game.input, frame, dt);
-  const starting = start && game.run.phase === 'ready';
+  const waiting = game.run.phase === 'ready';
+  const read = readInput(waiting ? swallowCrouch(game.input) : game.input, frame, dt);
+  const starting = start && waiting;
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
   const ride = starting ? { ...game.ride, velocity: startRide().velocity } : game.ride;
   const spin =

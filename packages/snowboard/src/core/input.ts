@@ -7,7 +7,7 @@ export type InputFrame = {
   brakeHeld: boolean;
 };
 
-export type InputState = { keyEdge: number; crouchSeconds: number };
+export type InputState = { keyEdge: number; crouchSeconds: number; heldOver: boolean };
 
 export const EDGE_RAMP_SECONDS = 0.25;
 export const STICK_DEAD_ZONE = 0.1;
@@ -23,7 +23,11 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 const anyHeld = (keys: ReadonlySet<string>, codes: string[]) => codes.some((c) => keys.has(c));
 
 export function restingInput(): InputState {
-  return { keyEdge: 0, crouchSeconds: 0 };
+  return { keyEdge: 0, crouchSeconds: 0, heldOver: false };
+}
+
+export function swallowCrouch(state: InputState): InputState {
+  return { ...state, crouchSeconds: 0, heldOver: true };
 }
 
 function keyTarget(keys: ReadonlySet<string>): number {
@@ -50,10 +54,12 @@ export function readInput(
   dt: number,
 ): { state: InputState; intent: Intent } {
   const keyEdge = rampToward(state.keyEdge, keyTarget(frame.keys), dt);
-  const crouch = frame.jumpHeld || anyHeld(frame.keys, CROUCH);
+  const pressing = frame.jumpHeld || anyHeld(frame.keys, CROUCH);
+  const heldOver = state.heldOver && pressing;
+  const crouch = pressing && !heldOver;
   const crouchSeconds = crouch ? state.crouchSeconds + dt : 0;
   return {
-    state: { keyEdge, crouchSeconds },
+    state: { keyEdge, crouchSeconds, heldOver },
     intent: {
       edge: frame.stick === null ? keyEdge : stickEdge(frame.stick),
       crouch,

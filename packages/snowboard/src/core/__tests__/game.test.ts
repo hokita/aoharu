@@ -93,6 +93,23 @@ describe('controlStep and observeStep', () => {
     expect(game.ride.position.y).toBeGreaterThan(0);
   });
 
+  it('does not jump when the press that started the run is released', () => {
+    const touchJump: InputFrame = { ...idle, jumpHeld: true };
+    for (const press of [held('Space'), touchJump]) {
+      const waiting = play(startGame(), press, 0.2);
+      const running = play(step(waiting, press, true).game, press, 0.3);
+      const released = play(running, idle, 0.3);
+      expect(released.run.phase).toBe('riding');
+      expect(released.ride.position.y).toBe(0);
+    }
+  });
+
+  it('jumps on the next press after the one that started the run', () => {
+    const running = play(step(startGame(), held('Space'), true).game, held('Space'), 0.2);
+    const crouched = play(play(running, idle, 0.1), held('Space'), 0.3);
+    expect(play(crouched, idle, STEP * 2).run.phase).toBe('air');
+  });
+
   it('still lands when a start press arrives on the landing step', () => {
     let game = play(play(play(started(), idle, 0.1), held('Space'), 0.3), idle, STEP * 2);
     expect(game.run.phase).toBe('air');
