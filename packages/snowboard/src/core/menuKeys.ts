@@ -6,8 +6,12 @@ export function menuKey(code: string): MenuAction | null {
   return ACTIONS[code] ?? null;
 }
 
-const CONTROL_TAGS = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
+export type KeyTarget = { tag: string; tabIndex: number };
 
-export function keyReachesRide(targetTag: string | null): boolean {
-  return targetTag === null || !CONTROL_TAGS.has(targetTag);
+const CONTROL_TAGS = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
+const PRESS_KEYS = new Set(['Space', 'Enter']);
+
+export function keyReachesRide(code: string, target: KeyTarget | null): boolean {
+  const pressesControl = target !== null && target.tabIndex >= 0 && CONTROL_TAGS.has(target.tag);
+  return !(pressesControl && PRESS_KEYS.has(code));
 }
