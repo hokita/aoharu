@@ -10,7 +10,8 @@ from common.scene import reset_scene
 SIZE = 64
 DRIFTED_JACKET = (0x66 / 255, 0x8C / 255, 0xA3 / 255, 1.0)
 SKIN = (0.91, 0.76, 0.67, 1.0)
-BROW = (0.40, 0.28, 0.24)
+IRIS = (0.24, 0.21, 0.21)
+LIPS = (0.80, 0.47, 0.33)
 HAIR = (0x1E / 255, 0x1F / 255, 0x24 / 255, 1.0)
 QUADS = (
     ('mixamorig:Spine', DRIFTED_JACKET),
@@ -117,16 +118,34 @@ class ApplyPaletteTest(unittest.TestCase):
         pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
         brow = slice(SIZE // 2 - 1, SIZE // 2 + 1)
         head_cols = np.array_split(np.arange(SIZE), len(QUADS))[2]
-        pixels[brow, head_cols[4:-4], :3] = BROW
+        pixels[brow, head_cols[:], :3] = np.array(SKIN[:3]) * 0.9
         image.pixels.foreach_set(pixels.ravel())
-        contrast_before = pixels[SIZE // 2 + 3, head_cols[8], :3].mean() - pixels[SIZE // 2, head_cols[8], :3].mean()
+        contrast_before = 1 - pixels[SIZE // 2, head_cols[8], :3].mean() / pixels[SIZE // 2 + 3, head_cols[8], :3].mean()
         apply_palette(body, load_palette())
         after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
-        contrast_after = after[SIZE // 2 + 3, head_cols[8], :3].mean() - after[SIZE // 2, head_cols[8], :3].mean()
+        contrast_after = 1 - after[SIZE // 2, head_cols[8], :3].mean() / after[SIZE // 2 + 3, head_cols[8], :3].mean()
         self.assertGreater(contrast_after, contrast_before * 1.1)
         edge = after[5:-5, head_cols[-1], :3] @ LUMA
         inner = after[5:-5, head_cols[-4], :3] @ LUMA
         self.assertGreater(edge.mean(), inner.mean() * 0.9)
+
+    def test_eyes_lips_and_strands_inside_the_face_keep_meshy_colours(self):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        head = np.array_split(np.arange(SIZE), len(QUADS))[2]
+        features = {
+            'iris': (slice(28, 31), head[5:8], IRIS),
+            'lips': (slice(42, 44), head[5:10], LIPS),
+            'strand': (slice(20, 21), head[3:12], HAIR[:3]),
+        }
+        for rows, cols, colour in features.values():
+            pixels[rows, cols, :3] = colour
+        image.pixels.foreach_set(pixels.ravel())
+        before = pixels.copy()
+        apply_palette(body, load_palette())
+        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        for name, (rows, cols, _) in features.items():
+            self.assertTrue(np.allclose(after[rows, cols], before[rows, cols], atol=1 / 255), name)
 
     def test_glove_paint_reaches_into_the_gutter_so_seams_show_no_old_colour(self):
         body, image = rider_mesh()

@@ -28,6 +28,7 @@ TONED_REGIONS = {'skin'}
 SHARPEN_AMOUNT = 0.6
 SHARPEN_SIGMA = 1.5
 GUTTER = 4
+FACE_CLOSE = 12
 MAX_DISTANCE = 60 / 255
 SHADE_RANGE = (0.5, 1.6)
 SHADE_RANGES = {'hair': (0.3, 2.5)}
@@ -136,9 +137,9 @@ def dilated(mask, steps):
     return grown
 
 
-def eroded(mask):
+def eroded(mask, steps=ERODE):
     inner = mask.copy()
-    for _ in range(ERODE):
+    for _ in range(steps):
         inner[1:] &= inner[:-1].copy()
         inner[:-1] &= inner[1:].copy()
         inner[:, 1:] &= inner[:, :-1].copy()
@@ -177,6 +178,11 @@ def sharpen(linear, mask):
     linear[mask] += SHARPEN_AMOUNT * detail[mask]
 
 
+def face_features(skin, head):
+    closed = eroded(dilated(skin, FACE_CLOSE), FACE_CLOSE)
+    return closed & head & ~skin
+
+
 def sample_points(mask):
     height = mask.shape[0]
     found = np.flatnonzero(eroded(mask))
@@ -192,6 +198,9 @@ def apply_palette(body, palette):
     srgb = pixels[..., :3]
     parts = face_parts(body)
     masks, covered = region_masks(body, parts, srgb)
+    head = uv_mask(body, parts['head'], srgb.shape[:2]) if parts['head'] else np.zeros(srgb.shape[:2], bool)
+    kept = face_features(masks.get('skin', np.zeros_like(head)), head)
+    masks = {name: mask & ~kept for name, mask in masks.items()}
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
         target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))
@@ -199,8 +208,8 @@ def apply_palette(body, palette):
         recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS, shade_range)
         if name in FLAT_REGIONS:
             linear[dilated(mask, GUTTER) & ~covered] = target
-    if parts['head']:
-        sharpen(linear, uv_mask(body, parts['head'], srgb.shape[:2]))
+    if head.any():
+        sharpen(linear, head & ~kept)
     pixels[..., :3] = linear_to_srgb(np.clip(linear, 0, 1))
     image.pixels.foreach_set(pixels.ravel())
     image.update()
