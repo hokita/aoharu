@@ -74,7 +74,7 @@ export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props)
     const parent = group.current;
     const found = bones.current;
     if (!found || !parent) return;
-    if (carve) turnHead(found.head, parent, headTurn(carve.current));
+    if (carve) turnHead(found.head, parent, headTurn(carve.current, 'regular'));
     const { back, front, head } = points.current;
     parent.worldToLocal(found.back.getWorldPosition(back));
     parent.worldToLocal(found.front.getWorldPosition(front));

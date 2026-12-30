@@ -8,7 +8,7 @@ import unittest
 import bpy
 
 from meshy_rider.clips import merge_clips
-from meshy_rider.feet import foot_spread, pin_feet
+from meshy_rider.feet import foot_spread, pin_feet, steady_range
 from meshy_rider.fixture import build_rig, export, key_clip
 from common.scene import reset_scene
 
@@ -72,6 +72,6 @@ class FeetTest(unittest.TestCase):
     def test_pinning_keeps_the_feet_at_the_stance_width(self):
         rig = merged()
         width = foot_spread(rig, bpy.data.actions['stance'])[0]
-        pin_feet(rig, bpy.data.actions['jump'], width)
+        pin_feet(rig, bpy.data.actions['jump'], width, steady_range(rig, width))
         spread = foot_spread(rig, bpy.data.actions['jump'])
         self.assertLess(max(abs(s - width) for s in spread), PIN_TOLERANCE)

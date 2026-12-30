@@ -52,6 +52,11 @@ export function extraLean(target: number, roll: number): number {
 
 export const MAX_HEAD_TURN = (40 * Math.PI) / 180;
 
-export function headTurn(edge: number): number {
-  return Math.max(-1, Math.min(1, -edge)) * MAX_HEAD_TURN;
+export const SWITCH_HEAD_TURN = (-150 * Math.PI) / 180;
+
+export type Riding = 'regular' | 'switch';
+
+export function headTurn(edge: number, riding: Riding): number {
+  const carve = Math.max(-1, Math.min(1, -edge)) * MAX_HEAD_TURN;
+  return riding === 'switch' ? SWITCH_HEAD_TURN + carve : carve;
 }

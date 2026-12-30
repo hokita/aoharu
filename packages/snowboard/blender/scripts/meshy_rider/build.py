@@ -5,14 +5,16 @@ from mathutils import Matrix, Vector
 
 from .clips import merge_clips
 from .drift import remove_drift
-from .feet import foot_spread, pin_feet
+from .feet import carve_range, foot_spread, landing_range, pin_feet, steady_range
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
+from .posture import ride_posture
 from .seams import smooth_seams
 from .skin import reskin
 from .uv import base_colour_image
 
 STANCE = 'stance'
+HIP_RANGES = {'carve_left': carve_range, 'carve_right': carve_range, 'landing': landing_range}
 UNPINNED = {'fall'}
 BOARD_LENGTH = 1.55
 BOARD_TRIANGLES = 4000
@@ -30,8 +32,10 @@ def build_rider(raw):
         remove_drift(rig, action)
     width = foot_spread(rig, bpy.data.actions[STANCE])[0]
     for action in clips:
-        if action.name not in UNPINNED | {STANCE}:
-            pin_feet(rig, action, width)
+        if action.name not in UNPINNED:
+            hip_range = HIP_RANGES.get(action.name, steady_range)(rig, width)
+            pin_feet(rig, action, width, hip_range)
+            ride_posture(rig, action)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     reskin(rig, body)

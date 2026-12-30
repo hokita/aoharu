@@ -1,7 +1,17 @@
-import bpy
+import math
 
-SIDES = ('Left', 'Right')
+import bpy
+from mathutils import Euler, Vector
+
+FRONT, REAR = 'Left', 'Right'
+SIDES = (FRONT, REAR)
 LEG_CHAIN = 2
+KNEE_BEND = math.radians(105)
+CARVE_KNEE = math.radians(92)
+HIP_SOFTNESS = 0.03
+KNEE_SEED = math.radians(5)
+ABSORB_DEPTH = 0.14
+ABSORB_SPAN = 0.6
 
 
 def pose_bone(rig, name):
@@ -78,9 +88,90 @@ def bake_legs(rig, action):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def pin_feet(rig, action, width):
+def joint(rig, name):
+    return pose_bone(rig, name).bone.head_local
+
+
+def riding_hip_height(rig, width, knee):
+    thigh = (joint(rig, f'{FRONT}Leg') - joint(rig, f'{FRONT}UpLeg')).length
+    shin = (joint(rig, f'{FRONT}Foot') - joint(rig, f'{FRONT}Leg')).length
+    reach = math.sqrt(thigh ** 2 + shin ** 2 - 2 * thigh * shin * math.cos(knee))
+    hip_width = (joint(rig, f'{FRONT}UpLeg') - joint(rig, f'{REAR}UpLeg')).length
+    offset = max(0.0, width - hip_width) / 2
+    hips_above_joints = joint(rig, 'Hips').z - joint(rig, f'{FRONT}UpLeg').z
+    return math.sqrt(max(reach ** 2 - offset ** 2, 0.0)) + hips_above_joints
+
+
+def smooth_min(value, ceiling, softness):
+    return -softness * math.log(math.exp(-value / softness) + math.exp(-ceiling / softness))
+
+
+def smooth_max(value, floor, softness):
+    return -smooth_min(-value, -floor, softness)
+
+
+def steady_range(rig, width):
+    ceiling = riding_hip_height(rig, width, KNEE_BEND)
+    return lambda progress: (-math.inf, ceiling)
+
+
+def carve_range(rig, width):
+    ceiling = riding_hip_height(rig, width, KNEE_BEND)
+    floor = riding_hip_height(rig, width, CARVE_KNEE)
+    return lambda progress: (floor, ceiling)
+
+
+def landing_range(rig, width):
+    ceiling = riding_hip_height(rig, width, KNEE_BEND)
+
+    def hip_range(progress):
+        phase = min(progress / ABSORB_SPAN, 1.0)
+        return -math.inf, ceiling - ABSORB_DEPTH * math.sin(math.pi * phase)
+    return hip_range
+
+
+def settle_hips(rig, action, hip_range):
+    hips = pose_bone(rig, 'Hips')
+    to_local = (rig.matrix_world @ hips.bone.matrix_local).to_3x3().inverted()
+    settled = []
+    span = frames(action)
+    for frame in span:
+        bpy.context.scene.frame_set(frame)
+        feet = sum((rig.matrix_world @ pose_bone(rig, f'{side}Foot').head for side in (FRONT, REAR)), Vector()) / 2
+        height = (rig.matrix_world @ hips.head).z - feet.z
+        progress = (frame - span.start) / max(len(span) - 1, 1)
+        floor, ceiling = hip_range(progress)
+        settled_height = smooth_min(height, ceiling, HIP_SOFTNESS)
+        if floor > -math.inf:
+            settled_height = smooth_max(settled_height, floor, HIP_SOFTNESS)
+        drop = settled_height - height
+        settled.append((frame, hips.location + to_local @ Vector((0.0, 0.0, drop))))
+    for frame, location in settled:
+        hips.location = location
+        hips.keyframe_insert('location', frame=frame)
+
+
+def seed_knees(rig, action):
+    seed = Euler((KNEE_SEED, 0.0, 0.0)).to_quaternion()
+    knees = [pose_bone(rig, f'{side}Leg') for side in SIDES]
+    seeded = []
+    for frame in frames(action):
+        bpy.context.scene.frame_set(frame)
+        seeded.extend((frame, knee, knee.matrix_basis.to_quaternion() @ seed) for knee in knees)
+    for frame, knee, rotation in seeded:
+        if knee.rotation_mode == 'QUATERNION':
+            knee.rotation_quaternion = rotation
+            knee.keyframe_insert('rotation_quaternion', frame=frame)
+        else:
+            knee.rotation_euler = rotation.to_euler(knee.rotation_mode)
+            knee.keyframe_insert('rotation_euler', frame=frame)
+
+
+def pin_feet(rig, action, width, hip_range):
     use_action(rig, action)
     targets = key_targets(rig, action, width)
+    settle_hips(rig, action, hip_range)
+    seed_knees(rig, action)
     add_ik(rig, targets)
     bake_legs(rig, action)
     for target in targets.values():

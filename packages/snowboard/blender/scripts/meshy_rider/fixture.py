@@ -13,6 +13,15 @@ BONES = {
     'RightUpLeg': ('Hips', (-0.12, 0, 0.92), (-0.12, 0, 0.5)),
     'RightLeg': ('RightUpLeg', (-0.12, 0, 0.5), (-0.12, 0, 0.09)),
     'RightFoot': ('RightLeg', (-0.12, 0, 0.09), (-0.12, -0.12, 0.02)),
+    'headfront': ('Head', (0, -0.10, 1.50), (0, -0.15, 1.50)),
+    'LeftShoulder': ('Spine', (0.03, 0, 1.30), (0.16, 0, 1.30)),
+    'LeftArm': ('LeftShoulder', (0.16, 0, 1.30), (0.36, 0, 1.30)),
+    'LeftForeArm': ('LeftArm', (0.36, 0, 1.30), (0.58, 0, 1.30)),
+    'LeftHand': ('LeftForeArm', (0.58, 0, 1.30), (0.66, 0, 1.30)),
+    'RightShoulder': ('Spine', (-0.03, 0, 1.30), (-0.16, 0, 1.30)),
+    'RightArm': ('RightShoulder', (-0.16, 0, 1.30), (-0.36, 0, 1.30)),
+    'RightForeArm': ('RightArm', (-0.36, 0, 1.30), (-0.58, 0, 1.30)),
+    'RightHand': ('RightForeArm', (-0.58, 0, 1.30), (-0.66, 0, 1.30)),
 }
 BOX = 0.06
 TEXTURE_SIZE = 32

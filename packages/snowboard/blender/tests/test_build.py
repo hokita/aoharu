@@ -16,6 +16,7 @@ from meshy_rider.build import (
 )
 from meshy_rider.mesh import triangle_count
 from meshy_rider.seams import SEAM_ANGLE
+from meshy_rider.skin import MARKER_BONES
 from meshy_rider.feet import foot_spread
 from common.export import export_glb
 from common.scene import reset_scene
@@ -73,7 +74,7 @@ class BuildRiderTest(unittest.TestCase):
         rig, _ = build_rider(raw_folder())
         tips = [bone.name for bone in rig.data.bones if not bone.children]
         self.assertTrue(tips)
-        self.assertFalse([name for name in tips if rig.data.bones[name].use_deform])
+        self.assertFalse([name for name in tips if rig.data.bones[name].use_deform and name not in MARKER_BONES])
 
 
     def test_the_rider_shades_smoothly_across_her_normal_splits(self):

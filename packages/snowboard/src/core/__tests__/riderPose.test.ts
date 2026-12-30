@@ -9,6 +9,7 @@ import {
   MAX_HEAD_TURN,
   MAX_LEAN,
   placeLevelled,
+  SWITCH_HEAD_TURN,
   turnLean,
 } from '../riderPose.ts';
 
@@ -93,12 +94,21 @@ describe('extraLean', () => {
 
 describe('headTurn', () => {
   it('looks straight along the board when it runs flat', () => {
-    expect(headTurn(0)).toBeCloseTo(0, 10);
+    expect(headTurn(0, 'regular')).toBeCloseTo(0, 10);
   });
 
   it('turns the head the way the heading turns in the carve, up to the limit', () => {
-    expect(headTurn(0.5)).toBeCloseTo(-MAX_HEAD_TURN / 2, 5);
-    expect(headTurn(-3)).toBeCloseTo(MAX_HEAD_TURN, 5);
+    expect(headTurn(0.5, 'regular')).toBeCloseTo(-MAX_HEAD_TURN / 2, 5);
+    expect(headTurn(-3, 'regular')).toBeCloseTo(MAX_HEAD_TURN, 5);
     expect(MAX_HEAD_TURN).toBeCloseTo((40 * Math.PI) / 180, 5);
+  });
+
+  it('looks over the rear shoulder toward the tail when riding switch', () => {
+    expect(SWITCH_HEAD_TURN).toBeCloseTo((-150 * Math.PI) / 180, 5);
+    expect(headTurn(0, 'switch')).toBeCloseTo(SWITCH_HEAD_TURN, 5);
+  });
+
+  it('still follows the carve the same way in the world when riding switch', () => {
+    expect(headTurn(0.5, 'switch') - headTurn(0, 'switch')).toBeCloseTo(-MAX_HEAD_TURN / 2, 5);
   });
 });
