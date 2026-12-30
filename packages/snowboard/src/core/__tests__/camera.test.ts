@@ -137,6 +137,7 @@ describe('followRig', () => {
     [24.5, 8],
     [36, 81],
     [17, 80],
+    [18.5, 110.75],
   ])('keeps the rider inside the view after dodging crowns at (%d, %d)', (x, z) => {
     const at = ride(x, 0.15, z, 0, 0);
     const pines = pinesAround(z);
@@ -156,6 +157,28 @@ describe('followRig', () => {
       (look.x * toRider.x + look.y * toRider.y + look.z * toRider.z) /
       (Math.hypot(look.x, look.y, look.z) * Math.hypot(toRider.x, toRider.y, toRider.z));
     expect(Math.acos(cos)).toBeLessThan((24 * Math.PI) / 180);
+  });
+
+  it('never passes through a crown while riding along the forest edge', () => {
+    let rig = startRig(ride(18, 0, 0, 0, 12), pinesAround(0));
+    for (let frame = 1; frame <= 300; frame++) {
+      const z = frame * 0.2;
+      const pines = pinesAround(z);
+      rig = followRig(rig, { ...calm, ride: ride(18, 0, z, 0, 12), pines }, FRAME);
+      for (const pine of pines) {
+        const away = Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z);
+        expect(away).toBeGreaterThanOrEqual(PINE_CLEARANCE * pine.scale - 1e-6);
+      }
+    }
+  });
+
+  it('keeps at least the shortest boom among overlapping crowns', () => {
+    const at = ride(18.5, 0.15, 110.75, 0, 0);
+    const pines = pinesAround(110.75);
+    let rig = startRig(at, pines);
+    for (let i = 0; i < 180; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
+    const boom = Math.hypot(rig.position.x - at.position.x, rig.position.z - at.position.z);
+    expect(boom).toBeGreaterThanOrEqual(MIN_BOOM - 1e-6);
   });
 
   it('shakes briefly on landing and not at all with reduced motion', () => {

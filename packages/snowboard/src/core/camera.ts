@@ -1,5 +1,5 @@
 import { groundHeight } from './course.ts';
-import { clearOfCrowns, type PineSpot } from './crowns.ts';
+import { clearOfCrowns, isClear, type PineSpot } from './crowns.ts';
 import type { Ride, Vec3 } from './ride.ts';
 import { chaseCamera, LOOK_AHEAD, LOOK_HEIGHT } from './view.ts';
 
@@ -112,7 +112,8 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
     z: approach(was.z, goal.z, follow),
   };
   const { eye, scale } = dodged(free, ride.position, pines);
-  const view = approachVec(carried(rig.view), eye, ease(DODGE_RATE, dt));
+  const eased = approachVec(carried(rig.view), eye, ease(DODGE_RATE, dt));
+  const view = isClear(eased, ride.position, pines) ? eased : eye;
   const aim = aimThrough(view, ride.position, scale);
   const aimed = carried(rig.target);
   const target = {

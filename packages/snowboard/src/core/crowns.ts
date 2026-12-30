@@ -56,8 +56,13 @@ function pushedOut(eye: Vec3, pines: PineSpot[]): Vec3 {
   return { ...eye, x, z };
 }
 
+export function isClear(eye: Vec3, rider: Vec3, pines: PineSpot[]): boolean {
+  const boom = Math.hypot(eye.x - rider.x, eye.z - rider.z);
+  return crownDepth(eye.x, eye.z, pines) <= 1e-6 && boom >= MIN_BOOM - 1e-6;
+}
+
 function searchedClear(eye: Vec3, want: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
-  if (crownDepth(eye.x, eye.z, pines) <= 1e-6) return eye;
+  if (isClear(eye, rider, pines)) return eye;
   let best = eye;
   let bestScore = Number.POSITIVE_INFINITY;
   for (const reach of SEARCH_REACHES) {
