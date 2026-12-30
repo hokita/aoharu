@@ -95,19 +95,25 @@ describe('netSections', () => {
 
 describe('spruceDetail', () => {
   it('draws full spruces in the camera segment and the next one', () => {
-    expect(spruceDetail(5, 5)).toBe('near');
-    expect(spruceDetail(6, 5)).toBe('near');
+    expect(spruceDetail(5, 5, true)).toBe('near');
+    expect(spruceDetail(6, 5, true)).toBe('near');
   });
 
   it('draws light spruces just behind the camera and further ahead', () => {
-    expect(spruceDetail(4, 5)).toBe('far');
-    expect(spruceDetail(7, 5)).toBe('far');
-    expect(spruceDetail(8, 5)).toBe('far');
+    expect(spruceDetail(4, 5, true)).toBe('far');
+    expect(spruceDetail(7, 5, true)).toBe('far');
+    expect(spruceDetail(8, 5, true)).toBe('far');
   });
 
   it('skips spruces two or more segments behind the camera, out of view', () => {
-    expect(spruceDetail(3, 5)).toBe('none');
-    expect(spruceDetail(2, 5)).toBe('none');
+    expect(spruceDetail(3, 5, true)).toBe('none');
+    expect(spruceDetail(2, 5, true)).toBe('none');
+  });
+
+  it('keeps light spruces uphill when the camera turns to look up the slope', () => {
+    expect(spruceDetail(3, 5, false)).toBe('far');
+    expect(spruceDetail(2, 5, false)).toBe('far');
+    expect(spruceDetail(5, 5, false)).toBe('near');
   });
 });
 

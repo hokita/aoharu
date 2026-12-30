@@ -87,11 +87,11 @@ function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Size = [1,
 
 type Gathered = SegmentItems & { farPines: SegmentItems['pines'] };
 
-function gather(first: number, last: number, bandStart: number): Gathered {
+function gather(first: number, last: number, bandStart: number, downhill: boolean): Gathered {
   const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [] };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
-    const detail = spruceDetail(i, bandStart);
+    const detail = spruceDetail(i, bandStart, downhill);
     if (detail === 'near') all.pines.push(...items.pines);
     if (detail === 'far') all.farPines.push(...items.pines);
     all.poles.push(...items.poles);
@@ -173,10 +173,11 @@ export function Course({ glints, rider }: CourseProps) {
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
     const band = nearBandStart(eye.z, rider.current.z);
-    const shown = `${first}:${band}`;
+    const downhill = eye.z <= rider.current.z;
+    const shown = `${first}:${band}:${downhill}`;
     if (shownWindow.current !== shown) {
       shownWindow.current = shown;
-      const items = gather(first, last, band);
+      const items = gather(first, last, band, downhill);
       const m = meshes.current;
       nearPines.current = items.pines;
       place(m.spruces, items.pines);

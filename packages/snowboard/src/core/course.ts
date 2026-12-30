@@ -97,9 +97,13 @@ const NEAR_SEGMENTS_AHEAD = 1;
 export const NEAR_SEGMENTS = NEAR_SEGMENTS_AHEAD + 1;
 const SEGMENTS_BEHIND_IN_VIEW = 1;
 
-export function spruceDetail(segment: number, bandStart: number): 'near' | 'far' | 'none' {
+export function spruceDetail(
+  segment: number,
+  bandStart: number,
+  facingDownhill: boolean,
+): 'near' | 'far' | 'none' {
   const ahead = segment - bandStart;
-  if (ahead < -SEGMENTS_BEHIND_IN_VIEW) return 'none';
+  if (facingDownhill && ahead < -SEGMENTS_BEHIND_IN_VIEW) return 'none';
   return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
 }
 
