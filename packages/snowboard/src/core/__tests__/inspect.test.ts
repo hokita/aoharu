@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { autoRotates, FOCUS_DISTANCE, focusView, ORBIT, type RiderPoints } from '../inspect.ts';
+import {
+  autoRotates,
+  FOCUS_DISTANCE,
+  FOCUS_PARTS,
+  focusChoices,
+  focusView,
+  ORBIT,
+  type RiderPoints,
+} from '../inspect.ts';
 
 const FOV_DEGREES = 38;
 const halfHeightSeen = (distance: number) =>
@@ -61,5 +69,13 @@ describe('autoRotates', () => {
     expect(autoRotates({ reducedMotion: false, touched: false })).toBe(true);
     expect(autoRotates({ reducedMotion: false, touched: true })).toBe(false);
     expect(autoRotates({ reducedMotion: true, touched: false })).toBe(false);
+  });
+});
+
+describe('focusChoices', () => {
+  it('offers close-ups only once the Meshy rider, whose bones they aim at, has loaded', () => {
+    expect(focusChoices({ meshy: true, ready: true })).toEqual(FOCUS_PARTS);
+    expect(focusChoices({ meshy: true, ready: false })).toEqual([]);
+    expect(focusChoices({ meshy: false, ready: true })).toEqual([]);
   });
 });

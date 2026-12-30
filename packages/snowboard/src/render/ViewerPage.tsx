@@ -4,7 +4,7 @@ import { type ComponentRef, Suspense, useCallback, useMemo, useRef, useState } f
 
 import { type ClipName, clipFinished, requestClip, startClips } from '../core/clips.ts';
 import { cameraDistance } from '../core/framing.ts';
-import { autoRotates, type FocusPart, ORBIT } from '../core/inspect.ts';
+import { autoRotates, type FocusPart, focusChoices, ORBIT } from '../core/inspect.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
 import { riderSource } from '../debug/flags.ts';
 import { ClipBar } from './ClipBar.tsx';
@@ -64,6 +64,8 @@ export function ViewerPage() {
     const [tx, ty, tz] = ORBIT_TARGET;
     return { target: { x: tx, y: ty, z: tz }, position: { x, y, z } };
   }, []);
+  const [ready, setReady] = useState(false);
+  const markReady = useCallback(() => setReady(true), []);
   const focusOn = useCallback((part: FocusPart) => {
     setTouched(true);
     setFocus((request) => ({ part, asked: request.asked + 1 }));
@@ -116,6 +118,7 @@ export function ViewerPage() {
                   <Rider outline={settings.outline} />
                 )}
               </group>
+              <Focus request={focus} controls={controls} home={home} onReady={markReady} />
             </Suspense>
             <Slope />
             <OrbitControls
@@ -129,13 +132,13 @@ export function ViewerPage() {
               maxPolarAngle={ORBIT.maxPolarAngle}
               onStart={() => setTouched(true)}
             />
-            <Focus request={focus} controls={controls} home={home} />
             <PerformanceMonitor onDecline={() => setTier(lowerTier)} />
             <FrameStats onSample={setSample} />
           </Canvas>
           <Stats sample={sample} tier={tier} />
           {meshy && <ClipBar active={clips.clip} onPick={pick} />}
           <FocusBar
+            parts={focusChoices({ meshy, ready })}
             active={focus.part}
             onFocus={focusOn}
             sheet={sheet}

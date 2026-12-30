@@ -34,11 +34,14 @@ type Props = {
   request: FocusRequest;
   controls: RefObject<Controls | null>;
   home: { target: Point; position: Point };
+  onReady: () => void;
 };
 
-export function Focus({ request, controls, home }: Props) {
+export function Focus({ request, controls, home, onReady }: Props) {
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
+
+  useEffect(() => onReady(), [onReady]);
 
   useEffect(() => {
     const orbit = controls.current;

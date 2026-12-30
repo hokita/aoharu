@@ -4,6 +4,16 @@ export const FOCUS_PARTS = ['body', 'face', 'hands', 'boots'] as const;
 
 export type FocusPart = (typeof FOCUS_PARTS)[number];
 
+export function focusChoices({
+  meshy,
+  ready,
+}: {
+  meshy: boolean;
+  ready: boolean;
+}): readonly FocusPart[] {
+  return meshy && ready ? FOCUS_PARTS : [];
+}
+
 export const FOCUS_DISTANCE: Record<Exclude<FocusPart, 'body'>, number> = {
   face: 0.9,
   hands: 0.7,
