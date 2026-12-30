@@ -3,6 +3,7 @@ import {
   FOG_FAR,
   groundHeight,
   KICKER,
+  kickerHeight,
   kickerPoint,
   NET_SECTION_LENGTH,
   nearBandStart,
@@ -118,6 +119,13 @@ describe('groundHeight', () => {
     }
     expect(at(0, -2)).toBeCloseTo(0, 6);
     expect(at(KICKER.width, 3)).toBeCloseTo(0, 6);
+  });
+
+  it('measures how far a kicker raises the snow, apart from the rollers', () => {
+    const lip = kickerPoint(kicker, 0, KICKER.length - 0.01);
+    expect(kickerHeight(lip.x, lip.z)).toBeCloseTo(KICKER.height, 1);
+    const z = 6 * SEGMENT_LENGTH - 30;
+    expect(kickerHeight(centreX(z), z)).toBe(0);
   });
 
   it("rides up the side banks into the snow, in the kicker's own frame", () => {

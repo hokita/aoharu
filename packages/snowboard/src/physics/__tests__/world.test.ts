@@ -151,6 +151,37 @@ describe('the rider on the Rapier course', () => {
     expect(game.ride.position.z).toBeGreaterThan(kickerPoint(kicker, 0, KICKER.length).z + 5);
   });
 
+  function flipOffKicker(tuck: InputFrame, early: boolean) {
+    const state = setup(kickerStart(0, -3), kicker.yaw, 14);
+    let game = state.game;
+    let trick = game.trick;
+    for (let t = 0; t < 4; t += STEP) {
+      const unfinished = Math.abs(game.flip.angle) < 290 * (Math.PI / 180);
+      const tucking = (game.ride.air || (early && t < 0.6)) && unfinished;
+      const control = controlStep(game, tucking ? tuck : idle, false, STEP);
+      applyCommand(state.rider, control.command);
+      state.world.step();
+      game = observeStep(
+        control.game,
+        observe(RAPIER, state.world, state.rider, state.course.obstacles),
+        STEP,
+      );
+      trick = trick ?? game.trick;
+    }
+    return { game, trick };
+  }
+
+  it('lands a back flip off a kicker at riding speed', () => {
+    const { game, trick } = flipOffKicker({ ...idle, keys: new Set(['ArrowDown']) }, false);
+    expect(trick).toMatchObject({ flip: 'back', flips: 1 });
+    expect(game.run.phase).toBe('riding');
+  });
+
+  it('flips from a short diagonal stick push held from before the lip', () => {
+    const { trick } = flipOffKicker({ ...idle, stick: 0.3, lift: -0.4 }, true);
+    expect(trick).toMatchObject({ flip: 'back', flips: 1 });
+  });
+
   it('rides over a kicker side bank instead of being flung off it', () => {
     const along = KICKER.length * 0.8;
     const start = kickerStart(-KICKER_HALF_FOOTPRINT - 1, along);

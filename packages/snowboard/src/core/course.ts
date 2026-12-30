@@ -184,15 +184,18 @@ export function rollerHeight(z: number): number {
   return rollerWave(z) * (1 - flatness(z));
 }
 
-export function groundHeight(x: number, z: number): number {
-  const kickerTop = Math.max(
+export function kickerHeight(x: number, z: number): number {
+  return Math.max(
     0,
     ...kickersNear(z).map((kicker) => {
       const { across, along } = kickerLocal(kicker, x, z);
       return kickerSurface(across, along);
     }),
   );
-  return rollerHeight(z) + kickerTop;
+}
+
+export function groundHeight(x: number, z: number): number {
+  return rollerHeight(z) + kickerHeight(x, z);
 }
 
 const NEAR_SEGMENTS_AHEAD = 1;

@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  FLIP,
+  type Flip,
+  type FlipInput,
+  flipInAir,
+  flipPoints,
+  judgeFlip,
+  restingFlip,
+  takeOffFlip,
+} from '../flip.ts';
+
+const STEP = 1 / 60;
+const DEGREES = Math.PI / 180;
+const NONE: FlipInput = { front: false, back: false };
+const FRONT: FlipInput = { front: true, back: false };
+const BACK: FlipInput = { front: false, back: true };
+const KICKER_POP = 6;
+const OLLIE_POP = 3.7;
+const SLOW_KICKER_POP = 3.3;
+const LIP_HEIGHT = 1.2;
+
+function fly(flip: Flip, input: FlipInput, seconds: number): Flip {
+  let next = flip;
+  for (let t = 0; t < seconds - 1e-9; t += STEP) next = flipInAir(next, input, STEP);
+  return next;
+}
+
+describe('takeOffFlip', () => {
+  it('opens the flip window only on a take-off that gives enough air', () => {
+    expect(takeOffFlip(KICKER_POP).window).toBe(FLIP.windowSeconds);
+    expect(takeOffFlip(OLLIE_POP).window).toBe(0);
+  });
+
+  it('opens on a take-off with just enough air to come round once, and not on a full ollie', () => {
+    expect(takeOffFlip(2.7, LIP_HEIGHT).window).toBe(FLIP.windowSeconds);
+    expect(takeOffFlip(3.67).window).toBe(0);
+  });
+
+  it('counts the drop below a kicker lip, so a slow kicker still opens it', () => {
+    expect(takeOffFlip(SLOW_KICKER_POP, LIP_HEIGHT).window).toBe(FLIP.windowSeconds);
+    expect(takeOffFlip(SLOW_KICKER_POP).window).toBe(0);
+  });
+});
+
+describe('flipInAir', () => {
+  it('picks the direction pressed inside the window and tucks while it is held', () => {
+    const flip = fly(takeOffFlip(KICKER_POP), BACK, 0.5);
+    expect(flip.direction).toBe('back');
+    expect(flip.angle).toBeLessThan(0);
+    expect(Math.abs(flip.rate)).toBeCloseTo(FLIP.rate, 1);
+  });
+
+  it('counts a direction already held when leaving the lip', () => {
+    expect(flipInAir(takeOffFlip(KICKER_POP), FRONT, STEP).direction).toBe('front');
+  });
+
+  it('ignores a press after the window has closed', () => {
+    const late = fly(fly(takeOffFlip(KICKER_POP), NONE, FLIP.windowSeconds + STEP), FRONT, 0.3);
+    expect(late.direction).toBeNull();
+    expect(late.angle).toBe(0);
+  });
+
+  it('never flips off a take-off without enough air', () => {
+    expect(fly(takeOffFlip(OLLIE_POP), FRONT, 0.5).direction).toBeNull();
+  });
+
+  it('keeps the first direction even if the other key is pressed later', () => {
+    const flip = fly(fly(takeOffFlip(KICKER_POP), FRONT, 0.1), BACK, 0.3);
+    expect(flip.direction).toBe('front');
+  });
+
+  function tuckUntil(direction: FlipInput, degrees: number): Flip {
+    let flip = flipInAir(takeOffFlip(KICKER_POP), direction, STEP);
+    while (Math.abs(flip.angle) < degrees * DEGREES) flip = flipInAir(flip, direction, STEP);
+    return flip;
+  }
+
+  it('finishes the turn to upright and stops there once the key is let go', () => {
+    const settled = fly(tuckUntil(FRONT, 290), NONE, 0.6);
+    expect(Math.abs(settled.angle - 2 * Math.PI)).toBeLessThan(5 * DEGREES);
+    expect(Math.abs(settled.rate)).toBeLessThan(0.05 * FLIP.rate);
+  });
+
+  it('comes round to upright within the landing tolerance soon after an early release', () => {
+    const early = fly(tuckUntil(BACK, 150), NONE, 0.55);
+    expect(Math.abs(early.angle + 2 * Math.PI)).toBeLessThan(FLIP.landTolerance);
+  });
+
+  it('turns at full rate again on a new press', () => {
+    const tucked = fly(fly(tuckUntil(FRONT, 290), NONE, 0.6), FRONT, 0.6);
+    expect(tucked.rate).toBeGreaterThan(0.95 * FLIP.rate);
+  });
+
+  it('keeps turning past upright while held', () => {
+    expect(fly(tuckUntil(FRONT, 360), FRONT, 0.2).angle).toBeGreaterThan(
+      2 * Math.PI + FLIP.landTolerance,
+    );
+  });
+
+  it('turns one whole flip in under a second when held', () => {
+    expect(fly(takeOffFlip(KICKER_POP), FRONT, 0.95).angle).toBeGreaterThan(2 * Math.PI);
+  });
+});
+
+describe('judgeFlip', () => {
+  const at = (angle: number, direction: Flip['direction'] = 'back'): Flip => ({
+    ...restingFlip(),
+    direction,
+    angle,
+  });
+
+  it('is clean near upright and counts whole turns', () => {
+    expect(judgeFlip(at(-2 * Math.PI + 20 * DEGREES))).toEqual({
+      clean: true,
+      direction: 'back',
+      turns: 1,
+    });
+  });
+
+  it('is a fall when short of or past upright by more than the tolerance', () => {
+    expect(judgeFlip(at(-2 * Math.PI + 60 * DEGREES)).clean).toBe(false);
+    expect(judgeFlip(at(-2 * Math.PI - 60 * DEGREES)).clean).toBe(false);
+  });
+
+  it('is clean with no turns when no flip was started', () => {
+    expect(judgeFlip(restingFlip())).toEqual({ clean: true, direction: null, turns: 0 });
+  });
+});
+
+describe('flipPoints', () => {
+  it('pays for each whole flip', () => {
+    expect(flipPoints({ clean: true, direction: 'front', turns: 1 })).toBe(FLIP.points);
+    expect(flipPoints({ clean: true, direction: 'back', turns: 0 })).toBe(0);
+  });
+});

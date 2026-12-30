@@ -29,11 +29,19 @@ export function shownRide(previous: Game, current: Game, alpha: number): Ride {
   return blendRide(previous.ride, current.ride, alpha);
 }
 
-export function shownSpin(previous: Game, current: Game, alpha: number): number {
-  const to = current.spin.angle;
+function shownAngle(previous: Game, current: Game, alpha: number, angle: (game: Game) => number) {
+  const to = angle(current);
   if (previous.respawns !== current.respawns) return to;
-  const from = previous.spin.angle;
+  const from = angle(previous);
   return from + wrapAngle(to - from) * alpha;
+}
+
+export function shownSpin(previous: Game, current: Game, alpha: number): number {
+  return shownAngle(previous, current, alpha, (game) => game.spin.angle);
+}
+
+export function shownFlip(previous: Game, current: Game, alpha: number): number {
+  return shownAngle(previous, current, alpha, (game) => game.flip.angle);
 }
 
 export function riderLocal(value: number, spin: number): number {

@@ -1,3 +1,4 @@
+import type { Flip, FlipDirection } from './flip.ts';
 import type { AirGrab, GrabKind } from './grab.ts';
 import type { Trick } from './spin.ts';
 
@@ -21,10 +22,16 @@ const GRAB_NAMES: Record<GrabKind, string> = {
   tail: 'テール',
 };
 
+const FLIP_NAMES: Record<FlipDirection, string> = {
+  front: 'フロントフリップ',
+  back: 'バックフリップ',
+};
+
 export function trickText(trick: Trick | null): string {
   if (!trick) return '';
   const parts = [
     trick.switchStance ? 'スイッチ' : null,
+    trick.flip ? FLIP_NAMES[trick.flip] : null,
     trick.grab ? GRAB_NAMES[trick.grab] : null,
     trick.halfTurns > 0 ? String(trick.halfTurns * DEGREES_PER_HALF_TURN) : null,
     `+${scoreText(trick.points)}`,
@@ -32,7 +39,11 @@ export function trickText(trick: Trick | null): string {
   return parts.filter((part) => part !== null).join(' ');
 }
 
-export function trickLine(trick: Trick | null, grab: AirGrab): string {
+export function trickLine(trick: Trick | null, grab: AirGrab, flip: Flip): string {
   if (trick) return trickText(trick);
-  return grab.kind && grab.holding ? GRAB_NAMES[grab.kind] : '';
+  const parts = [
+    flip.direction ? FLIP_NAMES[flip.direction] : null,
+    grab.kind && grab.holding ? GRAB_NAMES[grab.kind] : null,
+  ];
+  return parts.filter((part) => part !== null).join(' ');
 }

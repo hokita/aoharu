@@ -1,3 +1,4 @@
+import type { FlipInput } from './flip.ts';
 import type { GrabInput, GrabKind } from './grab.ts';
 
 export type Intent = {
@@ -6,6 +7,7 @@ export type Intent = {
   jump: number | null;
   skid: boolean;
   grab: GrabInput;
+  flip: FlipInput;
 };
 
 export type InputFrame = {
@@ -69,6 +71,16 @@ function grabInput(frame: InputFrame): GrabInput {
   return { request: requestedKind(frame, jump, brake), jump, brake };
 }
 
+const FLIP_LIFT = 0.35;
+
+function flipInput(frame: InputFrame): FlipInput {
+  const lift = frame.lift ?? 0;
+  return {
+    front: anyHeld(frame.keys, UP) || lift > FLIP_LIFT,
+    back: anyHeld(frame.keys, SKID) || lift < -FLIP_LIFT,
+  };
+}
+
 export function chargeOf(state: InputState): number {
   return clamp(state.crouchSeconds / FULL_CROUCH_SECONDS, 0, 1);
 }
@@ -91,6 +103,7 @@ export function readInput(
       jump: crouch || state.crouchSeconds === 0 ? null : chargeOf(state),
       skid: frame.brakeHeld || anyHeld(frame.keys, SKID),
       grab: grabInput(frame),
+      flip: flipInput(frame),
     },
   };
 }

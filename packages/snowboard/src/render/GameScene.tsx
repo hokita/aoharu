@@ -19,7 +19,7 @@ import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { SprayStyle } from '../core/spray.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderLocal, riderYaw, shownRide, shownSpin } from '../core/view.ts';
+import { riderLocal, riderYaw, shownFlip, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -33,6 +33,7 @@ function showText(element: HTMLElement | null, text: string) {
 
 const ignoreFinished = () => {};
 const SLOPE_PROBE = 0.1;
+const FLIP_PIVOT_HEIGHT = 0.55;
 
 type Props = {
   input: LoopInput;
@@ -74,6 +75,8 @@ export function GameScene({
   trackSeconds,
 }: Props) {
   const rider = useRef<Group>(null);
+  const flipPivot = useRef<Group>(null);
+  const body = useRef<Group>(null);
   const blob = useRef<Mesh>(null);
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
@@ -122,7 +125,9 @@ export function GameScene({
     lean.current = easeLean(lean.current, target, delta);
     const spin = shownSpin(state.previous, state.current, next.alpha);
     const facing = riderYaw(shown.heading + spin);
-    rider.current?.rotation.set(0, facing, 0);
+    rider.current?.rotation.set(0, shown.heading, 0);
+    flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
+    body.current?.rotation.set(0, riderYaw(spin), 0);
     const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
     blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
     blob.current?.rotation.set(-Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE), 0, facing);
@@ -151,23 +156,27 @@ export function GameScene({
     speed.current = groundSpeed(ride.velocity);
     showText(hud.current, speedText(speed.current));
     showText(score.current, scoreText(scoreTotal(state.current.score)));
-    showText(trick.current, trickLine(state.current.trick, state.current.grab));
+    showText(trick.current, trickLine(state.current.trick, state.current.grab, state.current.flip));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
   });
 
   return (
     <group rotation-x={SLOPE_RADIANS}>
       <group ref={rider}>
-        <MeshyRider
-          state={clips}
-          onFinished={ignoreFinished}
-          lean={poseLean}
-          carve={poseCarve}
-          riding={riding}
-          jumpScale={jumpScale}
-          spinRate={spinRate}
-          landingImpact={landingImpact}
-        />
+        <group ref={flipPivot} position-y={FLIP_PIVOT_HEIGHT}>
+          <group ref={body} position-y={-FLIP_PIVOT_HEIGHT}>
+            <MeshyRider
+              state={clips}
+              onFinished={ignoreFinished}
+              lean={poseLean}
+              carve={poseCarve}
+              riding={riding}
+              jumpScale={jumpScale}
+              spinRate={spinRate}
+              landingImpact={landingImpact}
+            />
+          </group>
+        </group>
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
       <Track feed={spray} seconds={trackSeconds} />

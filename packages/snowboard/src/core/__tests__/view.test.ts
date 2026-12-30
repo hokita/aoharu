@@ -9,6 +9,7 @@ import {
   riderLocal,
   riderYaw,
   ridingOf,
+  shownFlip,
   shownRide,
   shownSpin,
   verticalFov,
@@ -136,5 +137,27 @@ describe('ridingOf', () => {
     expect(ridingOf(Math.PI)).toBe('switch');
     expect(ridingOf(-Math.PI * 0.6)).toBe('switch');
     expect(ridingOf(2 * Math.PI)).toBe('regular');
+  });
+});
+
+describe('shownFlip', () => {
+  const at = (angle: number, respawns = 0) => ({
+    ...startGame(),
+    respawns,
+    flip: { ...startGame().flip, direction: 'back' as const, angle },
+  });
+
+  it('blends the flip between two steps', () => {
+    expect(shownFlip(at(-1), at(-1.2), 0.5)).toBeCloseTo(-1.1);
+  });
+
+  it('blends the short way when the flip resets to upright on landing', () => {
+    const landedAt = -2 * Math.PI + 0.2;
+    const shown = shownFlip(at(landedAt), at(0), 0.5);
+    expect(Math.cos(shown - (landedAt - 0.1))).toBeCloseTo(1, 6);
+  });
+
+  it('shows upright straight away after a respawn', () => {
+    expect(shownFlip(at(2), at(0, 1), 0.3)).toBe(0);
   });
 });

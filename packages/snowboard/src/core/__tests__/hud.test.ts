@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { restingFlip } from '../flip.ts';
 import { restingGrab } from '../grab.ts';
 import { scoreText, speedText, trickLine, trickText } from '../hud.ts';
 
@@ -21,10 +22,26 @@ describe('scoreText', () => {
 describe('trickText', () => {
   it('names the rotation and the points, and says when she lands switch', () => {
     expect(
-      trickText({ halfTurns: 2, points: 800, switchStance: false, grab: null, seconds: 1 }),
+      trickText({
+        halfTurns: 2,
+        points: 800,
+        switchStance: false,
+        grab: null,
+        flip: null,
+        flips: 0,
+        seconds: 1,
+      }),
     ).toBe('360 +800');
     expect(
-      trickText({ halfTurns: 1, points: 300, switchStance: true, grab: null, seconds: 1 }),
+      trickText({
+        halfTurns: 1,
+        points: 300,
+        switchStance: true,
+        grab: null,
+        flip: null,
+        flips: 0,
+        seconds: 1,
+      }),
     ).toBe('スイッチ 180 +300');
   });
 
@@ -33,16 +50,56 @@ describe('trickText', () => {
   });
 
   it('names the grab before the rotation', () => {
-    const trick = { halfTurns: 2, points: 1050, switchStance: false, seconds: 1 };
+    const trick = {
+      halfTurns: 2,
+      points: 1050,
+      switchStance: false,
+      flip: null,
+      flips: 0,
+      seconds: 1,
+    };
     expect(trickText({ ...trick, grab: 'indy' })).toBe('インディ 360 +1,050');
     expect(trickText({ ...trick, switchStance: true, grab: 'melon' })).toBe(
       'スイッチ メロン 360 +1,050',
     );
   });
 
+  it('names the flip first, then the grab and the rotation', () => {
+    expect(
+      trickText({
+        halfTurns: 0,
+        points: 1350,
+        switchStance: false,
+        grab: 'indy',
+        flip: 'back',
+        flips: 1,
+        seconds: 1,
+      }),
+    ).toBe('バックフリップ インディ +1,350');
+    expect(
+      trickText({
+        halfTurns: 2,
+        points: 1800,
+        switchStance: false,
+        grab: null,
+        flip: 'front',
+        flips: 1,
+        seconds: 1,
+      }),
+    ).toBe('フロントフリップ 360 +1,800');
+  });
+
   it('shows a grab without a spin as the grab and its points', () => {
     expect(
-      trickText({ halfTurns: 0, points: 350, switchStance: false, grab: 'tail', seconds: 1 }),
+      trickText({
+        halfTurns: 0,
+        points: 350,
+        switchStance: false,
+        grab: 'tail',
+        flip: null,
+        flips: 0,
+        seconds: 1,
+      }),
     ).toBe('テール +350');
   });
 });
@@ -51,11 +108,17 @@ describe('trickLine', () => {
   const grab = { kind: 'nose' as const, seconds: 0.3, holding: true, blocked: false };
 
   it('names the grab while she holds it', () => {
-    expect(trickLine(null, grab)).toBe('ノーズ');
+    expect(trickLine(null, grab, restingFlip())).toBe('ノーズ');
+  });
+
+  it('names the flip while she turns it, with the grab she holds', () => {
+    const flipping = { ...restingFlip(), direction: 'front' as const, angle: 1 };
+    expect(trickLine(null, restingGrab(), flipping)).toBe('フロントフリップ');
+    expect(trickLine(null, grab, flipping)).toBe('フロントフリップ ノーズ');
   });
 
   it('shows nothing once the grab is let go before the landing pays it', () => {
-    expect(trickLine(null, { ...grab, holding: false })).toBe('');
+    expect(trickLine(null, { ...grab, holding: false }, restingFlip())).toBe('');
   });
 
   it('shows the landed trick over the grab', () => {
@@ -64,8 +127,10 @@ describe('trickLine', () => {
       points: 320,
       switchStance: false,
       grab: 'nose' as const,
+      flip: null,
+      flips: 0,
       seconds: 1,
     };
-    expect(trickLine(trick, restingGrab())).toBe('ノーズ +320');
+    expect(trickLine(trick, restingGrab(), restingFlip())).toBe('ノーズ +320');
   });
 });

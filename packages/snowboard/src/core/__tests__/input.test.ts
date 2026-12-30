@@ -161,6 +161,23 @@ describe('grab request', () => {
   });
 });
 
+describe('flip input', () => {
+  const flipOf = (over: Partial<InputFrame>) =>
+    readInput(restingInput(), frame(over), STEP).intent.flip;
+
+  it('reads up and down on the keyboard as front and back', () => {
+    expect(flipOf({ keys: new Set(['ArrowUp']) })).toEqual({ front: true, back: false });
+    expect(flipOf({ keys: new Set(['KeyS']) })).toEqual({ front: false, back: true });
+    expect(flipOf({})).toEqual({ front: false, back: false });
+  });
+
+  it('takes a shorter stick push than a grab does, so a diagonal push still flips', () => {
+    expect(flipOf({ lift: 0.4 })).toEqual({ front: true, back: false });
+    expect(flipOf({ lift: -0.4 })).toEqual({ front: false, back: true });
+    expect(flipOf({ lift: 0.2 })).toEqual({ front: false, back: false });
+  });
+});
+
 describe('joystickReading', () => {
   const ring = { left: 100, top: 200, width: 80 };
 

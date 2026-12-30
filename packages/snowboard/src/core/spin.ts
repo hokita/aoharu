@@ -1,3 +1,4 @@
+import { type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
 import { type AirGrab, type GrabKind, grabPoints } from './grab.ts';
 
 const DEGREES = Math.PI / 180;
@@ -64,19 +65,24 @@ const TRICK_SECONDS = 1.6;
 
 export type Trick = Omit<Landing, 'clean'> & {
   grab: GrabKind | null;
+  flip: FlipDirection | null;
+  flips: number;
   points: number;
   seconds: number;
 };
 
-export function landedTrick(landing: Landing, airGrab: AirGrab): Trick | null {
+export function landedTrick(landing: Landing, airGrab: AirGrab, flip: FlipLanding): Trick | null {
   const { clean, halfTurns, switchStance } = landing;
   const grabbed = grabPoints(airGrab);
-  if (!clean || (halfTurns === 0 && grabbed === 0)) return null;
+  const flipped = flipPoints(flip);
+  if (!clean || (halfTurns === 0 && grabbed === 0 && flipped === 0)) return null;
   return {
     halfTurns,
     switchStance,
     grab: grabbed > 0 ? airGrab.kind : null,
-    points: trickPoints(halfTurns) + grabbed,
+    flip: flipped > 0 ? flip.direction : null,
+    flips: flipped > 0 ? flip.turns : 0,
+    points: trickPoints(halfTurns) + grabbed + flipped,
     seconds: TRICK_SECONDS,
   };
 }
