@@ -1,5 +1,6 @@
 import type { Intent } from './input.ts';
 import type { RunEvent } from './run.ts';
+import { SLOPE_RADIANS } from './slope.ts';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -12,11 +13,10 @@ export type Contact = { grounded: boolean; hit: boolean };
 export type Before = { wasGrounded: boolean; impact: number; jumped: boolean };
 
 const GRAVITY = 9.81;
-const SLOPE_ANGLE = (12 * Math.PI) / 180;
 export const SLOPE_GRAVITY: Vec3 = {
   x: 0,
-  y: -GRAVITY * Math.cos(SLOPE_ANGLE),
-  z: GRAVITY * Math.sin(SLOPE_ANGLE),
+  y: -GRAVITY * Math.cos(SLOPE_RADIANS),
+  z: GRAVITY * Math.sin(SLOPE_RADIANS),
 };
 export const PUSH_OFF_SPEED = 4;
 export const TOP_SPEED = 60 / 3.6;

@@ -10,6 +10,7 @@ import {
   segmentItems,
   segmentWindow,
 } from '../core/course.ts';
+import { toSlope } from '../core/slope.ts';
 import { kickerGeometry } from '../shapes/kicker.ts';
 import {
   COLORS,
@@ -90,10 +91,11 @@ export function Course() {
   );
 
   useFrame(({ camera }) => {
-    const { first, last } = segmentWindow(camera.position.z);
+    const eye = toSlope(camera.position);
+    const { first, last } = segmentWindow(eye.z);
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
-    offPiste.current?.position.set(camera.position.x, 0, start + WINDOW_LENGTH / 2);
+    offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
     if (shownFirst.current === first) return;
     shownFirst.current = first;
     const items = gather(first, last);

@@ -10,6 +10,7 @@ import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed } from '../core/ride.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
+import { SLOPE_RADIANS, toWorld } from '../core/slope.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
 import { Course } from './Course.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
@@ -45,8 +46,10 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
     lean.current = easeLean(lean.current, target, delta);
     rider.current?.rotation.set(0, riderYaw(shown.heading), 0);
     const view = chaseCamera(shown.position, shown.heading);
-    camera.position.set(view.position.x, view.position.y, view.position.z);
-    camera.lookAt(view.target.x, view.target.y, view.target.z);
+    const eye = toWorld(view.position);
+    const aim = toWorld(view.target);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.lookAt(aim.x, aim.y, aim.z);
 
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
@@ -58,7 +61,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
   });
 
   return (
-    <>
+    <group rotation-x={SLOPE_RADIANS}>
       <group ref={rider}>
         <MeshyRider
           state={clips}
@@ -69,6 +72,6 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
         />
       </group>
       <Course />
-    </>
+    </group>
   );
 }
