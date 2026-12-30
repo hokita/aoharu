@@ -3,7 +3,7 @@ import pathlib
 
 import numpy as np
 
-from .uv import base_colour_image, uv_mask
+from .uv import base_colour_image, uv_islands, uv_mask
 
 PALETTE_FILE = pathlib.Path(__file__).resolve().parent.parent / 'palette.json'
 SOURCE_COLOURS = {
@@ -104,6 +104,15 @@ def nearest_region(colours, regions):
     return {name: (choice == index) & near for index, name in enumerate(names) if name in regions}
 
 
+def keep_tips_on_hair(part_masks, islands):
+    hair = part_masks['tips'] | part_masks.get('hair', np.zeros_like(part_masks['tips']))
+    for island in islands:
+        if (part_masks['jacket'] & island).sum() > (hair & island).sum():
+            moved = part_masks['tips'] & island
+            part_masks['jacket'] |= moved
+            part_masks['tips'] &= ~moved
+
+
 def region_masks(body, parts, srgb):
     shape = srgb.shape[:2]
     masks = {}
@@ -118,10 +127,15 @@ def region_masks(body, parts, srgb):
             picked = {regions[0]: np.ones(int(inside.sum()), bool)}
         else:
             picked = nearest_region(srgb[inside], regions)
+        part_masks = {}
         for region, chosen in picked.items():
-            name = RELABEL.get(part, {}).get(region, region)
             mask = np.zeros(shape, bool)
             mask[inside] = chosen
+            part_masks[region] = mask
+        if 'tips' in part_masks and 'jacket' in part_masks:
+            keep_tips_on_hair(part_masks, [uv_mask(body, island, shape) for island in uv_islands(body, faces)])
+        for region, mask in part_masks.items():
+            name = RELABEL.get(part, {}).get(region, region)
             masks[name] = masks.get(name, np.zeros(shape, bool)) | mask
     return {name: mask for name, mask in masks.items() if mask.any()}, covered
 

@@ -34,3 +34,28 @@ def uv_mask(body, faces, shape):
         for k in range(1, len(loops) - 1):
             triangle_mask(mask, np.array([loops[0], loops[k], loops[k + 1]]))
     return mask
+
+
+def uv_islands(body, faces):
+    uv = body.data.uv_layers.active.data
+    loops = body.data.loops
+    parent = list(range(len(faces)))
+
+    def root(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    owner = {}
+    for index, face in enumerate(faces):
+        for loop in face.loop_indices:
+            key = (loops[loop].vertex_index, round(uv[loop].uv.x, 6), round(uv[loop].uv.y, 6))
+            if key in owner:
+                parent[root(index)] = root(owner[key])
+            else:
+                owner[key] = index
+    islands = {}
+    for index, face in enumerate(faces):
+        islands.setdefault(root(index), []).append(face)
+    return list(islands.values())

@@ -63,6 +63,11 @@ def column(image, index):
     return pixels[:, cols[2:-2]].reshape(-1, 3)
 
 
+def chroma(srgb):
+    linear = srgb_to_linear(np.asarray(srgb, np.float32))
+    return linear / linear.sum()
+
+
 def strand_spread(srgb):
     luma = srgb_to_linear(srgb) @ LUMA
     return np.percentile(luma, 95) / np.percentile(luma, 5)
@@ -175,6 +180,25 @@ class ApplyPaletteTest(unittest.TestCase):
         spread = strand_spread(column(image, 3))
         apply_palette(body, load_palette())
         self.assertAlmostEqual(strand_spread(column(image, 3)), spread, delta=spread * 0.05)
+
+    def test_shaded_hood_inside_a_jacket_island_is_painted_as_jacket_not_tips(self):
+        band = self.painted_band(SOURCE_COLOURS['jacket'])
+        self.assertLess(np.abs(chroma(band) - chroma(hex_to_srgb(load_palette()['regions']['jacket']))).max(), 0.03)
+
+    def test_blue_tips_inside_a_hair_island_stay_tips(self):
+        band = self.painted_band(SOURCE_COLOURS['hair'])
+        self.assertLess(np.abs(chroma(band) - chroma(hex_to_srgb(load_palette()['regions']['tips']))).max(), 0.03)
+
+    def painted_band(self, island_colour):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        cols = np.array_split(np.arange(SIZE), len(QUADS))[3]
+        pixels[:, cols, :3] = hex_to_srgb(island_colour)
+        pixels[24:32, cols, :3] = hex_to_srgb(SOURCE_COLOURS['tips'])
+        image.pixels.foreach_set(pixels.ravel())
+        apply_palette(body, load_palette())
+        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        return np.median(after[26:30, cols[3:-3], :3].reshape(-1, 3), axis=0)
 
     def test_samples_point_inside_their_regions_in_top_down_texel_rows(self):
         body, image = rider_mesh()
