@@ -10,10 +10,12 @@ export const SUN_DIRECTION: Vec3 = {
   z: Math.cos(SUN_AZIMUTH) * Math.cos(SUN_ELEVATION),
 };
 
+export const SUN_INTENSITY = 3.4;
+
 export const SKY = {
-  zenith: '#1f55c0',
+  zenith: '#2c6ccc',
   horizon: shared.horizon,
   glow: shared.glow,
-  sunlight: '#ffe6c7',
+  sunlight: shared.sunlight,
   snowBounce: '#b7acd9',
 };

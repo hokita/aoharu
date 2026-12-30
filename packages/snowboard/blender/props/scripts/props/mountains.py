@@ -38,6 +38,7 @@ SNOW_SHADE = linear('c9d4e6')
 ROCK = linear('4d5d74')
 HAZE = linear(SKY['horizon'].lstrip('#'))
 GLOW = linear(SKY['glow'].lstrip('#'))
+SUNLIGHT = linear(SKY['sunlight'].lstrip('#'))
 VALLEY_HEIGHT = 0.45
 
 
@@ -52,6 +53,10 @@ def smooth(edge0, edge1, value):
 
 def sunlight(normal):
     return min(max((Vector(normal).dot(SUN) + SUN_WRAP) / (1 + SUN_WRAP), 0.0), 1.0)
+
+
+def face_light(normal):
+    return lerp(SHADE, SUNLIGHT, sunlight(normal))
 
 
 def sun_glow(to_sun):
@@ -115,7 +120,7 @@ def build_range(spec):
         snowy = smooth(SNOW_LINE - 0.05, SNOW_LINE + 0.05, height + jitter)
         gentle = smooth(STEEP, GENTLE, vert.normal.z)
         snow = lerp(SNOW_SHADE, SNOW, gentle)
-        light = lerp(SHADE, (1.0, 1.0, 1.0, 1.0), sunlight(vert.normal))
+        light = face_light(vert.normal)
         ground = tuple(c * l for c, l in zip(lerp(ROCK, snow, snowy * gentle), light))
         valley = 1 - smooth(0.0, VALLEY_HEIGHT, height)
         return lerp(ground, sky_haze(vert.co), spec['haze'] + (1 - spec['haze']) * valley)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { KICKER } from '../course.ts';
 import { directLight, SHADOW_HALF_SIZE, shadowAxes, shadowFrame } from '../shadow.ts';
-import { SUN_DIRECTION } from '../sky.ts';
+import { SUN_DIRECTION, SUN_INTENSITY } from '../sky.ts';
 
 describe('shadowFrame', () => {
   it('puts the light up the sun direction from the focus and aims it at the focus', () => {
@@ -51,8 +51,8 @@ describe('shadowAxes', () => {
 });
 
 describe('directLight', () => {
-  it('lights flat snow from the low sun ahead', () => {
-    expect(directLight({ x: 0, y: 1, z: 0 })).toBeGreaterThan(0.3);
+  it('lights flat snow from the low sun ahead at full strength', () => {
+    expect(SUN_INTENSITY * directLight({ x: 0, y: 1, z: 0 })).toBeGreaterThanOrEqual(1);
   });
 
   it('leaves a kicker ramp, which faces back up the hill, at most 85% as lit as the snow', () => {

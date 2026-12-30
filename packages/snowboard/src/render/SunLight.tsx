@@ -3,12 +3,11 @@ import { useEffect, useRef } from 'react';
 import { type DirectionalLight, Vector3 } from 'three';
 
 import { SHADOW_HALF_SIZE, SHADOW_ONLY_LAYER, shadowFrame } from '../core/shadow.ts';
-import { SKY } from '../core/sky.ts';
+import { SKY, SUN_INTENSITY } from '../core/sky.ts';
 
 const FOCUS_AHEAD = 5;
 const SHADOW_NEAR = 1;
 const SHADOW_FAR = 90;
-const SUN_INTENSITY = 2.6;
 
 type Props = { shadows: boolean; mapSize: number };
 

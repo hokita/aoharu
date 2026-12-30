@@ -413,6 +413,16 @@ class PropsTest(unittest.TestCase):
         self.assertGreater(SUN.z, 0)
         self.assertLess(SUN.y, 0)
 
+    def test_slopes_facing_the_sun_take_the_colour_of_the_game_sun(self):
+        import json
+        import pathlib
+        from props.mountains import SUN, face_light, linear
+        sky = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'scripts' / 'sky.json').read_text())
+        lit = face_light(tuple(SUN))
+        expected = linear(sky['sunlight'].lstrip('#'))
+        for k in range(3):
+            self.assertAlmostEqual(lit[k], expected[k], places=6)
+
     def uvs(self, name):
         mesh = self.prop(name).data
         return [loop.uv for loop in mesh.uv_layers.active.data]

@@ -1,16 +1,17 @@
 {
-  "sunElevationDegrees": 12,
+  "sunElevationDegrees": 6,
   "sunAzimuthDegrees": 20,
-  "horizon": "#c9daee",
-  "glow": "#ffd9a8",
+  "horizon": "#f1dfbc",
+  "glow": "#ffb347",
   "glowTerms": [
     {
-      "weight": 0.3,
-      "power": 14
+      "weight": 0.45,
+      "power": 8
     },
     {
       "weight": 0.9,
       "power": 120
     }
-  ]
+  ],
+  "sunlight": "#ffcf88"
 }

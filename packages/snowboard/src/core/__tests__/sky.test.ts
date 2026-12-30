@@ -11,10 +11,10 @@ describe('the sun', () => {
     expect(Math.hypot(x, y, z)).toBeCloseTo(1);
   });
 
-  it('hangs low, 10 to 15 degrees above the horizon', () => {
+  it('hangs as low as an evening sun, 5 to 8 degrees above the horizon', () => {
     const elevation = Math.asin(SUN_DIRECTION.y) * DEGREES;
-    expect(elevation).toBeGreaterThanOrEqual(10);
-    expect(elevation).toBeLessThanOrEqual(15);
+    expect(elevation).toBeGreaterThanOrEqual(5);
+    expect(elevation).toBeLessThanOrEqual(8);
   });
 
   it('stands down the hill and to the left of a rider facing the fall line', () => {
@@ -27,6 +27,10 @@ describe('the sun', () => {
     expect(Math.atan2(SUN_DIRECTION.x, SUN_DIRECTION.z) * DEGREES).toBeCloseTo(
       shared.sunAzimuthDegrees,
     );
+  });
+
+  it('lights the course in the colour the Blender mountain ranges are lit by', () => {
+    expect(SKY.sunlight).toBe(shared.sunlight);
   });
 
   it('fogs the course into the haze the Blender mountain ranges fade to', () => {

@@ -179,7 +179,7 @@ export function GamePage() {
         >
           <color attach="background" args={[SKY.horizon]} />
           {settings.fog && <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />}
-          <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
+          <hemisphereLight args={['#b8c9f2', SKY.snowBounce, 1.25]} />
           <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
           <TextureCap cap={settings.textureCap} />
           <Sky />
