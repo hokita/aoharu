@@ -20,6 +20,8 @@ export type Game = {
   jumped: boolean;
   respawn: Vec3 | null;
   score: Score;
+  respawns: number;
+  landingImpact: number;
 };
 
 export type Command = { velocity: Vec3; place: Vec3 | null; hold: boolean };
@@ -40,6 +42,8 @@ export function startGame(): Game {
     jumped: false,
     respawn: null,
     score: startScore(),
+    respawns: 0,
+    landingImpact: 0,
   };
 }
 
@@ -65,6 +69,7 @@ export function controlStep(
       game: {
         ...base,
         respawn: null,
+        respawns: game.respawns + 1,
         ride: { position: game.respawn, velocity, heading: 0, air: false },
       },
       command: { velocity, place: game.respawn, hold: false },
@@ -121,5 +126,6 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
       air: !observed.grounded,
     },
     respawn: getsUp ? respawnAt(observed.position) : game.respawn,
+    landingImpact: event === 'clean-landing' ? -before.impact : game.landingImpact,
   };
 }

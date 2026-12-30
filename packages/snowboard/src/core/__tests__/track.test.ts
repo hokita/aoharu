@@ -9,11 +9,12 @@ import {
   trackStrip,
 } from '../track.ts';
 
-const at = (z: number, grounded = true, edge = 0) => ({
+const at = (z: number, grounded = true, edge = 0, segment = 0) => ({
   position: { x: 0, y: 0, z },
   heading: 0,
   edge,
   grounded,
+  segment,
 });
 
 describe('recordTrack', () => {
@@ -60,5 +61,17 @@ describe('trackStrip', () => {
     const strip = trackStrip(track, 2);
     expect(strip.alphas[0]).toBeLessThan(strip.alphas[4] ?? 0);
     expect(strip.alphas[2]).toBe(0);
+  });
+
+  it('leaves no strip between where she fell and where she was put back', () => {
+    const track = createTrack();
+    recordTrack(track, at(0), 0);
+    recordTrack(track, at(1), 0.1);
+    recordTrack(track, at(30, true, 0, 1), 0.2);
+    recordTrack(track, at(31, true, 0, 1), 0.3);
+    const strip = trackStrip(track, 0.3);
+    expect(Array.from(strip.alphas.slice(2, 6))).toEqual([0, 0, 0, 0]);
+    expect(strip.alphas[0]).toBeGreaterThan(0);
+    expect(strip.alphas[6]).toBeGreaterThan(0);
   });
 });

@@ -14,6 +14,7 @@ import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
+import type { TrackInput } from '../core/track.ts';
 import { blendRide, riderYaw } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
@@ -72,12 +73,13 @@ export function GameScene({
       if (node instanceof Mesh) node.castShadow = true;
     });
   }, []);
-  const spray = useRef<SprayFeed>({
+  const spray = useRef<SprayFeed & TrackInput>({
     position: { x: 0, y: 0, z: 0 },
     heading: 0,
     speed: 0,
     edge: 0,
     grounded: false,
+    segment: 0,
     landing: null,
   });
 
@@ -117,8 +119,8 @@ export function GameScene({
     feed.speed = groundSpeed(shown.velocity);
     feed.edge = carve.current;
     feed.grounded = !shown.air;
-    if (run.phase === 'landed' && phase !== 'landed')
-      feed.landing = Math.abs(state.previous.ride.velocity.y);
+    feed.segment = state.current.respawns;
+    if (run.phase === 'landed' && phase !== 'landed') feed.landing = state.current.landingImpact;
     const clip = clipFor(run);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);

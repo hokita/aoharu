@@ -91,6 +91,19 @@ describe('controlStep and observeStep', () => {
     expect(game.run.phase).toBe('landed');
   });
 
+  it('keeps the impact speed of the latest landing through the steps after it', () => {
+    let game = play(play(play(started(), idle, 0.1), held('Space'), 0.3), idle, STEP * 2);
+    let falling = 0;
+    while (game.run.phase === 'air') {
+      falling = -game.ride.velocity.y;
+      game = step(game, idle).game;
+    }
+    expect(game.run.phase).toBe('landed');
+    expect(game.landingImpact).toBeGreaterThan(0);
+    expect(game.landingImpact).toBeCloseTo(falling, 5);
+    expect(play(game, idle, 0.2).landingImpact).toBe(game.landingImpact);
+  });
+
   it('falls on a hit, holds still, then puts the rider back on the piste facing downhill', () => {
     const wide = {
       ...started(),
@@ -112,6 +125,7 @@ describe('controlStep and observeStep', () => {
     expect(back.command.place?.x).toBeLessThan(PISTE_HALF_WIDTH);
     expect(back.command.place?.z).toBeCloseTo(50, 0);
     expect(back.game.ride.heading).toBe(0);
+    expect(back.game.respawns).toBe(crashed.respawns + 1);
     expect(controlStep(back.game, idle, false, STEP).command.place).toBeNull();
   });
 
