@@ -294,6 +294,7 @@ canvas {
 }
 
 .joystick {
+  position: relative;
   display: grid;
   place-items: center;
   width: 120px;
@@ -302,6 +303,31 @@ canvas {
   border: 2px solid rgb(255 255 255 / 0.8);
   border-radius: 50%;
   background: rgb(19 40 58 / 0.35);
+}
+
+.joystick[data-held] {
+  background: rgb(19 40 58 / 0.6);
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  translate: 0 -50%;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chevron.left {
+  left: 8px;
+}
+
+.chevron.right {
+  right: 8px;
 }
 
 .joystick span {
@@ -330,11 +356,38 @@ canvas {
   font-size: 14px;
 }
 
+.brake[data-held] {
+  background: rgb(19 40 58 / 0.85);
+}
+
 .jump {
+  position: relative;
   width: 96px;
   height: 96px;
   background: var(--accent);
   font-size: 18px;
+}
+
+.jump[data-held] {
+  background: color-mix(in srgb, var(--accent) 75%, #000);
+}
+
+.charge {
+  position: absolute;
+  inset: -10px;
+  rotate: -90deg;
+  pointer-events: none;
+}
+
+.jump:not([data-held]) .charge {
+  display: none;
+}
+
+.charge circle {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 6;
+  stroke-dasharray: calc(var(--charge, 0) * 100) 100;
 }
 
 @media (pointer: fine) {

@@ -7,6 +7,7 @@ import { groundHeight } from '../core/course.ts';
 import { startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { hudText } from '../core/hud.ts';
+import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
@@ -28,6 +29,7 @@ type Props = {
   phase: Phase;
   onPhase: (phase: Phase) => void;
   hud: RefObject<HTMLParagraphElement | null>;
+  charge: RefObject<HTMLElement | null>;
   step: Stepper | null;
   blobShadow: boolean;
   glints: boolean;
@@ -40,6 +42,7 @@ export function GameScene({
   phase,
   onPhase,
   hud,
+  charge,
   step,
   blobShadow,
   glints,
@@ -87,6 +90,7 @@ export function GameScene({
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
     if (hud.current) hud.current.textContent = hudText(run.time, groundSpeed(ride.velocity));
+    charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
   });
 
   return (

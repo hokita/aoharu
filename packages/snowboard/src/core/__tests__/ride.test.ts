@@ -5,9 +5,9 @@ import { type Intent, stickEdge } from '../input.ts';
 import {
   contactEvent,
   groundSpeed,
+  OLLIE_HEIGHT,
   PUSH_OFF_SPEED,
   SLOPE_GRAVITY,
-  OLLIE_HEIGHT,
   steer,
   TOP_SPEED,
   TURN_RATE,

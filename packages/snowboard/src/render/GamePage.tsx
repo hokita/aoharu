@@ -60,6 +60,7 @@ function QualityWatch({
 
 export function GamePage() {
   const hud = useRef<HTMLParagraphElement>(null);
+  const charge = useRef<HTMLButtonElement>(null);
   const input = useInputFrame();
   const [replay] = useState(() => replaySeconds(window.location.search));
   const [replayDriven] = useState(replayInput);
@@ -77,6 +78,7 @@ export function GamePage() {
     phase,
     onPhase: setPhase,
     hud,
+    charge,
     blobShadow: !settings.shadows,
     glints: settings.glints,
   };
@@ -119,7 +121,7 @@ export function GamePage() {
         </Canvas>
         <p className="hud" ref={hud} aria-live="off" />
         {replay === null && <Stats sample={sample} tier={tier} corner="right" />}
-        <TouchControls input={input} />
+        <TouchControls input={input} charge={charge} />
         {phase === 'ready' && <ReadyHint />}
         <Loading />
       </div>
