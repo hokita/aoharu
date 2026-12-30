@@ -9,6 +9,7 @@ import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, headTurn, levelFeet, placeLevelled } from '../core/riderPose.ts';
 import { blendCarve, switchClip } from './clipActions.ts';
 import { headTurner } from './headTurner.ts';
+import { applyRiderRim } from './riderRimMaterial.ts';
 
 const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
 const BOARD_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/board.glb', __MODEL_VERSIONS__);
@@ -44,6 +45,7 @@ export function MeshyRider({ state, onFinished, lean, carve, jumpScale }: Props)
   const [turnHead] = useState(headTurner);
 
   useEffect(() => {
+    applyRiderRim(rider.scene);
     bones.current = {
       back: findBone(rider.scene, 'RightFoot'),
       front: findBone(rider.scene, 'LeftFoot'),
