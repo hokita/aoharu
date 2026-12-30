@@ -7,18 +7,34 @@ import { groundStrip, layStrip, type Strip } from '../groundStrip.ts';
 
 const HALF = 12;
 const piste: Strip = {
-  edges: ({ centre }) => ({ left: centre - HALF, right: centre + HALF }),
+  spans: 1,
+  span: ({ centre }, _, out) => {
+    out.left = centre - HALF;
+    out.right = centre + HALF;
+  },
   uOrigin: ({ centre }) => centre - HALF,
   lift: 0.005,
   uvSize: { across: HALF * 2, along: 280 },
+};
+const OUTER = 130;
+const HOLE = 11;
+const holed: Strip = {
+  spans: 2,
+  span: ({ centre }, index, out) => {
+    out.left = index === 0 ? -OUTER : centre + HOLE;
+    out.right = index === 0 ? centre - HOLE : OUTER;
+  },
+  uOrigin: () => 0,
+  lift: 0,
+  uvSize: { across: OUTER * 2, along: OUTER * 2 },
 };
 
 const everyMetre = (start: number) => Array.from({ length: 281 }, (_, i) => start + i);
 const spread = [120, 121, 122, 126, 134, 150, 182, 246, 310, 400];
 
-function laid(rows: number[]) {
-  const geometry = groundStrip(280);
-  layStrip(geometry, piste, rows.map(groundRow));
+function laid(rows: number[], strip = piste) {
+  const geometry = groundStrip(280, strip);
+  layStrip(geometry, strip, rows.map(groundRow));
   return geometry;
 }
 
@@ -82,5 +98,21 @@ describe('a ground strip', () => {
         expect(normals.getX(i)).toBe(0);
       }
     });
+  });
+
+  it('leaves a hole between its spans, so nothing is drawn under the piste twice', () => {
+    const geometry = laid(spread, holed);
+    expect(geometry.drawRange.count).toBe((spread.length - 1) * 2 * 6);
+    const position = geometry.getAttribute('position');
+    const index = geometry.getIndex();
+    for (let t = 0; t < geometry.drawRange.count; t += 3) {
+      const corners = [0, 1, 2].map((k) => index?.getX(t + k) ?? 0);
+      const offsets = corners.map((v) => position.getX(v) - centreX(position.getZ(v)));
+      const onLeft = offsets.every((x) => x <= -HOLE + 1e-4);
+      const onRight = offsets.every((x) => x >= HOLE - 1e-4);
+      expect(onLeft || onRight).toBe(true);
+    }
+    expect(position.getX(0)).toBe(-OUTER);
+    expect(position.getX(3)).toBe(OUTER);
   });
 });

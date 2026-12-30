@@ -57,17 +57,30 @@ const PISTE_WIDTH = PISTE_HALF_WIDTH * 2;
 const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
 const GROUND_ROWS = WINDOW_LENGTH;
 const PISTE_LIFT = 0.005;
+const UNDER_PISTE_OVERLAP = 0.5;
+const HOLE_HALF_WIDTH = PISTE_HALF_WIDTH - UNDER_PISTE_OVERLAP;
 
 const PISTE_STRIP: Strip = {
-  edges: ({ centre }) => ({ left: centre - PISTE_HALF_WIDTH, right: centre + PISTE_HALF_WIDTH }),
+  spans: 1,
+  span: ({ centre }, _, out) => {
+    out.left = centre - PISTE_HALF_WIDTH;
+    out.right = centre + PISTE_HALF_WIDTH;
+  },
   uOrigin: ({ centre }) => centre - PISTE_HALF_WIDTH,
   lift: PISTE_LIFT,
   uvSize: { across: PISTE_WIDTH, along: WINDOW_LENGTH },
 };
 
 function offPisteStrip(middle: number): Strip {
+  const outerLeft = middle - OFF_PISTE_SIZE / 2;
+  const outerRight = middle + OFF_PISTE_SIZE / 2;
+  const within = (x: number) => Math.min(outerRight, Math.max(outerLeft, x));
   return {
-    edges: () => ({ left: middle - OFF_PISTE_SIZE / 2, right: middle + OFF_PISTE_SIZE / 2 }),
+    spans: 2,
+    span: ({ centre }, index, out) => {
+      out.left = index === 0 ? outerLeft : within(centre + HOLE_HALF_WIDTH);
+      out.right = index === 0 ? within(centre - HOLE_HALF_WIDTH) : outerRight;
+    },
     uOrigin: () => 0,
     lift: 0,
     uvSize: { across: OFF_PISTE_SIZE, along: OFF_PISTE_SIZE },
@@ -144,8 +157,8 @@ export function Course({ glints, rider }: CourseProps) {
     kickers: [],
   });
   const [ground] = useState(() => ({
-    piste: groundStrip(GROUND_ROWS),
-    offPiste: groundStrip(GROUND_ROWS),
+    piste: groundStrip(GROUND_ROWS, PISTE_STRIP),
+    offPiste: groundStrip(GROUND_ROWS, offPisteStrip(0)),
   }));
   const planner = useRef<{ first: number; plan: RowPlanner } | null>(null);
   const laidPiste = useRef<string | null>(null);
