@@ -24,6 +24,7 @@ export type Step =
   | { kind: 'v2-head' }
   | { kind: 'v2-rig-check' }
   | { kind: 'v2-rig' }
+  | { kind: 'v2-remesh' }
   | { kind: 'v2-animate'; clip: Clip };
 
 const PRICES: Record<Step['kind'], number> = {
@@ -39,6 +40,7 @@ const PRICES: Record<Step['kind'], number> = {
   'v2-head': 30,
   'v2-rig-check': 1,
   'v2-rig': 5,
+  'v2-remesh': 5,
   'v2-animate': 3,
 };
 

@@ -2,6 +2,7 @@ import { MOTIONS } from './motions.ts';
 import type { Step } from './plan.ts';
 
 const RIDER_HEIGHT_METERS = 1.66;
+const RIG_READY_TRIANGLES = 50000;
 
 const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
 const BOARD_CROPS = ['deck', 'base'] as const;
@@ -141,8 +142,20 @@ export function stepRequest(step: Step): StepRequest {
       return rawGeneration(V2_FACE_CROPS, 'raw/v2/head.glb', {});
     case 'v2-rig-check':
       return rigCheckRequest('v2-character');
+    case 'v2-remesh':
+      return {
+        endpoint: '/remesh',
+        crops: [],
+        body: ({ taskId }) => ({
+          input_task_id: taskId('v2-character'),
+          target_polycount: RIG_READY_TRIANGLES,
+          topology: 'triangle',
+          target_formats: ['glb'],
+        }),
+        downloads: [{ source: 'model_urls.glb', file: 'raw/v2/character.remeshed.glb' }],
+      };
     case 'v2-rig':
-      return rigRequest('v2-character', 'raw/v2/character.rigged.glb');
+      return rigRequest('v2-remesh', 'raw/v2/character.rigged.glb');
     case 'v2-animate':
       return animateRequest('v2-rig', step.clip, `raw/v2/clips/${step.clip}.glb`);
   }

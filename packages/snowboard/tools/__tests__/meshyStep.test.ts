@@ -279,16 +279,36 @@ describe('runStep', () => {
     expect(written.has('raw/v2/head.glb')).toBe(true);
   });
 
+  it('remeshes the remade character under the rigging limit, keeping its texture', async () => {
+    const { meshy, created } = fakeMeshy(
+      { model_urls: { glb: 'https://assets.meshy.ai/m.glb' } },
+      5,
+    );
+    const { files, written } = memoryFiles();
+    const manifest = withCalls(done('v2-character', 'c2'));
+    await runStep({ kind: 'v2-remesh' }, { meshy, files, manifest, now, log, save });
+    expect(created[0]).toEqual({
+      path: '/remesh',
+      body: {
+        input_task_id: 'c2',
+        target_polycount: 50000,
+        topology: 'triangle',
+        target_formats: ['glb'],
+      },
+    });
+    expect(written.has('raw/v2/character.remeshed.glb')).toBe(true);
+  });
+
   it('rigs the remade character on the same mixamo skeleton', async () => {
     const { meshy, created } = fakeMeshy(
       { rigged_character_glb_url: 'https://assets.meshy.ai/r.glb' },
       5,
     );
     const { files, written } = memoryFiles();
-    const manifest = withCalls(done('character', 'c1'), done('v2-character', 'c2'));
+    const manifest = withCalls(done('character', 'c1'), done('v2-remesh', 'm2'));
     await runStep({ kind: 'v2-rig' }, { meshy, files, manifest, now, log, save });
     expect(created[0]?.body).toEqual({
-      input_task_id: 'c2',
+      input_task_id: 'm2',
       height_meters: 1.66,
       skeleton_template: 'mixamo',
       include_fingers: false,
