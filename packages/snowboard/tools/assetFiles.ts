@@ -13,6 +13,9 @@ export const BLENDER_DIR = join(PACKAGE_DIR, 'blender');
 export const RIDER_GLB = join(PACKAGE_DIR, 'public/models/meshy/rider.glb');
 export const BOARD_GLB = join(PACKAGE_DIR, 'public/models/meshy/board.glb');
 export const LOCK_FILE = join(BLENDER_DIR, 'assets.lock.json');
+export const PROPS_GLB = join(PACKAGE_DIR, 'public/models/props.glb');
+export const PROPS_LOCK_FILE = join(BLENDER_DIR, 'props.lock.json');
+const PROPS_SCRIPTS = join(BLENDER_DIR, 'props/scripts');
 export const MESHY_DIR = join(BLENDER_DIR, 'meshy');
 export const MESHY_MANIFEST = join(MESHY_DIR, 'manifest.json');
 export const PALETTE_FILE = join(BLENDER_DIR, 'scripts', 'palette.json');
@@ -26,12 +29,20 @@ function walk(dir: string): string[] {
   });
 }
 
-export function blenderSources(): SourceFile[] {
-  const files = [join(BLENDER_DIR, 'VERSION'), ...walk(join(BLENDER_DIR, 'scripts'))];
+function sources(scriptsDir: string): SourceFile[] {
+  const files = [join(BLENDER_DIR, 'VERSION'), ...walk(scriptsDir)];
   return files.map((path) => ({
     path: relative(BLENDER_DIR, path),
     content: readFileSync(path),
   }));
+}
+
+export function blenderSources(): SourceFile[] {
+  return sources(join(BLENDER_DIR, 'scripts'));
+}
+
+export function propSources(): SourceFile[] {
+  return sources(PROPS_SCRIPTS);
 }
 
 export async function gltfIO(): Promise<NodeIO> {

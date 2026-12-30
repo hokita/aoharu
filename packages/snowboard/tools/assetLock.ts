@@ -15,12 +15,19 @@ export function treeHash(files: SourceFile[]): string {
   return hash.digest('hex');
 }
 
-export function lockProblems(lock: AssetLock, actual: { scripts: string; glb: Buffer }): string[] {
+export type LockSource = { scriptsDir: string; buildCommand: string };
+
+export function lockProblems(
+  lock: AssetLock,
+  actual: { scripts: string; glb: Buffer },
+  source: LockSource,
+): string[] {
+  const rebuild = `run pnpm ${source.buildCommand}`;
   if (lock.scripts !== actual.scripts) {
-    return ['blender/scripts changed since the GLB was built: run pnpm meshy:build'];
+    return [`${source.scriptsDir} changed since the GLB was built: ${rebuild}`];
   }
   if (lock.glb !== sha256(actual.glb)) {
-    return ['the GLB is not the one meshy:build wrote: run pnpm meshy:build'];
+    return [`the GLB is not the one ${source.buildCommand} wrote: ${rebuild}`];
   }
   return [];
 }

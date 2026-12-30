@@ -1,93 +1,118 @@
+import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { DoubleSide, type InstancedMesh, type Mesh, Object3D } from 'three';
+import { type InstancedMesh, type Mesh, Object3D } from 'three';
 
 import {
+  KICKER,
+  NET_SECTION_LENGTH,
+  netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
   SEGMENT_LENGTH,
   type SegmentItems,
   segmentItems,
   segmentWindow,
+  spruceDetail,
 } from '../core/course.ts';
+import { modelUrl } from '../core/modelUrl.ts';
 import { toSlope } from '../core/slope.ts';
-import { kickerGeometry } from '../shapes/kicker.ts';
-import {
-  COLORS,
-  netGeometry,
-  netTexture,
-  pineNeedles,
-  pineSnow,
-  poleGeometry,
-  trunkGeometry,
-} from './courseMeshes.ts';
+import { type PropPart, propParts } from './propParts.ts';
 import { corduroyMaps, glintRoughness } from './snowTextures.ts';
 
+const PROPS_URL = modelUrl(import.meta.env.BASE_URL, 'models/props.glb', __MODEL_VERSIONS__);
 const WINDOW = segmentWindow(0);
 const WINDOW_SEGMENTS = WINDOW.last - WINDOW.first + 1;
 const WINDOW_LENGTH = WINDOW_SEGMENTS * SEGMENT_LENGTH;
 const MAX_PINES = WINDOW_SEGMENTS * segmentItems(0).pines.length;
 const MAX_POLES = WINDOW_SEGMENTS * (SEGMENT_LENGTH / POLE_SPACING);
+const MAX_NET_SECTIONS = WINDOW_SEGMENTS * (SEGMENT_LENGTH / NET_SECTION_LENGTH);
 const OFF_PISTE_SIZE = 260;
+const OFF_PISTE_COLOR = '#eef3f8';
+const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
 
-type Layer = 'pines' | 'poles' | 'nets' | 'kickers';
-type Instances = Record<Layer | 'snow' | 'trunks', InstancedMesh | null>;
+type Layer = 'spruces' | 'farSpruces' | 'poles' | 'nets' | 'kickers';
+type Size = [number, number, number];
+type Spot = { x: number; z: number; scale?: number; yaw?: number };
 
 const placer = new Object3D();
 
-function place(
-  mesh: InstancedMesh | null,
-  spots: { x: number; z: number; scale?: number; yaw?: number }[],
-) {
-  if (!mesh) return;
-  spots.forEach((spot, i) => {
-    placer.position.set(spot.x, 0, spot.z);
-    placer.rotation.set(0, spot.yaw ?? 0, 0);
-    placer.scale.setScalar(spot.scale ?? 1);
-    placer.updateMatrix();
-    mesh.setMatrixAt(i, placer.matrix);
-  });
-  mesh.count = spots.length;
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
+function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Size = [1, 1, 1]) {
+  for (const mesh of meshes) {
+    if (!mesh) continue;
+    spots.forEach((spot, i) => {
+      const scale = spot.scale ?? 1;
+      placer.position.set(spot.x, 0, spot.z);
+      placer.rotation.set(0, spot.yaw ?? 0, 0);
+      placer.scale.set(size[0] * scale, size[1] * scale, size[2] * scale);
+      placer.updateMatrix();
+      mesh.setMatrixAt(i, placer.matrix);
+    });
+    mesh.count = spots.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }
 }
 
-function gather(first: number, last: number): SegmentItems {
-  const all: SegmentItems = { pines: [], poles: [], nets: [], kickers: [] };
+type Gathered = SegmentItems & { farPines: SegmentItems['pines'] };
+
+function gather(first: number, last: number, eyeSegment: number): Gathered {
+  const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [] };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
-    all.pines.push(...items.pines);
+    const pines = spruceDetail(i, eyeSegment) === 'near' ? all.pines : all.farPines;
+    pines.push(...items.pines);
     all.poles.push(...items.poles);
-    all.nets.push(...items.nets);
+    all.nets.push(...items.nets.flatMap(netSections));
     all.kickers.push(...items.kickers);
   }
   return all;
 }
 
+type LayerProps = {
+  parts: PropPart[];
+  count: number;
+  bind: (index: number) => (mesh: InstancedMesh | null) => void;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+};
+
+function PropLayer({ parts, count, bind, castShadow = true, receiveShadow = false }: LayerProps) {
+  return parts.map((part, index) => (
+    <instancedMesh
+      key={part.geometry.uuid}
+      ref={bind(index)}
+      args={[part.geometry, part.material, count]}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  ));
+}
+
 export function Course({ glints }: { glints: boolean }) {
-  const meshes = useRef<Instances>({
-    pines: null,
-    snow: null,
-    trunks: null,
-    poles: null,
-    nets: null,
-    kickers: null,
+  const meshes = useRef<Record<Layer, (InstancedMesh | null)[]>>({
+    spruces: [],
+    farSpruces: [],
+    poles: [],
+    nets: [],
+    kickers: [],
   });
   const piste = useRef<Mesh>(null);
   const offPiste = useRef<Mesh>(null);
   const shownFirst = useRef<number | null>(null);
-  const shapes = useMemo(
+  const { scene } = useGLTF(PROPS_URL);
+  const props = useMemo(
     () => ({
-      needles: pineNeedles(),
-      snow: pineSnow(),
-      kicker: kickerGeometry(),
-      trunk: trunkGeometry(),
-      pole: poleGeometry(),
-      netPanel: netGeometry(),
-      corduroy: corduroyMaps(),
-      glint: glintRoughness(WINDOW_LENGTH),
-      net: netTexture(),
+      spruce: propParts(scene, 'spruce'),
+      farSpruce: propParts(scene, 'spruce_far'),
+      pole: propParts(scene, 'pole'),
+      net: propParts(scene, 'net'),
+      kicker: propParts(scene, 'kicker'),
     }),
+    [scene],
+  );
+  const snow = useMemo(
+    () => ({ corduroy: corduroyMaps(), glint: glintRoughness(WINDOW_LENGTH) }),
     [],
   );
 
@@ -99,62 +124,55 @@ export function Course({ glints }: { glints: boolean }) {
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
     if (shownFirst.current === first) return;
     shownFirst.current = first;
-    const items = gather(first, last);
+    const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
     const m = meshes.current;
-    place(m.pines, items.pines);
-    place(m.snow, items.pines);
-    place(m.trunks, items.pines);
+    place(m.spruces, items.pines);
+    place(m.farSpruces, items.farPines);
     place(m.poles, items.poles);
     place(m.nets, items.nets);
-    place(m.kickers, items.kickers);
+    place(m.kickers, items.kickers, KICKER_SIZE);
   });
 
-  const bind = (layer: keyof Instances) => (mesh: InstancedMesh | null) => {
-    meshes.current[layer] = mesh;
+  const bind = (layer: Layer) => (index: number) => (mesh: InstancedMesh | null) => {
+    meshes.current[layer][index] = mesh;
   };
 
   return (
     <>
       <mesh ref={offPiste} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[OFF_PISTE_SIZE, OFF_PISTE_SIZE]} />
-        <meshLambertMaterial color={COLORS.offPiste} />
+        <meshLambertMaterial color={OFF_PISTE_COLOR} />
       </mesh>
       <mesh ref={piste} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[PISTE_HALF_WIDTH * 2, WINDOW_LENGTH]} />
         {glints ? (
           <meshStandardMaterial
-            map={shapes.corduroy.map}
-            normalMap={shapes.corduroy.normalMap}
-            roughnessMap={shapes.glint}
+            map={snow.corduroy.map}
+            normalMap={snow.corduroy.normalMap}
+            roughnessMap={snow.glint}
             metalness={0}
           />
         ) : (
-          <meshLambertMaterial map={shapes.corduroy.map} normalMap={shapes.corduroy.normalMap} />
+          <meshLambertMaterial map={snow.corduroy.map} normalMap={snow.corduroy.normalMap} />
         )}
       </mesh>
-      <instancedMesh ref={bind('trunks')} args={[shapes.trunk, undefined, MAX_PINES]} castShadow>
-        <meshLambertMaterial color={COLORS.trunk} />
-      </instancedMesh>
-      <instancedMesh ref={bind('pines')} args={[shapes.needles, undefined, MAX_PINES]} castShadow>
-        <meshLambertMaterial color={COLORS.needles} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={bind('snow')} args={[shapes.snow, undefined, MAX_PINES]}>
-        <meshLambertMaterial color={COLORS.snowCap} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={bind('poles')} args={[shapes.pole, undefined, MAX_POLES]} castShadow>
-        <meshLambertMaterial color={COLORS.marker} />
-      </instancedMesh>
-      <instancedMesh ref={bind('nets')} args={[shapes.netPanel, undefined, WINDOW_SEGMENTS]}>
-        <meshBasicMaterial map={shapes.net} transparent alphaTest={0.3} side={DoubleSide} />
-      </instancedMesh>
-      <instancedMesh
-        ref={bind('kickers')}
-        args={[shapes.kicker, undefined, WINDOW_SEGMENTS]}
-        castShadow
+      <PropLayer parts={props.spruce} count={MAX_PINES} bind={bind('spruces')} />
+      <PropLayer
+        parts={props.farSpruce}
+        count={MAX_PINES}
+        bind={bind('farSpruces')}
+        castShadow={false}
+      />
+      <PropLayer parts={props.pole} count={MAX_POLES} bind={bind('poles')} />
+      <PropLayer parts={props.net} count={MAX_NET_SECTIONS} bind={bind('nets')} />
+      <PropLayer
+        parts={props.kicker}
+        count={WINDOW_SEGMENTS}
+        bind={bind('kickers')}
         receiveShadow
-      >
-        <meshLambertMaterial color={COLORS.kicker} flatShading />
-      </instancedMesh>
+      />
     </>
   );
 }
+
+useGLTF.preload(PROPS_URL);

@@ -36,6 +36,15 @@ export const BOARD_BUDGET: Budget = {
   requiredAnimations: [],
 };
 
+export const PROPS_BUDGET: Budget = {
+  maxBytes: 120_000,
+  maxTriangles: 2400,
+  maxMaterials: 4,
+  maxJoints: 0,
+  maxTextureSide: 256,
+  requiredAnimations: [],
+};
+
 export function budgetProblems(stats: AssetStats, budget: Budget): string[] {
   const problems: string[] = [];
   if (stats.bytes > budget.maxBytes) {

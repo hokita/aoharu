@@ -18,20 +18,21 @@ describe('treeHash', () => {
 describe('lockProblems', () => {
   const glb = Buffer.from('glb bytes');
   const lock = { scripts: 'abc', glb: sha256(glb) };
+  const props = { scriptsDir: 'blender/props/scripts', buildCommand: 'props:build' };
 
   it('accepts a GLB built from the locked scripts', () => {
-    expect(lockProblems(lock, { scripts: 'abc', glb })).toEqual([]);
+    expect(lockProblems(lock, { scripts: 'abc', glb }, props)).toEqual([]);
   });
 
   it('asks for a rebuild when the scripts changed', () => {
-    expect(lockProblems(lock, { scripts: 'def', glb })).toEqual([
-      'blender/scripts changed since the GLB was built: run pnpm meshy:build',
+    expect(lockProblems(lock, { scripts: 'def', glb }, props)).toEqual([
+      'blender/props/scripts changed since the GLB was built: run pnpm props:build',
     ]);
   });
 
   it('refuses a GLB that is not the one the lock records', () => {
-    expect(lockProblems(lock, { scripts: 'abc', glb: Buffer.from('edited') })).toEqual([
-      'the GLB is not the one meshy:build wrote: run pnpm meshy:build',
+    expect(lockProblems(lock, { scripts: 'abc', glb: Buffer.from('edited') }, props)).toEqual([
+      'the GLB is not the one props:build wrote: run pnpm props:build',
     ]);
   });
 });

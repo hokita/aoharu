@@ -4,11 +4,14 @@ import {
   FOG_FAR,
   groundHeight,
   KICKER,
+  NET_SECTION_LENGTH,
+  netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
   SEGMENT_LENGTH,
   segmentItems,
   segmentWindow,
+  spruceDetail,
 } from '../course.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
@@ -74,5 +77,26 @@ describe('groundHeight', () => {
   it('follows the kicker ramp up to its lip', () => {
     expect(groundHeight(kicker.x, kicker.z + KICKER.length / 2)).toBeCloseTo(KICKER.height / 4);
     expect(groundHeight(kicker.x, kicker.z + KICKER.length - 1e-6)).toBeCloseTo(KICKER.height);
+  });
+});
+
+describe('netSections', () => {
+  it('lines a segment with net sections end to end', () => {
+    const net = segmentItems(3).nets[0] ?? { x: 0, z: 0 };
+    const sections = netSections(net);
+    expect(sections).toHaveLength(SEGMENT_LENGTH / NET_SECTION_LENGTH);
+    expect(sections.every((s) => s.x === net.x)).toBe(true);
+    expect(sections[0]?.z).toBeCloseTo(net.z - SEGMENT_LENGTH / 2 + NET_SECTION_LENGTH / 2);
+    expect(sections.at(-1)?.z).toBeCloseTo(net.z + SEGMENT_LENGTH / 2 - NET_SECTION_LENGTH / 2);
+  });
+});
+
+describe('spruceDetail', () => {
+  it('draws full spruces in the camera segment and the next one, and light ones elsewhere', () => {
+    expect(spruceDetail(5, 5)).toBe('near');
+    expect(spruceDetail(6, 5)).toBe('near');
+    expect(spruceDetail(4, 5)).toBe('far');
+    expect(spruceDetail(7, 5)).toBe('far');
+    expect(spruceDetail(2, 5)).toBe('far');
   });
 });

@@ -84,3 +84,18 @@ export function groundHeight(x: number, z: number): number {
   }
   return 0;
 }
+
+export const NET_SECTION_LENGTH = 4;
+
+export function netSections(net: Spot): Spot[] {
+  const count = SEGMENT_LENGTH / NET_SECTION_LENGTH;
+  const first = net.z - SEGMENT_LENGTH / 2 + NET_SECTION_LENGTH / 2;
+  return Array.from({ length: count }, (_, i) => ({ x: net.x, z: first + i * NET_SECTION_LENGTH }));
+}
+
+const NEAR_SEGMENTS_AHEAD = 1;
+
+export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far' {
+  const ahead = segment - eyeSegment;
+  return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
+}

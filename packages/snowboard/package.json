@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "assets:check": "node tools/checkAssets.ts",
     "assets:test": "bash tools/testBlender.sh",
+    "props:build": "bash tools/buildProps.sh",
+    "props:test": "bash tools/testBlenderProps.sh",
     "meshy:prep": "bash tools/prepMeshy.sh",
     "meshy:step": "node tools/meshyStep.ts",
     "meshy:build": "bash tools/buildMeshy.sh",

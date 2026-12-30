@@ -11,7 +11,9 @@ Run from this folder.
 | Command | Does | Needs |
 |---|---|---|
 | `pnpm dev` | Dev server; open `/snowboard/?debug=viewer` | Node |
-| `pnpm assets:check` | Checks the committed rider GLB against `blender/assets.lock.json`, and the rider and board against their budgets. CI runs this | Node |
+| `pnpm assets:check` | Checks the committed rider GLB against `blender/assets.lock.json`, `props.glb` against `blender/props.lock.json`, and the rider, board and props against their budgets. CI runs this | Node |
+| `pnpm props:build` | Builds the course props (spruce and its light version, kicker, net section, marker pole) in Blender, renders a preview, optimises `public/models/props.glb`, rewrites `blender/props.lock.json`, checks budgets. Two builds are byte-identical | Blender 5.3.1 |
+| `pnpm props:test` | Blender-side tests for the props in `blender/props/tests/` (not in CI) | Blender 5.3.1 |
 
 ## Where things are
 
@@ -23,6 +25,8 @@ Run from this folder.
 | `blender/VERSION` | The pinned Blender version. Every script exits if a different one runs it |
 | `blender/scripts/common/` | Scene reset, GLB export, the Blender version pin and studio render setup, shared by the scripts below |
 | `blender/assets.lock.json` | SHA-256 of `blender/scripts/` and of the rider GLB they produced |
+| `blender/props/scripts/` | The course props' source: `build_props.py`, `render_props.py` and one module per prop. The kicker is a unit box the game scales to `KICKER` |
+| `blender/props.lock.json` | SHA-256 of `blender/props/scripts/` and of `public/models/props.glb` |
 | `blender/out/` | Build output, not tracked: `meshy/rider.blend` to inspect by hand and the raw GLBs |
 | `blender/reference/design-sheet.png` | The design sheet the rider is made from |
 | `blender/meshy/crops/` | The five sheet crops sent to Meshy |
@@ -69,4 +73,4 @@ The key is read only from the environment, sent only to api.meshy.ai, and never 
 
 ## Third-party assets
 
-None. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.
+None. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The course props and their netting texture come from the scripts in `blender/props/scripts/`. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.

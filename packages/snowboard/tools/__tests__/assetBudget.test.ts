@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AssetStats, BOARD_BUDGET, budgetProblems, RIDER_BUDGET } from '../assetBudget.ts';
+import {
+  type AssetStats,
+  BOARD_BUDGET,
+  budgetProblems,
+  PROPS_BUDGET,
+  RIDER_BUDGET,
+} from '../assetBudget.ts';
 
 const CLIPS = ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'];
 
@@ -50,5 +56,12 @@ describe('BOARD_BUDGET', () => {
       maxJoints: 0,
       requiredAnimations: [],
     });
+  });
+});
+
+describe('PROPS_BUDGET', () => {
+  it('keeps the course props small, static and on a few materials', () => {
+    expect(PROPS_BUDGET).toMatchObject({ maxJoints: 0, maxMaterials: 4, requiredAnimations: [] });
+    expect(PROPS_BUDGET.maxTriangles).toBeLessThanOrEqual(2400);
   });
 });

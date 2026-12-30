@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { Document } from '@gltf-transform/core';
-import { BOARD_BUDGET, type Budget, budgetProblems, RIDER_BUDGET } from './assetBudget.ts';
+import {
+  BOARD_BUDGET,
+  type Budget,
+  budgetProblems,
+  PROPS_BUDGET,
+  RIDER_BUDGET,
+} from './assetBudget.ts';
 import {
   BOARD_GLB,
   blenderSources,
@@ -8,6 +14,9 @@ import {
   LOCK_FILE,
   PALETTE_FILE,
   PALETTE_SAMPLES_FILE,
+  PROPS_GLB,
+  PROPS_LOCK_FILE,
+  propSources,
   RIDER_GLB,
 } from './assetFiles.ts';
 import { type AssetLock, lockProblems, treeHash } from './assetLock.ts';
@@ -27,7 +36,7 @@ function parseLock(text: string): AssetLock {
   ) {
     return { scripts: value.scripts, glb: value.glb };
   }
-  throw new Error(`${LOCK_FILE} needs string fields "scripts" and "glb"`);
+  throw new Error('an asset lock needs string fields "scripts" and "glb"');
 }
 
 const io = await gltfIO();
@@ -59,13 +68,20 @@ async function check(
   return problems.length === 0;
 }
 
-const lock = lockProblems(parseLock(readFileSync(LOCK_FILE, 'utf8')), {
-  scripts: treeHash(blenderSources()),
-  glb: readFileSync(RIDER_GLB),
-});
+const lock = lockProblems(
+  parseLock(readFileSync(LOCK_FILE, 'utf8')),
+  { scripts: treeHash(blenderSources()), glb: readFileSync(RIDER_GLB) },
+  { scriptsDir: 'blender/scripts', buildCommand: 'meshy:build' },
+);
+const propsLock = lockProblems(
+  parseLock(readFileSync(PROPS_LOCK_FILE, 'utf8')),
+  { scripts: treeHash(propSources()), glb: readFileSync(PROPS_GLB) },
+  { scriptsDir: 'blender/props/scripts', buildCommand: 'props:build' },
+);
 const rider = await check(RIDER_GLB, RIDER_BUDGET, async (document) => [
   ...lock,
   ...(await paletteCheck(document)),
 ]);
 const board = await check(BOARD_GLB, BOARD_BUDGET);
-if (!rider || !board) process.exit(1);
+const props = await check(PROPS_GLB, PROPS_BUDGET, async () => propsLock);
+if (!rider || !board || !props) process.exit(1);
