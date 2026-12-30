@@ -21,16 +21,16 @@ export const MESHY_MANIFEST = join(MESHY_DIR, 'manifest.json');
 export const PALETTE_FILE = join(BLENDER_DIR, 'scripts', 'palette.json');
 export const PALETTE_SAMPLES_FILE = join(MESHY_DIR, 'palette.samples.json');
 
-function walk(dir: string): string[] {
+function walk(dir: string, extensions: readonly string[]): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === '__pycache__' ? [] : walk(path);
-    return entry.name.endsWith('.py') ? [path] : [];
+    if (entry.isDirectory()) return entry.name === '__pycache__' ? [] : walk(path, extensions);
+    return extensions.some((extension) => entry.name.endsWith(extension)) ? [path] : [];
   });
 }
 
-function sources(scriptsDir: string): SourceFile[] {
-  const files = [join(BLENDER_DIR, 'VERSION'), ...walk(scriptsDir)];
+function sources(scriptsDir: string, extensions: readonly string[]): SourceFile[] {
+  const files = [join(BLENDER_DIR, 'VERSION'), ...walk(scriptsDir, extensions)];
   return files.map((path) => ({
     path: relative(BLENDER_DIR, path),
     content: readFileSync(path),
@@ -38,11 +38,11 @@ function sources(scriptsDir: string): SourceFile[] {
 }
 
 export function blenderSources(): SourceFile[] {
-  return sources(join(BLENDER_DIR, 'scripts'));
+  return sources(join(BLENDER_DIR, 'scripts'), ['.py']);
 }
 
 export function propSources(): SourceFile[] {
-  return sources(PROPS_SCRIPTS);
+  return sources(PROPS_SCRIPTS, ['.py', '.json']);
 }
 
 export async function gltfIO(): Promise<NodeIO> {

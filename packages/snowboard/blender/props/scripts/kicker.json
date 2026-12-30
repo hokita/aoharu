@@ -1,0 +1,9 @@
+{
+  "length": 6,
+  "width": 5,
+  "height": 1.2,
+  "bankMin": 0.4,
+  "bankPerHeight": 3,
+  "runSteps": 16,
+  "bankSteps": 8
+}

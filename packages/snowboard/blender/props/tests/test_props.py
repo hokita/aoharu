@@ -37,9 +37,11 @@ class PropsTest(unittest.TestCase):
         for name in PROP_NAMES:
             self.assertEqual(self.prop(name).type, 'MESH')
 
-    def test_kicker_fills_a_unit_box_from_its_tail(self):
+    def test_kicker_spans_its_footprint_from_its_tail_in_unit_run_and_height(self):
+        from props.kicker import SHAPE, half_footprint
         (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop('kicker'))
-        for got, want in [(x0, -0.5), (x1, 0.5), (y0, 0), (y1, 1), (z0, 0), (z1, 1)]:
+        half = half_footprint() / SHAPE['width']
+        for got, want in [(x0, -half), (x1, half), (y0, 0), (y1, 1), (z0, 0), (z1, 1)]:
             self.assertAlmostEqual(got, want, places=3)
 
     def test_kicker_ramp_rises_with_the_square_of_the_run(self):
@@ -147,11 +149,25 @@ class PropsTest(unittest.TestCase):
             edge = [y for x, y in points if abs(x) >= 0.5 - 1e-6 and y >= collider - tolerance]
             self.assertTrue(edge or collider < tolerance, run)
 
-    def test_kicker_walls_rise_straight_inside_the_collider(self):
+    def test_kicker_banks_lie_on_the_surface_the_game_collides_with(self):
+        from props.kicker import SHAPE, surface
         for x, y, z in gltf_points(self.prop('kicker')):
-            self.assertLessEqual(abs(x), 0.5 + 1e-6)
-            if y < z * z * 0.9:
-                self.assertAlmostEqual(abs(x), 0.5, places=4)
+            if z >= 1 - 1e-6:
+                continue
+            want = surface(x * SHAPE['width'], z * SHAPE['length']) / SHAPE['height']
+            self.assertAlmostEqual(y, want, places=4)
+
+    def test_kicker_ramp_and_banks_shade_smoothly_and_the_back_wall_stays_flat(self):
+        mesh = self.prop('kicker').data
+        for polygon in mesh.polygons:
+            facing_back = polygon.normal.y < -0.9
+            self.assertEqual(polygon.use_smooth, not facing_back, tuple(polygon.normal))
+
+    def test_kicker_bank_is_half_height_half_way_out(self):
+        from props.kicker import SHAPE, bank_run, surface
+        along = SHAPE['length'] / 2
+        across = SHAPE['width'] / 2 + bank_run(along) / 2
+        self.assertAlmostEqual(surface(across, along), SHAPE['height'] / 8, places=6)
 
     def test_kicker_lip_is_brighter_than_its_shaded_sides(self):
         values = [sum(c.color[:3]) / 3 for c in self.prop('kicker').data.color_attributes[0].data]
@@ -298,7 +314,7 @@ class PropsTest(unittest.TestCase):
             self.assertLess(column_mean(rut / 2), sum(top) / len(top) - 0.08)
         uv = self.prop('kicker').data.uv_layers[0].data
         mesh = self.prop('kicker').data
-        tops = [p for p in mesh.polygons if p.normal.z > 0.9 and p.area > 1e-6]
+        tops = [p for p in mesh.polygons if p.area > 1e-6 and all(abs(mesh.vertices[v].co.x) <= 0.5 + 1e-6 for v in p.vertices) and p.normal.z > 0.5]
         us = [uv[i].uv.x for p in tops for i in p.loop_indices]
         self.assertGreaterEqual(min(us), 0.0)
         self.assertLessEqual(max(us), 0.5)
@@ -313,6 +329,6 @@ class PropsTest(unittest.TestCase):
             self.assertEqual(mounds, [], name)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 48, 'pole': 84}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 760, 'net': 48, 'pole': 84}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)

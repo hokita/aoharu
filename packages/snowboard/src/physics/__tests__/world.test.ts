@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { KICKER, segmentItems, segmentWindow } from '../../core/course.ts';
 import { controlStep, type Game, observeStep, startGame } from '../../core/game.ts';
 import type { InputFrame } from '../../core/input.ts';
+import { KICKER_HALF_FOOTPRINT, rampHeight } from '../../core/kickerShape.ts';
 import { SLOPE_GRAVITY, type Vec3 } from '../../core/ride.ts';
 import { applyCommand, courseWindow, createCourse, createRider, observe } from '../world.ts';
 
@@ -64,10 +65,12 @@ describe('the rider on the Rapier course', () => {
     expect(game.ride.position.z).toBeGreaterThan(kicker.z + KICKER.length + 5);
   });
 
-  it('is stopped by a kicker side, not flung over it', () => {
-    const start = { x: kicker.x - KICKER.width, y: 0, z: kicker.z + KICKER.length * 0.8 };
+  it('rides over a kicker side bank instead of being flung off it', () => {
+    const along = KICKER.length * 0.8;
+    const start = { x: kicker.x - KICKER_HALF_FOOTPRINT - 1, y: 0, z: kicker.z + along };
     const { peak } = ride(setup(start, Math.PI / 2, 10), 2);
-    expect(peak).toBeLessThan(KICKER.height + 0.6);
+    expect(peak).toBeGreaterThan(rampHeight(along) - 0.05);
+    expect(peak).toBeLessThan(rampHeight(along) + 0.6);
   });
 
   it('falls when riding into a pine', () => {

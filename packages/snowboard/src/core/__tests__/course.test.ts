@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   FOG_FAR,
   groundHeight,
@@ -15,6 +14,7 @@ import {
   segmentWindow,
   spruceDetail,
 } from '../course.ts';
+import { bankRun, KICKER_HALF_FOOTPRINT } from '../kickerShape.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
   (i) => segmentItems(i).kickers.length > 0,
@@ -62,7 +62,7 @@ describe('segmentItems', () => {
     expect(kickerSegment).toBeDefined();
     for (let i = 2; i < 30; i++) {
       for (const kicker of segmentItems(i).kickers) {
-        expect(Math.abs(kicker.x) + KICKER.width / 2).toBeLessThan(PISTE_HALF_WIDTH);
+        expect(Math.abs(kicker.x) + KICKER_HALF_FOOTPRINT).toBeLessThan(PISTE_HALF_WIDTH);
       }
     }
   });
@@ -74,6 +74,14 @@ describe('groundHeight', () => {
   it('is the slope itself away from kickers', () => {
     expect(groundHeight(kicker.x, kicker.z - 2)).toBe(0);
     expect(groundHeight(kicker.x + KICKER.width, kicker.z + 3)).toBe(0);
+  });
+
+  it('rides up the side banks into the snow', () => {
+    const along = KICKER.length / 2;
+    const run = bankRun(along);
+    const edge = kicker.x + KICKER.width / 2;
+    expect(groundHeight(edge + run / 2, kicker.z + along)).toBeCloseTo(KICKER.height / 8);
+    expect(groundHeight(edge + run + 0.05, kicker.z + along)).toBe(0);
   });
 
   it('follows the kicker ramp up to its lip', () => {

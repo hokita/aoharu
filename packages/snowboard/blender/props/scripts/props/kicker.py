@@ -1,21 +1,26 @@
+import json
+import pathlib
+
 import bmesh
 import bpy
 import numpy as np
 
 from props.paint import finish, linear, paint_faces, textured_material
 
-STEPS = 16
+SHAPE = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'kicker.json').read_text())
+STEPS = SHAPE['runSteps']
 COLUMNS = 6
-EDGE_DROP = 0.03
-SHOULDER = ((0.0, 0.0), (0.0, 1.0 - EDGE_DROP), (0.006, 1.0 - EDGE_DROP / 3), (0.012, 1.0))
+BANK_STEPS = SHAPE['bankSteps']
 LIP_STEPS = 2
 SNOW = linear('eef3fa')
 LIP = linear('ffffff')
-SHOULDER_SNOW = linear('dce5f1')
-SIDE = linear('a9b8cf')
+BANK_TOP = linear('dce5f1')
+BANK_FOOT = linear('eef3fa')
 BACK = linear('b4c2d8')
 SNOW_WIDTH = 512
 SNOW_HEIGHT = 128
+TOP_PIXELS = 256
+WALL_PIXELS = 128
 RIDGES = 36
 RIDGE_DEPTH = 0.08
 RUTS = (0.22, 0.78)
@@ -26,6 +31,34 @@ WALL_DEPTH = 0.06
 GRAIN = 0.04
 SNOW_SEED = 5
 TILES_ALONG = 3.6
+TOP_U = 0.5
+WALL_U = (0.5, 0.75)
+BANK_U = (0.75, 1.0)
+
+
+def ramp_height(along):
+    t = min(max(along / SHAPE['length'], 0.0), 1.0)
+    return SHAPE['height'] * t * t
+
+
+def bank_run(along):
+    return SHAPE['bankMin'] + SHAPE['bankPerHeight'] * ramp_height(along)
+
+
+def bank_fall(outward):
+    s = min(max(outward, 0.0), 1.0)
+    return 1 - s * s * (3 - 2 * s)
+
+
+def surface(across, along):
+    if along < 0 or along >= SHAPE['length']:
+        return 0.0
+    outside = abs(across) - SHAPE['width'] / 2
+    return ramp_height(along) * bank_fall(outside / bank_run(along))
+
+
+def half_footprint():
+    return SHAPE['width'] / 2 + bank_run(SHAPE['length'])
 
 
 def top_profile(across):
@@ -40,9 +73,10 @@ def wall_profile(up):
 
 def snow_pixels():
     rng = np.random.default_rng(SNOW_SEED)
-    half = SNOW_WIDTH // 2
-    across = np.arange(half) / half
-    profile = np.concatenate([top_profile(across), wall_profile(across)])
+    top = top_profile(np.arange(TOP_PIXELS) / TOP_PIXELS)
+    wall = wall_profile(np.arange(WALL_PIXELS) / WALL_PIXELS)
+    bank = np.ones(SNOW_WIDTH - TOP_PIXELS - WALL_PIXELS)
+    profile = np.concatenate([top, wall, bank])
     value = profile[None, :] - GRAIN * rng.random((SNOW_HEIGHT, SNOW_WIDTH))
     pixels = np.ones((SNOW_HEIGHT, SNOW_WIDTH, 4))
     pixels[..., :3] = value[..., None]
@@ -56,33 +90,29 @@ def snow_image():
     return image
 
 
-def surface_uv(face, vert, walls):
-    x, y, z = vert.co
-    if abs(face.normal.x) > 0.7 or face in walls:
-        return (0.5 + 0.5 * z, -y * TILES_ALONG if face not in walls else x * TILES_ALONG)
-    return (0.5 * (x + 0.5), -y * TILES_ALONG)
-
-
-def unwrap(bm, walls):
-    uv = bm.loops.layers.uv.new('UVMap')
-    for face in bm.faces:
-        for loop in face.loops:
-            loop[uv].uv = surface_uv(face, loop.vert, walls)
+def unit(across_m, height_m, along_m):
+    return (across_m / SHAPE['width'], -along_m / SHAPE['length'], height_m / SHAPE['height'])
 
 
 def cross_section(step):
-    t = step / STEPS
-    height = t * t
-    side = [(-0.5 + inset, rise * height) for inset, rise in SHOULDER]
-    edge = -side[-1][0]
-    top = [(-edge + 2 * edge * c / COLUMNS, height) for c in range(1, COLUMNS)]
-    left = side
-    right = [(-x, z) for x, z in reversed(side)]
-    return [(x, -t, z) for x, z in left + top + right]
+    along = SHAPE['length'] * step / STEPS
+    top = ramp_height(along)
+    run = bank_run(along)
+    half = SHAPE['width'] / 2
+    right = [(half + run * (1 - k / BANK_STEPS), top * bank_fall(1 - k / BANK_STEPS), 1 - k / BANK_STEPS) for k in range(BANK_STEPS + 1)]
+    middle = [(half - 2 * half * c / COLUMNS, top, None) for c in range(1, COLUMNS)]
+    left = [(-x, h, s) for x, h, s in reversed(right)]
+    return [(unit(x, h, along), s) for x, h, s in right + middle + left]
 
 
-def section_height(vert):
-    return vert.co.y * vert.co.y
+def section_verts(bm, points, cache):
+    verts = []
+    for point, _ in points:
+        key = tuple(round(c, 6) for c in point)
+        if key not in cache:
+            cache[key] = bm.verts.new(point)
+        verts.append(cache[key])
+    return verts
 
 
 def add_face(bm, verts, faces):
@@ -91,45 +121,59 @@ def add_face(bm, verts, faces):
         faces.add(bm.faces.new(unique))
 
 
-def section_verts(bm, points, cache):
-    verts = []
-    for point in points:
-        key = tuple(round(c, 6) for c in point)
-        if key not in cache:
-            cache[key] = bm.verts.new(point)
-        verts.append(cache[key])
-    return verts
+def surface_uv(face, vert, bank_of, banks, walls):
+    x, y, z = vert.co
+    if face in walls:
+        return (WALL_U[0] + (WALL_U[1] - WALL_U[0]) * z, x * TILES_ALONG)
+    if face in banks:
+        return (BANK_U[0] + (BANK_U[1] - BANK_U[0]) * bank_of.get(vert, 0.0), -y * TILES_ALONG)
+    return (TOP_U * (x + 0.5), -y * TILES_ALONG)
+
+
+def unwrap(bm, bank_of, banks, walls):
+    uv = bm.loops.layers.uv.new('UVMap')
+    for face in bm.faces:
+        for loop in face.loops:
+            loop[uv].uv = surface_uv(face, loop.vert, bank_of, banks, walls)
 
 
 def build_kicker():
     bm = bmesh.new()
     cache = {}
-    sections = [section_verts(bm, cross_section(s), cache) for s in range(STEPS + 1)]
-    sides, shoulders, tops, lip, back = set(), set(), set(), set(), set()
+    points = [cross_section(s) for s in range(STEPS + 1)]
+    sections = [section_verts(bm, p, cache) for p in points]
+    bank_of = {}
+    for section, pts in zip(sections, points):
+        for vert, (_, outward) in zip(section, pts):
+            if outward is not None and outward > 0:
+                bank_of[vert] = outward
+    banks, tops, lip, back = set(), set(), set(), set()
     width = len(sections[0])
-    shoulder_band = len(SHOULDER) - 1
     for s in range(STEPS):
         a, b = sections[s], sections[s + 1]
         for i in range(width - 1):
-            if i < shoulder_band - 1 or i >= width - shoulder_band:
-                group = sides
-            elif i < shoulder_band or i >= width - shoulder_band - 1:
-                group = shoulders
+            quad = (a[i], b[i], b[i + 1], a[i + 1])
+            if i < BANK_STEPS or i >= width - 1 - BANK_STEPS:
+                group = banks
             else:
                 group = lip if s >= STEPS - LIP_STEPS else tops
-            add_face(bm, (a[i], a[i + 1], b[i + 1], b[i]), group)
-    add_face(bm, list(reversed(sections[STEPS])), back)
-    back = set(bmesh.ops.triangulate(bm, faces=list(back))['faces'])
+            add_face(bm, quad, group)
+    lip_row = sections[STEPS]
+    feet = [bm.verts.new((v.co.x, v.co.y, 0.0)) if v.co.z > 1e-6 else v for v in lip_row]
+    for i in range(width - 1):
+        add_face(bm, (lip_row[i], lip_row[i + 1], feet[i + 1], feet[i]), back)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    colours = ((lip, LIP), (tops, SNOW), (shoulders, SHOULDER_SNOW), (back, BACK))
+    for face in bm.faces:
+        face.smooth = face not in back
+    colours = ((lip, LIP), (tops, SNOW), (back, BACK))
 
     def colour(face, loop):
         for group, value in colours:
             if face in group:
                 return value
-        rise = min(loop.vert.co.z / max(section_height(loop.vert), 1e-6), 1.0)
-        return tuple(s + (h - s) * rise for s, h in zip(SIDE, SHOULDER_SNOW))
+        outward = bank_of.get(loop.vert, 0.0)
+        return tuple(t + (f - t) * outward for t, f in zip(BANK_TOP, BANK_FOOT))
 
     paint_faces(bm, colour)
-    unwrap(bm, back)
+    unwrap(bm, bank_of, banks, back)
     return finish(bm, 'kicker', [textured_material('kicker', snow_image())])

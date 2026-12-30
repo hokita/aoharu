@@ -1,8 +1,10 @@
+import { KICKER, KICKER_HALF_FOOTPRINT, kickerSurface } from './kickerShape.ts';
+
+export { KICKER };
 export const SEGMENT_LENGTH = 40;
 export const PISTE_HALF_WIDTH = 12;
 export const POLE_SPACING = 10;
 export const FOG_FAR = 120;
-export const KICKER = { length: 6, width: 5, height: 1.2 };
 
 const SEGMENTS_BEHIND = 3;
 const SEGMENTS_AHEAD = 3;
@@ -51,7 +53,7 @@ function pines(index: number, random: () => number): Pine[] {
 function kickers(index: number): Spot[] {
   if (index < FIRST_KICKER_SEGMENT || index % KICKER_EVERY !== 0) return [];
   const random = seeded(index * 104729 + 31);
-  const room = PISTE_HALF_WIDTH - KICKER.width / 2 - KICKER_EDGE_CLEARANCE;
+  const room = PISTE_HALF_WIDTH - KICKER_HALF_FOOTPRINT - KICKER_EDGE_CLEARANCE;
   const along = SEGMENT_LENGTH - KICKER.length;
   return [
     {
@@ -77,12 +79,10 @@ export function segmentItems(index: number): SegmentItems {
 
 export function groundHeight(x: number, z: number): number {
   const segment = Math.floor(z / SEGMENT_LENGTH);
-  for (const kicker of segmentItems(segment).kickers) {
-    const along = (z - kicker.z) / KICKER.length;
-    const inside = Math.abs(x - kicker.x) <= KICKER.width / 2 && along >= 0 && along < 1;
-    if (inside) return KICKER.height * along * along;
-  }
-  return 0;
+  return Math.max(
+    0,
+    ...segmentItems(segment).kickers.map((kicker) => kickerSurface(x - kicker.x, z - kicker.z)),
+  );
 }
 
 export const NET_SECTION_LENGTH = 4;
