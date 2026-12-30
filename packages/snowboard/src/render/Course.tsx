@@ -1,7 +1,14 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useMemo, useRef, useState } from 'react';
-import { InstancedBufferAttribute, type InstancedMesh, type Mesh, Object3D } from 'three';
+import {
+  InstancedBufferAttribute,
+  type InstancedMesh,
+  type Mesh,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  Object3D,
+} from 'three';
 import {
   KICKER,
   NEAR_SEGMENTS,
@@ -23,7 +30,14 @@ import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { type PropPart, propParts } from './propParts.ts';
-import { corduroyMaps, glintRoughness } from './snowTextures.ts';
+import {
+  glintRoughness,
+  looseSnowNormal,
+  PISTE_AVERAGE,
+  snowFadeMaterial,
+  snowMaps,
+  tilesOver,
+} from './snowTextures.ts';
 
 const PROPS_URL = modelUrl(import.meta.env.BASE_URL, 'models/props.glb', __MODEL_VERSIONS__);
 const WINDOW = segmentWindow(0);
@@ -36,6 +50,8 @@ const MAX_POLES = WINDOW_SEGMENTS * (SEGMENT_LENGTH / POLE_SPACING);
 const MAX_NET_SECTIONS = WINDOW_SEGMENTS * (SEGMENT_LENGTH / NET_SECTION_LENGTH);
 const OFF_PISTE_SIZE = 260;
 const OFF_PISTE_COLOR = '#eef3f8';
+const LOOSE_SNOW_TILE = 4;
+const PISTE_WIDTH = PISTE_HALF_WIDTH * 2;
 const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
 
 type Layer = 'spruces' | 'spruceShadows' | 'farSpruces' | 'poles' | 'nets' | 'kickers';
@@ -132,6 +148,28 @@ function PropLayer({
   ));
 }
 
+function pisteMaterials() {
+  const maps = snowMaps(tilesOver(PISTE_WIDTH, WINDOW_LENGTH));
+  const loose = looseSnowNormal(tilesOver(OFF_PISTE_SIZE, OFF_PISTE_SIZE, LOOSE_SNOW_TILE));
+  return {
+    piste: snowFadeMaterial(new MeshLambertMaterial(maps), 'piste', PISTE_AVERAGE),
+    glinting: snowFadeMaterial(
+      new MeshStandardMaterial({
+        ...maps,
+        roughnessMap: glintRoughness(PISTE_WIDTH, WINDOW_LENGTH),
+        metalness: 0,
+      }),
+      'piste-glints',
+      PISTE_AVERAGE,
+    ),
+    offPiste: snowFadeMaterial(
+      new MeshLambertMaterial({ color: OFF_PISTE_COLOR, normalMap: loose }),
+      'loose',
+      null,
+    ),
+  };
+}
+
 type CourseProps = { glints: boolean; rider: RefObject<Vec3> };
 
 export function Course({ glints, rider }: CourseProps) {
@@ -161,17 +199,15 @@ export function Course({ glints, rider }: CourseProps) {
     }),
     [scene, fade],
   );
-  const snow = useMemo(
-    () => ({ corduroy: corduroyMaps(), glint: glintRoughness(WINDOW_LENGTH) }),
-    [],
-  );
+  const snow = useMemo(() => pisteMaterials(), []);
 
   useFrame(({ camera }) => {
     const eye = toSlope(camera.position);
     const { first, last } = segmentWindow(eye.z);
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
-    offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
+    const offPisteX = Math.round(eye.x / LOOSE_SNOW_TILE) * LOOSE_SNOW_TILE;
+    offPiste.current?.position.set(offPisteX, 0, start + WINDOW_LENGTH / 2);
     const band = nearBandStart(eye.z, rider.current.z);
     const downhill = eye.z <= rider.current.z;
     const shown = `${first}:${band}:${downhill}`;
@@ -196,22 +232,16 @@ export function Course({ glints, rider }: CourseProps) {
 
   return (
     <>
-      <mesh ref={offPiste} rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh ref={offPiste} rotation-x={-Math.PI / 2} receiveShadow material={snow.offPiste}>
         <planeGeometry args={[OFF_PISTE_SIZE, OFF_PISTE_SIZE]} />
-        <meshLambertMaterial color={OFF_PISTE_COLOR} />
       </mesh>
-      <mesh ref={piste} rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[PISTE_HALF_WIDTH * 2, WINDOW_LENGTH]} />
-        {glints ? (
-          <meshStandardMaterial
-            map={snow.corduroy.map}
-            normalMap={snow.corduroy.normalMap}
-            roughnessMap={snow.glint}
-            metalness={0}
-          />
-        ) : (
-          <meshLambertMaterial map={snow.corduroy.map} normalMap={snow.corduroy.normalMap} />
-        )}
+      <mesh
+        ref={piste}
+        rotation-x={-Math.PI / 2}
+        receiveShadow
+        material={glints ? snow.glinting : snow.piste}
+      >
+        <planeGeometry args={[PISTE_WIDTH, WINDOW_LENGTH]} />
       </mesh>
       <PropLayer
         parts={props.spruce}
