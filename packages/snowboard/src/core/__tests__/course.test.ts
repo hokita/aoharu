@@ -3,12 +3,13 @@ import {
   FOG_FAR,
   groundHeight,
   KICKER,
+  kickerPoint,
   NET_SECTION_LENGTH,
   nearBandStart,
-  netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
   pinesAround,
+  rollerHeight,
   SEGMENT_LENGTH,
   segmentItems,
   segmentWindow,
@@ -16,6 +17,7 @@ import {
 } from '../course.ts';
 import { crownSpot } from '../forest.ts';
 import { bankRun, KICKER_HALF_FOOTPRINT } from '../kickerShape.ts';
+import { centreHeading, centreX } from '../terrain.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
   (i) => segmentItems(i).kickers.length > 0,
@@ -42,18 +44,41 @@ describe('segmentItems', () => {
   it('keeps every pine off the piste and inside its segment', () => {
     for (let i = -1; i < 10; i++) {
       for (const pine of segmentItems(i).pines) {
-        expect(Math.abs(pine.x)).toBeGreaterThan(PISTE_HALF_WIDTH + 2);
+        expect(Math.abs(pine.x - centreX(pine.z))).toBeGreaterThan(PISTE_HALF_WIDTH + 2);
         expect(pine.z).toBeGreaterThanOrEqual(i * SEGMENT_LENGTH);
         expect(pine.z).toBeLessThan((i + 1) * SEGMENT_LENGTH);
       }
     }
   });
 
-  it('lines the right edge with poles and the left edge with netting', () => {
-    const { poles, nets } = segmentItems(3);
+  it('lines one edge of the curving piste with poles and the other with net sections end to end', () => {
+    const { poles, nets } = segmentItems(5);
     expect(poles).toHaveLength(SEGMENT_LENGTH / POLE_SPACING);
-    for (const pole of poles) expect(pole.x).toBeLessThan(-PISTE_HALF_WIDTH);
-    expect(nets).toEqual([{ x: PISTE_HALF_WIDTH + 0.5, z: 3.5 * SEGMENT_LENGTH }]);
+    for (const pole of poles) {
+      expect(pole.x - centreX(pole.z)).toBeCloseTo(-(PISTE_HALF_WIDTH + 0.5));
+    }
+    expect(nets).toHaveLength(SEGMENT_LENGTH / NET_SECTION_LENGTH);
+    for (const net of nets) {
+      expect(net.x - centreX(net.z)).toBeCloseTo(PISTE_HALF_WIDTH + 0.5, 1);
+    }
+  });
+
+  it('joins the net sections end to end along the bends, across segment boundaries too', () => {
+    const nets = [40, 41, 42, 43].flatMap((i) => segmentItems(i).nets);
+    const end = (net: (typeof nets)[number], side: 1 | -1) => ({
+      x: net.x + side * (net.length / 2) * Math.sin(net.yaw),
+      z: net.z + side * (net.length / 2) * Math.cos(net.yaw),
+    });
+    expect(nets[0] && end(nets[0], -1).z).toBeCloseTo(40 * SEGMENT_LENGTH);
+    expect(nets.some((net) => Math.abs(net.yaw) > 0.05)).toBe(true);
+    for (let i = 1; i < nets.length; i++) {
+      const previous = nets[i - 1];
+      const next = nets[i];
+      if (!previous || !next) continue;
+      expect(end(next, -1).x).toBeCloseTo(end(previous, 1).x, 6);
+      expect(end(next, -1).z).toBeCloseTo(end(previous, 1).z, 6);
+      expect(end(next, -1).x - centreX(end(next, -1).z)).toBeCloseTo(PISTE_HALF_WIDTH + 0.5, 6);
+    }
   });
 
   it('keeps the start clear and puts kickers on the piste further down', () => {
@@ -63,42 +88,49 @@ describe('segmentItems', () => {
     expect(kickerSegment).toBeDefined();
     for (let i = 2; i < 30; i++) {
       for (const kicker of segmentItems(i).kickers) {
-        expect(Math.abs(kicker.x) + KICKER_HALF_FOOTPRINT).toBeLessThan(PISTE_HALF_WIDTH);
+        const middle = kickerPoint(kicker, 0, KICKER.length / 2);
+        expect(Math.abs(middle.x - centreX(middle.z)) + KICKER_HALF_FOOTPRINT).toBeLessThan(
+          PISTE_HALF_WIDTH,
+        );
+        expect(kicker.yaw).toBeCloseTo(centreHeading(middle.z));
       }
     }
   });
 });
 
 describe('groundHeight', () => {
-  const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+  const kicker = segmentItems(6).kickers[0] ?? { x: 0, z: 0, yaw: 0 };
+  const at = (across: number, along: number) => {
+    const point = kickerPoint(kicker, across, along);
+    return groundHeight(point.x, point.z);
+  };
 
-  it('is the slope itself away from kickers', () => {
-    expect(groundHeight(kicker.x, kicker.z - 2)).toBe(0);
-    expect(groundHeight(kicker.x + KICKER.width, kicker.z + 3)).toBe(0);
+  it('is the slope itself, rolling gently, away from kickers', () => {
+    const z = 6 * SEGMENT_LENGTH - 30;
+    expect(groundHeight(centreX(z), z)).toBeCloseTo(rollerHeight(z));
+    const rolls = Array.from({ length: 200 }, (_, i) => rollerHeight(100 + i));
+    expect(Math.max(...rolls) - Math.min(...rolls)).toBeGreaterThan(0.3);
   });
 
-  it('rides up the side banks into the snow', () => {
+  it('is flat around a kicker, from its run-in to past its landing', () => {
+    for (const along of [-6, -2, 0, KICKER.length, KICKER.length + 10, KICKER.length + 18]) {
+      expect(rollerHeight(kickerPoint(kicker, 0, along).z)).toBeCloseTo(0, 6);
+    }
+    expect(at(0, -2)).toBeCloseTo(0, 6);
+    expect(at(KICKER.width, 3)).toBeCloseTo(0, 6);
+  });
+
+  it("rides up the side banks into the snow, in the kicker's own frame", () => {
     const along = KICKER.length / 2;
     const run = bankRun(along);
-    const edge = kicker.x + KICKER.width / 2;
-    expect(groundHeight(edge + run / 2, kicker.z + along)).toBeCloseTo(KICKER.height / 8);
-    expect(groundHeight(edge + run + 0.05, kicker.z + along)).toBe(0);
+    const edge = KICKER.width / 2;
+    expect(at(edge + run / 2, along)).toBeCloseTo(KICKER.height / 8, 2);
+    expect(at(edge + run + 0.05, along)).toBeCloseTo(0, 6);
   });
 
   it('follows the kicker ramp up to its lip', () => {
-    expect(groundHeight(kicker.x, kicker.z + KICKER.length / 2)).toBeCloseTo(KICKER.height / 4);
-    expect(groundHeight(kicker.x, kicker.z + KICKER.length - 1e-6)).toBeCloseTo(KICKER.height);
-  });
-});
-
-describe('netSections', () => {
-  it('lines a segment with net sections end to end', () => {
-    const net = segmentItems(3).nets[0] ?? { x: 0, z: 0 };
-    const sections = netSections(net);
-    expect(sections).toHaveLength(SEGMENT_LENGTH / NET_SECTION_LENGTH);
-    expect(sections.every((s) => s.x === net.x)).toBe(true);
-    expect(sections[0]?.z).toBeCloseTo(net.z - SEGMENT_LENGTH / 2 + NET_SECTION_LENGTH / 2);
-    expect(sections.at(-1)?.z).toBeCloseTo(net.z + SEGMENT_LENGTH / 2 - NET_SECTION_LENGTH / 2);
+    expect(at(0, KICKER.length / 2)).toBeCloseTo(KICKER.height / 4, 2);
+    expect(at(0, KICKER.length - 1e-3)).toBeCloseTo(KICKER.height, 2);
   });
 });
 

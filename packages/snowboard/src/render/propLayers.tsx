@@ -1,5 +1,5 @@
 import { type InstancedBufferAttribute, type InstancedMesh, type Material, Object3D } from 'three';
-
+import { rollerHeight } from '../core/course.ts';
 import { crownFade, type PineSpot } from '../core/crowns.ts';
 import type { Size } from '../core/forest.ts';
 import type { Vec3 } from '../core/ride.ts';
@@ -55,7 +55,7 @@ export function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Siz
     spots.forEach((spot, i) => {
       const scale = spot.scale ?? 1;
       const [sx, sy, sz] = spot.size ?? size;
-      placer.position.set(spot.x, 0, spot.z);
+      placer.position.set(spot.x, rollerHeight(spot.z), spot.z);
       placer.rotation.set(0, spot.yaw ?? 0, 0);
       placer.scale.set(sx * scale, sy * scale, sz * scale);
       placer.updateMatrix();

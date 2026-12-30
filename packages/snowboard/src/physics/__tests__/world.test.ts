@@ -1,11 +1,19 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { KICKER, segmentItems, segmentWindow } from '../../core/course.ts';
+import {
+  groundHeight,
+  KICKER,
+  kickerPoint,
+  rollerHeight,
+  segmentItems,
+  segmentWindow,
+} from '../../core/course.ts';
 import { controlStep, type Game, observeStep, startGame } from '../../core/game.ts';
 import type { InputFrame } from '../../core/input.ts';
 import { KICKER_HALF_FOOTPRINT, rampHeight } from '../../core/kickerShape.ts';
 import { SLOPE_GRAVITY, type Vec3 } from '../../core/ride.ts';
+import { centreHeading, centreX } from '../../core/terrain.ts';
 import { applyCommand, courseWindow, createCourse, createRider, observe } from '../world.ts';
 
 const STEP = 1 / 60;
@@ -19,7 +27,7 @@ function setup(at: Vec3, heading: number, speed: number) {
   const world = new RAPIER.World(SLOPE_GRAVITY);
   world.timestep = STEP;
   const course = createCourse(RAPIER, world);
-  course.show(-1, 4);
+  course.show(-1, 8);
   const rider = createRider(RAPIER, world, at);
   const velocity = { x: Math.sin(heading) * speed, y: 0, z: Math.cos(heading) * speed };
   rider.body.setLinvel(velocity, true);
@@ -44,7 +52,11 @@ function ride(setupState: ReturnType<typeof setup>, seconds: number) {
   return { game, phases, peak };
 }
 
-const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+const kicker = segmentItems(4).kickers[0] ?? { x: 0, z: 0, yaw: 0 };
+const kickerStart = (across: number, along: number): Vec3 => ({
+  ...kickerPoint(kicker, across, along),
+  y: 0,
+});
 const pine = segmentItems(1).pines[0] ?? { x: 0, z: 0, scale: 1, yaw: 0 };
 const boulder = [1, 2, 3, 4, 5]
   .flatMap((index) =>
@@ -64,20 +76,79 @@ describe('the rider on the Rapier course', () => {
     expect(game.ride.position.y).toBeCloseTo(0, 1);
   });
 
+  it('stands on ground that matches groundHeight over the rollers, the kickers and both sides', () => {
+    const { world } = setup({ x: 0, y: 0, z: 0 }, 0, 0);
+    world.step();
+    for (let z = 40; z < 340; z += 0.7) {
+      for (const across of [-20, -3, 0, 4, 15]) {
+        const x = centreX(z) + across;
+        const hit = world.castRay(
+          new RAPIER.Ray({ x, y: 5, z }, { x: 0, y: -1, z: 0 }),
+          10,
+          true,
+          RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        );
+        expect(hit, `${x}, ${z}`).not.toBeNull();
+        expect(5 - (hit?.timeOfImpact ?? 0)).toBeCloseTo(groundHeight(x, z), 1);
+      }
+    }
+  });
+
+  it('stands every tree on the rolling snow rather than on a flat plane', () => {
+    const { course, world } = setup({ x: 0, y: 0, z: 0 }, 0, 0);
+    const centres = [...course.obstacles].map((handle) => world.getCollider(handle).translation());
+    const pines = [3, 4, 5, 6].flatMap((i) => segmentItems(i).pines);
+    const rolling = pines.filter((pine) => Math.abs(rollerHeight(pine.z)) > 0.1);
+    expect(rolling.length).toBeGreaterThan(5);
+    const standing = rolling.map((pine) => {
+      const centre = centres.find(
+        (c) => Math.abs(c.x - pine.x) < 1e-4 && Math.abs(c.z - pine.z) < 1e-4,
+      );
+      return ((centre?.y ?? Number.NaN) - rollerHeight(pine.z)) / pine.scale;
+    });
+    for (const height of standing) expect(height).toBeCloseTo(standing[0] ?? 0, 4);
+  });
+
+  it('sizes each net collider to its section, so the netting has no gaps on the bends', () => {
+    const { course, world } = setup({ x: 0, y: 0, z: 0 }, 0, 0);
+    const colliders = [...course.obstacles].map((handle) => world.getCollider(handle));
+    const nets = [3, 4, 5, 6].flatMap((i) => segmentItems(i).nets);
+    expect(nets.some((net) => net.length > 4.01)).toBe(true);
+    for (const net of nets) {
+      const collider = colliders.find(
+        (c) =>
+          Math.abs(c.translation().x - net.x) < 1e-4 && Math.abs(c.translation().z - net.z) < 1e-4,
+      );
+      expect(collider?.halfExtents().z).toBeCloseTo(net.length / 2, 5);
+    }
+  });
+
+  it('rides along the rolling piste without taking off or falling', () => {
+    const zs = Array.from({ length: 240 }, (_, i) => 60 + i);
+    const crest = zs.reduce((best, z) => (rollerHeight(z) > rollerHeight(best) ? z : best));
+    const z = crest - 12;
+    const start = { x: centreX(z), y: rollerHeight(z), z };
+    const { game, phases } = ride(setup(start, centreHeading(z), 14), 1.6);
+    expect([...phases]).toEqual(['riding']);
+    expect(game.ride.air).toBe(false);
+    const { x, y, z: end } = game.ride.position;
+    expect(y).toBeCloseTo(groundHeight(x, end), 1);
+  });
+
   it('climbs a kicker, takes off at its lip and lands', () => {
-    const start = { x: kicker.x, y: 0, z: kicker.z - 3 };
-    const { game, phases, peak } = ride(setup(start, 0, 10), 3);
+    const start = kickerStart(0, -3);
+    const { game, phases, peak } = ride(setup(start, kicker.yaw, 10), 3);
     expect(phases.has('air')).toBe(true);
     expect(phases.has('landed')).toBe(true);
     expect(phases.has('fallen')).toBe(false);
     expect(peak).toBeGreaterThan(KICKER.height + 0.3);
-    expect(game.ride.position.z).toBeGreaterThan(kicker.z + KICKER.length + 5);
+    expect(game.ride.position.z).toBeGreaterThan(kickerPoint(kicker, 0, KICKER.length).z + 5);
   });
 
   it('rides over a kicker side bank instead of being flung off it', () => {
     const along = KICKER.length * 0.8;
-    const start = { x: kicker.x - KICKER_HALF_FOOTPRINT - 1, y: 0, z: kicker.z + along };
-    const { peak } = ride(setup(start, Math.PI / 2, 10), 2);
+    const start = kickerStart(-KICKER_HALF_FOOTPRINT - 1, along);
+    const { peak } = ride(setup(start, kicker.yaw + Math.PI / 2, 10), 2);
     expect(peak).toBeGreaterThan(rampHeight(along) - 0.05);
     expect(peak).toBeLessThan(rampHeight(along) + 0.6);
   });

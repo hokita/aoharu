@@ -22,6 +22,7 @@ import {
   type Trick,
   takeOff,
 } from './spin.ts';
+import { centreX } from './terrain.ts';
 
 export type Game = {
   input: InputState;
@@ -118,7 +119,8 @@ export function controlStep(
 
 function respawnAt(position: Vec3): Vec3 {
   const limit = PISTE_HALF_WIDTH - RESPAWN_EDGE_MARGIN;
-  const x = Math.max(-limit, Math.min(limit, position.x));
+  const centre = centreX(position.z);
+  const x = centre + Math.max(-limit, Math.min(limit, position.x - centre));
   return { x, y: groundHeight(x, position.z) + RESPAWN_LIFT, z: position.z };
 }
 
@@ -128,7 +130,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     impact: game.ride.velocity.y,
     jumped: game.jumped,
   };
-  const astray = Math.abs(observed.position.x) > COURSE_HALF_WIDTH;
+  const astray = Math.abs(observed.position.x - centreX(observed.position.z)) > COURSE_HALF_WIDTH;
   const touchdown = isMoving(game.run) && game.ride.air && observed.grounded;
   const landing = touchdown ? judgeLanding(game.spin) : null;
   const sideways = landing !== null && !landing.clean;

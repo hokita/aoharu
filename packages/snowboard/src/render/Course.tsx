@@ -4,7 +4,6 @@ import { type RefObject, useMemo, useRef, useState } from 'react';
 import {
   InstancedBufferAttribute,
   type InstancedMesh,
-  type Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
 } from 'three';
@@ -14,7 +13,6 @@ import {
   NEAR_SEGMENTS,
   NET_SECTION_LENGTH,
   nearBandStart,
-  netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
   SEGMENT_LENGTH,
@@ -27,6 +25,8 @@ import type { PineSpot } from '../core/crowns.ts';
 import { crownSpot, type Size, splitForest } from '../core/forest.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { toSlope } from '../core/slope.ts';
+import { centreX } from '../core/terrain.ts';
+import { groundStrip, layStrip, type Strip } from '../shapes/groundStrip.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { PROPS_URL } from './glbUrls.ts';
 import { fadeCrowns, fill, instancedParts, PropLayer, place } from './propLayers.tsx';
@@ -55,6 +55,24 @@ const OFF_PISTE_COLOR = '#eef3f8';
 const LOOSE_SNOW_TILE = 4;
 const PISTE_WIDTH = PISTE_HALF_WIDTH * 2;
 const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
+const GROUND_ROWS = WINDOW_LENGTH;
+const PISTE_LIFT = 0.005;
+
+const PISTE_STRIP: Strip = {
+  edges: (z) => ({ left: centreX(z) - PISTE_HALF_WIDTH, right: centreX(z) + PISTE_HALF_WIDTH }),
+  uOrigin: (z) => centreX(z) - PISTE_HALF_WIDTH,
+  lift: PISTE_LIFT,
+  uvSize: { across: PISTE_WIDTH, along: WINDOW_LENGTH },
+};
+
+function offPisteStrip(middle: number): Strip {
+  return {
+    edges: () => ({ left: middle - OFF_PISTE_SIZE / 2, right: middle + OFF_PISTE_SIZE / 2 }),
+    uOrigin: () => 0,
+    lift: 0,
+    uvSize: { across: OFF_PISTE_SIZE, along: OFF_PISTE_SIZE },
+  };
+}
 
 type Layer =
   | 'spruces'
@@ -78,7 +96,7 @@ function gather(first: number, last: number, bandStart: number, downhill: boolea
     if (detail === 'near') all.pines.push(...items.pines);
     if (detail === 'far') all.farPines.push(...items.pines);
     all.poles.push(...items.poles);
-    all.nets.push(...items.nets.flatMap(netSections));
+    all.nets.push(...items.nets);
     all.kickers.push(...items.kickers);
     all.rocks.push(...items.rocks);
   }
@@ -125,8 +143,12 @@ export function Course({ glints, rider }: CourseProps) {
     nets: [],
     kickers: [],
   });
-  const piste = useRef<Mesh>(null);
-  const offPiste = useRef<Mesh>(null);
+  const [ground] = useState(() => ({
+    piste: groundStrip(GROUND_ROWS),
+    offPiste: groundStrip(GROUND_ROWS),
+  }));
+  const laidPiste = useRef<number | null>(null);
+  const laidOffPiste = useRef<string | null>(null);
   const shownWindow = useRef<string | null>(null);
   const nearCrowns = useRef<{ spruces: PineSpot[]; larches: PineSpot[] }>({
     spruces: [],
@@ -170,9 +192,16 @@ export function Course({ glints, rider }: CourseProps) {
     const eye = toSlope(camera.position);
     const { first, last } = segmentWindow(eye.z);
     const start = first * SEGMENT_LENGTH;
-    piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     const offPisteX = Math.round(eye.x / LOOSE_SNOW_TILE) * LOOSE_SNOW_TILE;
-    offPiste.current?.position.set(offPisteX, 0, start + WINDOW_LENGTH / 2);
+    if (laidPiste.current !== first) {
+      laidPiste.current = first;
+      layStrip(ground.piste, PISTE_STRIP, start, WINDOW_LENGTH);
+    }
+    const offPisteAt = `${first}:${offPisteX}`;
+    if (laidOffPiste.current !== offPisteAt) {
+      laidOffPiste.current = offPisteAt;
+      layStrip(ground.offPiste, offPisteStrip(offPisteX), start, WINDOW_LENGTH);
+    }
     const band = nearBandStart(eye.z, rider.current.z);
     const downhill = eye.z <= rider.current.z;
     const shown = `${first}:${band}:${downhill}`;
@@ -196,7 +225,10 @@ export function Course({ glints, rider }: CourseProps) {
       fill(attributes.nearLoad, near.snowLoads);
       fill(attributes.farLoad, far.snowLoads);
       place(m.poles, items.poles);
-      place(m.nets, items.nets);
+      place(
+        m.nets,
+        items.nets.map((net) => ({ ...net, size: [1, 1, net.length / NET_SECTION_LENGTH] })),
+      );
       place(m.kickers, items.kickers, KICKER_SIZE);
     }
     fadeCrowns(attributes.spruceFade, nearCrowns.current.spruces, eye, rider.current);
@@ -209,17 +241,8 @@ export function Course({ glints, rider }: CourseProps) {
 
   return (
     <>
-      <mesh ref={offPiste} rotation-x={-Math.PI / 2} receiveShadow material={snow.offPiste}>
-        <planeGeometry args={[OFF_PISTE_SIZE, OFF_PISTE_SIZE]} />
-      </mesh>
-      <mesh
-        ref={piste}
-        rotation-x={-Math.PI / 2}
-        receiveShadow
-        material={glints ? snow.glinting : snow.piste}
-      >
-        <planeGeometry args={[PISTE_WIDTH, WINDOW_LENGTH]} />
-      </mesh>
+      <mesh geometry={ground.offPiste} receiveShadow material={snow.offPiste} />
+      <mesh geometry={ground.piste} receiveShadow material={glints ? snow.glinting : snow.piste} />
       <PropLayer
         parts={props.spruce}
         count={MAX_NEAR_PINES}

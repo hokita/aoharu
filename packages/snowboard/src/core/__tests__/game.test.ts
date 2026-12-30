@@ -21,6 +21,9 @@ import type { InputFrame } from '../input.ts';
 import { groundSpeed, PUSH_OFF_SPEED, SLOPE_GRAVITY } from '../ride.ts';
 import { FALLEN_SECONDS } from '../run.ts';
 import { scoreTotal } from '../score.ts';
+import { centreX } from '../terrain.ts';
+
+const CURVED_Z = 200;
 
 const STEP = 1 / 60;
 const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
@@ -113,7 +116,10 @@ describe('controlStep and observeStep', () => {
   it('falls on a hit, holds still, then puts the rider back on the piste facing downhill', () => {
     const wide = {
       ...started(),
-      ride: { ...started().ride, position: { x: PISTE_HALF_WIDTH + 1, y: 0, z: 50 } },
+      ride: {
+        ...started().ride,
+        position: { x: centreX(CURVED_Z) + PISTE_HALF_WIDTH + 1, y: 0, z: CURVED_Z },
+      },
     };
     const crashed = step(wide, held('ArrowLeft'), false, true).game;
     expect(crashed.run.phase).toBe('fallen');
@@ -128,8 +134,10 @@ describe('controlStep and observeStep', () => {
     expect(waited).toBeCloseTo(FALLEN_SECONDS, 1);
     expect(game.run.phase).toBe('riding');
     const back = controlStep(game, idle, false, STEP);
-    expect(back.command.place?.x).toBeLessThan(PISTE_HALF_WIDTH);
-    expect(back.command.place?.z).toBeCloseTo(50, 0);
+    expect((back.command.place?.x ?? Number.NaN) - centreX(CURVED_Z)).toBeLessThan(
+      PISTE_HALF_WIDTH,
+    );
+    expect(back.command.place?.z).toBeCloseTo(CURVED_Z, 0);
     expect(back.game.ride.heading).toBe(0);
     expect(back.game.respawns).toBe(crashed.respawns + 1);
     expect(controlStep(back.game, idle, false, STEP).command.place).toBeNull();
@@ -141,7 +149,7 @@ describe('controlStep and observeStep', () => {
       ...base,
       ride: {
         ...base.ride,
-        position: { x: -COURSE_HALF_WIDTH + 0.1, y: 0, z: 80 },
+        position: { x: centreX(CURVED_Z) - COURSE_HALF_WIDTH + 0.1, y: 0, z: CURVED_Z },
         heading: -Math.PI / 2,
         velocity: { x: -8, y: 0, z: 0 },
       },
@@ -149,6 +157,26 @@ describe('controlStep and observeStep', () => {
     let game = astray;
     for (let t = 0; t < 0.5 && game.run.phase === 'riding'; t += STEP) game = step(game, idle).game;
     expect(game.run.phase).toBe('fallen');
+  });
+
+  it('measures how far out she is from the curving piste, not from the start line', () => {
+    const base = started();
+    const offset = centreX(CURVED_Z);
+    const inside = {
+      ...base,
+      ride: {
+        ...base.ride,
+        position: { x: offset + Math.sign(offset) * (COURSE_HALF_WIDTH - 1), y: 0, z: CURVED_Z },
+      },
+    };
+    expect(Math.abs(inside.ride.position.x)).toBeGreaterThan(COURSE_HALF_WIDTH + 2);
+    const observed = {
+      position: inside.ride.position,
+      velocity: { x: 0, y: 0, z: 8 },
+      grounded: true,
+      hit: false,
+    };
+    expect(observeStep(inside, observed, STEP).run.phase).toBe('riding');
   });
 });
 

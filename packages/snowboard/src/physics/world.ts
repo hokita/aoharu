@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 
-import { SEGMENT_LENGTH, segmentItems, segmentWindow } from '../core/course.ts';
+import { rollerHeight, SEGMENT_LENGTH, segmentItems, segmentWindow } from '../core/course.ts';
 import { ROCK } from '../core/forest.ts';
 import { type Command, type Game, GROUND_MARGIN, type Observed } from '../core/game.ts';
 import type { Vec3 } from '../core/ride.ts';
@@ -12,7 +12,8 @@ const RIDER_RADIUS = 0.35;
 const PINE_COLLIDER = { radius: 0.55, halfHeight: 2 };
 const POLE_HALF = { width: 0.11, height: 0.75 };
 const NET_HALF = { thickness: 0.05, height: 0.55 };
-const GROUND_HALF = { span: 500, depth: 1 };
+const GROUND_SPAN = 1000;
+const GROUND_ROWS = SEGMENT_LENGTH;
 const COLLIDERS_PER_STEP = 6;
 
 type CourseWindow = { first: number; last: number; budget: number };
@@ -103,6 +104,30 @@ function kickerShape(): KickerShape {
 type Part = { desc: RAPIER.ColliderDesc; obstacle: boolean };
 type Segment = { body: RAPIER.RigidBody; parts: Part[] };
 
+function turned(yaw: number): RAPIER.Rotation {
+  return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+}
+
+function groundDesc(rapier: Rapier, index: number): RAPIER.ColliderDesc {
+  const start = index * SEGMENT_LENGTH;
+  const vertices = new Float32Array((GROUND_ROWS + 1) * 2 * 3);
+  const indices = new Uint32Array(GROUND_ROWS * 6);
+  for (let row = 0; row <= GROUND_ROWS; row++) {
+    const z = start + (row / GROUND_ROWS) * SEGMENT_LENGTH;
+    const y = rollerHeight(z);
+    vertices.set([-GROUND_SPAN / 2, y, z, GROUND_SPAN / 2, y, z], row * 6);
+    if (row < GROUND_ROWS) {
+      const left = row * 2;
+      indices.set([left, left + 2, left + 1, left + 1, left + 2, left + 3], row * 6);
+    }
+  }
+  return rapier.ColliderDesc.trimesh(
+    vertices,
+    indices,
+    rapier.TriMeshFlags.FIX_INTERNAL_EDGES,
+  ).setFriction(0);
+}
+
 function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[] {
   const items = segmentItems(index);
   const solid = (desc: RAPIER.ColliderDesc): Part => ({ desc, obstacle: false });
@@ -111,10 +136,12 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
     obstacle: true,
   });
   return [
+    solid(groundDesc(rapier, index)),
     ...items.kickers.map((spot) =>
       solid(
         rapier.ColliderDesc.trimesh(kicker.vertices, kicker.indices)
           .setTranslation(spot.x, 0, spot.z)
+          .setRotation(turned(spot.yaw))
           .setFriction(0),
       ),
     ),
@@ -123,7 +150,7 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
       return obstacle(
         rapier.ColliderDesc.cylinder(half, PINE_COLLIDER.radius * pine.scale).setTranslation(
           pine.x,
-          half,
+          half + rollerHeight(pine.z),
           pine.z,
         ),
       );
@@ -132,7 +159,7 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
       obstacle(
         rapier.ColliderDesc.ball(ROCK.radius * boulder.scale).setTranslation(
           boulder.x,
-          ROCK.radius * boulder.scale * (1 - 2 * ROCK.sunk),
+          ROCK.radius * boulder.scale * (1 - 2 * ROCK.sunk) + rollerHeight(boulder.z),
           boulder.z,
         ),
       ),
@@ -143,29 +170,20 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
           POLE_HALF.width,
           POLE_HALF.height,
           POLE_HALF.width,
-        ).setTranslation(pole.x, POLE_HALF.height, pole.z),
+        ).setTranslation(pole.x, POLE_HALF.height + rollerHeight(pole.z), pole.z),
       ),
     ),
     ...items.nets.map((net) =>
       obstacle(
-        rapier.ColliderDesc.cuboid(
-          NET_HALF.thickness,
-          NET_HALF.height,
-          SEGMENT_LENGTH / 2,
-        ).setTranslation(net.x, NET_HALF.height, net.z),
+        rapier.ColliderDesc.cuboid(NET_HALF.thickness, NET_HALF.height, net.length / 2)
+          .setTranslation(net.x, NET_HALF.height + rollerHeight(net.z), net.z)
+          .setRotation(turned(net.yaw)),
       ),
     ),
   ];
 }
 
 export function createCourse(rapier: Rapier, world: RAPIER.World): Course {
-  const ground = world.createRigidBody(rapier.RigidBodyDesc.fixed());
-  world.createCollider(
-    rapier.ColliderDesc.cuboid(GROUND_HALF.span, GROUND_HALF.depth, GROUND_HALF.span)
-      .setTranslation(0, -GROUND_HALF.depth, 0)
-      .setFriction(0),
-    ground,
-  );
   const obstacles = new Set<number>();
   const shown = new Map<number, Segment>();
   const kicker = kickerShape();
@@ -183,7 +201,6 @@ export function createCourse(rapier: Rapier, world: RAPIER.World): Course {
   return {
     obstacles,
     show(first, last, budget = Number.POSITIVE_INFINITY) {
-      ground.setTranslation({ x: 0, y: 0, z: ((first + last + 1) / 2) * SEGMENT_LENGTH }, true);
       for (const [index, { body }] of shown) {
         if (index >= first && index <= last) continue;
         for (let i = 0; i < body.numColliders(); i++) obstacles.delete(body.collider(i).handle);
