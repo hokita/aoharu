@@ -51,7 +51,7 @@ describe('budgetFor', () => {
       'landing',
       'fall',
     ]);
-    expect(budgetFor('meshy-rider').maxTriangles).toBe(RIDER_BUDGET.maxTriangles);
+    expect(budgetFor('meshy-rider').maxTriangles).toBe(24_000);
   });
 
   it('keeps the board small and unrigged', () => {

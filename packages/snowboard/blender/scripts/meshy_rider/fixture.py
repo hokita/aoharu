@@ -4,8 +4,9 @@ from mathutils import Matrix, Vector
 
 BONES = {
     'Hips': (None, (0, 0, 0.95), (0, 0, 1.05)),
-    'Spine': ('Hips', (0, 0, 1.05), (0, 0, 1.4)),
-    'Head': ('Spine', (0, 0, 1.4), (0, 0, 1.66)),
+    'Spine': ('Hips', (0, 0, 1.05), (0, 0, 1.33)),
+    'Neck': ('Spine', (0, 0, 1.33), (0, 0, 1.41)),
+    'Head': ('Neck', (0, 0, 1.41), (0, 0, 1.66)),
     'LeftUpLeg': ('Hips', (0.12, 0, 0.92), (0.12, 0, 0.5)),
     'LeftLeg': ('LeftUpLeg', (0.12, 0, 0.5), (0.12, 0, 0.09)),
     'LeftFoot': ('LeftLeg', (0.12, 0, 0.09), (0.12, -0.12, 0.02)),
@@ -91,3 +92,19 @@ def key_drift(rig, action, distance):
     for frame, amount in ((1, 0.0), (CLIP_FRAMES, 1.0)):
         hips.location = (distance * amount, 0.1 * amount, distance * amount)
         hips.keyframe_insert('location', frame=frame)
+
+
+def export_head(path):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=0.2)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < -0.15], context='FACES')
+    mesh = bpy.data.meshes.new('head')
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.uv_layers.new()
+    head = bpy.data.objects.new('head', mesh)
+    bpy.context.scene.collection.objects.link(head)
+    bpy.ops.object.select_all(action='DESELECT')
+    head.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True)
+    bpy.data.objects.remove(head)

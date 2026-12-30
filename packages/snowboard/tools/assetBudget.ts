@@ -31,6 +31,7 @@ const BUDGETS: Record<string, Budget> = {
   rider: RIDER_BUDGET,
   'meshy-rider': {
     ...RIDER_BUDGET,
+    maxTriangles: 24_000,
     requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
   },
   board: {

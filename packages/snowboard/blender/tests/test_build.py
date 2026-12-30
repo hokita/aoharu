@@ -7,7 +7,16 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from meshy_rider.build import BOARD_HEIGHT, BOARD_LENGTH, BOARD_TRIANGLES, build_board, build_rider
+from meshy_rider.build import (
+    BOARD_HEIGHT,
+    BOARD_LENGTH,
+    BOARD_TRIANGLES,
+    PART_TRIANGLES,
+    build_board,
+    build_rider,
+)
+from meshy_rider.fixture import export_head
+from meshy_rider.mesh import triangle_count
 from meshy_rider.feet import foot_spread
 from rider.export import export_glb
 from rider.model import reset_scene
@@ -21,6 +30,7 @@ def raw_folder():
     (raw / 'clips').mkdir()
     for name, path in clips.items():
         shutil.copy(path, raw / 'clips' / f'{name}.glb')
+    export_head(raw / 'head.glb')
     return raw
 
 
@@ -51,6 +61,17 @@ class BuildRiderTest(unittest.TestCase):
         export_glb(out)
         names = sorted(a['name'] for a in glb_json(out)['animations'])
         self.assertEqual(names, ['jump', 'stance'])
+
+    def test_the_new_head_rides_on_the_rig_without_a_helmet(self):
+        raw = raw_folder()
+        reset_scene()
+        rig = build_rider(raw)
+        parts = {child.name: child for child in rig.children if child.type == 'MESH'}
+        self.assertEqual(sorted(parts), ['body', 'head'])
+        for name, part in parts.items():
+            self.assertLessEqual(triangle_count(part), PART_TRIANGLES[name])
+        self.assertLessEqual(sum(PART_TRIANGLES.values()), 24_000)
+        self.assertGreaterEqual(PART_TRIANGLES['head'], 10_000)
 
 
 class BuildBoardTest(unittest.TestCase):

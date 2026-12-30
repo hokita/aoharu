@@ -417,6 +417,92 @@
           "bytes": 2529140
         }
       ]
+    },
+    {
+      "step": "head",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2c4de-b9c7-7163-b3b7-7a5269321547",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "should_remesh": true,
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "image_urls": [
+          {
+            "file": "crops/face_front.png",
+            "sha256": "abb0640d1b1e20b965ba79cd4e00f765c376d9752eb99bbe17f17e86a9515f3f"
+          },
+          {
+            "file": "crops/face_three_quarter.png",
+            "sha256": "a5c0cd7c51b139d2d655892a3fb31b7ac4e8aa629fa9845dcaabeac7f000347f"
+          },
+          {
+            "file": "crops/face_side.png",
+            "sha256": "008697b5ee096f77c167bdf0ce6e420e589113e19d300bb0458272cc372c4b22"
+          }
+        ],
+        "enable_pbr": true,
+        "target_polycount": 20000
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 956,
+      "balanceAfter": 926,
+      "finishedAt": "2026-12-30T02:55:57.348Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/head.glb",
+          "sha256": "34328ef63ff3ae47c52e592baaad066b0e84b1639431cf522ed3d1466468bd33",
+          "bytes": 13505780
+        }
+      ]
+    },
+    {
+      "step": "head-2",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2c4ed-b990-702a-94c0-3c9ce4c909e2",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "target_formats": [
+          "glb"
+        ],
+        "should_remesh": false,
+        "image_urls": [
+          {
+            "file": "crops/face_front.png",
+            "sha256": "abb0640d1b1e20b965ba79cd4e00f765c376d9752eb99bbe17f17e86a9515f3f"
+          },
+          {
+            "file": "crops/face_side.png",
+            "sha256": "008697b5ee096f77c167bdf0ce6e420e589113e19d300bb0458272cc372c4b22"
+          }
+        ],
+        "enable_pbr": true
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 926,
+      "balanceAfter": 896,
+      "finishedAt": "2026-12-30T03:12:53.838Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/head-2.glb",
+          "sha256": "7dbb3dda92dde22dcd8617b351b59ad5a541dbba83eb2dbe6eeb3fb68dbe5b6d",
+          "bytes": 254062860
+        }
+      ]
     }
   ]
 }
