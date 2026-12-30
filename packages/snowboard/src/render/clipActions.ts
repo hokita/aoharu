@@ -22,15 +22,14 @@ function start(action: AnimationAction, clip: ClipName, weight: number): void {
 }
 
 export function switchClip(actions: Actions, from: ClipName | null, to: ClipName): void {
-  if (from === to) {
-    const action = actions[to];
-    if (action && playback(to) !== 'loop') {
-      start(action, to, 1);
-      action.setEffectiveWeight(1).play();
-    }
+  const action = actions[to];
+  if (from === to && action && playback(to) !== 'loop') {
+    start(action, to, 1);
+    action.setEffectiveWeight(1).play();
     return;
   }
-  const { fadeIn, fadeOut } = from ? transition(from, to) : transition(to, to);
+  if (from === to && action?.isRunning()) return;
+  const { fadeIn, fadeOut } = from && from !== to ? transition(from, to) : transition(to, to);
   const single = fadeIn.length === 1;
   for (const clip of fadeIn) {
     const action = actions[clip];
@@ -38,7 +37,7 @@ export function switchClip(actions: Actions, from: ClipName | null, to: ClipName
     start(action, clip, single ? 1 : (FLAT[clip] ?? 1));
     action.fadeIn(CROSS_FADE_SECONDS).play();
   }
-  if (!from) return;
+  if (!from || from === to) return;
   for (const clip of fadeOut) actions[clip]?.fadeOut(CROSS_FADE_SECONDS);
 }
 

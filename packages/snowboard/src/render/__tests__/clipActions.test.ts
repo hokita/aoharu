@@ -59,6 +59,17 @@ describe('switchClip', () => {
     expect(actions.jump?.time).toBeLessThan(0.05);
   });
 
+  it('restarts the riding family when every action was stopped under it', () => {
+    const { mixer, actions } = rig();
+    switchClip(actions, null, 'stance');
+    mixer.update(1);
+    mixer.stopAllAction();
+    switchClip(actions, 'stance', 'stance');
+    mixer.update(1);
+    expect(actions.stance?.isRunning()).toBe(true);
+    expect(weight(actions, 'stance')).toBe(1);
+  });
+
   it('plays a picked carve clip at full weight', () => {
     const { mixer, actions } = rig();
     switchClip(actions, null, 'stance');
