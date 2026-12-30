@@ -3,6 +3,7 @@ from mathutils import Matrix
 
 TRIANGLE_TARGET = 18_000
 TEXTURE_LIMIT = 1024
+SHARP_LIMIT = 2048
 
 
 def import_meshes(path):
@@ -43,9 +44,10 @@ def decimate(obj, target=TRIANGLE_TARGET):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
-def shrink_textures(limit=TEXTURE_LIMIT):
+def shrink_textures(limit=TEXTURE_LIMIT, sharp=None):
     for image in bpy.data.images:
         width, height = image.size
-        if max(width, height) > limit:
-            scale = limit / max(width, height)
+        cap = SHARP_LIMIT if image == sharp else limit
+        if max(width, height) > cap:
+            scale = cap / max(width, height)
             image.scale(round(width * scale), round(height * scale))

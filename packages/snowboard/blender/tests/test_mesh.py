@@ -3,7 +3,7 @@ import unittest
 import bmesh
 import bpy
 
-from meshy_rider.mesh import TEXTURE_LIMIT, decimate, shrink_textures, triangle_count
+from meshy_rider.mesh import SHARP_LIMIT, TEXTURE_LIMIT, decimate, shrink_textures, triangle_count
 from common.scene import reset_scene
 
 
@@ -39,3 +39,11 @@ class ShrinkTexturesTest(unittest.TestCase):
         image = bpy.data.images.new('base', 4096, 2048)
         shrink_textures()
         self.assertEqual(tuple(image.size), (TEXTURE_LIMIT, TEXTURE_LIMIT // 2))
+
+    def test_lets_the_sharp_texture_keep_more_detail_than_the_rest(self):
+        reset_scene()
+        base = bpy.data.images.new('base', 4096, 4096)
+        normal = bpy.data.images.new('normal', 4096, 4096)
+        shrink_textures(sharp=base)
+        self.assertEqual(tuple(base.size), (SHARP_LIMIT, SHARP_LIMIT))
+        self.assertEqual(tuple(normal.size), (TEXTURE_LIMIT, TEXTURE_LIMIT))

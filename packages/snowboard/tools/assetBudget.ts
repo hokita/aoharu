@@ -15,6 +15,8 @@ export type Budget = {
   maxMaterials: number;
   maxJoints: number;
   maxTextureSide: number;
+  sharpTextures: number;
+  maxSharpTextureSide: number;
   requiredAnimations: string[];
 };
 
@@ -24,6 +26,8 @@ export const RIDER_BUDGET: Budget = {
   maxMaterials: 6,
   maxJoints: 40,
   maxTextureSide: 1024,
+  sharpTextures: 1,
+  maxSharpTextureSide: 2048,
   requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall'],
 };
 
@@ -33,6 +37,8 @@ export const BOARD_BUDGET: Budget = {
   maxMaterials: 1,
   maxJoints: 0,
   maxTextureSide: 1024,
+  sharpTextures: 0,
+  maxSharpTextureSide: 1024,
   requiredAnimations: [],
 };
 
@@ -42,6 +48,8 @@ export const PROPS_BUDGET: Budget = {
   maxMaterials: 4,
   maxJoints: 0,
   maxTextureSide: 512,
+  sharpTextures: 0,
+  maxSharpTextureSide: 512,
   requiredAnimations: [],
 };
 
@@ -59,13 +67,15 @@ export function budgetProblems(stats: AssetStats, budget: Budget): string[] {
   if (stats.joints > budget.maxJoints) {
     problems.push(`joints ${stats.joints} is over ${budget.maxJoints}`);
   }
-  for (const { name, width, height } of stats.textures) {
-    if (Math.max(width, height) > budget.maxTextureSide) {
-      problems.push(
-        `texture ${name} is ${width}x${height}, over ${budget.maxTextureSide} on a side`,
-      );
+  const largestFirst = [...stats.textures].sort(
+    (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
+  );
+  largestFirst.forEach(({ name, width, height }, rank) => {
+    const limit = rank < budget.sharpTextures ? budget.maxSharpTextureSide : budget.maxTextureSide;
+    if (Math.max(width, height) > limit) {
+      problems.push(`texture ${name} is ${width}x${height}, over ${limit} on a side`);
     }
-  }
+  });
   for (const name of budget.requiredAnimations) {
     if (!stats.animations.includes(name)) problems.push(`animation ${name} is missing`);
   }

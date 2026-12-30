@@ -9,6 +9,7 @@ from .feet import foot_spread, pin_feet
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .skin import reskin
+from .uv import base_colour_image
 
 STANCE = 'stance'
 UNPINNED = {'fall'}
@@ -33,7 +34,7 @@ def build_rider(raw):
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     reskin(rig, body)
-    shrink_textures()
+    shrink_textures(sharp=base_colour_image(body))
     return rig, apply_palette(body, load_palette())
 
 
