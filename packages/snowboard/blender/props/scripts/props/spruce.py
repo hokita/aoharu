@@ -109,9 +109,7 @@ def add_top(painter):
             for a in (2 * math.pi * i / TOP_SIDES for i in range(TOP_SIDES))]
     column = len(SNOW_COLUMNS) - 1
     for i in range(TOP_SIDES):
-        painter.face((tip, ring[i], ring[(i + 1) % TOP_SIDES]),
-                     ((column_u(column, 0.5), radial_v(0.0)), (column_u(column, 0.0), radial_v(1.0)),
-                      (column_u(column, 1.0), radial_v(1.0))), LIT)
+        painter.face((tip, ring[i], ring[(i + 1) % TOP_SIDES]), fan_uvs(column, False), LIT)
 
 
 def build_spruce(detail):

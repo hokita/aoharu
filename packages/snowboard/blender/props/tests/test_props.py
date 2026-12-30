@@ -124,6 +124,24 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(any(min(t) > 0.8 for t in texels))
         self.assertTrue(any(t[1] > t[0] and t[1] > t[2] and max(t) < 0.25 for t in texels))
 
+    def test_branch_edges_are_ragged_needles_cut_by_alpha(self):
+        from props.branches import COLUMN, FRINGE, MARGIN, NOTCH_REACH, SIZE
+        material = bpy.data.materials['spruce']
+        self.assertEqual(material.surface_render_method, 'DITHERED')
+        pixels = bpy.data.images['spruce_branches'].pixels[:]
+
+        def alpha(local_u, reach):
+            x = int(MARGIN + local_u * (COLUMN - 2 * MARGIN))
+            y = int((0.98 - 0.96 * reach) * SIZE)
+            return pixels[(y * SIZE + x) * 4 + 3]
+
+        inside = [alpha(u / 20, r / 20) for u in range(21) for r in range(2, 10)]
+        self.assertTrue(all(a == 1.0 for a in inside))
+        edge = [alpha(u / 64, (1 - (1 - NOTCH_REACH) * min(u / 64, 1 - u / 64) * 2) - FRINGE / 2)
+                for u in range(65)]
+        cut = sum(1 for a in edge if a == 0.0) / len(edge)
+        self.assertTrue(0.2 <= cut <= 0.8, cut)
+
     def test_transparent_netting_texels_keep_the_strand_colour(self):
         image = bpy.data.images['netting']
         pixels = image.pixels[:]

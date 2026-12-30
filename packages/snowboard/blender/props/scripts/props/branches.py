@@ -9,6 +9,8 @@ NEEDLE_COLUMN = 3
 BARK_TOP = 0.2
 NOTCH_REACH = 0.62
 SEED = 11
+FRINGE = 0.14
+NEEDLE_TEETH = 36
 NEEDLE_DEEP = np.array((0x14, 0x2c, 0x20)) / 255
 NEEDLE = np.array((0x2c, 0x50, 0x34)) / 255
 NEEDLE_TIP = np.array((0x4a, 0x6e, 0x3c)) / 255
@@ -49,6 +51,17 @@ def needles(rng, u, reach):
     return mix(tint, NEEDLE_TIP, np.clip((reach - 0.75) * 3, 0, 1) * strokes)
 
 
+def branch_edge(u):
+    spine = np.minimum(u, 1 - u) * 2
+    return 1 - (1 - NOTCH_REACH) * spine
+
+
+def fringe_alpha(rng, u, reach):
+    teeth = np.abs(u * NEEDLE_TEETH % 1 - 0.5) * 2
+    needles_out = 0.55 * teeth + 0.45 * value_noise(rng, (56, 3), u, np.clip(reach, 0, 1))
+    return (reach < branch_edge(u) - FRINGE * needles_out).astype(float)
+
+
 def branch(rng, u, reach, snow_line):
     spine = np.minimum(u, 1 - u) * 2
     colour = needles(rng, u, reach)
@@ -76,11 +89,14 @@ def branch_pixels():
         span = slice(column * COLUMN, (column + 1) * COLUMN)
         local = np.clip((x[:, span] * SIZE - column * COLUMN - MARGIN) / (COLUMN - 2 * MARGIN), 0, 1)
         pixels[:, span, :3] = branch(rng, local, reach[:, span], snow_line)
+        pixels[:, span, 3] = fringe_alpha(rng, local, reach[:, span])
     span = slice(NEEDLE_COLUMN * COLUMN, SIZE)
     local = (x[:, span] * SIZE - NEEDLE_COLUMN * COLUMN) / COLUMN
-    pixels[:, span, :3] = np.where((v[:, span] < BARK_TOP)[..., None],
+    is_bark = v[:, span] < BARK_TOP
+    pixels[:, span, :3] = np.where(is_bark[..., None],
                                    bark(rng, local, v[:, span]),
                                    needles(rng, local, reach[:, span]))
+    pixels[:, span, 3] = np.where(is_bark, 1.0, fringe_alpha(rng, local, reach[:, span]))
     return pixels
 
 
@@ -88,7 +104,7 @@ def branch_image():
     image = bpy.data.images.get('spruce_branches')
     if image:
         return image
-    image = bpy.data.images.new('spruce_branches', SIZE, SIZE, alpha=False)
+    image = bpy.data.images.new('spruce_branches', SIZE, SIZE, alpha=True)
     image.pixels.foreach_set(branch_pixels().astype(np.float32).ravel())
     image.pack()
     return image
@@ -112,4 +128,9 @@ def branch_material(name):
     links.new(texture.outputs['Color'], multiply.inputs['A'])
     links.new(shade.outputs['Color'], multiply.inputs['B'])
     links.new(multiply.outputs['Result'], shader.inputs['Base Color'])
+    cut = nodes.new('ShaderNodeMath')
+    cut.operation = 'ROUND'
+    links.new(texture.outputs['Alpha'], cut.inputs[0])
+    links.new(cut.outputs['Value'], shader.inputs['Alpha'])
+    material.surface_render_method = 'DITHERED'
     return material
