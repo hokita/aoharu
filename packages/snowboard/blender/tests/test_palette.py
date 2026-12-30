@@ -4,14 +4,20 @@ import bmesh
 import bpy
 import numpy as np
 
-from meshy_rider.palette import LUMA, apply_palette, hex_to_srgb, load_palette, srgb_to_linear
+from meshy_rider.palette import LUMA, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, srgb_to_linear
 from common.scene import reset_scene
 
 SIZE = 64
 DRIFTED_JACKET = (0x66 / 255, 0x8C / 255, 0xA3 / 255, 1.0)
 SKIN = (0.91, 0.76, 0.67, 1.0)
 BROW = (0.40, 0.28, 0.24)
-QUADS = (('mixamorig:Spine', DRIFTED_JACKET), ('mixamorig:LeftHand', SKIN), ('mixamorig:Head', SKIN))
+HAIR = (0x1E / 255, 0x1F / 255, 0x24 / 255, 1.0)
+QUADS = (
+    ('mixamorig:Spine', DRIFTED_JACKET),
+    ('mixamorig:LeftHand', SKIN),
+    ('mixamorig:Head', SKIN),
+    ('mixamorig:Neck', HAIR),
+)
 
 
 def rider_mesh():
@@ -137,11 +143,23 @@ class ApplyPaletteTest(unittest.TestCase):
         glove = hex_to_srgb('#292D34')
         self.assertFalse(np.isclose(column(image, 2), glove, atol=10 / 255).all(axis=1).any())
 
+    def test_hair_keeps_strand_highlights_well_above_its_median(self):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        cols = np.array_split(np.arange(SIZE), len(QUADS))[3]
+        base = srgb_to_linear(np.array(HAIR[:3], np.float32))
+        strands = np.linspace(0.35, 2.3, SIZE)[:, None, None]
+        pixels[:, cols, :3] = linear_to_srgb(base * strands)
+        image.pixels.foreach_set(pixels.ravel())
+        apply_palette(body, load_palette())
+        luma = srgb_to_linear(column(image, 3)) @ LUMA
+        self.assertGreater(np.percentile(luma, 95) / np.percentile(luma, 5), 5)
+
     def test_samples_point_inside_their_regions_in_top_down_texel_rows(self):
         body, image = rider_mesh()
         samples = apply_palette(body, load_palette())
         self.assertEqual((samples['width'], samples['height']), (SIZE, SIZE))
-        self.assertEqual(sorted(samples['regions']), ['gloves', 'jacket', 'skin'])
+        self.assertEqual(sorted(samples['regions']), ['gloves', 'hair', 'jacket', 'skin'])
         third = SIZE / len(QUADS)
         self.assertTrue(all(x < third for x, _ in samples['regions']['jacket']))
         self.assertTrue(all(third <= x < 2 * third for x, _ in samples['regions']['gloves']))

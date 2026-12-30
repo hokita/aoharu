@@ -30,6 +30,7 @@ SHARPEN_SIGMA = 1.5
 GUTTER = 4
 MAX_DISTANCE = 60 / 255
 SHADE_RANGE = (0.5, 1.6)
+SHADE_RANGES = {'hair': (0.3, 2.5)}
 SAMPLES = 200
 ERODE = 2
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
@@ -110,7 +111,7 @@ def region_masks(body, parts, srgb):
     return {name: mask for name, mask in masks.items() if mask.any()}, covered
 
 
-def recolour(linear, mask, target, flat, toned):
+def recolour(linear, mask, target, flat, toned, shade_range):
     if flat:
         linear[mask] = target
         return
@@ -121,7 +122,7 @@ def recolour(linear, mask, target, flat, toned):
         return
     reference = linear[interior if interior.any() else mask] @ LUMA
     luma = linear[mask] @ LUMA
-    ratio = np.clip(luma / max(float(np.median(reference)), 1e-6), *SHADE_RANGE)
+    ratio = np.clip(luma / max(float(np.median(reference)), 1e-6), *shade_range)
     linear[mask] = target[None] * ratio[:, None]
 
 
@@ -194,7 +195,8 @@ def apply_palette(body, palette):
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
         target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))
-        recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS)
+        shade_range = SHADE_RANGES.get(name, SHADE_RANGE)
+        recolour(linear, mask, target, name in FLAT_REGIONS, name in TONED_REGIONS, shade_range)
         if name in FLAT_REGIONS:
             linear[dilated(mask, GUTTER) & ~covered] = target
     if parts['head']:
