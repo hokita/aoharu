@@ -33,6 +33,10 @@ export function shownSpin(previous: Game, current: Game, alpha: number): number 
   return from + wrapAngle(to - from) * alpha;
 }
 
+export function riderLocal(value: number, spin: number): number {
+  return value * Math.cos(spin);
+}
+
 export function riderYaw(heading: number): number {
   return heading - Math.PI / 2;
 }

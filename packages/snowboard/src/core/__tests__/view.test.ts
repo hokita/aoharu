@@ -7,6 +7,7 @@ import {
   CHASE_BACK,
   CHASE_UP,
   chaseCamera,
+  riderLocal,
   riderYaw,
   shownRide,
   shownSpin,
@@ -87,5 +88,18 @@ describe('shownSpin', () => {
 
   it('shows the new spin straight away after a respawn', () => {
     expect(shownSpin(at(2), at(0, 1), 0.3)).toBe(0);
+  });
+});
+
+describe('riderLocal', () => {
+  it('keeps a lean as it is riding forward and mirrors it riding switch', () => {
+    expect(riderLocal(0.3, 0)).toBeCloseTo(0.3);
+    expect(riderLocal(0.3, Math.PI)).toBeCloseTo(-0.3);
+    expect(riderLocal(0.3, -Math.PI)).toBeCloseTo(-0.3);
+  });
+
+  it('fades the lean through a spin instead of flipping it at once', () => {
+    expect(riderLocal(0.3, Math.PI / 2)).toBeCloseTo(0);
+    expect(Math.abs(riderLocal(0.3, Math.PI / 3))).toBeLessThan(0.3);
   });
 });

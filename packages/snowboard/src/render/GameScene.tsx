@@ -15,7 +15,7 @@ import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderYaw, shownRide, shownSpin } from '../core/view.ts';
+import { riderLocal, riderYaw, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -68,6 +68,8 @@ export function GameScene({
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
   const carve = useRef(0);
+  const poseLean = useRef(0);
+  const poseCarve = useRef(0);
   const jumpScale = useRef(1);
   const [follow] = useState(chaseFollower);
   const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
@@ -104,7 +106,8 @@ export function GameScene({
     const headingRate = (state.current.ride.heading - state.previous.ride.heading) / STEP_SECONDS;
     const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
     lean.current = easeLean(lean.current, target, delta);
-    const facing = riderYaw(shown.heading + shownSpin(state.previous, state.current, next.alpha));
+    const spin = shownSpin(state.previous, state.current, next.alpha);
+    const facing = riderYaw(shown.heading + spin);
     rider.current?.rotation.set(0, facing, 0);
     const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
     blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
@@ -113,6 +116,8 @@ export function GameScene({
 
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
+    poseLean.current = riderLocal(lean.current, spin);
+    poseCarve.current = riderLocal(carve.current, spin);
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const feed = spray.current;
     feed.position = shown.position;
@@ -137,8 +142,8 @@ export function GameScene({
         <MeshyRider
           state={clips}
           onFinished={ignoreFinished}
-          lean={lean}
-          carve={carve}
+          lean={poseLean}
+          carve={poseCarve}
           jumpScale={jumpScale}
         />
       </group>
