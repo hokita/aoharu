@@ -76,3 +76,32 @@ describe('the rider on the Rapier course', () => {
     expect(phases.has('fallen')).toBe(true);
   });
 });
+
+function shownCourse(first: number, last: number) {
+  const world = new RAPIER.World(SLOPE_GRAVITY);
+  const course = createCourse(RAPIER, world);
+  course.show(first, last);
+  return { world, course };
+}
+
+describe('the course window', () => {
+  it('builds a segment that enters the window a few colliders at a time', () => {
+    const { world, course } = shownCourse(0, 0);
+    const before = world.colliders.len();
+    course.show(0, 1, 4);
+    expect(world.colliders.len()).toBe(before + 4);
+    for (let call = 0; call < 100; call++) course.show(0, 1, 4);
+    const whole = shownCourse(0, 1);
+    expect(world.colliders.len()).toBe(whole.world.colliders.len());
+    expect(course.obstacles.size).toBe(whole.course.obstacles.size);
+  });
+
+  it('drops a half-built segment that leaves the window', () => {
+    const { world, course } = shownCourse(0, 0);
+    course.show(0, 1, 4);
+    course.show(5, 5);
+    const whole = shownCourse(5, 5);
+    expect(world.colliders.len()).toBe(whole.world.colliders.len());
+    expect(course.obstacles.size).toBe(whole.course.obstacles.size);
+  });
+});

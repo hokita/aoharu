@@ -14,6 +14,7 @@ import { GameScene } from './GameScene.tsx';
 type SceneProps = Omit<ComponentProps<typeof GameScene>, 'step'>;
 type Props = SceneProps & { onReady: () => void; clock: StepClock };
 
+const COLLIDERS_PER_STEP = 6;
 const GRAVITY: [number, number, number] = [SLOPE_GRAVITY.x, SLOPE_GRAVITY.y, SLOPE_GRAVITY.z];
 
 function PhysicsScene({ onReady, clock, ...props }: Props) {
@@ -30,14 +31,14 @@ function PhysicsScene({ onReady, clock, ...props }: Props) {
     applyCommand(rider, { velocity: { x: 0, y: 0, z: 0 }, place: null, hold: true });
     world.step();
     setStep(() => (game: Game, frame: InputFrame, pressed: boolean) => {
+      const before = performance.now();
       const shown = segmentWindow(game.ride.position.z);
-      course.show(shown.first, shown.last);
+      course.show(shown.first, shown.last, COLLIDERS_PER_STEP);
       const control = controlStep(game, frame, pressed, STEP_SECONDS);
       applyCommand(rider, control.command);
-      const before = performance.now();
       world.step();
-      clock.record(performance.now() - before);
       const observed = observe(rapier, world, rider, course.obstacles);
+      clock.record(performance.now() - before);
       return observeStep(control.game, observed, STEP_SECONDS);
     });
     onReady();
