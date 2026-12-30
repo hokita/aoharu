@@ -10,6 +10,14 @@ const TURN_RATE = 1.6;
 export const GRAVITY = 9.81;
 const OLLIE_SPEED = 3.2;
 const CHARGE_SPEED = 1.5;
+const BRAKE_DECEL = 6;
+const PICKUP_ACCEL = 2;
+
+function nextSpeed(speed: number, braking: boolean, dt: number): number {
+  return braking
+    ? Math.max(0, speed - BRAKE_DECEL * dt)
+    : Math.min(CRUISE_SPEED, speed + PICKUP_ACCEL * dt);
+}
 
 export function startRide(): Ride {
   return { position: { x: 0, y: 0, z: 0 }, heading: 0, speed: CRUISE_SPEED, climb: 0 };
@@ -30,15 +38,16 @@ export function rideStep(
       ? 0
       : ride.climb - GRAVITY * dt;
   const heading = grounded ? ride.heading - intent.edge * TURN_RATE * dt : ride.heading;
+  const speed = grounded ? nextSpeed(ride.speed, intent.skid, dt) : ride.speed;
   const rise = ride.position.y + climb * dt;
   const landing = !grounded && rise <= 0;
   const position = {
-    x: ride.position.x + Math.sin(heading) * ride.speed * dt,
+    x: ride.position.x + Math.sin(heading) * speed * dt,
     y: landing ? 0 : Math.max(0, rise),
-    z: ride.position.z + Math.cos(heading) * ride.speed * dt,
+    z: ride.position.z + Math.cos(heading) * speed * dt,
   };
   return {
-    ride: { position, heading, speed: ride.speed, climb: landing ? 0 : climb },
+    ride: { position, heading, speed, climb: landing ? 0 : climb },
     event: takeoff ? 'takeoff' : landing ? 'clean-landing' : null,
   };
 }
