@@ -4,7 +4,7 @@ import bpy
 import numpy as np
 
 from common.scene import reset_scene
-from meshy_rider.regions import above_tips, closed_selection, cut_faces, face_labels, head_faces
+from meshy_rider.regions import absorb_specks, above_tips, closed_selection, cut_faces, face_labels, head_faces
 
 HAIR = '#25272D'
 SKIN = '#DDB0A1'
@@ -151,3 +151,15 @@ class CollapsedFaceTest(unittest.TestCase):
     def test_a_zero_area_face_keeps_its_place(self):
         reset_scene()
         self.assertEqual(closed_selection(strip_with_a_collapsed_face(), [0, 1, 2], 1), [0, 1, 2])
+
+
+class AbsorbSpecksTest(unittest.TestCase):
+    def test_an_island_small_beside_its_parts_main_island_joins_the_part_around_it(self):
+        reset_scene()
+        assignment = {0: 'jacket', 1: 'jacket', 2: 'hair', 3: 'jacket', 4: 'jacket', 5: 'jacket', 6: 'hair', 7: 'hair', 8: 'hair'}
+        self.assertEqual(absorb_specks(strip(9), assignment, 0.5), {**assignment, 2: 'jacket'})
+
+    def test_large_parts_stay(self):
+        reset_scene()
+        assignment = {0: 'hair', 1: 'hair', 2: 'hair', 3: 'jacket', 4: 'jacket', 5: 'jacket', 6: 'jacket'}
+        self.assertEqual(absorb_specks(strip(7), assignment, 0.5), assignment)

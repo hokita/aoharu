@@ -113,10 +113,24 @@ def largest_island(selection, neighbours):
     return max(islands(selection, neighbours), key=len, default=set())
 
 
-def without_specks(obj, faces, share):
+def specks(assignment, neighbours, share):
+    found = []
+    for name in set(assignment.values()):
+        parts = list(islands([index for index, part in assignment.items() if part == name], neighbours))
+        minimum = share * max(len(island) for island in parts)
+        found += [island for island in parts if len(island) < minimum]
+    return found
+
+
+def absorb_specks(obj, assignment, share):
     neighbours = face_neighbours(obj)
-    minimum = share * len(faces)
-    return sorted(index for island in islands(faces, neighbours) if len(island) >= minimum for index in island)
+    absorbed = dict(assignment)
+    for island in specks(assignment, neighbours, share):
+        around = [assignment[index] for face in island for index in neighbours[face] - island]
+        if around:
+            winner = max(set(around), key=around.count)
+            absorbed.update(dict.fromkeys(island, winner))
+    return absorbed
 
 
 def closed_selection(obj, faces, rings):

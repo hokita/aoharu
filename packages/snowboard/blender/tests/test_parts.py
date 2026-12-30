@@ -5,7 +5,6 @@ from mathutils import Vector
 
 from common.scene import reset_scene
 from meshy_rider.parts import Cut, bind_to_bone, face_faces, level_cut, split_garments, wrist_cut
-from meshy_rider.regions import without_specks
 
 UP = Vector((0, 0, 1))
 DOWN = Vector((0, 0, -1))
@@ -37,36 +36,15 @@ class SplitGarmentsTest(unittest.TestCase):
         self.assertTrue(all(z > 1.5 for z in heights(obj, garments['jacket'])))
         self.assertTrue(all(z < 1.5 for z in heights(obj, garments['pants'])))
 
-    def test_a_cut_leaves_other_body_parts_alone(self):
+    def test_a_cut_slices_every_face_it_crosses_but_only_claims_its_parts(self):
         obj = column(4, 'LeftLeg')
         garments = split_garments(obj, [Cut('jacket', Vector((0, 0, 1.5)), UP, {'torso'})], 'pants')
-        self.assertEqual((len(obj.data.polygons), garments), (4, {'pants': [0, 1, 2, 3]}))
+        self.assertEqual((len(obj.data.polygons), garments), (5, {'pants': [0, 1, 2, 3, 4]}))
 
     def test_the_first_matching_cut_wins(self):
         obj = column(4, 'LeftLeg')
         cuts = [Cut('boots', Vector((0, 0, 1.0)), DOWN, {'legs'}), Cut('jacket', Vector((0, 0, 0.0)), UP, {'legs'})]
         self.assertEqual(split_garments(obj, cuts, 'pants'), {'boots': [0], 'jacket': [1, 2, 3]})
-
-
-def strip_with_islands():
-    verts, faces = [], []
-    for start, count in ((0, 3), (10, 3), (20, 1)):
-        for i in range(count):
-            base = len(verts)
-            x = start + i
-            verts += [(x, 0, 0), (x + 1, 0, 0), (x + 1, 0, 1), (x, 0, 1)]
-            faces.append((base, base + 1, base + 2, base + 3))
-    mesh = bpy.data.meshes.new('islands')
-    mesh.from_pydata(verts, [], faces)
-    obj = bpy.data.objects.new('islands', mesh)
-    bpy.context.scene.collection.objects.link(obj)
-    return obj
-
-
-class WithoutSpecksTest(unittest.TestCase):
-    def test_both_sides_stay_and_islands_under_the_share_go(self):
-        reset_scene()
-        self.assertEqual(without_specks(strip_with_islands(), list(range(7)), 0.2), [0, 1, 2, 3, 4, 5])
 
 
 class CutPlacementTest(unittest.TestCase):

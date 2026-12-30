@@ -7,8 +7,9 @@ from mathutils import Vector
 
 from .palette import KEEP, load_palette, part_of
 from .regions import (
-    above_tips, closed_selection, cut_faces, face_labels, face_neighbours, head_faces, largest_island, without_specks,
+    above_tips, closed_selection, cut_faces, face_labels, face_neighbours, absorb_specks, head_faces, largest_island,
 )
+from .thickness import add_lip, open_edges, seam_edges, thicken_openings
 from .uv import base_colour_image
 
 HEAD = 'Head'
@@ -23,6 +24,11 @@ BOOT_TOP_PERCENTILE = 97
 CUFF_PERCENTILE = 3
 SPECK_SHARE = 0.01
 SNAP = 1e-5
+OPENING_THICKNESS = 0.004
+OPENING_REACH = 0.03
+LIP_OFFSET = 0.005
+LIP_FALLOFF = 0.03
+LAYERS = (('jacket', 'pants'), ('jacket', 'gloves'), ('jacket', 'face'), ('pants', 'boots'))
 UP = Vector((0.0, 0.0, 1.0))
 DOWN = Vector((0.0, 0.0, -1.0))
 
@@ -77,13 +83,9 @@ def parts_by_face(obj):
 
 
 def bisect(obj, cut):
-    parts = parts_by_face(obj)
     edit = bmesh.new()
     edit.from_mesh(obj.data)
-    faces = [face for face in edit.faces if parts[face.index] in cut.parts]
-    edges = {edge for face in faces for edge in face.edges}
-    verts = {vert for face in faces for vert in face.verts}
-    bmesh.ops.bisect_plane(edit, geom=[*verts, *edges, *faces], dist=SNAP, plane_co=cut.point, plane_no=cut.normal)
+    bmesh.ops.bisect_plane(edit, geom=[*edit.verts, *edit.edges, *edit.faces], dist=SNAP, plane_co=cut.point, plane_no=cut.normal)
     edit.to_mesh(obj.data)
     edit.free()
 
@@ -149,20 +151,50 @@ def attach(part, rig):
     return part
 
 
+def openings(parts):
+    counts = {}
+    for part in parts.values():
+        for key in open_edges(part):
+            counts[key] = counts.get(key, 0) + 1
+    return {key for key, count in counts.items() if count == 1}
+
+
+def layer_parts(parts):
+    holes = openings(parts)
+    for part in parts.values():
+        thicken_openings(part, holes, OPENING_THICKNESS, OPENING_REACH)
+    for outer, inner in LAYERS:
+        if outer in parts and inner in parts:
+            add_lip(parts[outer], seam_edges(parts[outer], parts[inner]), LIP_OFFSET, LIP_FALLOFF)
+
+
 def split_parts(rig, body):
     labels = painted_labels(body)
-    hair = hair_faces(body, labels)
-    face = face_faces(body, labels, set(hair))
-    taken = {*hair, *face}
-    regions = {'hair': (body, hair), 'face': (body, face)}
-    clothes = cut_faces(body, [f.index for f in body.data.polygons if f.index not in taken], 'clothes')
-    garments = split_garments(clothes, garment_cuts(rig, clothes, painted_labels(clothes)), 'pants')
-    for name, faces in garments.items():
-        regions[name] = (clothes, without_specks(clothes, faces, SPECK_SHARE))
-    parts = {name: attach(cut_faces(source, faces, name), rig) for name, (source, faces) in regions.items() if faces}
-    for name in ('hair', 'face'):
-        if name in parts:
-            bind_to_bone(parts[name], bone_named(rig, HEAD).name)
-    for obj in (body, clothes):
-        bpy.data.objects.remove(obj)
+    hair = set(hair_faces(body, labels))
+    taken = hair | set(face_faces(body, labels, hair))
+    cuts = garment_cuts(rig, body, {index: label for index, label in labels.items() if index not in taken})
+    garments = split_garments(body, cuts, 'pants')
+    assignment = {index: name for name, faces in garments.items() for index in faces}
+    labels = painted_labels(body)
+    hair = set(hair_faces(body, labels))
+    assignment.update(dict.fromkeys(face_faces(body, labels, hair), 'face'))
+    assignment.update(dict.fromkeys(hair, 'hair'))
+    assignment = absorb_specks(body, assignment, SPECK_SHARE)
+    regions = {}
+    for index, name in assignment.items():
+        regions.setdefault(name, []).append(index)
+    parts = {name: attach(cut_faces(body, faces, name), rig) for name, faces in regions.items()}
+    layer_parts(parts)
+    if 'hair' in parts:
+        bind_to_bone(parts['hair'], bone_named(rig, HEAD).name)
+    bpy.data.objects.remove(body)
     return parts
+
+
+def merge_parts(rig):
+    parts = [child for child in rig.children if child.type == 'MESH']
+    body = parts[0]
+    with bpy.context.temp_override(active_object=body, selected_editable_objects=parts):
+        bpy.ops.object.join()
+    body.name = body.data.name = 'body'
+    return body
