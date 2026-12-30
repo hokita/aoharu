@@ -15,11 +15,8 @@ function stripGeometry(): BufferGeometry {
   colours.setUsage(DynamicDrawUsage);
   geometry.setAttribute('position', positions);
   geometry.setAttribute('color', colours);
-  const index: number[] = [];
-  for (let i = 0; i < CAPACITY - 1; i++) {
-    const a = i * 2;
-    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
+  const index = new BufferAttribute(new Uint16Array((CAPACITY - 1) * 6), 1);
+  index.setUsage(DynamicDrawUsage);
   geometry.setIndex(index);
   geometry.setDrawRange(0, 0);
   return geometry;
@@ -36,7 +33,9 @@ export function Track({ feed }: { feed: RefObject<TrackInput> }) {
     const count = Math.min(strip.alphas.length / 2, CAPACITY);
     const positions = geometry.getAttribute('position');
     const colours = geometry.getAttribute('color');
-    if (!(positions instanceof BufferAttribute) || !(colours instanceof BufferAttribute)) return;
+    const index = geometry.getIndex();
+    const ready = positions instanceof BufferAttribute && colours instanceof BufferAttribute;
+    if (!ready || !index) return;
     const first = strip.alphas.length / 2 - count;
     positions.array.set(strip.positions.subarray(first * 6, (first + count) * 6));
     for (let v = 0; v < count * 2; v++) {
@@ -48,9 +47,17 @@ export function Track({ feed }: { feed: RefObject<TrackInput> }) {
         strip.alphas[first * 2 + v] ?? 0,
       );
     }
+    let triangles = 0;
+    for (const join of strip.joins) {
+      if (join < first) continue;
+      const a = (join - first) * 2;
+      index.array.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], triangles);
+      triangles += 6;
+    }
     positions.needsUpdate = true;
     colours.needsUpdate = true;
-    geometry.setDrawRange(0, Math.max(count - 1, 0) * 6);
+    index.needsUpdate = true;
+    geometry.setDrawRange(0, triangles);
   });
 
   return (

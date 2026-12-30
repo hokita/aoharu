@@ -53,14 +53,22 @@ describe('trackStrip', () => {
     );
   });
 
-  it('fades the oldest part of the track and leaves a gap where she was in the air', () => {
+  it('fades the oldest part of the track', () => {
     const track = createTrack();
     recordTrack(track, at(0), 0);
-    recordTrack(track, at(1, false), 1);
-    recordTrack(track, at(2), 2);
-    const strip = trackStrip(track, 2);
-    expect(strip.alphas[0]).toBeLessThan(strip.alphas[4] ?? 0);
-    expect(strip.alphas[2]).toBe(0);
+    recordTrack(track, at(1), 1);
+    const strip = trackStrip(track, 1);
+    expect(strip.alphas[0]).toBeLessThan(strip.alphas[2] ?? 0);
+  });
+
+  it('joins only grounded samples, so there is no strip up into a jump', () => {
+    const track = createTrack();
+    recordTrack(track, at(0), 0);
+    recordTrack(track, at(1), 0.1);
+    recordTrack(track, at(2, false), 0.2);
+    recordTrack(track, at(3), 0.3);
+    recordTrack(track, at(4), 0.4);
+    expect(trackStrip(track, 0.4).joins).toEqual([0, 3]);
   });
 
   it('leaves no strip between where she fell and where she was put back', () => {
@@ -69,9 +77,6 @@ describe('trackStrip', () => {
     recordTrack(track, at(1), 0.1);
     recordTrack(track, at(30, true, 0, 1), 0.2);
     recordTrack(track, at(31, true, 0, 1), 0.3);
-    const strip = trackStrip(track, 0.3);
-    expect(Array.from(strip.alphas.slice(2, 6))).toEqual([0, 0, 0, 0]);
-    expect(strip.alphas[0]).toBeGreaterThan(0);
-    expect(strip.alphas[6]).toBeGreaterThan(0);
+    expect(trackStrip(track, 0.3).joins).toEqual([0, 2]);
   });
 });

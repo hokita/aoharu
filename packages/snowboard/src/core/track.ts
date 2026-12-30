@@ -21,7 +21,7 @@ type Sample = {
 
 export type Track = { samples: Sample[] };
 
-export type Strip = { positions: Float32Array; alphas: Float32Array };
+export type Strip = { positions: Float32Array; alphas: Float32Array; joins: number[] };
 
 export const TRACK_SECONDS = 4;
 export const TRACK_SPACING = 0.25;
@@ -48,16 +48,13 @@ export function recordTrack(track: Track, input: TrackInput, now: number): void 
   track.samples = fresh;
 }
 
+const joined = (a: Sample, b: Sample) => a.grounded && b.grounded && a.segment === b.segment;
+
 export function trackStrip(track: Track, now: number): Strip {
-  const count = track.samples.length;
-  const positions = new Float32Array(count * 6);
-  const alphas = new Float32Array(count * 2);
   const samples = track.samples;
-  const atBreak = (i: number) => {
-    const before = samples[i - 1];
-    const after = samples[i];
-    return before !== undefined && after !== undefined && before.segment !== after.segment;
-  };
+  const positions = new Float32Array(samples.length * 6);
+  const alphas = new Float32Array(samples.length * 2);
+  const joins: number[] = [];
   samples.forEach((sample, i) => {
     const half = sample.width / 2;
     const across = { x: -Math.cos(sample.heading) * half, z: Math.sin(sample.heading) * half };
@@ -66,10 +63,10 @@ export function trackStrip(track: Track, now: number): Strip {
       [sample.x - across.x, y, sample.z - across.z, sample.x + across.x, y, sample.z + across.z],
       i * 6,
     );
-    const cut = atBreak(i) || atBreak(i + 1);
-    const fade =
-      sample.grounded && !cut ? TRACK_ALPHA * (1 - (now - sample.time) / TRACK_SECONDS) : 0;
+    const fade = TRACK_ALPHA * (1 - (now - sample.time) / TRACK_SECONDS);
     alphas.set([fade, fade], i * 2);
+    const next = samples[i + 1];
+    if (next && joined(sample, next)) joins.push(i);
   });
-  return { positions, alphas };
+  return { positions, alphas, joins };
 }
