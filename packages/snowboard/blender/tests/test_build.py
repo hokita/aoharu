@@ -61,12 +61,14 @@ class BuildRiderTest(unittest.TestCase):
         names = sorted(a['name'] for a in glb_json(out)['animations'])
         self.assertEqual(names, ['jump', 'stance'])
 
-    def test_the_rider_is_one_body_with_palette_samples(self):
+    def test_the_rider_is_split_into_garments_on_one_skeleton_with_palette_samples(self):
         raw = raw_folder()
         reset_scene()
         rig, samples = build_rider(raw)
         parts = [child for child in rig.children if child.type == 'MESH']
-        self.assertEqual([part.name for part in parts], ['body'])
+        self.assertEqual(sorted(part.name for part in parts), ['jacket', 'pants'])
+        for part in parts:
+            self.assertEqual([m.object for m in part.modifiers if m.type == 'ARMATURE'], [rig])
         self.assertIn('jacket', samples['regions'])
 
     def test_the_rider_is_reskinned_without_tip_bones(self):
