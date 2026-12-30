@@ -38,6 +38,7 @@ type Props = {
   phase: Phase;
   onPhase: (phase: Phase) => void;
   hud: RefObject<HTMLSpanElement | null>;
+  speed: RefObject<number>;
   score: RefObject<HTMLParagraphElement | null>;
   trick: RefObject<HTMLParagraphElement | null>;
   restarts: number;
@@ -55,6 +56,7 @@ export function GameScene({
   phase,
   onPhase,
   hud,
+  speed,
   score,
   trick,
   restarts,
@@ -133,7 +135,8 @@ export function GameScene({
     const clip = clipFor(run);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
-    showText(hud.current, speedText(groundSpeed(ride.velocity)));
+    speed.current = groundSpeed(ride.velocity);
+    showText(hud.current, speedText(speed.current));
     showText(score.current, scoreText(scoreTotal(state.current.score)));
     showText(trick.current, trickText(state.current.trick));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));

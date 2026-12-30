@@ -2,14 +2,17 @@ import type { RefObject } from 'react';
 
 import { Icon } from './icons.tsx';
 
+type MusicToggle = { silent: boolean; onToggle: () => void };
+
 type Props = {
   speed: RefObject<HTMLSpanElement | null>;
   score: RefObject<HTMLParagraphElement | null>;
   trick: RefObject<HTMLParagraphElement | null>;
   onPause: (() => void) | null;
+  music: MusicToggle | null;
 };
 
-export function Hud({ speed, score, trick, onPause }: Props) {
+export function Hud({ speed, score, trick, onPause, music }: Props) {
   return (
     <div className="hud">
       <p className="speed">
@@ -19,6 +22,16 @@ export function Hud({ speed, score, trick, onPause }: Props) {
         <p className="score" ref={score}>
           0
         </p>
+        {music && (
+          <button
+            type="button"
+            className="music"
+            aria-label={music.silent ? '音楽をつける' : '音楽を消す'}
+            onClick={music.onToggle}
+          >
+            <Icon name={music.silent ? 'muted' : 'sound'} />
+          </button>
+        )}
         {onPause && (
           <button type="button" className="pause" aria-label="一時停止" onClick={onPause}>
             <Icon name="pause" />

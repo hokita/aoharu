@@ -1,6 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { isSilent, VOLUME_STEPS } from '../audio/settings.ts';
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
 import { menuKey } from '../core/menuKeys.ts';
@@ -33,6 +34,7 @@ import { SunLight } from './SunLight.tsx';
 import { TextureCap } from './TextureCap.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
+import { useMusic } from './useMusic.ts';
 
 const physicsChunk = import('./PhysicsGame.tsx');
 const PhysicsGame = lazy(() => physicsChunk);
@@ -80,6 +82,7 @@ function startingTier(): Tier {
 
 export function GamePage() {
   const hud = useRef<HTMLSpanElement>(null);
+  const speed = useRef(0);
   const score = useRef<HTMLParagraphElement>(null);
   const trick = useRef<HTMLParagraphElement>(null);
   const [paused, setPaused] = useState(false);
@@ -98,6 +101,9 @@ export function GamePage() {
   const [clips, setClips] = useState(startClips);
   const [phase, setPhase] = useState<Phase>('ready');
   const settings = TIERS[tier];
+  const music = useMusic({ enabled: replay === null, phase, paused, speed });
+  const silent = isSilent(music.settings);
+  const { toggleMute } = music;
   const scene = {
     input: replay === null ? input : replayDriven,
     clips,
@@ -105,6 +111,7 @@ export function GamePage() {
     phase,
     onPhase: setPhase,
     hud,
+    speed,
     score,
     trick,
     restarts,
@@ -132,10 +139,11 @@ export function GamePage() {
       const action = menuKey(event.code);
       if (action === 'pause') setPaused((was) => !was);
       if (action === 'restart') restart();
+      if (action === 'mute') toggleMute();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [replay, restart]);
+  }, [replay, restart, toggleMute]);
 
   return (
     <LoadFailed>
@@ -171,11 +179,26 @@ export function GamePage() {
           )}
           {stats && <FrameStats onSample={setSample} clock={clock} />}
         </Canvas>
-        <Hud speed={hud} score={score} trick={trick} onPause={replay === null ? pause : null} />
+        <Hud
+          speed={hud}
+          score={score}
+          trick={trick}
+          onPause={replay === null ? pause : null}
+          music={replay === null ? { silent, onToggle: toggleMute } : null}
+        />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
         {phase === 'ready' && !paused && <ReadyHint />}
-        {paused && <PauseMenu onResume={resume} onRestart={restart} />}
+        {paused && (
+          <PauseMenu
+            onResume={resume}
+            onRestart={restart}
+            volume={{
+              step: silent ? 0 : Math.round(music.settings.volume * VOLUME_STEPS),
+              onStep: music.setVolumeStep,
+            }}
+          />
+        )}
         <Loading />
       </div>
     </LoadFailed>

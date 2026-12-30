@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-type Props = { onResume: () => void; onRestart: () => void };
+import { VOLUME_STEPS } from '../audio/settings.ts';
 
-export function PauseMenu({ onResume, onRestart }: Props) {
+type Volume = { step: number; onStep: (step: number) => void };
+type Props = { onResume: () => void; onRestart: () => void; volume: Volume | null };
+
+export function PauseMenu({ onResume, onRestart, volume }: Props) {
   const resume = useRef<HTMLButtonElement>(null);
   useEffect(() => resume.current?.focus(), []);
 
@@ -16,6 +19,19 @@ export function PauseMenu({ onResume, onRestart }: Props) {
         <button type="button" className="secondary" onClick={onRestart}>
           やり直す
         </button>
+        {volume && (
+          <label className="volume">
+            音楽の音量
+            <input
+              type="range"
+              min={0}
+              max={VOLUME_STEPS}
+              step={1}
+              value={volume.step}
+              onChange={(event) => volume.onStep(Number(event.currentTarget.value))}
+            />
+          </label>
+        )}
       </div>
     </div>
   );

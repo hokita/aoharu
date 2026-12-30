@@ -1,6 +1,11 @@
-export type MenuAction = 'pause' | 'restart';
+export type MenuAction = 'pause' | 'restart' | 'mute';
 
-const ACTIONS: Record<string, MenuAction> = { Escape: 'pause', KeyP: 'pause', KeyR: 'restart' };
+const ACTIONS: Record<string, MenuAction> = {
+  Escape: 'pause',
+  KeyP: 'pause',
+  KeyR: 'restart',
+  KeyM: 'mute',
+};
 
 export function menuKey(code: string): MenuAction | null {
   return ACTIONS[code] ?? null;

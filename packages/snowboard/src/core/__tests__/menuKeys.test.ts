@@ -12,6 +12,10 @@ describe('menuKey', () => {
     expect(menuKey('KeyR')).toBe('restart');
   });
 
+  it('mutes the music on M', () => {
+    expect(menuKey('KeyM')).toBe('mute');
+  });
+
   it('leaves riding keys alone', () => {
     expect(menuKey('Space')).toBeNull();
     expect(menuKey('ArrowLeft')).toBeNull();

@@ -14,6 +14,7 @@ Run from this folder.
 | `pnpm assets:check` | Checks the committed rider GLB against `blender/assets.lock.json`, `props.glb` against `blender/props.lock.json`, and the rider, board and props against their budgets. CI runs this | Node |
 | `pnpm props:build` | Builds the course props (spruce and its light version, kicker, net section, marker pole) in Blender, renders a preview, optimises `public/models/props.glb`, rewrites `blender/props.lock.json`, checks budgets. Two builds are byte-identical | Blender 5.3.1 |
 | `pnpm props:test` | Blender-side tests for the props in `blender/props/tests/` (not in CI) | Blender 5.3.1 |
+| `node tools/renderMusic.ts <out.wav> [seconds]` | Renders the background music (intro, then the loop) to a 16-bit WAV with the same code the game runs, and prints each stem's level and the render time | Node |
 
 ## Where things are
 
@@ -22,6 +23,7 @@ Run from this folder.
 | `src/core/` | Game rules in plain TypeScript (quality tiers, camera framing, clip switching, board pose from the feet). No React, three or Rapier imports |
 | `src/render/` | R3F scene: Meshy rider and clip bar, course, viewer page |
 | `src/debug/` | `?debug=` flags |
+| `src/audio/` | Background music, synthesised in code: 150 BPM in F♯ minor, an intro then a 32 s loop (A, A with a drum fill, B call, B answer, break). `stems.ts` renders seven layers (kit, hats, bass, pad, arp, lead, fx) into one-phrase loops in a Web Worker at load; `engine.ts` plays them on a one-second look-ahead clock through layer gains, a low-pass filter, a compressor and the volume. `reactions.ts`: hats and arp follow speed, the filter closes in the air and after a fall, the level ducks after a fall and in the pause menu. The music starts on the first tap or key, follows the silent switch on iPhone (`audioSession` ambient), stops while the tab is hidden, and remembers volume and mute (`M`) in `localStorage` |
 | `blender/VERSION` | The pinned Blender version. Every script exits if a different one runs it |
 | `blender/scripts/common/` | Scene reset, GLB export, the Blender version pin and studio render setup, shared by the scripts below |
 | `blender/assets.lock.json` | SHA-256 of `blender/scripts/` and of the rider GLB they produced |
@@ -73,4 +75,4 @@ The key is read only from the environment, sent only to api.meshy.ai, and never 
 
 ## Third-party assets
 
-None. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The course props and their netting, spruce branch and kicker snow textures come from the scripts in `blender/props/scripts/`. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.
+None. The music is synthesised by the code in `src/audio/`: no samples or recordings. The design sheet in `blender/reference/` is the project's own. The Meshy rider and board were generated from it through the user's Meshy account. The course props and their netting, spruce branch and kicker snow textures come from the scripts in `blender/props/scripts/`. The page uses Zen Maru Gothic from Google Fonts (SIL Open Font License 1.1), as the rest of aoharu does.
