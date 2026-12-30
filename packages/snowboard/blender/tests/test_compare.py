@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from trellis_rider.compare import figure, side_by_side
+from sheet.compare import figure, side_by_side
 
 
 def canvas(height, width, figure_box):

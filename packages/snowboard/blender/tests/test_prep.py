@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from trellis_rider.prep import crop_view, foreground, model_input
+from sheet.prep import crop_view, cutout, foreground
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -40,21 +40,6 @@ class FloorShadowTest(unittest.TestCase):
         self.assertTrue(foreground(pixels)[45, 75])
 
 
-class ModelInputTest(unittest.TestCase):
-    def test_square_tight_crop_on_black(self):
-        image = model_input(sheet())
-        self.assertEqual(image.shape, (80, 80, 3))
-        self.assertTrue(np.all(image[:, :25] == 0), 'left margin is black')
-        self.assertTrue(np.all(image[:, 55:] == 0), 'right margin is black')
-        self.assertTrue(np.allclose(image[10, 30], (0.2, 0.3, 0.5)))
-
-    def test_large_crops_are_scaled_to_the_model_size(self):
-        big = np.ones((1400, 300, 4), dtype=np.float32)
-        big[..., :3] = GREY
-        big[100:1300, 100:200, :3] = 0.1
-        self.assertEqual(model_input(big, limit=1024).shape, (1024, 1024, 3))
-
-
 class CropViewTest(unittest.TestCase):
     def test_crops_by_fractions_of_the_sheet(self):
         view = crop_view(sheet(), (0.25, 0.5, 0.0, 1.0))
@@ -63,3 +48,19 @@ class CropViewTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CutoutTest(unittest.TestCase):
+    def test_tight_crop_with_transparent_background_and_padding(self):
+        image = cutout(sheet(), padding=5)
+        self.assertEqual(image.shape, (90, 40, 4))
+        self.assertEqual(float(image[0, 0, 3]), 0.0)
+        self.assertEqual(float(image[10, 10, 3]), 1.0)
+        self.assertTrue(np.allclose(image[10, 10, :3], (0.2, 0.3, 0.5)))
+        self.assertEqual(float(image[50, 15, 3]), 1.0, 'an inner background-coloured patch stays opaque')
+
+    def test_keeps_the_sheet_scale(self):
+        big = np.ones((1400, 300, 4), dtype=np.float32)
+        big[..., :3] = GREY
+        big[100:1300, 100:200, :3] = 0.1
+        self.assertEqual(cutout(big, padding=0).shape, (1200, 100, 4))

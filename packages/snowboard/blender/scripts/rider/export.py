@@ -1,7 +1,7 @@
 import bpy
 
 
-def export_glb(path):
+def export_glb(path, image_format='AUTO'):
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format='GLB',
@@ -15,6 +15,6 @@ def export_glb(path):
         export_apply=False,
         export_morph=False,
         export_force_sampling=True,
-        export_image_format='AUTO',
+        export_image_format=image_format,
         export_copyright='aoharu',
     )
