@@ -602,6 +602,176 @@
           "bytes": 15568404
         }
       ]
+    },
+    {
+      "step": "v2-rig",
+      "endpoint": "/rigging",
+      "taskId": "01a2c536-f100-73b5-9d86-00e96c615cda",
+      "request": {
+        "input_task_id": "01a2c52e-fd30-765d-99e1-6afbf9c59d01",
+        "height_meters": 1.66,
+        "skeleton_template": "mixamo",
+        "include_fingers": false
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 5,
+      "balanceBefore": 860,
+      "balanceAfter": 855,
+      "finishedAt": "2026-12-30T04:31:03.528Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "rigged_character_glb_url",
+          "file": "raw/v2/character.rigged.glb",
+          "sha256": "d8b6c338bde9be69e8ea9dd5398da58f0436bb08d58c443a74270765ed9eca0f",
+          "bytes": 16023344
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:stance",
+      "endpoint": "/animations",
+      "taskId": "01a2c537-aa7c-76a7-a585-30f3c2ff3db4",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c446-820a-7463-851f-18a720c68f40"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 855,
+      "balanceAfter": 852,
+      "finishedAt": "2026-12-30T04:31:41.174Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/stance.glb",
+          "sha256": "2e7ce46b79e4fec2613468faa04123a7176ad1a202d71cd7425b52217a8b1a45",
+          "bytes": 16264276
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:carve_left",
+      "endpoint": "/animations",
+      "taskId": "01a2c537-dd39-7298-b2b5-7f197778a286",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c446-c68d-7534-9cdf-bbbe4ab1eeac"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 852,
+      "balanceAfter": 849,
+      "finishedAt": "2026-12-30T04:31:53.880Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/carve_left.glb",
+          "sha256": "4787d1a6ace9847be4738381d94b1ffd7ea0fd77d90562f0ec2cd022f07c4573",
+          "bytes": 16213588
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:carve_right",
+      "endpoint": "/animations",
+      "taskId": "01a2c538-1035-71b3-9ad0-727c4c0970ae",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c447-0ae6-72b2-98bf-065cbd1d90ab"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 849,
+      "balanceAfter": 846,
+      "finishedAt": "2026-12-30T04:32:07.069Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/carve_right.glb",
+          "sha256": "9bb51baa6790660460dd0471b9a2b6808f55331508be4d1519261ce5ca7e2197",
+          "bytes": 16213596
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:jump",
+      "endpoint": "/animations",
+      "taskId": "01a2c538-424a-75e4-ba4d-ef8b0a5c759f",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c447-64e5-72f7-9620-71bb3229c373"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 846,
+      "balanceAfter": 843,
+      "finishedAt": "2026-12-30T04:32:19.517Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/jump.glb",
+          "sha256": "5ba2606524e92426e41cc860825c3edbfcef0963b92638651028cd7de2467437",
+          "bytes": 16162940
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:landing",
+      "endpoint": "/animations",
+      "taskId": "01a2c538-7340-7246-8e48-71bfc1e80009",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c447-94a7-70d1-a3e7-b958e31e4c10"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 843,
+      "balanceAfter": 840,
+      "finishedAt": "2026-12-30T04:32:34.520Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/landing.glb",
+          "sha256": "ab7381e2693009df3492058fdf45ce3a1d02336fd289097aef74c577282063c3",
+          "bytes": 16162908
+        }
+      ]
+    },
+    {
+      "step": "v2-animate:fall",
+      "endpoint": "/animations",
+      "taskId": "01a2c538-afde-77f6-9dcd-65e8c319eb38",
+      "request": {
+        "rig_task_id": "01a2c536-f100-73b5-9d86-00e96c615cda",
+        "motion_task_id": "01a2c447-d843-715d-89bf-338ae05c5bc3"
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 3,
+      "balanceBefore": 840,
+      "balanceAfter": 837,
+      "finishedAt": "2026-12-30T04:32:47.845Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "animation_glb_url",
+          "file": "raw/v2/clips/fall.glb",
+          "sha256": "b1eac5341815878f73c60ab3787040caa59312b7adb50aecceac3e8f92df5a07",
+          "bytes": 16213560
+        }
+      ]
     }
   ]
 }
