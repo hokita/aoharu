@@ -33,7 +33,7 @@ HEAVY_SNOW_BELOW = 1.8
 HEAVY_DROOP = 1.3
 LOPSIDED = 0.16
 SHORT_BRANCH = (0.12, 0.7)
-LOWEST_TIP = 0.15
+LOWEST_TIP = 0.5
 
 
 def whorl_spacing(detail):

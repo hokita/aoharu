@@ -83,11 +83,43 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(1.1 <= y1 <= 1.4, y1)
         self.assertEqual(len(self.prop('net').material_slots), 2)
 
-    def test_netting_strands_are_the_marker_orange_in_srgb(self):
+    def test_netting_strands_are_a_deep_saturated_orange_in_srgb(self):
         image = bpy.data.images['netting']
         self.assertEqual(image.colorspace_settings.name, 'sRGB')
-        self.assertAlmostEqual(image.pixels[0], 0xf0 / 255, places=2)
-        self.assertAlmostEqual(image.pixels[1], 0x7a / 255, places=2)
+        size = image.size[0]
+        y = size // 2
+        pixels = image.pixels[:]
+        strands = [pixels[(y * size + x) * 4:(y * size + x) * 4 + 4] for x in range(size)]
+        r, g, b, _ = next(p for p in strands if p[3] == 1.0)
+        self.assertGreater(r, 0.85)
+        self.assertLess(g, 0.42)
+        self.assertLess(b, 0.06)
+
+    def test_netting_has_solid_webbing_along_its_top_and_bottom(self):
+        from props.net import V_TOP
+        image = bpy.data.images['netting']
+        size = image.size[0]
+        pixels = image.pixels[:]
+        for v in (0.01, V_TOP - 0.01):
+            y = int(v * size)
+            row = [pixels[(y * size + x) * 4 + 3] for x in range(size)]
+            self.assertEqual(min(row), 1.0, v)
+        net = self.prop('net').data
+        uv = net.uv_layers[0].data
+        tops = {round(uv[i].uv.y, 4) for p in net.polygons if p.material_index == 1
+                for i in p.loop_indices if net.vertices[net.loops[i].vertex_index].co.z > 0.6}
+        self.assertEqual(tops, {round(V_TOP, 4)})
+
+    def test_trunk_shows_under_the_lowest_branches(self):
+        for name in ('spruce', 'spruce_far'):
+            branches = [y for x, y, z in gltf_points(self.prop(name)) if math.hypot(x, z) > 0.3]
+            self.assertGreaterEqual(min(branches), 0.45, name)
+
+    def test_spruce_tiers_step_irregularly(self):
+        points = gltf_points(self.prop('spruce'))
+        bands = [max((math.hypot(x, z) for x, y, z in points if 1 + 0.5 * i <= y < 1.5 + 0.5 * i), default=0)
+                 for i in range(8)]
+        self.assertTrue(any(upper > lower * 1.02 for lower, upper in zip(bands, bands[1:])), bands)
 
     def test_pole_is_a_padded_marker_one_and_a_half_metres_tall(self):
         (_, _), (y0, y1), _ = bounds(self.prop('pole'))
@@ -191,12 +223,14 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(0.2 <= cut <= 0.8, cut)
 
     def test_transparent_netting_texels_keep_the_strand_colour(self):
+        from props.net import STRAND
         image = bpy.data.images['netting']
         pixels = image.pixels[:]
         clear = [pixels[i:i + 3] for i in range(0, len(pixels), 4) if pixels[i + 3] == 0]
         self.assertTrue(clear)
         for rgb in clear:
-            self.assertAlmostEqual(rgb[0], 0xf0 / 255, places=2)
+            for got, want in zip(rgb, STRAND):
+                self.assertAlmostEqual(got, want, places=2)
 
     def test_netting_blends_so_distant_mesh_reads_as_translucent_orange(self):
         self.assertEqual(bpy.data.materials['netting'].surface_render_method, 'BLENDED')

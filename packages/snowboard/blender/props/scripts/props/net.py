@@ -18,7 +18,10 @@ CELLS_PER_TILE = 8
 TILE = 128
 STRAND_WIDTH = 6
 NETTING_SLOT = 1
-STRAND = (0xf0 / 255, 0x7a / 255, 0x1e / 255)
+STRAND = (0xe5 / 255, 0x60 / 255, 0x0c / 255)
+WEBBING = (0xc2 / 255, 0x4f / 255, 0x0a / 255)
+V_TOP = (TOP - BOTTOM) / (MESH * CELLS_PER_TILE)
+WEBBING_HEIGHT = 0.035
 POST_COLOUR = linear('e8701a')
 NEUTRAL = (1.0, 1.0, 1.0, 1.0)
 
@@ -28,12 +31,20 @@ def is_strand(x, y):
     return (x + y) % cell < STRAND_WIDTH or (x - y) % cell < STRAND_WIDTH
 
 
+def is_webbing(y):
+    v = (y + 0.5) / TILE
+    return v < WEBBING_HEIGHT or V_TOP - WEBBING_HEIGHT < v <= V_TOP
+
+
 def netting_image():
     image = bpy.data.images.new('netting', TILE, TILE, alpha=True)
     pixels = []
     for y in range(TILE):
         for x in range(TILE):
-            pixels.extend((*STRAND, 1.0 if is_strand(x, y) else 0.0))
+            if is_webbing(y):
+                pixels.extend((*WEBBING, 1.0))
+            else:
+                pixels.extend((*STRAND, 1.0 if is_strand(x, y) else 0.0))
     image.pixels.foreach_set(pixels)
     image.pack()
     return image
@@ -72,14 +83,14 @@ def add_netting(bm):
         u = c / COLUMNS
         y = LENGTH / 2 - u * LENGTH
         sag = SAG * 4 * (u * 2 % 1) * (1 - u * 2 % 1) if 0 < u < 1 else 0.0
-        bottom.append((bm.verts.new((0.0, y, BOTTOM)), u * LENGTH / span))
-        top.append((bm.verts.new((0.0, y, TOP - sag)), u * LENGTH / span))
+        bottom.append((bm.verts.new((0.0, y, BOTTOM)), u * LENGTH / span, 0.0))
+        top.append((bm.verts.new((0.0, y, TOP - sag)), u * LENGTH / span, V_TOP))
     for c in range(COLUMNS):
         quad = (bottom[c], bottom[c + 1], top[c + 1], top[c])
-        face = bm.faces.new([v for v, _ in quad])
+        face = bm.faces.new([vert for vert, _, _ in quad])
         face.material_index = NETTING_SLOT
-        for loop, (vert, u) in zip(face.loops, quad):
-            loop[uv].uv = (u, (vert.co.z - BOTTOM) / span)
+        for loop, (_, u, v) in zip(face.loops, quad):
+            loop[uv].uv = (u, v)
 
 
 def build_net():
