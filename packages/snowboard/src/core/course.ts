@@ -97,8 +97,8 @@ const NEAR_SEGMENTS_AHEAD = 1;
 export const NEAR_SEGMENTS = NEAR_SEGMENTS_AHEAD + 1;
 const SEGMENTS_BEHIND_IN_VIEW = 1;
 
-export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far' | 'none' {
-  const ahead = segment - eyeSegment;
+export function spruceDetail(segment: number, bandStart: number): 'near' | 'far' | 'none' {
+  const ahead = segment - bandStart;
   if (ahead < -SEGMENTS_BEHIND_IN_VIEW) return 'none';
   return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
 }
@@ -106,4 +106,8 @@ export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far
 export function pinesAround(z: number): Pine[] {
   const segment = Math.floor(z / SEGMENT_LENGTH);
   return [segment - 1, segment, segment + 1].flatMap((i) => segmentItems(i).pines);
+}
+
+export function nearBandStart(eyeZ: number, riderZ: number): number {
+  return Math.floor(Math.min(eyeZ, riderZ) / SEGMENT_LENGTH);
 }

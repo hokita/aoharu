@@ -6,6 +6,7 @@ import {
   KICKER,
   NEAR_SEGMENTS,
   NET_SECTION_LENGTH,
+  nearBandStart,
   netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
@@ -86,11 +87,11 @@ function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Size = [1,
 
 type Gathered = SegmentItems & { farPines: SegmentItems['pines'] };
 
-function gather(first: number, last: number, eyeSegment: number): Gathered {
+function gather(first: number, last: number, bandStart: number): Gathered {
   const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [] };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
-    const detail = spruceDetail(i, eyeSegment);
+    const detail = spruceDetail(i, bandStart);
     if (detail === 'near') all.pines.push(...items.pines);
     if (detail === 'far') all.farPines.push(...items.pines);
     all.poles.push(...items.poles);
@@ -144,7 +145,7 @@ export function Course({ glints, rider }: CourseProps) {
   });
   const piste = useRef<Mesh>(null);
   const offPiste = useRef<Mesh>(null);
-  const shownFirst = useRef<number | null>(null);
+  const shownWindow = useRef<string | null>(null);
   const nearPines = useRef<PineSpot[]>([]);
   const [fade] = useState(
     () => new InstancedBufferAttribute(new Float32Array(MAX_NEAR_PINES).fill(1), 1),
@@ -171,9 +172,11 @@ export function Course({ glints, rider }: CourseProps) {
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
-    if (shownFirst.current !== first) {
-      shownFirst.current = first;
-      const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
+    const band = nearBandStart(eye.z, rider.current.z);
+    const shown = `${first}:${band}`;
+    if (shownWindow.current !== shown) {
+      shownWindow.current = shown;
+      const items = gather(first, last, band);
       const m = meshes.current;
       nearPines.current = items.pines;
       place(m.spruces, items.pines);

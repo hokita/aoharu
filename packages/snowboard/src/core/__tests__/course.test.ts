@@ -5,6 +5,7 @@ import {
   groundHeight,
   KICKER,
   NET_SECTION_LENGTH,
+  nearBandStart,
   netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
@@ -115,5 +116,15 @@ describe('pinesAround', () => {
     const z = 5 * SEGMENT_LENGTH + 3;
     const expected = [4, 5, 6].flatMap((i) => segmentItems(i).pines);
     expect(pinesAround(z)).toEqual(expected);
+  });
+});
+
+describe('nearBandStart', () => {
+  it('starts at the camera segment when the camera is behind the rider', () => {
+    expect(nearBandStart(81, 84)).toBe(2);
+  });
+
+  it('starts at the rider segment when a dodge puts the camera ahead of it', () => {
+    expect(nearBandStart(82.5, 77.5)).toBe(1);
   });
 });
