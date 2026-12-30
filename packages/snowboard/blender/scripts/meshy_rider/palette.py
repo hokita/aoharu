@@ -6,6 +6,14 @@ import numpy as np
 from .uv import base_colour_image, uv_mask
 
 PALETTE_FILE = pathlib.Path(__file__).resolve().parent.parent / 'palette.json'
+SOURCE_COLOURS = {
+    'hair': '#1E1F24',
+    'tips': '#43697C',
+    'jacket': '#638AA1',
+    'accent': '#CF7C48',
+    'pants': '#282A33',
+    'boots': '#F1E7D8',
+}
 KEEP = {'skin': '#E8C2AC', 'lips': '#C77A72'}
 PART_REGIONS = {
     'head': ('hair', 'tips', 'jacket', 'accent'),
@@ -66,9 +74,9 @@ def face_parts(body):
     return parts
 
 
-def nearest_region(colours, regions, palette):
+def nearest_region(colours, regions):
     names = list(regions) + list(KEEP)
-    codes = [palette['regions'][name] for name in regions] + list(KEEP.values())
+    codes = [SOURCE_COLOURS[name] for name in regions] + list(KEEP.values())
     targets = np.stack([hex_to_srgb(code) for code in codes])
     distance = np.linalg.norm(colours[:, None, :] - targets[None], axis=2)
     choice = distance.argmin(axis=1)
@@ -76,7 +84,7 @@ def nearest_region(colours, regions, palette):
     return {name: (choice == index) & near for index, name in enumerate(names) if name in regions}
 
 
-def region_masks(body, srgb, palette):
+def region_masks(body, srgb):
     shape = srgb.shape[:2]
     masks = {}
     for part, faces in face_parts(body).items():
@@ -87,7 +95,7 @@ def region_masks(body, srgb, palette):
         if len(regions) == 1:
             picked = {regions[0]: np.ones(int(inside.sum()), bool)}
         else:
-            picked = nearest_region(srgb[inside], regions, palette)
+            picked = nearest_region(srgb[inside], regions)
         for name, chosen in picked.items():
             mask = np.zeros(shape, bool)
             mask[inside] = chosen
@@ -129,7 +137,7 @@ def apply_palette(body, palette):
     width, height = image.size
     pixels = np.array(image.pixels[:], np.float32).reshape(height, width, 4)
     srgb = pixels[..., :3]
-    masks = region_masks(body, srgb, palette)
+    masks = region_masks(body, srgb)
     linear = srgb_to_linear(srgb)
     for name, mask in masks.items():
         target = srgb_to_linear(hex_to_srgb(palette['regions'][name]))

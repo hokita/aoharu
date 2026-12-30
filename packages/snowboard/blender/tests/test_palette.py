@@ -82,6 +82,14 @@ class ApplyPaletteTest(unittest.TestCase):
         sampled = np.array([after[SIZE - 1 - y, x, :3] for x, y in samples['regions']['jacket']])
         self.assertTrue(np.allclose(np.median(sampled, axis=0), hex_to_srgb('#7195AC'), atol=1.5 / 255))
 
+    def test_a_region_is_still_found_when_its_palette_colour_changes(self):
+        body, image = rider_mesh()
+        palette = load_palette()
+        palette['regions']['jacket'] = '#AA3333'
+        samples = apply_palette(body, palette)
+        self.assertIn('jacket', samples['regions'])
+        self.assertTrue(np.allclose(np.median(column(image, 0), axis=0), hex_to_srgb('#AA3333'), atol=1.5 / 255))
+
     def test_the_hands_are_painted_the_flat_glove_colour(self):
         body, image = rider_mesh()
         apply_palette(body, load_palette())
