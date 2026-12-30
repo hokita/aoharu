@@ -6,6 +6,7 @@ import { FOG_FAR } from '../core/course.ts';
 import { menuKey } from '../core/menuKeys.ts';
 import {
   initialTier,
+  restartTierWatch,
   startTierWatch,
   TIERS,
   type Tier,
@@ -117,6 +118,7 @@ export function GamePage() {
   const restart = useCallback(() => {
     setPaused(false);
     setRestarts((count) => count + 1);
+    tierWatch.current = restartTierWatch(tierWatch.current);
   }, []);
 
   useEffect(() => {

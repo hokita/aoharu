@@ -84,6 +84,10 @@ export function startTierWatch(tier: Tier): TierWatch {
 
 const counted = { frames: 0, seconds: 0, below: 0, above: 0 };
 
+export function restartTierWatch(watch: TierWatch): TierWatch {
+  return { ...watch, ...counted, raised: false };
+}
+
 function judgeWindow(watch: TierWatch): TierWatch {
   const fps = watch.frames / watch.seconds;
   const below = fps < LOW_FPS ? watch.below + watch.seconds : 0;

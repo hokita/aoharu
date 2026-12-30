@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   initialTier,
   lowerTier,
+  restartTierWatch,
   startTierWatch,
   TIERS,
   type TierWatch,
@@ -131,6 +132,15 @@ describe('watchFrame', () => {
     const droppedAgain = play(raised, 40, 2.1);
     expect(droppedAgain.tier).toBe('medium');
     expect(play(droppedAgain, 60, 30).tier).toBe('medium');
+  });
+
+  it('allows one more raise after a restart, keeping the tier and the ceiling', () => {
+    const raised = play(play(startTierWatch('high'), 40, 2.1), 60, 11);
+    const droppedAgain = play(raised, 40, 2.1);
+    const restarted = restartTierWatch(droppedAgain);
+    expect(restarted.tier).toBe('medium');
+    expect(play(restarted, 60, 11).tier).toBe('high');
+    expect(play(restartTierWatch(startTierWatch('medium')), 60, 30).tier).toBe('medium');
   });
 
   it('never raises a tier above the one the run started on', () => {
