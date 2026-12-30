@@ -2,7 +2,13 @@ import type { LoopInput } from './gameLoop.ts';
 import type { InputFrame } from './input.ts';
 import { STEP_SECONDS } from './loop.ts';
 
-const STRAIGHT: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
+const STRAIGHT: InputFrame = {
+  keys: new Set(),
+  stick: null,
+  lift: null,
+  jumpHeld: false,
+  brakeHeld: false,
+};
 
 export function replayInput(): LoopInput {
   let started = false;

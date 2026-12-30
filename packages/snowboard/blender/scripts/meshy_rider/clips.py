@@ -24,6 +24,30 @@ def snap_keys(action):
         curve.update()
 
 
+def hold_at(action, frame):
+    for curve in action.layers[0].strips[0].channelbags[0].fcurves:
+        held = curve.evaluate(frame)
+        for key in curve.keyframe_points:
+            key.co.y = held
+            key.handle_left.y = held
+            key.handle_right.y = held
+        curve.update()
+
+
+def two_frame_hold(action):
+    start = action.frame_range[0]
+    for curve in action.layers[0].strips[0].channelbags[0].fcurves:
+        points = curve.keyframe_points
+        for index in range(len(points) - 2, 0, -1):
+            points.remove(points[index])
+        last = points[-1]
+        shift = start + 1 - last.co.x
+        last.co.x += shift
+        last.handle_left.x += shift
+        last.handle_right.x += shift
+        curve.update()
+
+
 def add_clip(rig, name, action):
     action.name = name
     action.use_fake_user = True

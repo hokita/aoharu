@@ -1,4 +1,5 @@
 import { COURSE_HALF_WIDTH, groundHeight, PISTE_HALF_WIDTH } from './course.ts';
+import { type AirGrab, grabInAir, restingGrab, takeOffGrab } from './grab.ts';
 import {
   type InputFrame,
   type InputState,
@@ -16,7 +17,7 @@ import {
   steer,
   type Vec3,
 } from './ride.ts';
-import { isMoving, type Run, startRun, stepRun } from './run.ts';
+import { isMoving, type Run, type RunEvent, startRun, stepRun } from './run.ts';
 import { type Score, scoreStep, startScore } from './score.ts';
 import {
   fadeTrick,
@@ -42,6 +43,7 @@ export type Game = {
   respawns: number;
   landingImpact: number;
   spin: Spin;
+  grab: AirGrab;
   trick: Trick | null;
 };
 
@@ -57,7 +59,7 @@ const RESPAWN_LIFT = GROUND_MARGIN / 3;
 export function startGame(): Game {
   return {
     input: restingInput(),
-    intent: { edge: 0, crouch: false, jump: null, skid: false },
+    intent: { edge: 0, crouch: false, jump: null, skid: false, grab: null },
     run: startRun(),
     ride: startRide(),
     jumped: false,
@@ -66,6 +68,7 @@ export function startGame(): Game {
     respawns: 0,
     landingImpact: 0,
     spin: startSpin(),
+    grab: restingGrab(),
     trick: null,
   };
 }
@@ -82,14 +85,13 @@ export function controlStep(
   dt: number,
 ): { game: Game; command: Command } {
   const waiting = game.run.phase === 'ready';
-  const read = readInput(waiting ? swallowCrouch(game.input) : game.input, frame, dt);
+  const flying = game.ride.air && isMoving(game.run);
+  const read = readInput(waiting || flying ? swallowCrouch(game.input) : game.input, frame, dt);
   const starting = start && waiting;
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
   const ride = starting ? { ...game.ride, velocity: startRide().velocity } : game.ride;
-  const spin =
-    ride.air && isMoving(run)
-      ? spinInAir(game.spin, read.intent.edge, dt)
-      : settleOnSnow(game.spin, dt);
+  const spin = flying ? spinInAir(game.spin, read.intent.edge, dt) : settleOnSnow(game.spin, dt);
+  const grab = flying ? grabInAir(game.grab, read.intent.grab, dt) : game.grab;
   const base = {
     ...game,
     input: read.state,
@@ -98,6 +100,7 @@ export function controlStep(
     ride,
     jumped: false,
     spin,
+    grab,
   };
   if (game.respawn) {
     const velocity = { x: 0, y: 0, z: PUSH_OFF_SPEED };
@@ -107,6 +110,7 @@ export function controlStep(
         respawn: null,
         respawns: game.respawns + 1,
         spin: startSpin(),
+        grab: restingGrab(),
         ride: { position: game.respawn, velocity, heading: 0, air: false },
       },
       command: { velocity, place: game.respawn, hold: false },
@@ -132,6 +136,11 @@ function respawnAt(position: Vec3): Vec3 {
   return { x, y: groundHeight(x, position.z) + RESPAWN_LIFT, z: position.z };
 }
 
+function nextGrab(game: Game, event: RunEvent | null, touchdown: boolean): AirGrab {
+  if (event === 'takeoff') return takeOffGrab(game.intent.grab);
+  return touchdown ? restingGrab() : game.grab;
+}
+
 export function observeStep(game: Game, observed: Observed, dt: number): Game {
   const before = {
     wasGrounded: !game.ride.air,
@@ -153,7 +162,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     skid: game.intent.skid,
     speed: groundSpeed(observed.velocity),
   };
-  const trick = event === 'clean-landing' && landing ? landedTrick(landing) : null;
+  const trick = event === 'clean-landing' && landing ? landedTrick(landing, game.grab) : null;
   const score = scoreStep(game.score, moment, dt);
   return {
     ...game,
@@ -161,6 +170,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     score: trick ? { ...score, chain: score.chain + trick.points } : score,
     trick: trick ?? fadeTrick(game.trick, dt),
     spin: event === 'takeoff' ? takeOff(game.spin, game.intent.edge) : game.spin,
+    grab: nextGrab(game, event, touchdown),
     ride: {
       ...game.ride,
       position: observed.position,

@@ -11,6 +11,10 @@ const LABELS: Record<ClipName, string> = {
   landing: '着地',
   fall: '転倒',
   ready: '待機',
+  grab_indy: 'インディ',
+  grab_melon: 'メロン',
+  grab_nose: 'ノーズ',
+  grab_tail: 'テール',
 };
 
 type Props = { active: ClipName; onPick: (clip: ClipName) => void };

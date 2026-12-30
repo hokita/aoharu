@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { type AirGrab, type GrabKind, grabPoints, restingGrab } from '../grab.ts';
 import {
   judgeLanding,
+  type Landing,
+  landedTrick,
   SPIN,
   type Spin,
   settleOnSnow,
@@ -104,5 +107,47 @@ describe('settleOnSnow', () => {
 describe('trickPoints', () => {
   it('pays per completed 180 with a bonus that grows with the rotation', () => {
     expect([0, 1, 2, 3, 4].map(trickPoints)).toEqual([0, 300, 800, 1500, 2400]);
+  });
+});
+
+describe('landedTrick', () => {
+  const released = (kind: GrabKind, seconds: number): AirGrab => ({
+    kind,
+    seconds,
+    holding: false,
+    blocked: false,
+  });
+  const clean = (halfTurns: number): Landing => ({ clean: true, halfTurns, switchStance: false });
+
+  it('pays a released grab on a clean landing without a spin', () => {
+    const grab = released('indy', 0.5);
+    expect(landedTrick(clean(0), grab)).toMatchObject({
+      halfTurns: 0,
+      grab: 'indy',
+      points: grabPoints(grab),
+    });
+  });
+
+  it('adds the grab to the spin', () => {
+    const grab = released('melon', 1);
+    expect(landedTrick(clean(2), grab)).toMatchObject({
+      halfTurns: 2,
+      grab: 'melon',
+      points: trickPoints(2) + grabPoints(grab),
+    });
+  });
+
+  it('drops a grab still held at touchdown and keeps the spin', () => {
+    const held = { ...released('tail', 1), holding: true };
+    expect(landedTrick(clean(1), held)).toMatchObject({ grab: null, points: trickPoints(1) });
+    expect(landedTrick(clean(0), held)).toBeNull();
+  });
+
+  it('pays nothing for a sideways landing', () => {
+    expect(landedTrick({ ...clean(2), clean: false }, released('nose', 1))).toBeNull();
+  });
+
+  it('pays nothing without a spin or a grab', () => {
+    expect(landedTrick(clean(0), restingGrab())).toBeNull();
   });
 });

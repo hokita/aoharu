@@ -26,7 +26,13 @@ import { centreX } from '../terrain.ts';
 const CURVED_Z = 200;
 
 const STEP = 1 / 60;
-const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
+const idle: InputFrame = {
+  keys: new Set(),
+  stick: null,
+  lift: null,
+  jumpHeld: false,
+  brakeHeld: false,
+};
 const held = (code: string): InputFrame => ({ ...idle, keys: new Set([code]) });
 
 function flatSnow(game: Game, command: Command, hit = false): Observed {
@@ -287,6 +293,54 @@ describe('spins', () => {
     const fallen = untilDown(airborne(90));
     const back = play(fallen, idle, FALLEN_SECONDS + 0.2);
     expect(back.spin.angle).toBe(0);
+  });
+});
+
+function highAir(): Game {
+  const game = airborne(0);
+  return { ...game, ride: { ...game.ride, position: { ...game.ride.position, y: 2 } } };
+}
+
+const together = (...codes: string[]): InputFrame => ({ ...idle, keys: new Set(codes) });
+
+function holdUntilDown(game: Game, frame: InputFrame): Game {
+  let current = game;
+  for (let i = 0; i < 240 && current.run.phase === 'air'; i++) current = step(current, frame).game;
+  return current;
+}
+
+describe('grabs', () => {
+  it('scores a grab pressed in the air and let go before the landing', () => {
+    const plain = untilDown(highAir());
+    const grabbed = untilDown(play(highAir(), held('Space'), 0.4));
+    expect(grabbed.run.phase).toBe('landed');
+    expect(grabbed.trick).toMatchObject({ grab: 'indy', halfTurns: 0 });
+    expect(grabbed.trick?.points).toBeGreaterThan(0);
+    expect(scoreTotal(grabbed.score) - scoreTotal(plain.score)).toBe(grabbed.trick?.points);
+  });
+
+  it('pays nothing for a grab still held at touchdown, and she rides on', () => {
+    const landed = holdUntilDown(highAir(), held('Space'));
+    expect(landed.run.phase).toBe('landed');
+    expect(landed.trick).toBeNull();
+  });
+
+  it('never turns a press made in the air into an ollie after the landing', () => {
+    const landed = holdUntilDown(highAir(), held('Space'));
+    const after = play(step(play(landed, held('Space'), 0.3), idle).game, idle, 0.3);
+    expect(after.run.phase).not.toBe('air');
+  });
+
+  it('starts no grab from a brake held through the take-off', () => {
+    const charged = play(started(), together('Space', 'ArrowDown'), 0.6);
+    const flying = play(step(charged, held('ArrowDown')).game, held('ArrowDown'), 0.1);
+    expect(flying.run.phase).toBe('air');
+    expect(flying.grab.kind).toBeNull();
+  });
+
+  it('forgets the grab once she is back on the snow', () => {
+    const landed = untilDown(play(highAir(), held('Space'), 0.4));
+    expect(landed.grab.kind).toBeNull();
   });
 });
 

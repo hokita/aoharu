@@ -5,7 +5,13 @@ import { type LoopInput, type Stepper, startLoop, stepLoop } from '../gameLoop.t
 import type { InputFrame } from '../input.ts';
 import { STEP_SECONDS } from '../loop.ts';
 
-const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
+const idle: InputFrame = {
+  keys: new Set(),
+  stick: null,
+  lift: null,
+  jumpHeld: false,
+  brakeHeld: false,
+};
 
 function pressedOnce(): LoopInput & { pending: () => boolean } {
   let pressed = true;

@@ -3,7 +3,7 @@ import math
 import bpy
 from mathutils import Quaternion
 
-from .clips import add_clip
+from .clips import add_clip, hold_at
 from .feet import FRONT, REAR, frames, pin_feet, pose_bone, riding_hip_height, use_action
 from .posture import BoardFrame, chest_forward, face, point_bone, signed_angle, turn, two_bone
 
@@ -18,17 +18,6 @@ ARM_OUT = 0.12
 ARM_FORWARD = 0.12
 ELBOW_BACK = 0.2
 ELBOW_OUT = 0.1
-
-
-def hold_middle(action):
-    middle = sum(action.frame_range) / 2
-    for curve in action.layers[0].strips[0].channelbags[0].fcurves:
-        held = curve.evaluate(middle)
-        for key in curve.keyframe_points:
-            key.co.y = held
-            key.handle_left.y = held
-            key.handle_right.y = held
-        curve.update()
 
 
 def breath(progress):
@@ -85,7 +74,7 @@ def standing_posture(rig, action):
 def ready_clip(rig, stance, width):
     ready = stance.copy()
     add_clip(rig, READY, ready)
-    hold_middle(ready)
+    hold_at(ready, sum(ready.frame_range) / 2)
     height = riding_hip_height(rig, width, READY_KNEE)
 
     def standing(progress):

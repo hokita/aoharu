@@ -13,6 +13,7 @@ describe('replay', () => {
     expect(input.frame()).toEqual({
       keys: new Set(),
       stick: null,
+      lift: null,
       jumpHeld: false,
       brakeHeld: false,
     });

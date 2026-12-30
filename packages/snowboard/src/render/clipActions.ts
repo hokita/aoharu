@@ -2,6 +2,7 @@ import { type AnimationAction, LoopOnce, LoopRepeat } from 'three';
 
 import {
   type ClipName,
+  carriedOver,
   fadeLevel,
   fadeSeconds,
   playback,
@@ -48,10 +49,12 @@ export function clipBlender() {
       const { fadeIn, fadeOut } = from && from !== to ? transition(from, to) : transition(to, to);
       shares = { ...shares, ...restingShares(to) };
       const seconds = fadeSeconds(from, to);
+      const carried = from ? carriedOver(from, to) : [];
       for (const clip of fadeIn) {
         const incoming = actions[clip];
         if (!incoming) continue;
         const shownLevel = fadeTo(actions, clip, false, seconds);
+        if (carried.includes(clip) && incoming.isScheduled()) continue;
         if (incoming.isRunning() && playback(clip) === 'loop') continue;
         start(incoming, clip);
         incoming.weight = shownLevel;

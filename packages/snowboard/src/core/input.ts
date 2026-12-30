@@ -1,8 +1,17 @@
-export type Intent = { edge: number; crouch: boolean; jump: number | null; skid: boolean };
+import type { GrabKind } from './grab.ts';
+
+export type Intent = {
+  edge: number;
+  crouch: boolean;
+  jump: number | null;
+  skid: boolean;
+  grab: GrabKind | null;
+};
 
 export type InputFrame = {
   keys: ReadonlySet<string>;
   stick: number | null;
+  lift: number | null;
   jumpHeld: boolean;
   brakeHeld: boolean;
 };
@@ -12,12 +21,14 @@ export type InputState = { keyEdge: number; crouchSeconds: number; heldOver: boo
 export const EDGE_RAMP_SECONDS = 0.25;
 export const STICK_DEAD_ZONE = 0.1;
 const STICK_CURVE = 1.6;
+const LIFT_THRESHOLD = 0.5;
 const FULL_CROUCH_SECONDS = 0.6;
 
 const LEFT = ['ArrowLeft', 'KeyA'];
 const RIGHT = ['ArrowRight', 'KeyD'];
 const SKID = ['ArrowDown', 'KeyS'];
 const CROUCH = ['Space'];
+const UP = ['ArrowUp', 'KeyW'];
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const anyHeld = (keys: ReadonlySet<string>, codes: string[]) => codes.some((c) => keys.has(c));
@@ -44,6 +55,15 @@ export function stickEdge(stick: number): number {
   return past <= 0 ? 0 : Math.sign(stick) * past ** STICK_CURVE;
 }
 
+function requestedGrab(frame: InputFrame): GrabKind | null {
+  const lift = frame.lift ?? 0;
+  const braking = frame.brakeHeld || anyHeld(frame.keys, SKID);
+  if (!(frame.jumpHeld || anyHeld(frame.keys, CROUCH))) return braking ? 'melon' : null;
+  if (anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD) return 'nose';
+  if (anyHeld(frame.keys, SKID) || lift < -LIFT_THRESHOLD) return 'tail';
+  return 'indy';
+}
+
 export function chargeOf(state: InputState): number {
   return clamp(state.crouchSeconds / FULL_CROUCH_SECONDS, 0, 1);
 }
@@ -65,6 +85,17 @@ export function readInput(
       crouch,
       jump: crouch || state.crouchSeconds === 0 ? null : chargeOf(state),
       skid: frame.brakeHeld || anyHeld(frame.keys, SKID),
+      grab: requestedGrab(frame),
     },
+  };
+}
+
+export type Ring = { left: number; top: number; width: number };
+
+export function joystickReading(ring: Ring, x: number, y: number): { stick: number; lift: number } {
+  const radius = ring.width / 2;
+  return {
+    stick: clamp((x - (ring.left + radius)) / radius, -1, 1),
+    lift: clamp((ring.top + radius - y) / radius, -1, 1),
   };
 }

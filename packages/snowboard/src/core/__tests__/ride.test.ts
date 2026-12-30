@@ -20,6 +20,7 @@ const intent = (over: Partial<Intent> = {}): Intent => ({
   crouch: false,
   jump: null,
   skid: false,
+  grab: null,
   ...over,
 });
 

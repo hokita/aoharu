@@ -15,14 +15,14 @@ describe('debugView', () => {
 });
 
 describe('clipForKey', () => {
-  it('maps the number keys 1 to 7 to the clips in button order', () => {
+  it('maps the number keys 1 to 9 to the clips in button order', () => {
     expect(clipForKey('1')).toBe('stance');
-    expect(clipForKey('6')).toBe('fall');
     expect(clipForKey('7')).toBe('ready');
+    expect(clipForKey('9')).toBe('grab_melon');
   });
 
   it('ignores other keys', () => {
-    expect(clipForKey('8')).toBeNull();
+    expect(clipForKey('0')).toBeNull();
     expect(clipForKey('a')).toBeNull();
   });
 });

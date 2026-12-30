@@ -17,7 +17,13 @@ import { centreHeading, centreX } from '../../core/terrain.ts';
 import { applyCommand, courseWindow, createCourse, createRider, observe } from '../world.ts';
 
 const STEP = 1 / 60;
-const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
+const idle: InputFrame = {
+  keys: new Set(),
+  stick: null,
+  lift: null,
+  jumpHeld: false,
+  brakeHeld: false,
+};
 
 beforeAll(async () => {
   await RAPIER.init();

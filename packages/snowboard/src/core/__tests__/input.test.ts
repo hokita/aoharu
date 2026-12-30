@@ -4,6 +4,7 @@ import {
   chargeOf,
   EDGE_RAMP_SECONDS,
   type InputFrame,
+  joystickReading,
   readInput,
   restingInput,
   STICK_DEAD_ZONE,
@@ -15,6 +16,7 @@ const STEP = 1 / 60;
 const frame = (over: Partial<InputFrame> = {}): InputFrame => ({
   keys: new Set(),
   stick: null,
+  lift: null,
   jumpHeld: false,
   brakeHeld: false,
   ...over,
@@ -119,5 +121,50 @@ describe('swallowCrouch', () => {
     let next = letGo.state;
     for (let t = 0; t < 0.3; t += STEP) next = readInput(next, space, STEP).state;
     expect(readInput(next, frame(), STEP).intent.jump).not.toBeNull();
+  });
+});
+
+describe('grab request', () => {
+  const grabOf = (over: Partial<InputFrame>) =>
+    readInput(restingInput(), frame(over), STEP).intent.grab;
+
+  it('asks for an indy with the jump button alone', () => {
+    expect(grabOf({ keys: new Set(['Space']) })).toBe('indy');
+    expect(grabOf({ jumpHeld: true, lift: 0.2 })).toBe('indy');
+  });
+
+  it('asks for a nose grab with the jump button and up', () => {
+    expect(grabOf({ keys: new Set(['Space', 'ArrowUp']) })).toBe('nose');
+    expect(grabOf({ keys: new Set(['Space', 'KeyW']) })).toBe('nose');
+    expect(grabOf({ jumpHeld: true, lift: 0.8 })).toBe('nose');
+  });
+
+  it('asks for a tail grab with the jump button and down', () => {
+    expect(grabOf({ keys: new Set(['Space', 'ArrowDown']) })).toBe('tail');
+    expect(grabOf({ jumpHeld: true, lift: -0.8 })).toBe('tail');
+  });
+
+  it('asks for a melon with the brake alone', () => {
+    expect(grabOf({ keys: new Set(['ArrowDown']) })).toBe('melon');
+    expect(grabOf({ keys: new Set(['KeyS']) })).toBe('melon');
+    expect(grabOf({ brakeHeld: true })).toBe('melon');
+  });
+
+  it('asks for nothing when no grab button is down', () => {
+    expect(grabOf({ keys: new Set(['ArrowUp', 'ArrowLeft']) })).toBeNull();
+  });
+});
+
+describe('joystickReading', () => {
+  const ring = { left: 100, top: 200, width: 80 };
+
+  it('reads the stick across and the lift up from the ring centre', () => {
+    expect(joystickReading(ring, 160, 240)).toEqual({ stick: 0.5, lift: 0 });
+    expect(joystickReading(ring, 140, 200)).toEqual({ stick: 0, lift: 1 });
+    expect(joystickReading(ring, 140, 260)).toEqual({ stick: 0, lift: -0.5 });
+  });
+
+  it('clamps a finger dragged past the ring', () => {
+    expect(joystickReading(ring, 0, 400)).toEqual({ stick: -1, lift: -1 });
   });
 });

@@ -3,7 +3,12 @@ import { useEffect, useRef } from 'react';
 import type { InputFrame } from '../core/input.ts';
 import { type KeyTarget, keyReachesRide } from '../core/menuKeys.ts';
 
-type TouchState = { stick: number | null; jumpHeld: boolean; brakeHeld: boolean };
+type TouchState = {
+  stick: number | null;
+  lift: number | null;
+  jumpHeld: boolean;
+  brakeHeld: boolean;
+};
 
 export type InputSource = {
   frame: () => InputFrame;
@@ -20,7 +25,12 @@ const keyTarget = (event: KeyboardEvent): KeyTarget | null =>
 
 export function useInputFrame(): InputSource {
   const keys = useRef(new Set<string>());
-  const touch = useRef<TouchState>({ stick: null, jumpHeld: false, brakeHeld: false });
+  const touch = useRef<TouchState>({
+    stick: null,
+    lift: null,
+    jumpHeld: false,
+    brakeHeld: false,
+  });
   const start = useRef(false);
 
   useEffect(() => {
@@ -32,7 +42,7 @@ export function useInputFrame(): InputSource {
     const up = (event: KeyboardEvent) => keys.current.delete(event.code);
     const blur = () => {
       keys.current.clear();
-      Object.assign(touch.current, { stick: null, jumpHeld: false, brakeHeld: false });
+      Object.assign(touch.current, { stick: null, lift: null, jumpHeld: false, brakeHeld: false });
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);

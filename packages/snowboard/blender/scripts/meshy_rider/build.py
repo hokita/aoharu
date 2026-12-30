@@ -5,7 +5,8 @@ from mathutils import Matrix, Vector
 
 from .clips import merge_clips
 from .drift import remove_drift
-from .feet import carve_range, foot_spread, landing_range, pin_feet, steady_range
+from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_feet, steady_range
+from .grab import GRABS, grab_clip
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
@@ -16,8 +17,9 @@ from .source_mesh import swap_body
 from .uv import base_colour_image
 
 STANCE = 'stance'
+JUMP = 'jump'
 HIP_RANGES = {'carve_left': carve_range, 'carve_right': carve_range, 'landing': landing_range}
-HEEL_LEANS = {'carve_left': math.radians(30)}
+LEANS = {'carve_left': Lean(HEEL_EDGE, math.radians(30))}
 CARVE_SIDES = {'carve_left': HEEL_SIDE, 'carve_right': TOE_SIDE}
 UNPINNED = {'fall'}
 BOARD_LENGTH = 1.55
@@ -39,8 +41,10 @@ def build_rider(raw):
     for action in clips:
         if action.name not in UNPINNED:
             hip_range = HIP_RANGES.get(action.name, steady_range)(rig, width)
-            pin_feet(rig, action, width, hip_range, HEEL_LEANS.get(action.name, 0.0))
+            pin_feet(rig, action, width, hip_range, LEANS.get(action.name))
             ride_posture(rig, action, CARVE_SIDES.get(action.name, 0))
+    for name, grab in GRABS.items():
+        grab_clip(rig, bpy.data.actions[JUMP], name, grab, width)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     swap_body(rig, body, raw / 'character.mesh.glb')

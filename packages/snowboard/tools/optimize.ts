@@ -3,6 +3,7 @@ import { dedup, joinPrimitives, meshopt, palette, prune, weld } from '@gltf-tran
 import { MeshoptEncoder } from 'meshoptimizer';
 
 import { gltfIO } from './assetFiles.ts';
+import { dropRestChannels } from './restChannels.ts';
 
 function mergeByMaterial(document: Document): void {
   for (const mesh of document.getRoot().listMeshes()) {
@@ -31,6 +32,7 @@ if (!input || !output) {
 
 const io = await gltfIO();
 const document = await io.read(input);
+dropRestChannels(document);
 await document.transform(dedup(), palette({ min: 2 }));
 mergeByMaterial(document);
 await document.transform(weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));

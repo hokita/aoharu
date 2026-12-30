@@ -5,6 +5,7 @@ import {
   CLIPS,
   CROSS_FADE_SECONDS,
   carveWeights,
+  GRAB_FADE_SECONDS,
   LANDING_FADE_SECONDS,
   landingWeights,
   READY_FADE_SECONDS,
@@ -209,6 +210,25 @@ describe('clipBlender.switchClip', () => {
     advance(CROSS_FADE_SECONDS + 0.01);
     expect(weight(actions, 'carve_left')).toBe(1);
     expect(weight(actions, 'stance')).toBe(0);
+  });
+});
+
+describe('clipBlender with grabs', () => {
+  it('fades a grab in over the held jump and back without replaying the jump', () => {
+    const { actions, blender, advance } = rig();
+    blender.switchClip(actions, null, 'jump');
+    advance(2);
+    blender.switchClip(actions, 'jump', 'grab_indy');
+    advance(GRAB_FADE_SECONDS);
+    expect(weight(actions, 'grab_indy')).toBeCloseTo(1, 5);
+    expect(weight(actions, 'jump')).toBeCloseTo(0, 5);
+    blender.switchClip(actions, 'grab_indy', 'jump');
+    advance(GRAB_FADE_SECONDS / 2);
+    expect(actions.jump?.time).toBeCloseTo(1, 5);
+    expect(weight(actions, 'jump')).toBeCloseTo(0.5, 5);
+    advance(GRAB_FADE_SECONDS / 2);
+    expect(weight(actions, 'jump')).toBeCloseTo(1, 5);
+    expect(weight(actions, 'grab_indy')).toBe(0);
   });
 });
 

@@ -8,6 +8,10 @@ export const CLIPS = [
   'landing',
   'fall',
   'ready',
+  'grab_indy',
+  'grab_melon',
+  'grab_nose',
+  'grab_tail',
 ] as const;
 
 export type ClipName = (typeof CLIPS)[number];
@@ -19,6 +23,7 @@ export type ClipState = { clip: ClipName; switches: number };
 export const CROSS_FADE_SECONDS = 0.2;
 export const LANDING_FADE_SECONDS = 0.3;
 export const READY_FADE_SECONDS = 0.5;
+export const GRAB_FADE_SECONDS = 0.15;
 export const LANDING_MIN_ABSORB = 0.55;
 export const LANDING_FULL_SPEED = 8;
 const LANDING_SOFT_SPEED = 2.2;
@@ -42,6 +47,10 @@ const PLAYBACK: Record<ClipName, Playback> = {
   landing: 'once',
   fall: 'once-hold',
   ready: 'loop',
+  grab_indy: 'loop',
+  grab_melon: 'loop',
+  grab_nose: 'loop',
+  grab_tail: 'loop',
 };
 
 const NEXT: Partial<Record<ClipName, ClipName>> = { jump: 'landing', landing: 'stance' };
@@ -74,8 +83,11 @@ export function carveWeights(edge: number): CarveWeights {
   };
 }
 
+const isGrab = (clip: ClipName | null) => clip?.startsWith('grab_') ?? false;
+
 export function fadeSeconds(from: ClipName | null, to: ClipName): number {
   if (to === 'landing') return LANDING_FADE_SECONDS;
+  if (isGrab(from) || isGrab(to)) return GRAB_FADE_SECONDS;
   return from === 'ready' ? READY_FADE_SECONDS : CROSS_FADE_SECONDS;
 }
 
@@ -110,13 +122,19 @@ export function liveShares(
 export function restingShares(clip: ClipName): Shares {
   if (clip === 'stance') return carveWeights(0);
   if (clip === 'landing') return { landing: 1, stance: 0 };
+  if (isGrab(clip)) return { [clip]: 1, jump: 0 };
   return { [clip]: 1 };
 }
 
 function family(clip: ClipName): ClipName[] {
   if (clip === 'stance') return [...RIDING];
   if (clip === 'landing') return ['landing', 'stance'];
+  if (isGrab(clip)) return [clip, 'jump'];
   return [clip];
+}
+
+export function carriedOver(from: ClipName, to: ClipName): ClipName[] {
+  return family(to).filter((clip) => from !== to && family(from).includes(clip));
 }
 
 export function transition(from: ClipName, to: ClipName): Transition {

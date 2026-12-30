@@ -1,5 +1,6 @@
 import { type PointerEvent, type ReactNode, type RefObject, useRef } from 'react';
 
+import { joystickReading } from '../core/input.ts';
 import { Icon } from './icons.tsx';
 import type { InputSource } from './useInputFrame.ts';
 
@@ -14,15 +15,16 @@ function Joystick({ input }: { input: InputSource }) {
 
   const steer = (event: PointerEvent<HTMLDivElement>) => {
     const ring = event.currentTarget.getBoundingClientRect();
-    const radius = ring.width / 2;
-    const offset = (event.clientX - (ring.left + radius)) / radius;
-    const stick = Math.max(-1, Math.min(1, offset));
+    const travel = (ring.width / 2) * KNOB_TRAVEL;
+    const { stick, lift } = joystickReading(ring, event.clientX, event.clientY);
     input.touch.stick = stick;
-    if (knob.current) knob.current.style.translate = `${stick * KNOB_TRAVEL * radius}px 0`;
+    input.touch.lift = lift;
+    if (knob.current) knob.current.style.translate = `${stick * travel}px ${-lift * travel}px`;
   };
   const release = (event: PointerEvent<HTMLDivElement>) => {
     hold(event.currentTarget, false);
     input.touch.stick = null;
+    input.touch.lift = null;
     if (knob.current) knob.current.style.translate = '';
   };
 

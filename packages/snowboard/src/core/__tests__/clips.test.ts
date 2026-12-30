@@ -4,11 +4,13 @@ import {
   CARVE_EASE_SECONDS,
   CLIPS,
   CROSS_FADE_SECONDS,
+  carriedOver,
   carveWeights,
   clipFinished,
   easeCarve,
   fadeLevel,
   fadeSeconds,
+  GRAB_FADE_SECONDS,
   JUMP_TUCK_SECONDS,
   jumpTimeScale,
   LANDING_FADE_SECONDS,
@@ -31,7 +33,7 @@ describe('clip switching', () => {
     expect(startClips('ready').clip).toBe('ready');
   });
 
-  it('has the seven rider clips in button order, the standing ready pose last', () => {
+  it('has the rider clips in button order, the ready pose then the grabs last', () => {
     expect(CLIPS).toEqual([
       'stance',
       'carve_left',
@@ -40,6 +42,10 @@ describe('clip switching', () => {
       'landing',
       'fall',
       'ready',
+      'grab_indy',
+      'grab_melon',
+      'grab_nose',
+      'grab_tail',
     ]);
   });
 
@@ -78,7 +84,7 @@ describe('clip switching', () => {
     expect(clipFinished(carving, 'jump')).toBe(carving);
   });
 
-  it('loops the stance and carves, holds the jump and fall, and plays the landing once', () => {
+  it('loops the stance, carves and held grabs, holds the jump and fall, and plays the landing once', () => {
     expect(CLIPS.map((clip) => playback(clip))).toEqual([
       'loop',
       'loop',
@@ -86,6 +92,10 @@ describe('clip switching', () => {
       'once-hold',
       'once',
       'once-hold',
+      'loop',
+      'loop',
+      'loop',
+      'loop',
       'loop',
     ]);
   });
@@ -138,6 +148,37 @@ describe('transition', () => {
       fadeIn: ['carve_left'],
       fadeOut: ['stance', 'carve_right'],
     });
+  });
+});
+
+describe('grab clips', () => {
+  it('layers a grab over the held jump', () => {
+    expect(transition('jump', 'grab_indy')).toEqual({ fadeIn: ['grab_indy', 'jump'], fadeOut: [] });
+    expect(restingShares('grab_indy')).toEqual({ grab_indy: 1, jump: 0 });
+    expect(carriedOver('jump', 'grab_indy')).toEqual(['jump']);
+  });
+
+  it('returns from a grab to the jump it was layered on', () => {
+    expect(transition('grab_melon', 'jump')).toEqual({ fadeIn: ['jump'], fadeOut: ['grab_melon'] });
+    expect(carriedOver('grab_melon', 'jump')).toEqual(['jump']);
+  });
+
+  it('lands out of a grab like out of the jump', () => {
+    expect(transition('grab_tail', 'landing')).toEqual({
+      fadeIn: ['landing', 'stance'],
+      fadeOut: ['grab_tail', 'jump'],
+    });
+    expect(carriedOver('grab_tail', 'landing')).toEqual([]);
+  });
+
+  it('carries nothing over between clips of different families', () => {
+    expect(carriedOver('stance', 'jump')).toEqual([]);
+  });
+
+  it('reaches for the board and lets go over the short grab fade', () => {
+    expect(fadeSeconds('jump', 'grab_nose')).toBe(GRAB_FADE_SECONDS);
+    expect(fadeSeconds('grab_nose', 'jump')).toBe(GRAB_FADE_SECONDS);
+    expect(GRAB_FADE_SECONDS).toBeLessThan(CROSS_FADE_SECONDS);
   });
 });
 
@@ -223,7 +264,7 @@ describe('fadeSeconds', () => {
   });
 
   it('keeps the standard fade for every other switch', () => {
-    for (const clip of CLIPS.filter((name) => name !== 'landing')) {
+    for (const clip of CLIPS.filter((name) => name !== 'landing' && !name.startsWith('grab_'))) {
       expect(fadeSeconds('stance', clip)).toBe(CROSS_FADE_SECONDS);
     }
     expect(fadeSeconds(null, 'ready')).toBe(CROSS_FADE_SECONDS);
