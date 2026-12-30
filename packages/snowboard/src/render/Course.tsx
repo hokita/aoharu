@@ -114,30 +114,35 @@ export function Course() {
 
   return (
     <>
-      <mesh ref={offPiste} rotation-x={-Math.PI / 2}>
+      <mesh ref={offPiste} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[OFF_PISTE_SIZE, OFF_PISTE_SIZE]} />
         <meshLambertMaterial color={COLORS.offPiste} />
       </mesh>
-      <mesh ref={piste} rotation-x={-Math.PI / 2}>
+      <mesh ref={piste} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[PISTE_HALF_WIDTH * 2, WINDOW_LENGTH]} />
         <meshLambertMaterial map={shapes.corduroy} />
       </mesh>
-      <instancedMesh ref={bind('trunks')} args={[shapes.trunk, undefined, MAX_PINES]}>
+      <instancedMesh ref={bind('trunks')} args={[shapes.trunk, undefined, MAX_PINES]} castShadow>
         <meshLambertMaterial color={COLORS.trunk} />
       </instancedMesh>
-      <instancedMesh ref={bind('pines')} args={[shapes.needles, undefined, MAX_PINES]}>
+      <instancedMesh ref={bind('pines')} args={[shapes.needles, undefined, MAX_PINES]} castShadow>
         <meshLambertMaterial color={COLORS.needles} flatShading />
       </instancedMesh>
       <instancedMesh ref={bind('snow')} args={[shapes.snow, undefined, MAX_PINES]}>
         <meshLambertMaterial color={COLORS.snowCap} flatShading />
       </instancedMesh>
-      <instancedMesh ref={bind('poles')} args={[shapes.pole, undefined, MAX_POLES]}>
+      <instancedMesh ref={bind('poles')} args={[shapes.pole, undefined, MAX_POLES]} castShadow>
         <meshLambertMaterial color={COLORS.marker} />
       </instancedMesh>
       <instancedMesh ref={bind('nets')} args={[shapes.netPanel, undefined, WINDOW_SEGMENTS]}>
         <meshBasicMaterial map={shapes.net} transparent alphaTest={0.3} side={DoubleSide} />
       </instancedMesh>
-      <instancedMesh ref={bind('kickers')} args={[shapes.kicker, undefined, WINDOW_SEGMENTS]}>
+      <instancedMesh
+        ref={bind('kickers')}
+        args={[shapes.kicker, undefined, WINDOW_SEGMENTS]}
+        castShadow
+        receiveShadow
+      >
         <meshLambertMaterial color={COLORS.kicker} flatShading />
       </instancedMesh>
     </>

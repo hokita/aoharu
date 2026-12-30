@@ -20,7 +20,7 @@ export const COLORS = {
   snowCap: '#f4f7fb',
   trunk: '#5a4334',
   marker: '#f07a1e',
-  kicker: '#e4edf6',
+  kicker: '#d3deec',
 };
 
 const CORDUROY_PITCH = 0.25;

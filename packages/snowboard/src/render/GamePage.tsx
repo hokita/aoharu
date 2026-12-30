@@ -7,7 +7,7 @@ import { FOG_FAR } from '../core/course.ts';
 import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
 import { replayInput } from '../core/replay.ts';
 import type { Phase } from '../core/run.ts';
-import { SKY, SUN_DIRECTION } from '../core/sky.ts';
+import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
 import { replaySeconds } from '../debug/flags.ts';
 import { CameraLens } from './CameraLens.tsx';
@@ -18,6 +18,7 @@ import { Loading, Stats } from './Overlay.tsx';
 import { ReplayDriver } from './ReplayDriver.tsx';
 import { Sky } from './Sky.tsx';
 import { SunFlare } from './SunFlare.tsx';
+import { SunLight } from './SunLight.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 
@@ -25,12 +26,6 @@ const physicsChunk = import('./PhysicsGame.tsx');
 const PhysicsGame = lazy(() => physicsChunk);
 
 const FOG_NEAR = 40;
-const SUN_LIGHT_DISTANCE = 60;
-const SUN_POSITION: [number, number, number] = [
-  SUN_DIRECTION.x * SUN_LIGHT_DISTANCE,
-  SUN_DIRECTION.y * SUN_LIGHT_DISTANCE,
-  SUN_DIRECTION.z * SUN_LIGHT_DISTANCE,
-];
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 
 function ReadyHint() {
@@ -74,6 +69,7 @@ export function GamePage() {
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(startClips);
   const [phase, setPhase] = useState<Phase>('ready');
+  const settings = TIERS[tier];
   const scene = {
     input: replay === null ? input : replayDriven,
     clips,
@@ -81,8 +77,8 @@ export function GamePage() {
     phase,
     onPhase: setPhase,
     hud,
+    blobShadow: !settings.shadows,
   };
-  const settings = TIERS[tier];
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
@@ -104,7 +100,7 @@ export function GamePage() {
           <color attach="background" args={[SKY.horizon]} />
           <fog attach="fog" args={[SKY.horizon, FOG_NEAR, FOG_FAR]} />
           <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
-          <directionalLight position={SUN_POSITION} color={SKY.sunlight} intensity={2.6} />
+          <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
           <CameraLens />
           <Sky />
           {settings.flare && <SunFlare />}

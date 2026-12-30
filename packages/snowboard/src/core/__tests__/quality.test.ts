@@ -51,3 +51,13 @@ describe('lens flare by tier', () => {
     expect([TIERS.high.flare, TIERS.medium.flare, TIERS.low.flare]).toEqual([true, true, false]);
   });
 });
+
+describe('sun shadows by tier', () => {
+  it('casts real shadows on high and medium and falls back to a blob on low', () => {
+    expect([TIERS.high.shadows, TIERS.medium.shadows, TIERS.low.shadows]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+});

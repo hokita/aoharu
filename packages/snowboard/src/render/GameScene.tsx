@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { type RefObject, useRef } from 'react';
-import type { Group } from 'three';
+import { type RefObject, useEffect, useRef } from 'react';
+import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { startGame } from '../core/game.ts';
@@ -12,6 +12,7 @@ import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { SLOPE_RADIANS, toWorld } from '../core/slope.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
+import { BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
 
@@ -25,14 +26,21 @@ type Props = {
   onPhase: (phase: Phase) => void;
   hud: RefObject<HTMLParagraphElement | null>;
   step: Stepper | null;
+  blobShadow: boolean;
 };
 
-export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: Props) {
+export function GameScene({ input, clips, onClips, phase, onPhase, hud, step, blobShadow }: Props) {
   const rider = useRef<Group>(null);
   const loop = useRef(startLoop(startGame()));
   const lean = useRef(0);
   const carve = useRef(0);
   const jumpScale = useRef(1);
+
+  useEffect(() => {
+    rider.current?.traverse((node) => {
+      if (node instanceof Mesh) node.castShadow = true;
+    });
+  }, []);
 
   useFrame(({ camera }, delta) => {
     const next = stepLoop(loop.current, delta, step, input);
@@ -70,6 +78,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: 
           carve={carve}
           jumpScale={jumpScale}
         />
+        {blobShadow && <BlobShadow />}
       </group>
       <Course />
     </group>
