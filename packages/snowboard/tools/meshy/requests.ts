@@ -7,6 +7,8 @@ const CHARACTER_CROPS = ['front', 'side', 'back'] as const;
 const BOARD_CROPS = ['deck', 'base'] as const;
 const FACE_CROPS = ['face_front', 'face_three_quarter', 'face_side'] as const;
 const CANONICAL_FACE_CROPS = ['face_front', 'face_side'] as const;
+const V2_CHARACTER_CROPS = ['v2_front', 'v2_side', 'v2_back'] as const;
+const V2_FACE_CROPS = ['v2_face_front', 'v2_face_side', 'v2_face_back'] as const;
 
 const GENERATION = {
   ai_model: 'meshy-7.5',
@@ -28,6 +30,60 @@ export type StepRequest = {
 
 export function stepName(step: Step): string {
   return 'clip' in step ? `${step.kind}:${step.clip}` : step.kind;
+}
+
+function rigRequest(character: string, file: string): StepRequest {
+  return {
+    endpoint: '/rigging',
+    crops: [],
+    body: ({ taskId }) => ({
+      input_task_id: taskId(character),
+      height_meters: RIDER_HEIGHT_METERS,
+      skeleton_template: 'mixamo',
+      include_fingers: false,
+    }),
+    downloads: [{ source: 'rigged_character_glb_url', file }],
+  };
+}
+
+function animateRequest(rig: string, clip: string, file: string): StepRequest {
+  return {
+    endpoint: '/animations',
+    crops: [],
+    body: ({ taskId }) => ({ rig_task_id: taskId(rig), motion_task_id: taskId(`motion:${clip}`) }),
+    downloads: [{ source: 'animation_glb_url', file }],
+  };
+}
+
+function rigCheckRequest(character: string): StepRequest {
+  return {
+    endpoint: '/rigging/check',
+    crops: [],
+    body: ({ taskId }) => ({ input_task_id: taskId(character) }),
+    downloads: [],
+  };
+}
+
+function rawGeneration(
+  crops: readonly string[],
+  file: string,
+  extra: Record<string, unknown>,
+): StepRequest {
+  return {
+    endpoint: '/multi-image-to-3d',
+    crops,
+    body: ({ images }) => ({
+      ai_model: GENERATION.ai_model,
+      texture_model: GENERATION.texture_model,
+      texture_resolution: GENERATION.texture_resolution,
+      target_formats: GENERATION.target_formats,
+      should_remesh: false,
+      image_urls: images,
+      enable_pbr: true,
+      ...extra,
+    }),
+    downloads: [{ source: 'model_urls.glb', file }],
+  };
 }
 
 export function stepRequest(step: Step): StepRequest {
@@ -65,39 +121,11 @@ export function stepRequest(step: Step): StepRequest {
         downloads: [{ source: 'model_urls.glb', file: 'raw/head.glb' }],
       };
     case 'head-2':
-      return {
-        endpoint: '/multi-image-to-3d',
-        crops: CANONICAL_FACE_CROPS,
-        body: ({ images }) => ({
-          ai_model: GENERATION.ai_model,
-          texture_model: GENERATION.texture_model,
-          texture_resolution: GENERATION.texture_resolution,
-          target_formats: GENERATION.target_formats,
-          should_remesh: false,
-          image_urls: images,
-          enable_pbr: true,
-        }),
-        downloads: [{ source: 'model_urls.glb', file: 'raw/head-2.glb' }],
-      };
+      return rawGeneration(CANONICAL_FACE_CROPS, 'raw/head-2.glb', {});
     case 'rig-check':
-      return {
-        endpoint: '/rigging/check',
-        crops: [],
-        body: ({ taskId }) => ({ input_task_id: taskId('character') }),
-        downloads: [],
-      };
+      return rigCheckRequest('character');
     case 'rig':
-      return {
-        endpoint: '/rigging',
-        crops: [],
-        body: ({ taskId }) => ({
-          input_task_id: taskId('character'),
-          height_meters: RIDER_HEIGHT_METERS,
-          skeleton_template: 'mixamo',
-          include_fingers: false,
-        }),
-        downloads: [{ source: 'rigged_character_glb_url', file: 'raw/character.rigged.glb' }],
-      };
+      return rigRequest('character', 'raw/character.rigged.glb');
     case 'motion':
       return {
         endpoint: '/text-to-motion',
@@ -106,14 +134,16 @@ export function stepRequest(step: Step): StepRequest {
         downloads: [],
       };
     case 'animate':
-      return {
-        endpoint: '/animations',
-        crops: [],
-        body: ({ taskId }) => ({
-          rig_task_id: taskId('rig'),
-          motion_task_id: taskId(`motion:${step.clip}`),
-        }),
-        downloads: [{ source: 'animation_glb_url', file: `raw/clips/${step.clip}.glb` }],
-      };
+      return animateRequest('rig', step.clip, `raw/clips/${step.clip}.glb`);
+    case 'v2-character':
+      return rawGeneration(V2_CHARACTER_CROPS, 'raw/v2/character.glb', { pose_mode: 'a-pose' });
+    case 'v2-head':
+      return rawGeneration(V2_FACE_CROPS, 'raw/v2/head.glb', {});
+    case 'v2-rig-check':
+      return rigCheckRequest('v2-character');
+    case 'v2-rig':
+      return rigRequest('v2-character', 'raw/v2/character.rigged.glb');
+    case 'v2-animate':
+      return animateRequest('v2-rig', step.clip, `raw/v2/clips/${step.clip}.glb`);
   }
 }

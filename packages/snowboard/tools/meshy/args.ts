@@ -1,7 +1,18 @@
 import { CLIPS, type Clip, type Step } from './plan.ts';
 
-const SINGLE = ['character', 'board', 'head', 'head-2', 'rig-check', 'rig'] as const;
-const PER_CLIP = ['motion', 'animate'] as const;
+const SINGLE = [
+  'character',
+  'board',
+  'head',
+  'head-2',
+  'rig-check',
+  'rig',
+  'v2-character',
+  'v2-head',
+  'v2-rig-check',
+  'v2-rig',
+] as const;
+const PER_CLIP = ['motion', 'animate', 'v2-animate'] as const;
 
 const USAGE = `step must be one of ${[...SINGLE, ...PER_CLIP.map((kind) => `${kind}:<${CLIPS.join('|')}>`)].join(', ')}`;
 

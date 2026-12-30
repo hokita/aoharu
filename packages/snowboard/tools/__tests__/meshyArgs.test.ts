@@ -12,6 +12,11 @@ describe('parseStep', () => {
     ['head-2', { kind: 'head-2' }],
     ['motion:jump', { kind: 'motion', clip: 'jump' }],
     ['animate:carve_left', { kind: 'animate', clip: 'carve_left' }],
+    ['v2-character', { kind: 'v2-character' }],
+    ['v2-head', { kind: 'v2-head' }],
+    ['v2-rig-check', { kind: 'v2-rig-check' }],
+    ['v2-rig', { kind: 'v2-rig' }],
+    ['v2-animate:landing', { kind: 'v2-animate', clip: 'landing' }],
   ])('reads %s', (arg, step) => {
     expect(parseStep(arg)).toEqual(step);
   });

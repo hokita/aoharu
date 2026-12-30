@@ -56,3 +56,20 @@ describe('the head budget', () => {
     );
   });
 });
+
+describe('the remake budget', () => {
+  it('is the 150 credits approved for remaking the rider from the new sheets', () => {
+    expect(BUDGETS.remake).toBe(150);
+    for (const step of ['v2-character', 'v2-head', 'v2-rig-check', 'v2-rig', 'v2-animate:fall']) {
+      expect(budgetOf(step)).toBe('remake');
+    }
+  });
+
+  it('prices the remake steps like the first build', () => {
+    expect(stepCost({ kind: 'v2-character' })).toBe(30);
+    expect(stepCost({ kind: 'v2-head' })).toBe(30);
+    expect(stepCost({ kind: 'v2-rig-check' })).toBe(1);
+    expect(stepCost({ kind: 'v2-rig' })).toBe(5);
+    expect(stepCost({ kind: 'v2-animate', clip: 'jump' })).toBe(3);
+  });
+});

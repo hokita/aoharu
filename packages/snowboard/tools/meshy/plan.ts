@@ -1,8 +1,9 @@
-export type Budget = 'build' | 'head';
+export type Budget = 'build' | 'head' | 'remake';
 
-export const BUDGETS: Record<Budget, number> = { build: 200, head: 60 };
+export const BUDGETS: Record<Budget, number> = { build: 200, head: 60, remake: 150 };
 
 export function budgetOf(stepName: string): Budget {
+  if (stepName.startsWith('v2-')) return 'remake';
   return stepName === 'head' || stepName === 'head-2' ? 'head' : 'build';
 }
 
@@ -18,7 +19,12 @@ export type Step =
   | { kind: 'rig-check' }
   | { kind: 'rig' }
   | { kind: 'motion'; clip: Clip }
-  | { kind: 'animate'; clip: Clip };
+  | { kind: 'animate'; clip: Clip }
+  | { kind: 'v2-character' }
+  | { kind: 'v2-head' }
+  | { kind: 'v2-rig-check' }
+  | { kind: 'v2-rig' }
+  | { kind: 'v2-animate'; clip: Clip };
 
 const PRICES: Record<Step['kind'], number> = {
   character: 30,
@@ -29,6 +35,11 @@ const PRICES: Record<Step['kind'], number> = {
   rig: 5,
   motion: 10,
   animate: 3,
+  'v2-character': 30,
+  'v2-head': 30,
+  'v2-rig-check': 1,
+  'v2-rig': 5,
+  'v2-animate': 3,
 };
 
 export function stepCost(step: Step): number {

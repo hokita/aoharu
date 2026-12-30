@@ -6,7 +6,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common.pinned import require_pinned_blender
 from sheet.images import load_pixels, save_png
 from sheet.prep import crop_view, cutout
-from sheet.views import FACE_SHEET, FACE_VIEWS, SHEET, VIEWS
+from sheet.views import (
+    FACE_SHEET,
+    FACE_V2_SHEET,
+    FACE_V2_VIEWS,
+    FACE_VIEWS,
+    FULLBODY_SHEET,
+    FULLBODY_VIEWS,
+    SHEET,
+    VIEWS,
+)
 
 CHARACTER_VIEWS = ('front', 'side', 'back')
 BOARD_VIEWS = ('deck', 'base')
@@ -22,3 +31,7 @@ for name in BOARD_VIEWS:
 face_sheet = load_pixels(FACE_SHEET)
 for name, box in FACE_VIEWS.items():
     save_png(cutout(crop_view(face_sheet, box), PADDING), out / f'{name}.png')
+for sheet_path, views in ((FULLBODY_SHEET, FULLBODY_VIEWS), (FACE_V2_SHEET, FACE_V2_VIEWS)):
+    v2_sheet = load_pixels(sheet_path)
+    for name, box in views.items():
+        save_png(cutout(crop_view(v2_sheet, box), PADDING), out / f'{name}.png')

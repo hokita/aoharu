@@ -18,3 +18,18 @@ FACE_VIEWS = {
     'face_three_quarter': (1 / 3, 2 / 3, 0.0, 1.0),
     'face_side': (2 / 3, 1.0, 0.0, 1.0),
 }
+
+FULLBODY_SHEET = REFERENCE / 'fullbody-sheet.jpg'
+FACE_V2_SHEET = REFERENCE / 'face-sheet-v2.jpg'
+
+FULLBODY_VIEWS = {
+    'v2_front': (0.0, 0.285, 0.0, 1.0),
+    'v2_side': (0.56, 0.72, 0.0, 1.0),
+    'v2_back': (0.72, 1.0, 0.0, 1.0),
+}
+
+FACE_V2_VIEWS = {
+    'v2_face_front': (0.0, 0.25, 0.0, 1.0),
+    'v2_face_side': (0.5, 0.75, 0.0, 1.0),
+    'v2_face_back': (0.75, 1.0, 0.0, 1.0),
+}

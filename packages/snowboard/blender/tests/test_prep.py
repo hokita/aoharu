@@ -2,8 +2,9 @@ import unittest
 
 import numpy as np
 
+from sheet.images import load_pixels
 from sheet.prep import crop_view, cutout, foreground
-from sheet.views import FACE_VIEWS
+from sheet.views import FACE_V2_VIEWS, FACE_VIEWS, FULLBODY_SHEET, FULLBODY_VIEWS
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -73,3 +74,21 @@ class FaceViewsTest(unittest.TestCase):
         names = ('face_front', 'face_three_quarter', 'face_side')
         shapes = [crop_view(pixels, FACE_VIEWS[name]).shape[:2] for name in names]
         self.assertEqual(shapes, [(420, 420)] * 3)
+
+
+class SheetV2ViewsTest(unittest.TestCase):
+    def test_face_sheet_v2_views_are_its_four_equal_columns(self):
+        pixels = np.zeros((420, 1260, 4), dtype=np.float32)
+        shapes = [crop_view(pixels, box).shape[:2] for box in FACE_V2_VIEWS.values()]
+        self.assertEqual(list(FACE_V2_VIEWS), ['v2_face_front', 'v2_face_side', 'v2_face_back'])
+        self.assertEqual(shapes, [(420, 315)] * 3)
+
+    def test_each_full_body_view_holds_one_whole_figure(self):
+        sheet = load_pixels(FULLBODY_SHEET)
+        self.assertEqual(list(FULLBODY_VIEWS), ['v2_front', 'v2_side', 'v2_back'])
+        for name, box in FULLBODY_VIEWS.items():
+            mask = foreground(crop_view(sheet, box))
+            columns = np.flatnonzero(mask.any(axis=0))
+            with self.subTest(name):
+                self.assertGreater(columns[0], 0)
+                self.assertLess(columns[-1], mask.shape[1] - 1)
