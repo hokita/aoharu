@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { groundHeight } from '../course.ts';
+
 import {
   BOARD_WIDTH,
   createTrack,
@@ -42,6 +44,14 @@ describe('trackStrip', () => {
     const right = strip.positions.slice(3, 6);
     expect(Math.abs((left[0] ?? 0) - (right[0] ?? 0))).toBeCloseTo(BOARD_WIDTH, 5);
     expect(left[2]).toBe(right[2]);
+  });
+
+  it('lies on the snow even when she counts as grounded a little above it', () => {
+    const track = createTrack();
+    const z = 40;
+    recordTrack(track, { ...at(z), position: { x: 1, y: groundHeight(1, z) + 0.12, z } }, 0);
+    const strip = trackStrip(track, 0);
+    expect(strip.positions[1]).toBeCloseTo(groundHeight(1, z), 1);
   });
 
   it('narrows the strip when the board rides on its edge', () => {

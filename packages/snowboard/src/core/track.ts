@@ -1,3 +1,5 @@
+import { groundHeight } from './course.ts';
+
 type Vec3 = { x: number; y: number; z: number };
 
 export type TrackInput = {
@@ -38,7 +40,8 @@ export function createTrack(): Track {
 export function recordTrack(track: Track, input: TrackInput, now: number): void {
   const fresh = track.samples.filter((sample) => now - sample.time <= TRACK_SECONDS);
   const last = fresh.at(-1);
-  const { x, y, z } = input.position;
+  const { x, z } = input.position;
+  const y = groundHeight(x, z);
   const moved = last ? Math.hypot(x - last.x, z - last.z) : Number.POSITIVE_INFINITY;
   if (moved >= TRACK_SPACING - 1e-9 || last?.segment !== input.segment) {
     const width = BOARD_WIDTH * (1 - EDGE_NARROWING * Math.min(Math.abs(input.edge), 1));
