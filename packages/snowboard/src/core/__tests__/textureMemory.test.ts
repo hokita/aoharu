@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { textureMegabytes } from '../textureMemory.ts';
+import { TIERS } from '../quality.ts';
+import { cappedSize, textureMegabytes } from '../textureMemory.ts';
 
 const MB = 1024 * 1024;
 
@@ -15,5 +16,25 @@ describe('textureMegabytes', () => {
     const shadow = { width: 2048, height: 2048, bytesPerTexel: 8, mipmaps: false };
     const puff = { width: 64, height: 64, bytesPerTexel: 4, mipmaps: true };
     expect(textureMegabytes([shadow, puff]) * MB).toBeCloseTo(2048 * 2048 * 8 + (64 * 64 * 16) / 3);
+  });
+});
+
+describe('cappedSize', () => {
+  it('halves a texture until its longer side fits the cap', () => {
+    expect(cappedSize({ width: 2048, height: 2048 }, 1024)).toEqual({ width: 1024, height: 1024 });
+    expect(cappedSize({ width: 4096, height: 1024 }, 1024)).toEqual({ width: 1024, height: 256 });
+  });
+
+  it('leaves a texture that already fits alone', () => {
+    expect(cappedSize({ width: 1024, height: 512 }, 1024)).toBeNull();
+    expect(cappedSize({ width: 2048, height: 2048 }, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe('texture cap by tier', () => {
+  it('caps textures at 1024 on low and keeps full size on medium and high', () => {
+    expect(TIERS.low.textureCap).toBe(1024);
+    expect(TIERS.medium.textureCap).toBe(Number.POSITIVE_INFINITY);
+    expect(TIERS.high.textureCap).toBe(Number.POSITIVE_INFINITY);
   });
 });

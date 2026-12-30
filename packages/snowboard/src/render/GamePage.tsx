@@ -30,6 +30,7 @@ import { ReplayDriver } from './ReplayDriver.tsx';
 import { Sky } from './Sky.tsx';
 import { SunFlare } from './SunFlare.tsx';
 import { SunLight } from './SunLight.tsx';
+import { TextureCap } from './TextureCap.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 
@@ -152,6 +153,7 @@ export function GamePage() {
           <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
           <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
           <CameraLens />
+          <TextureCap cap={settings.textureCap} />
           <Sky />
           {settings.flare && <SunFlare />}
           <Suspense fallback={null}>

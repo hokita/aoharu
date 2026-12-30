@@ -15,3 +15,15 @@ export function textureMegabytes(textures: readonly TextureSize[]): number {
   }
   return bytes / BYTES_PER_MEGABYTE;
 }
+
+type Size = { width: number; height: number };
+
+export function cappedSize(size: Size, cap: number): Size | null {
+  let { width, height } = size;
+  if (Math.max(width, height) <= cap) return null;
+  while (Math.max(width, height) > cap) {
+    width = Math.max(1, Math.floor(width / 2));
+    height = Math.max(1, Math.floor(height / 2));
+  }
+  return { width, height };
+}

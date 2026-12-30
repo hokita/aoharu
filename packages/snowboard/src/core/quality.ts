@@ -7,6 +7,7 @@ export type TierSettings = {
   shadows: boolean;
   glints: boolean;
   sprayPool: number;
+  textureCap: number;
 };
 
 export const TIERS: Record<Tier, TierSettings> = {
@@ -17,6 +18,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     shadows: true,
     glints: true,
     sprayPool: 800,
+    textureCap: Number.POSITIVE_INFINITY,
   },
   medium: {
     pixelRatio: 1.6,
@@ -25,6 +27,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     shadows: true,
     glints: false,
     sprayPool: 400,
+    textureCap: Number.POSITIVE_INFINITY,
   },
   low: {
     pixelRatio: 1.25,
@@ -33,6 +36,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     shadows: false,
     glints: false,
     sprayPool: 150,
+    textureCap: 1024,
   },
 };
 

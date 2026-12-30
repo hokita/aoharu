@@ -13,7 +13,7 @@ import type { TextureSize } from '../core/textureMemory.ts';
 const RGBA_BYTES = 4;
 const SHADOW_TEXEL_BYTES = 8;
 
-function imageSize(image: unknown): { width: number; height: number } | null {
+export function imageSize(image: unknown): { width: number; height: number } | null {
   if (typeof image !== 'object' || image === null) return null;
   if (!('width' in image) || !('height' in image)) return null;
   const { width, height } = image;
@@ -40,18 +40,23 @@ function shadowSize(object: Object3D): TextureSize | null {
   };
 }
 
-export function sceneTextures(scene: Object3D): TextureSize[] {
+export function textureSet(scene: Object3D): Set<Texture> {
   const found = new Set<Texture>();
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    const materials: Material[] = [object.material].flat();
+    for (const material of materials) materialTextures(material, found);
+  });
+  return found;
+}
+
+export function sceneTextures(scene: Object3D): TextureSize[] {
   const sizes: TextureSize[] = [];
   scene.traverse((object) => {
-    if (object instanceof Mesh) {
-      const materials: Material[] = [object.material].flat();
-      for (const material of materials) materialTextures(material, found);
-    }
     const shadow = shadowSize(object);
     if (shadow) sizes.push(shadow);
   });
-  for (const texture of found) {
+  for (const texture of textureSet(scene)) {
     const size = imageSize(texture.image);
     if (!size) continue;
     sizes.push({ ...size, bytesPerTexel: RGBA_BYTES, mipmaps: texture.generateMipmaps });
