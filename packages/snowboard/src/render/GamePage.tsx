@@ -6,7 +6,8 @@ import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
 import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
 import type { Phase } from '../core/run.ts';
-import { type FrameSample, FrameStats } from './FrameStats.tsx';
+import { createStepClock, type FrameSample } from '../core/stepClock.ts';
+import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
@@ -59,6 +60,7 @@ export function GamePage() {
   const [phase, setPhase] = useState<Phase>('ready');
   const scene = { input, clips, onClips: setClips, phase, onPhase: setPhase, hud };
   const settings = TIERS[tier];
+  const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
   const decline = useCallback(() => setTier(lowerTier), []);
@@ -78,11 +80,11 @@ export function GamePage() {
           <directionalLight position={[6, 10, -4]} intensity={2.4} />
           <Suspense fallback={null}>
             <Suspense fallback={<GameScene {...scene} step={null} />}>
-              <PhysicsGame {...scene} onReady={markReady} />
+              <PhysicsGame {...scene} onReady={markReady} clock={clock} />
             </Suspense>
           </Suspense>
           <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
-          <FrameStats onSample={setSample} />
+          <FrameStats onSample={setSample} clock={clock} />
         </Canvas>
         <p className="hud" ref={hud} aria-live="off" />
         <Stats sample={sample} tier={tier} corner="right" />

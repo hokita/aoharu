@@ -6,11 +6,12 @@ import { type ClipName, clipFinished, requestClip, startClips } from '../core/cl
 import { cameraDistance } from '../core/framing.ts';
 import { autoRotates, type FocusPart, focusChoices, ORBIT } from '../core/inspect.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
+import type { FrameSample } from '../core/stepClock.ts';
 import { riderSource } from '../debug/flags.ts';
 import { ClipBar } from './ClipBar.tsx';
 import { Focus, type FocusRequest } from './Focus.tsx';
 import { FocusBar } from './FocusBar.tsx';
-import { type FrameSample, FrameStats } from './FrameStats.tsx';
+import { FrameStats } from './FrameStats.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
 import { Loading, Stats } from './Overlay.tsx';

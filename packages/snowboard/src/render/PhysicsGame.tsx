@@ -7,15 +7,16 @@ import type { Stepper } from '../core/gameLoop.ts';
 import type { InputFrame } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { SLOPE_GRAVITY, startRide } from '../core/ride.ts';
+import type { StepClock } from '../core/stepClock.ts';
 import { applyCommand, createCourse, createRider, observe } from '../physics/world.ts';
 import { GameScene } from './GameScene.tsx';
 
 type SceneProps = Omit<ComponentProps<typeof GameScene>, 'step'>;
-type Props = SceneProps & { onReady: () => void };
+type Props = SceneProps & { onReady: () => void; clock: StepClock };
 
 const GRAVITY: [number, number, number] = [SLOPE_GRAVITY.x, SLOPE_GRAVITY.y, SLOPE_GRAVITY.z];
 
-function PhysicsScene({ onReady, ...props }: Props) {
+function PhysicsScene({ onReady, clock, ...props }: Props) {
   const { world, rapier } = useRapier();
   const [step, setStep] = useState<Stepper | null>(null);
 
@@ -33,13 +34,15 @@ function PhysicsScene({ onReady, ...props }: Props) {
       course.show(shown.first, shown.last);
       const control = controlStep(game, frame, pressed, STEP_SECONDS);
       applyCommand(rider, control.command);
+      const before = performance.now();
       world.step();
+      clock.record(performance.now() - before);
       const observed = observe(rapier, world, rider, course.obstacles);
       return observeStep(control.game, observed, STEP_SECONDS);
     });
     onReady();
     return () => setStep(null);
-  }, [world, rapier, onReady]);
+  }, [world, rapier, onReady, clock]);
 
   return <GameScene {...props} step={step} />;
 }

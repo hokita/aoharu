@@ -1,11 +1,17 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 
-export type FrameSample = { fps: number; calls: number; triangles: number };
+import type { FrameSample, StepClock } from '../core/stepClock.ts';
 
 const SAMPLE_SECONDS = 0.5;
 
-export function FrameStats({ onSample }: { onSample: (sample: FrameSample) => void }) {
+export function FrameStats({
+  onSample,
+  clock,
+}: {
+  onSample: (sample: FrameSample) => void;
+  clock?: StepClock;
+}) {
   const window = useRef({ frames: 0, seconds: 0 });
   useFrame(({ gl }, delta) => {
     const current = window.current;
@@ -16,6 +22,7 @@ export function FrameStats({ onSample }: { onSample: (sample: FrameSample) => vo
       fps: Math.round(current.frames / current.seconds),
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
+      physics: clock?.take() ?? null,
     });
     current.frames = 0;
     current.seconds = 0;

@@ -1,7 +1,7 @@
 import { useProgress } from '@react-three/drei';
 
 import type { Tier } from '../core/quality.ts';
-import type { FrameSample } from './FrameStats.tsx';
+import { type FrameSample, statsLines } from '../core/stepClock.ts';
 
 export function Loading() {
   const { active, progress } = useProgress();
@@ -23,10 +23,11 @@ export function Stats({
   corner?: 'left' | 'right';
 }) {
   if (!sample) return null;
-  const triangles = (sample.triangles / 1000).toFixed(1);
   return (
     <p className={`stats ${corner}`}>
-      {sample.fps} fps · {sample.calls} draws · {triangles}k tris · {tier}
+      {statsLines(sample, tier).map((line) => (
+        <span key={line}>{line}</span>
+      ))}
     </p>
   );
 }

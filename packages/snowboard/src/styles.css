@@ -64,10 +64,21 @@ canvas {
   pointer-events: none;
 }
 
+.stats span {
+  display: block;
+}
+
 .stats.right {
   top: max(12px, env(safe-area-inset-top));
+  text-align: right;
   left: auto;
   right: max(12px, env(safe-area-inset-right));
+}
+
+@media (max-width: 520px) {
+  .stats.right {
+    top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  }
 }
 
 .notice {
