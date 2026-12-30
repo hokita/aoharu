@@ -14,6 +14,8 @@ ARM_REACH = 0.92
 KEEP_ARM_MOTION = 0.35
 ARM_DIRECTIONS = {FRONT: (0.75, 0.3, -0.8), REAR: (-0.3, 0.2, -0.9)}
 ELBOW_HINT = (0.0, -0.6, -0.2)
+HEEL_SIDE, TOE_SIDE = -1, 1
+COUNTERBALANCE = {FRONT: (0.3, 0.5, 0.3), REAR: (0.0, 0.45, 0.2)}
 
 
 class BoardFrame:
@@ -112,18 +114,25 @@ def hand_offsets(rig, action, side):
     return {frame: offset - mean for frame, offset in offsets.items()}
 
 
-def relax_arm(rig, board, side, motion, frame):
+def arm_direction(side, lean):
+    along, toe, up = ARM_DIRECTIONS[side]
+    lead, counter, lift = COUNTERBALANCE[side]
+    leaning = abs(lean)
+    return along + lead * leaning, toe - counter * lean, up + lift * leaning
+
+
+def relax_arm(rig, board, side, motion, frame, lean):
     arm = pose_bone(rig, f'{side}Arm')
     forearm = pose_bone(rig, f'{side}ForeArm')
     lengths = (arm.length, forearm.length)
-    direction = board.vector(ARM_DIRECTIONS[side]).normalized()
+    direction = board.vector(arm_direction(side, lean)).normalized()
     target = arm.head + direction * sum(lengths) * ARM_REACH + board.vector(motion * KEEP_ARM_MOTION)
     upper, lower = two_bone(arm.head, target, lengths, board.vector(ELBOW_HINT))
     point_bone(arm, upper, frame)
     point_bone(forearm, lower, frame)
 
 
-def ride_posture(rig, action):
+def ride_posture(rig, action, lean=0):
     use_action(rig, action)
     motion = {side: hand_offsets(rig, action, side) for side in (FRONT, REAR)}
     for frame in frames(action):
@@ -132,6 +141,6 @@ def ride_posture(rig, action):
         square_shoulders(rig, board, frame)
         aim_head(rig, board, frame)
         for side in (FRONT, REAR):
-            relax_arm(rig, board, side, motion[side][frame], frame)
+            relax_arm(rig, board, side, motion[side][frame], frame, lean)
     rig.animation_data.action = None
     rig.animation_data.use_nla = True

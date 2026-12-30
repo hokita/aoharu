@@ -6,7 +6,7 @@ from mathutils import Vector
 
 from meshy_rider.feet import foot_positions, frames, CARVE_KNEE, carve_range, landing_range, pin_feet, pose_bone, steady_range, use_action
 from meshy_rider.fixture import CLIP_FRAMES, build_rig, key_clip
-from meshy_rider.posture import HEAD_PITCH, HEAD_TURN_LIMIT, ride_posture
+from meshy_rider.posture import HEAD_PITCH, HEAD_TURN_LIMIT, HEEL_SIDE, TOE_SIDE, ride_posture
 from common.scene import reset_scene
 
 WIDTH = 0.24
@@ -139,3 +139,40 @@ class RidePostureTest(unittest.TestCase):
             return math.degrees(line.angle(board_axis(self.rig)))
 
         self.assertTrue(all(angle < 20 for angle in sample(self.rig, self.action, twist)))
+
+
+def hand_reach(rig, action, lean):
+    ride_posture(rig, action, lean)
+
+    def reach():
+        along = board_axis(rig)
+        toe = along.cross(UP)
+        front = point(rig, 'LeftHand') - point(rig, 'LeftArm')
+        rear = point(rig, 'RightHand') - point(rig, 'RightArm')
+        return front.dot(toe), rear.dot(toe), front.dot(along), front.z
+
+    return sample(rig, action, reach)
+
+
+class ArmCounterbalanceTest(unittest.TestCase):
+    def reach(self, lean):
+        reset_scene()
+        rig = build_rig()
+        return hand_reach(rig, key_clip(rig, 'stance', 0.0, 0.0), lean)
+
+    def test_leaning_over_the_heel_reaches_both_hands_toward_the_toe_edge(self):
+        for leaned, upright in zip(self.reach(HEEL_SIDE), self.reach(0)):
+            self.assertGreater(leaned[0], upright[0] + 0.08)
+            self.assertGreater(leaned[1], upright[1] + 0.08)
+
+    def test_leaning_over_the_toes_reaches_both_hands_toward_the_heel_edge(self):
+        for leaned, upright in zip(self.reach(TOE_SIDE), self.reach(0)):
+            self.assertLess(leaned[0], upright[0] - 0.08)
+            self.assertLess(leaned[1], upright[1] - 0.08)
+
+    def test_a_carve_leads_with_the_front_hand_and_lifts_it(self):
+        upright = self.reach(0)
+        for lean in (HEEL_SIDE, TOE_SIDE):
+            for leaned, still in zip(self.reach(lean), upright):
+                self.assertGreater(leaned[2], still[2] + 0.03)
+                self.assertGreater(leaned[3], still[3] + 0.03)

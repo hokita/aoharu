@@ -17,7 +17,7 @@ from meshy_rider.build import (
 from meshy_rider.mesh import triangle_count
 from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.skin import MARKER_BONES
-from meshy_rider.feet import foot_spread
+from meshy_rider.feet import foot_positions, foot_spread
 from meshy_rider.fixture import build_rig
 from common.export import export_glb
 from common.scene import reset_scene
@@ -75,6 +75,16 @@ def hip_rolls(rig, action):
     return sample(rig, action, lambda: roll_over_heel(point(rig, 'Hips') - feet_middle(rig)))
 
 
+def hand_toe_reach(rig, action):
+    def reach():
+        front, back = foot_positions(rig)
+        along = front - back
+        along.z = 0
+        toe = along.normalized().cross(Vector((0, 0, 1)))
+        return (point(rig, 'LeftHand') - point(rig, 'LeftArm')).dot(toe)
+    return sample(rig, action, reach)
+
+
 class BuildRiderTest(unittest.TestCase):
     def test_exports_every_clip_with_the_feet_pinned(self):
         raw = raw_folder()
@@ -97,6 +107,17 @@ class BuildRiderTest(unittest.TestCase):
         carve = hip_rolls(rig, bpy.data.actions['carve_left'])
         for leaned, upright in zip(carve, stance):
             self.assertGreater(leaned - upright, 15)
+
+    def test_each_carve_reaches_her_hands_toward_the_outside_edge(self):
+        raw = raw_folder()
+        for carve in ('carve_left', 'carve_right'):
+            shutil.copy(raw / 'clips' / 'stance.glb', raw / 'clips' / f'{carve}.glb')
+        reset_scene()
+        rig, _ = build_rider(raw)
+        stance = hand_toe_reach(rig, bpy.data.actions['stance'])
+        for carve, outward in (('carve_left', 1), ('carve_right', -1)):
+            for leaned, upright in zip(hand_toe_reach(rig, bpy.data.actions[carve]), stance):
+                self.assertGreater((leaned - upright) * outward, 0.08)
 
     def test_the_rider_is_one_body_with_palette_samples(self):
         raw = raw_folder()

@@ -8,7 +8,7 @@ from .drift import remove_drift
 from .feet import carve_range, foot_spread, landing_range, pin_feet, steady_range
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
-from .posture import ride_posture
+from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
 from .seams import smooth_seams
 from .skin import reskin
@@ -18,6 +18,7 @@ from .uv import base_colour_image
 STANCE = 'stance'
 HIP_RANGES = {'carve_left': carve_range, 'carve_right': carve_range, 'landing': landing_range}
 HEEL_LEANS = {'carve_left': math.radians(30)}
+CARVE_SIDES = {'carve_left': HEEL_SIDE, 'carve_right': TOE_SIDE}
 UNPINNED = {'fall'}
 BOARD_LENGTH = 1.55
 BOARD_TRIANGLES = 4000
@@ -39,7 +40,7 @@ def build_rider(raw):
         if action.name not in UNPINNED:
             hip_range = HIP_RANGES.get(action.name, steady_range)(rig, width)
             pin_feet(rig, action, width, hip_range, HEEL_LEANS.get(action.name, 0.0))
-            ride_posture(rig, action)
+            ride_posture(rig, action, CARVE_SIDES.get(action.name, 0))
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     swap_body(rig, body, raw / 'character.mesh.glb')
