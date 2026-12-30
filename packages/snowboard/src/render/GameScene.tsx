@@ -20,6 +20,7 @@ import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
 import { MeshyRider } from './MeshyRider.tsx';
 import { Spray, type SprayFeed } from './Spray.tsx';
+import { Track } from './Track.tsx';
 
 function showText(element: HTMLElement | null, text: string) {
   if (element && element.textContent !== text) element.textContent = text;
@@ -138,6 +139,7 @@ export function GameScene({
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
+      <Track feed={spray} />
       <Spray feed={spray} />
       <Course glints={glints} rider={shownRider} />
     </group>
