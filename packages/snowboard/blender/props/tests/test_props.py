@@ -34,7 +34,7 @@ class PropsTest(unittest.TestCase):
         return bpy.data.objects[name]
 
     def test_builds_one_mesh_object_per_prop(self):
-        self.assertEqual(sorted(PROP_NAMES), ['kicker', 'net', 'pole', 'spruce', 'spruce_far'])
+        self.assertEqual(sorted(PROP_NAMES), ['kicker', 'larch', 'larch_far', 'net', 'pole', 'rock', 'spruce', 'spruce_far'])
         self.assertEqual(sorted(BACKDROP_NAMES), ['range_far', 'range_near'])
         for name in PROP_NAMES + BACKDROP_NAMES:
             self.assertEqual(self.prop(name).type, 'MESH')
@@ -331,7 +331,7 @@ class PropsTest(unittest.TestCase):
             self.assertEqual(mounds, [], name)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 760, 'net': 48, 'pole': 84, 'range_near': 2600, 'range_far': 2600}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 760, 'net': 48, 'pole': 84, 'range_near': 2600, 'range_far': 2600, 'larch': 260, 'larch_far': 90, 'rock': 200}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)
 
@@ -412,4 +412,46 @@ class PropsTest(unittest.TestCase):
         self.assertAlmostEqual(SUN.length, 1.0, places=6)
         self.assertGreater(SUN.z, 0)
         self.assertLess(SUN.y, 0)
+
+    def uvs(self, name):
+        mesh = self.prop(name).data
+        return [loop.uv for loop in mesh.uv_layers.active.data]
+
+    def test_larches_stand_as_tall_as_the_spruce_and_are_bare_bark(self):
+        from props.branches import BARK_TOP, COLUMN, NEEDLE_COLUMN, SIZE
+        spruce_top = bounds(self.prop('spruce'))[1][1]
+        for name in ('larch', 'larch_far'):
+            (x0, x1), (y0, y1), (z0, z1) = bounds(self.prop(name))
+            self.assertAlmostEqual(y0, 0.0, places=3, msg=name)
+            self.assertTrue(0.85 * spruce_top <= y1 <= 1.1 * spruce_top, (name, y1))
+            self.assertTrue(1.2 <= max(-x0, x1, -z0, z1) <= 2.6, name)
+            for uv in self.uvs(name):
+                self.assertGreaterEqual(uv.x, NEEDLE_COLUMN * COLUMN / SIZE - 1e-6, name)
+                self.assertLessEqual(uv.y, BARK_TOP + 1e-6, name)
+
+    def test_larch_branches_sweep_up_and_out_from_the_trunk(self):
+        points = gltf_points(self.prop('larch'))
+        outer = [p for p in points if math.hypot(p[0], p[2]) > 1.0]
+        self.assertTrue(outer)
+        self.assertGreater(min(p[1] for p in outer), 1.0)
+
+    def test_rock_is_a_half_sunk_boulder_of_the_shared_radius(self):
+        from props.rock import SHAPE
+        radius, sunk = SHAPE['radius'], SHAPE['sunk']
+        centre = radius * (1 - 2 * sunk)
+        points = gltf_points(self.prop('rock'))
+        for x, y, z in points:
+            distance = math.hypot(x, y - centre, z)
+            self.assertTrue(0.7 * radius <= distance <= 1.1 * radius, distance)
+        self.assertLess(min(p[1] for p in points), -0.5 * radius)
+        self.assertAlmostEqual(max(p[1] for p in points), radius * 2 * (1 - sunk), delta=0.25 * radius)
+
+    def test_rock_carries_snow_on_top_and_bare_stone_on_its_sides(self):
+        mesh = self.prop('rock').data
+        colours = mesh.color_attributes[0].data
+        brightness = lambda p: sum(sum(colours[i].color[:3]) / 3 for i in p.loop_indices) / len(p.loop_indices)
+        tops = [p for p in mesh.polygons if p.normal.z > 0.8]
+        sides = [p for p in mesh.polygons if abs(p.normal.z) < 0.3]
+        self.assertTrue(tops and sides)
+        self.assertGreater(min(brightness(p) for p in tops), max(brightness(p) for p in sides))
 

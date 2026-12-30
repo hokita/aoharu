@@ -7,10 +7,10 @@ import {
   type Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
-  Object3D,
 } from 'three';
 import {
   KICKER,
+  MAX_ROCKS_PER_SEGMENT,
   NEAR_SEGMENTS,
   NET_SECTION_LENGTH,
   nearBandStart,
@@ -23,13 +23,15 @@ import {
   segmentWindow,
   spruceDetail,
 } from '../core/course.ts';
-import { crownFade, type PineSpot } from '../core/crowns.ts';
+import type { PineSpot } from '../core/crowns.ts';
+import { crownSpot, type Size, splitForest } from '../core/forest.ts';
 import type { Vec3 } from '../core/ride.ts';
-import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { PROPS_URL } from './glbUrls.ts';
-import { type PropPart, propParts } from './propParts.ts';
+import { fadeCrowns, fill, instancedParts, PropLayer, place } from './propLayers.tsx';
+import { propParts } from './propParts.ts';
+import { snowLoadMaterial } from './snowLoadMaterial.ts';
 import {
   glintRoughness,
   looseSnowNormal,
@@ -46,6 +48,7 @@ const PINES_PER_SEGMENT = segmentItems(0).pines.length;
 const MAX_PINES = WINDOW_SEGMENTS * PINES_PER_SEGMENT;
 const MAX_NEAR_PINES = NEAR_SEGMENTS * PINES_PER_SEGMENT;
 const MAX_POLES = WINDOW_SEGMENTS * (SEGMENT_LENGTH / POLE_SPACING);
+const MAX_ROCKS = WINDOW_SEGMENTS * MAX_ROCKS_PER_SEGMENT;
 const MAX_NET_SECTIONS = WINDOW_SEGMENTS * (SEGMENT_LENGTH / NET_SECTION_LENGTH);
 const OFF_PISTE_SIZE = 260;
 const OFF_PISTE_COLOR = '#eef3f8';
@@ -53,57 +56,22 @@ const LOOSE_SNOW_TILE = 4;
 const PISTE_WIDTH = PISTE_HALF_WIDTH * 2;
 const KICKER_SIZE: Size = [KICKER.width, KICKER.height, KICKER.length];
 
-type Layer = 'spruces' | 'spruceShadows' | 'farSpruces' | 'poles' | 'nets' | 'kickers';
-type Size = [number, number, number];
-type Spot = { x: number; z: number; scale?: number; yaw?: number };
-
-const placer = new Object3D();
-
-function fadingParts(parts: PropPart[], fade: InstancedBufferAttribute): PropPart[] {
-  return parts.map(({ geometry, material }) => {
-    geometry.setAttribute('crownFade', fade);
-    return {
-      geometry,
-      material: Array.isArray(material)
-        ? material.map(crownFadeMaterial)
-        : crownFadeMaterial(material),
-    };
-  });
-}
-
-function fadeCrowns(fade: InstancedBufferAttribute, pines: PineSpot[], eye: Vec3, rider: Vec3) {
-  let changed = false;
-  pines.forEach((pine, i) => {
-    const value = crownFade(pine, eye, rider);
-    if (fade.getX(i) !== value) {
-      fade.setX(i, value);
-      changed = true;
-    }
-  });
-  if (changed) fade.needsUpdate = true;
-}
-
-function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Size = [1, 1, 1]) {
-  for (const mesh of meshes) {
-    if (!mesh) continue;
-    spots.forEach((spot, i) => {
-      const scale = spot.scale ?? 1;
-      placer.position.set(spot.x, 0, spot.z);
-      placer.rotation.set(0, spot.yaw ?? 0, 0);
-      placer.scale.set(size[0] * scale, size[1] * scale, size[2] * scale);
-      placer.updateMatrix();
-      mesh.setMatrixAt(i, placer.matrix);
-    });
-    mesh.count = spots.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }
-}
+type Layer =
+  | 'spruces'
+  | 'larches'
+  | 'spruceShadows'
+  | 'larchShadows'
+  | 'farSpruces'
+  | 'farLarches'
+  | 'rocks'
+  | 'poles'
+  | 'nets'
+  | 'kickers';
 
 type Gathered = SegmentItems & { farPines: SegmentItems['pines'] };
 
 function gather(first: number, last: number, bandStart: number, downhill: boolean): Gathered {
-  const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [] };
+  const all: Gathered = { pines: [], farPines: [], poles: [], nets: [], kickers: [], rocks: [] };
   for (let i = first; i <= last; i++) {
     const items = segmentItems(i);
     const detail = spruceDetail(i, bandStart, downhill);
@@ -112,40 +80,13 @@ function gather(first: number, last: number, bandStart: number, downhill: boolea
     all.poles.push(...items.poles);
     all.nets.push(...items.nets.flatMap(netSections));
     all.kickers.push(...items.kickers);
+    all.rocks.push(...items.rocks);
   }
   return all;
 }
 
-type LayerProps = {
-  parts: PropPart[];
-  count: number;
-  bind: (index: number) => (mesh: InstancedMesh | null) => void;
-  castShadow?: boolean;
-  receiveShadow?: boolean;
-  shadowOnly?: boolean;
-};
-
-function PropLayer({
-  parts,
-  count,
-  bind,
-  castShadow = true,
-  receiveShadow = false,
-  shadowOnly = false,
-}: LayerProps) {
-  return parts.map((part, index) => (
-    <instancedMesh
-      key={part.geometry.uuid}
-      ref={(mesh) => {
-        if (mesh && shadowOnly) mesh.layers.set(SHADOW_ONLY_LAYER);
-        bind(index)(mesh);
-      }}
-      args={[part.geometry, part.material, count]}
-      castShadow={castShadow}
-      receiveShadow={receiveShadow}
-    />
-  ));
-}
+const perInstance = (count: number, value: number) =>
+  new InstancedBufferAttribute(new Float32Array(count).fill(value), 1);
 
 function pisteMaterials() {
   const maps = snowMaps(tilesOver(PISTE_WIDTH, WINDOW_LENGTH));
@@ -174,8 +115,12 @@ type CourseProps = { glints: boolean; rider: RefObject<Vec3> };
 export function Course({ glints, rider }: CourseProps) {
   const meshes = useRef<Record<Layer, (InstancedMesh | null)[]>>({
     spruces: [],
+    larches: [],
     spruceShadows: [],
+    larchShadows: [],
     farSpruces: [],
+    farLarches: [],
+    rocks: [],
     poles: [],
     nets: [],
     kickers: [],
@@ -183,21 +128,42 @@ export function Course({ glints, rider }: CourseProps) {
   const piste = useRef<Mesh>(null);
   const offPiste = useRef<Mesh>(null);
   const shownWindow = useRef<string | null>(null);
-  const nearPines = useRef<PineSpot[]>([]);
-  const [fade] = useState(
-    () => new InstancedBufferAttribute(new Float32Array(MAX_NEAR_PINES).fill(1), 1),
-  );
+  const nearCrowns = useRef<{ spruces: PineSpot[]; larches: PineSpot[] }>({
+    spruces: [],
+    larches: [],
+  });
+  const [attributes] = useState(() => ({
+    spruceFade: perInstance(MAX_NEAR_PINES, 1),
+    larchFade: perInstance(MAX_NEAR_PINES, 1),
+    nearLoad: perInstance(MAX_NEAR_PINES, 0),
+    farLoad: perInstance(MAX_PINES, 0),
+  }));
   const { scene } = useGLTF(PROPS_URL);
-  const props = useMemo(
-    () => ({
-      spruce: fadingParts(propParts(scene, 'spruce'), fade),
-      farSpruce: propParts(scene, 'spruce_far'),
+  const props = useMemo(() => {
+    const a = attributes;
+    const nearSpruce = instancedParts(
+      propParts(scene, 'spruce'),
+      'crownFade',
+      a.spruceFade,
+      crownFadeMaterial,
+    );
+    return {
+      spruce: instancedParts(nearSpruce, 'snowLoad', a.nearLoad, snowLoadMaterial),
+      larch: instancedParts(propParts(scene, 'larch'), 'crownFade', a.larchFade, crownFadeMaterial),
+      spruceShadow: propParts(scene, 'spruce_far'),
+      farSpruce: instancedParts(
+        propParts(scene, 'spruce_far'),
+        'snowLoad',
+        a.farLoad,
+        snowLoadMaterial,
+      ),
+      farLarch: propParts(scene, 'larch_far'),
+      rock: propParts(scene, 'rock'),
       pole: propParts(scene, 'pole'),
       net: propParts(scene, 'net'),
       kicker: propParts(scene, 'kicker'),
-    }),
-    [scene, fade],
-  );
+    };
+  }, [scene, attributes]);
   const snow = useMemo(() => pisteMaterials(), []);
 
   useFrame(({ camera }) => {
@@ -214,15 +180,27 @@ export function Course({ glints, rider }: CourseProps) {
       shownWindow.current = shown;
       const items = gather(first, last, band, downhill);
       const m = meshes.current;
-      nearPines.current = items.pines;
-      place(m.spruces, items.pines);
-      place(m.spruceShadows, items.pines);
-      place(m.farSpruces, items.farPines);
+      const near = splitForest(items.pines);
+      const far = splitForest(items.farPines);
+      nearCrowns.current = {
+        spruces: near.sprucePines.map(crownSpot),
+        larches: near.larchPines.map(crownSpot),
+      };
+      place(m.spruces, near.spruces);
+      place(m.larches, near.larches);
+      place(m.spruceShadows, near.spruces);
+      place(m.larchShadows, near.larches);
+      place(m.farSpruces, far.spruces);
+      place(m.farLarches, far.larches);
+      place(m.rocks, items.rocks);
+      fill(attributes.nearLoad, near.snowLoads);
+      fill(attributes.farLoad, far.snowLoads);
       place(m.poles, items.poles);
       place(m.nets, items.nets);
       place(m.kickers, items.kickers, KICKER_SIZE);
     }
-    fadeCrowns(fade, nearPines.current, eye, rider.current);
+    fadeCrowns(attributes.spruceFade, nearCrowns.current.spruces, eye, rider.current);
+    fadeCrowns(attributes.larchFade, nearCrowns.current.larches, eye, rider.current);
   });
 
   const bind = (layer: Layer) => (index: number) => (mesh: InstancedMesh | null) => {
@@ -249,9 +227,21 @@ export function Course({ glints, rider }: CourseProps) {
         castShadow={false}
       />
       <PropLayer
-        parts={props.farSpruce}
+        parts={props.larch}
+        count={MAX_NEAR_PINES}
+        bind={bind('larches')}
+        castShadow={false}
+      />
+      <PropLayer
+        parts={props.spruceShadow}
         count={MAX_NEAR_PINES}
         bind={bind('spruceShadows')}
+        shadowOnly
+      />
+      <PropLayer
+        parts={props.farLarch}
+        count={MAX_NEAR_PINES}
+        bind={bind('larchShadows')}
         shadowOnly
       />
       <PropLayer
@@ -259,6 +249,19 @@ export function Course({ glints, rider }: CourseProps) {
         count={MAX_PINES}
         bind={bind('farSpruces')}
         castShadow={false}
+      />
+      <PropLayer
+        parts={props.farLarch}
+        count={MAX_PINES}
+        bind={bind('farLarches')}
+        castShadow={false}
+      />
+      <PropLayer
+        parts={props.rock}
+        count={MAX_ROCKS}
+        bind={bind('rocks')}
+        castShadow={false}
+        receiveShadow
       />
       <PropLayer parts={props.pole} count={MAX_POLES} bind={bind('poles')} />
       <PropLayer parts={props.net} count={MAX_NET_SECTIONS} bind={bind('nets')} />

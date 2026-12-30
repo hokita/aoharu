@@ -46,6 +46,15 @@ function ride(setupState: ReturnType<typeof setup>, seconds: number) {
 
 const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
 const pine = segmentItems(1).pines[0] ?? { x: 0, z: 0, scale: 1, yaw: 0 };
+const boulder = [1, 2, 3, 4, 5]
+  .flatMap((index) =>
+    segmentItems(index).rocks.map((rock) => ({ rock, pines: segmentItems(index).pines })),
+  )
+  .find(({ rock, pines }) =>
+    pines.every(
+      (tree) => Math.abs(tree.x - rock.x) > 2.5 || tree.z > rock.z + 1 || tree.z < rock.z - 5,
+    ),
+  )?.rock ?? { x: 0, z: 0, scale: 1, yaw: 0 };
 
 describe('the rider on the Rapier course', () => {
   it('rides down the slope on the snow, gathering speed', () => {
@@ -71,6 +80,13 @@ describe('the rider on the Rapier course', () => {
     const { peak } = ride(setup(start, Math.PI / 2, 10), 2);
     expect(peak).toBeGreaterThan(rampHeight(along) - 0.05);
     expect(peak).toBeLessThan(rampHeight(along) + 0.6);
+  });
+
+  it('falls when riding into a boulder, and rides on past its side', () => {
+    const start = { x: boulder.x, y: 0, z: boulder.z - 4 };
+    expect(ride(setup(start, 0, 8), 0.9).phases.has('fallen')).toBe(true);
+    const beside = { ...start, x: boulder.x + (boulder.x > 0 ? -2.5 : 2.5) };
+    expect(ride(setup(beside, 0, 8), 0.9).phases.has('fallen')).toBe(false);
   });
 
   it('falls when riding into a pine', () => {

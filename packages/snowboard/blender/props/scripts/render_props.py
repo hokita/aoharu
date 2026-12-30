@@ -36,7 +36,10 @@ def add_camera(scene, location, target):
 
 out = pathlib.Path(sys.argv[sys.argv.index('--') + 1])
 reset_scene()
-spruce, spruce_far, kicker, net, pole = build_props()
+spruce, spruce_far, kicker, net, pole, larch, larch_far, rock = build_props()
+larch.location = (-4.5, 7, 0)
+larch_far.hide_render = True
+rock.location = (2.6, -1.5, 0)
 spruce.location = (-1.5, 4, 0)
 spruce_far.location = (-7, 6, 0)
 kicker.scale = (5, 6, 1.2)

@@ -14,6 +14,7 @@ import {
   segmentWindow,
   spruceDetail,
 } from '../course.ts';
+import { crownSpot } from '../forest.ts';
 import { bankRun, KICKER_HALF_FOOTPRINT } from '../kickerShape.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
@@ -126,9 +127,9 @@ describe('spruceDetail', () => {
 });
 
 describe('pinesAround', () => {
-  it('gathers the pines of the segment around a point and its two neighbours', () => {
+  it('gathers the crowns of the pines in the segment around a point and its two neighbours', () => {
     const z = 5 * SEGMENT_LENGTH + 3;
-    const expected = [4, 5, 6].flatMap((i) => segmentItems(i).pines);
+    const expected = [4, 5, 6].flatMap((i) => segmentItems(i).pines.map(crownSpot));
     expect(pinesAround(z)).toEqual(expected);
   });
 });

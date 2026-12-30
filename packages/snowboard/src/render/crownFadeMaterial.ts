@@ -1,6 +1,6 @@
 import type { Material } from 'three';
 
-type Sources = { vertexShader: string; fragmentShader: string };
+import { patchedMaterial, type Sources } from './shaderPatch.ts';
 
 const DITHER = `float crownDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 if (crownDither > vCrownFade) discard;`;
@@ -23,10 +23,5 @@ export function withCrownFade({ vertexShader, fragmentShader }: Sources): Source
 }
 
 export function crownFadeMaterial(source: Material): Material {
-  const material = source.clone();
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader, withCrownFade(shader));
-  };
-  material.customProgramCacheKey = () => 'crown-fade';
-  return material;
+  return patchedMaterial(source, 'crown-fade', withCrownFade);
 }

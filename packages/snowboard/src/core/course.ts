@@ -1,3 +1,4 @@
+import { crownSpot, type PineKind, pineKind } from './forest.ts';
 import { KICKER, KICKER_HALF_FOOTPRINT, kickerSurface } from './kickerShape.ts';
 
 export { KICKER };
@@ -16,10 +17,23 @@ const EDGE_OFFSET = 0.5;
 const FIRST_KICKER_SEGMENT = 2;
 const KICKER_EVERY = 2;
 const KICKER_EDGE_CLEARANCE = 1;
+const ROCKS_PER_SIDE = 2;
+export const MAX_ROCKS_PER_SEGMENT = ROCKS_PER_SIDE * 2;
+const ROCK_EDGE_CLEARANCE = 2;
+const ROCK_BAND = 8;
+const ROCK_TRUNK_CLEARANCE = 1.2;
+const ROCK_TRIES = 8;
 
 type Spot = { x: number; z: number };
-type Pine = Spot & { scale: number; yaw: number };
-export type SegmentItems = { pines: Pine[]; poles: Spot[]; nets: Spot[]; kickers: Spot[] };
+type Pine = Spot & { scale: number; yaw: number; kind: PineKind };
+type Rock = Spot & { scale: number; yaw: number };
+export type SegmentItems = {
+  pines: Pine[];
+  poles: Spot[];
+  nets: Spot[];
+  kickers: Spot[];
+  rocks: Rock[];
+};
 
 function seeded(seed: number): () => number {
   let state = seed >>> 0;
@@ -39,6 +53,7 @@ export function segmentWindow(z: number): { first: number; last: number } {
 
 function pines(index: number, random: () => number): Pine[] {
   const start = index * SEGMENT_LENGTH;
+  const kinds = seeded(index * 6151 + 53);
   return Array.from({ length: PINES_PER_SIDE * 2 }, (_, i) => {
     const side = i % 2 === 0 ? 1 : -1;
     return {
@@ -46,8 +61,35 @@ function pines(index: number, random: () => number): Pine[] {
       z: start + random() * SEGMENT_LENGTH,
       scale: 1.1 + random() * 0.9,
       yaw: random() * Math.PI * 2,
+      kind: pineKind(kinds()),
     };
   });
+}
+
+function rocks(index: number, trees: Pine[]): Rock[] {
+  const random = seeded(index * 3571 + 97);
+  const start = index * SEGMENT_LENGTH;
+  const placed: Rock[] = [];
+  for (let i = 0; i < ROCKS_PER_SIDE * 2; i++) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const scale = 0.6 + random() * 0.9;
+    for (let attempt = 0; attempt < ROCK_TRIES; attempt++) {
+      const rock = {
+        x: side * (PISTE_HALF_WIDTH + ROCK_EDGE_CLEARANCE + random() * ROCK_BAND),
+        z: start + random() * SEGMENT_LENGTH,
+        scale,
+        yaw: random() * Math.PI * 2,
+      };
+      const clear = trees.every(
+        (pine) => Math.hypot(rock.x - pine.x, rock.z - pine.z) > ROCK_TRUNK_CLEARANCE * scale,
+      );
+      if (clear) {
+        placed.push(rock);
+        break;
+      }
+    }
+  }
+  return placed;
 }
 
 function kickers(index: number): Spot[] {
@@ -66,14 +108,16 @@ function kickers(index: number): Spot[] {
 export function segmentItems(index: number): SegmentItems {
   const random = seeded(index * 7919 + 17);
   const start = index * SEGMENT_LENGTH;
+  const trees = pines(index, random);
   return {
-    pines: pines(index, random),
+    pines: trees,
     poles: Array.from({ length: SEGMENT_LENGTH / POLE_SPACING }, (_, i) => ({
       x: -(PISTE_HALF_WIDTH + EDGE_OFFSET),
       z: start + i * POLE_SPACING,
     })),
     nets: [{ x: PISTE_HALF_WIDTH + EDGE_OFFSET, z: start + SEGMENT_LENGTH / 2 }],
     kickers: kickers(index),
+    rocks: rocks(index, trees),
   };
 }
 
@@ -107,9 +151,9 @@ export function spruceDetail(
   return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
 }
 
-export function pinesAround(z: number): Pine[] {
+export function pinesAround(z: number): { x: number; z: number; scale: number }[] {
   const segment = Math.floor(z / SEGMENT_LENGTH);
-  return [segment - 1, segment, segment + 1].flatMap((i) => segmentItems(i).pines);
+  return [segment - 1, segment, segment + 1].flatMap((i) => segmentItems(i).pines.map(crownSpot));
 }
 
 export function nearBandStart(eyeZ: number, riderZ: number): number {

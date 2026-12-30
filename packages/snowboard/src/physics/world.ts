@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 
 import { SEGMENT_LENGTH, segmentItems, segmentWindow } from '../core/course.ts';
+import { ROCK } from '../core/forest.ts';
 import { type Command, type Game, GROUND_MARGIN, type Observed } from '../core/game.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { kickerGeometry } from '../shapes/kicker.ts';
@@ -127,6 +128,15 @@ function segmentParts(rapier: Rapier, index: number, kicker: KickerShape): Part[
         ),
       );
     }),
+    ...items.rocks.map((boulder) =>
+      obstacle(
+        rapier.ColliderDesc.ball(ROCK.radius * boulder.scale).setTranslation(
+          boulder.x,
+          ROCK.radius * boulder.scale * (1 - 2 * ROCK.sunk),
+          boulder.z,
+        ),
+      ),
+    ),
     ...items.poles.map((pole) =>
       obstacle(
         rapier.ColliderDesc.cuboid(
