@@ -25,11 +25,13 @@ export type Point = { x: number; y: number; z: number };
 export type RiderPoints = {
   head: Point;
   faceFront: Point;
+  faceForward: Point;
   chest: Point;
   hand: Point;
   feet: [Point, Point];
 };
 
+export const FACE_LIFT = 0.09;
 const HAND_LIFT = 0.3;
 const HAND_FRONT = 0.6;
 const BOOTS_RISE = 0.35;
@@ -54,15 +56,15 @@ function unit(v: Point): Point {
 }
 
 export function focusTarget(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
-  if (part === 'face') return points.head;
+  if (part === 'face') return { ...points.head, y: points.head.y + FACE_LIFT };
   if (part === 'hands') return points.hand;
   const [a, b] = points.feet;
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
 }
 
 function partDirection(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
+  if (part === 'face') return unit({ ...points.faceForward, y: 0 });
   const front = unit({ ...sub(points.faceFront, points.head), y: 0 });
-  if (part === 'face') return front;
   if (part === 'hands') {
     const out = unit({ ...sub(points.hand, points.chest), y: 0 });
     const toward = unit({
@@ -86,5 +88,18 @@ export function focusView(part: Exclude<FocusPart, 'body'>, points: RiderPoints)
       y: target.y + direction.y * distance,
       z: target.z + direction.z * distance,
     },
+  };
+}
+
+const yaw = (v: Point) => Math.atan2(v.x, v.z);
+
+export function followTurn(offset: Point, from: Point, to: Point): Point {
+  const angle = yaw(to) - yaw(from);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return {
+    x: offset.x * cos + offset.z * sin,
+    y: offset.y,
+    z: -offset.x * sin + offset.z * cos,
   };
 }

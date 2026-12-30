@@ -1,12 +1,13 @@
 import type { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { type ComponentRef, type RefObject, useEffect, useRef } from 'react';
-import { type Object3D, Vector3 } from 'three';
+import { Bone, Matrix4, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
 
 import {
   type FocusPart,
   focusTarget,
   focusView,
+  followTurn,
   type Point,
   type RiderPoints,
 } from '../core/inspect.ts';
@@ -15,7 +16,14 @@ export type FocusRequest = { part: FocusPart; asked: number };
 
 type Controls = ComponentRef<typeof OrbitControls>;
 
-type Bones = Record<keyof Omit<RiderPoints, 'feet'> | 'leftFoot' | 'rightFoot', Object3D>;
+type Bones = Record<
+  keyof Omit<RiderPoints, 'feet' | 'faceForward'> | 'leftFoot' | 'rightFoot',
+  Object3D
+>;
+
+type Rig = { bones: Bones; faceAxis: Vector3 };
+
+const REST_FACE_FORWARD = new Vector3(0, 0, 1);
 
 const BONE_SUFFIXES: Record<keyof Bones, string> = {
   head: 'Head',
@@ -25,6 +33,25 @@ const BONE_SUFFIXES: Record<keyof Bones, string> = {
   leftFoot: 'LeftFoot',
   rightFoot: 'RightFoot',
 };
+
+function restFaceAxis(scene: Object3D, head: Object3D): Vector3 {
+  if (!(head instanceof Bone)) return REST_FACE_FORWARD.clone();
+  let inverse: Matrix4 | undefined;
+  scene.traverse((node) => {
+    if (inverse || !(node instanceof SkinnedMesh)) return;
+    const index = node.skeleton.bones.indexOf(head);
+    if (index >= 0) inverse = node.skeleton.boneInverses[index];
+  });
+  if (!inverse) return REST_FACE_FORWARD.clone();
+  const rest = new Quaternion();
+  new Matrix4().copy(inverse).invert().decompose(new Vector3(), rest, new Vector3());
+  return REST_FACE_FORWARD.clone().applyQuaternion(rest.invert());
+}
+
+function findRig(scene: Object3D): Rig | null {
+  const bones = findBones(scene);
+  return bones ? { bones, faceAxis: restFaceAxis(scene, bones.head) } : null;
+}
 
 function findBones(scene: Object3D): Bones | null {
   const found: Partial<Bones> = {};
@@ -44,10 +71,13 @@ function point(node: Object3D): Point {
   return { x, y, z };
 }
 
-function riderPoints(bones: Bones): RiderPoints {
+function riderPoints({ bones, faceAxis }: Rig): RiderPoints {
+  const turn = bones.head.getWorldQuaternion(new Quaternion());
+  const { x, y, z } = faceAxis.clone().applyQuaternion(turn);
   return {
     head: point(bones.head),
     faceFront: point(bones.faceFront),
+    faceForward: { x, y, z },
     chest: point(bones.chest),
     hand: point(bones.hand),
     feet: [point(bones.leftFoot), point(bones.rightFoot)],
@@ -64,15 +94,17 @@ type Props = {
 export function Focus({ request, controls, home, onReady }: Props) {
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
-  const bones = useRef<Bones | null>(null);
+  const bones = useRef<Rig | null>(null);
+  const facing = useRef<Point | null>(null);
 
   useEffect(() => onReady(), [onReady]);
 
   useEffect(() => {
     const orbit = controls.current;
     if (!orbit) return;
-    bones.current = findBones(scene);
+    bones.current = findRig(scene);
     const found = bones.current;
+    facing.current = found ? riderPoints(found).faceForward : null;
     const view =
       request.part === 'body' || request.asked === 0 || !found
         ? home
@@ -86,10 +118,21 @@ export function Focus({ request, controls, home, onReady }: Props) {
     const orbit = controls.current;
     const found = bones.current;
     if (!orbit || !found || request.part === 'body' || request.asked === 0) return;
-    const next = focusTarget(request.part, riderPoints(found));
+    const points = riderPoints(found);
+    const next = focusTarget(request.part, points);
     const shift = new Vector3(next.x, next.y, next.z).sub(orbit.target);
     orbit.target.add(shift);
     camera.position.add(shift);
+    const from = facing.current;
+    facing.current = points.faceForward;
+    if (request.part !== 'face' || !from) return;
+    const { x, y, z } = camera.position.clone().sub(orbit.target);
+    const turned = followTurn({ x, y, z }, from, points.faceForward);
+    camera.position.set(
+      orbit.target.x + turned.x,
+      orbit.target.y + turned.y,
+      orbit.target.z + turned.z,
+    );
   });
 
   return null;
