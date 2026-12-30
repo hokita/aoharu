@@ -24,7 +24,8 @@ PART_REGIONS = {
     'legs': ('pants', 'accent'),
     'feet': ('boots', 'pants'),
 }
-FLAT_REGIONS = {'gloves'}
+GUTTER_REGIONS = {'gloves'}
+MATERIALS = {'gloves': ('skin', 'pants')}
 KEPT_REGIONS = {'skin'}
 TIPS_TOP = 0.47
 HEAD_PARTS = ('head', 'crown')
@@ -34,7 +35,7 @@ GUTTER = 4
 FACE_CLOSE = 12
 MAX_DISTANCE = 60 / 255
 SHADE_RANGE = (0.5, 1.6)
-SHADE_RANGES = {'hair': (0.3, 2.5)}
+SHADE_RANGES = {'hair': (0.3, 2.5), 'gloves': (0.3, 2.5)}
 SAMPLES = 200
 ERODE = 2
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
@@ -140,10 +141,13 @@ def region_masks(body, parts, srgb):
     return {name: mask for name, mask in masks.items() if mask.any()}, covered
 
 
-def recolour(linear, mask, target, flat, shade_range):
-    if flat:
-        linear[mask] = target
-        return
+def material_masks(linear, mask, sources):
+    lumas = [float(srgb_to_linear(hex_to_srgb(SOURCE_COLOURS[source])) @ LUMA) for source in sources]
+    bright = mask & (linear @ LUMA >= np.sqrt(lumas[0] * lumas[1]))
+    return [bright, mask & ~bright]
+
+
+def recolour(linear, mask, target, shade_range):
     interior = eroded(mask)
     reference = linear[interior if interior.any() else mask] @ LUMA
     luma = linear[mask] @ LUMA
@@ -202,8 +206,11 @@ def apply_palette(body, palette):
         painted = PAINTED_AS.get(name, name)
         target = srgb_to_linear(hex_to_srgb(palette['regions'][painted]))
         shade_range = SHADE_RANGES.get(painted, SHADE_RANGE)
-        recolour(linear, mask, target, name in FLAT_REGIONS, shade_range)
-        if name in FLAT_REGIONS:
+        materials = material_masks(linear, mask, MATERIALS[name]) if name in MATERIALS else [mask]
+        for material in materials:
+            if material.any():
+                recolour(linear, material, target, shade_range)
+        if name in GUTTER_REGIONS:
             linear[dilated(mask, GUTTER) & ~covered] = target
     pixels[..., :3] = linear_to_srgb(np.clip(linear, 0, 1))
     image.pixels.foreach_set(pixels.ravel())

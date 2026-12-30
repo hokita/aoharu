@@ -8,6 +8,7 @@ from meshy_rider.palette import LUMA, SOURCE_COLOURS, apply_palette, hex_to_srgb
 from common.scene import reset_scene
 
 SIZE = 64
+EDGE_ROWS = 4
 DRIFTED_JACKET = (0x66 / 255, 0x8C / 255, 0xA3 / 255, 1.0)
 SKIN = (0.91, 0.76, 0.67, 1.0)
 IRIS = (0.24, 0.21, 0.21)
@@ -68,6 +69,15 @@ def chroma(srgb):
     return linear / linear.sum()
 
 
+def palm(image):
+    return column(image, 1).reshape(SIZE, -1, 3)[EDGE_ROWS:SIZE // 2 - EDGE_ROWS].reshape(-1, 3)
+
+
+def luma_spread(srgb):
+    luma = srgb_to_linear(srgb) @ LUMA
+    return np.ptp(luma) / np.median(luma)
+
+
 def strand_spread(srgb):
     luma = srgb_to_linear(srgb) @ LUMA
     return np.percentile(luma, 95) / np.percentile(luma, 5)
@@ -108,10 +118,21 @@ class ApplyPaletteTest(unittest.TestCase):
         self.assertIn('jacket', samples['regions'])
         self.assertTrue(np.allclose(np.median(column(image, 0), axis=0), hex_to_srgb('#AA3333'), atol=1.5 / 255))
 
-    def test_the_hands_are_painted_the_flat_glove_colour(self):
+    def test_gloves_take_the_glove_colour_on_palm_and_back_and_keep_their_shading(self):
         body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        cols = np.array_split(np.arange(SIZE), len(QUADS))[1]
+        stitches = np.where(np.arange(SIZE) % 8 < 2, 0.6, 1.0)[:, None, None]
+        pixels[:, cols, :3] = hex_to_srgb(SOURCE_COLOURS['pants']) * stitches
+        pixels[:SIZE // 2, cols, :3] = np.array(SKIN[:3]) * stitches[:SIZE // 2]
+        image.pixels.foreach_set(pixels.ravel())
+        palm_before = luma_spread(palm(image))
         apply_palette(body, load_palette())
-        self.assertTrue(np.allclose(column(image, 1), hex_to_srgb('#292D34'), atol=1.5 / 255))
+        glove = srgb_to_linear(hex_to_srgb(load_palette()['regions']['gloves']))
+        rows = srgb_to_linear(column(image, 1)).reshape(SIZE, -1, 3)
+        for half in (rows[:SIZE // 2], rows[SIZE // 2:]):
+            self.assertTrue(np.allclose(np.median(half.reshape(-1, 3), axis=0), glove, atol=0.01))
+        self.assertAlmostEqual(luma_spread(palm(image)), palm_before, delta=0.05)
 
     def test_face_skin_and_its_shading_stay_as_meshy_made_them(self):
         body, image = rider_mesh()
