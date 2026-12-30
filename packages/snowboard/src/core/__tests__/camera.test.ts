@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { followRig, type RigInput, startRig } from '../camera.ts';
 import { groundHeight, KICKER, pinesAround, segmentItems } from '../course.ts';
 import { crownFade, MIN_BOOM, PINE_CLEARANCE } from '../crowns.ts';
-import type { Ride } from '../ride.ts';
+import type { Ride, Vec3 } from '../ride.ts';
 import { CHASE_BACK, chaseCamera } from '../view.ts';
 
 const FRAME = 1 / 60;
@@ -13,6 +13,26 @@ function ride(x: number, y: number, z: number, vx = 0, vz = 12): Ride {
 }
 
 const calm: Omit<RigInput, 'ride'> = { landed: false, reduceMotion: false, pines: [] };
+
+function riderAngle(rig: { position: Vec3; target: Vec3 }, rider: Vec3): number {
+  const look = {
+    x: rig.target.x - rig.position.x,
+    y: rig.target.y - rig.position.y,
+    z: rig.target.z - rig.position.z,
+  };
+  const to = {
+    x: rider.x - rig.position.x,
+    y: rider.y - rig.position.y,
+    z: rider.z - rig.position.z,
+  };
+  const cos =
+    (look.x * to.x + look.y * to.y + look.z * to.z) /
+    (Math.hypot(look.x, look.y, look.z) * Math.hypot(to.x, to.y, to.z));
+  return Math.acos(Math.min(1, cos));
+}
+
+const LANDSCAPE_HALF_VIEW = (27.5 * Math.PI) / 180;
+const VIEW_LIMIT = LANDSCAPE_HALF_VIEW - (0.5 * Math.PI) / 180;
 
 function settle(input: RigInput, seconds: number) {
   let rig = startRig(ride(0, 0, 0), []);
@@ -156,7 +176,7 @@ describe('followRig', () => {
     const cos =
       (look.x * toRider.x + look.y * toRider.y + look.z * toRider.z) /
       (Math.hypot(look.x, look.y, look.z) * Math.hypot(toRider.x, toRider.y, toRider.z));
-    expect(Math.acos(cos)).toBeLessThan((24 * Math.PI) / 180);
+    expect(Math.acos(cos)).toBeLessThan(VIEW_LIMIT);
   });
 
   it('never passes through a crown while riding along the forest edge', () => {
@@ -169,6 +189,15 @@ describe('followRig', () => {
         const away = Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z);
         expect(away).toBeGreaterThanOrEqual(PINE_CLEARANCE * pine.scale - 1e-6);
       }
+    }
+  });
+
+  it('keeps the rider in view on every frame of a run past the trees', () => {
+    let rig = startRig(ride(18, 0.15, 0, 0, 12), pinesAround(0));
+    for (let frame = 1; frame <= 300; frame++) {
+      const at = ride(18, 0.15, frame * 0.2, 0, 12);
+      rig = followRig(rig, { ...calm, ride: at, pines: pinesAround(at.position.z) }, FRAME);
+      expect(riderAngle(rig, at.position)).toBeLessThan(VIEW_LIMIT);
     }
   });
 

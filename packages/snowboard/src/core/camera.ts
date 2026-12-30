@@ -5,7 +5,6 @@ import { chaseCamera, LOOK_AHEAD, LOOK_HEIGHT } from './view.ts';
 
 const FOLLOW_RATE = 12;
 const HEIGHT_RATE = 4;
-const AIM_HEIGHT_RATE = 6;
 const DODGE_RATE = 20;
 const TURN_RATE = 5;
 const TRAVEL_MIN_SPEED = 2;
@@ -61,28 +60,25 @@ function aimThrough(eye: Vec3, rider: Vec3, scale: number): Vec3 {
   };
 }
 
-function dodged(free: Vec3, rider: Vec3, pines: PineSpot[]): { eye: Vec3; scale: number } {
+function boomScale(eye: Vec3, free: Vec3, rider: Vec3): number {
+  return Math.min(1, Math.max(SHORTEST_SCALE, across(eye, rider) / (across(free, rider) || 1)));
+}
+
+function dodged(free: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
   const clear = clearOfCrowns(free, rider, pines);
-  const scale = Math.min(
-    1,
-    Math.max(SHORTEST_SCALE, across(clear, rider) / (across(free, rider) || 1)),
-  );
-  const y = rider.y + (free.y - rider.y) * scale;
-  return {
-    eye: { ...clear, y: Math.max(y, groundHeight(clear.x, clear.z) + GROUND_CLEARANCE) },
-    scale,
-  };
+  const y = rider.y + (free.y - rider.y) * boomScale(clear, free, rider);
+  return { ...clear, y: Math.max(y, groundHeight(clear.x, clear.z) + GROUND_CLEARANCE) };
 }
 
 function rigAt(ride: Ride, heading: number, pines: PineSpot[]): Rig {
   const free = chaseCamera(ride.position, heading).position;
-  const { eye, scale } = dodged(free, ride.position, pines);
+  const eye = dodged(free, ride.position, pines);
   return {
     rider: ride.position,
     free,
     view: eye,
     position: eye,
-    target: aimThrough(eye, ride.position, scale),
+    target: aimThrough(eye, ride.position, boomScale(eye, free, ride.position)),
     heading,
     shake: 0,
     shakeSeconds: 0,
@@ -111,16 +107,10 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
     y: approach(was.y, goal.y, ease(HEIGHT_RATE, dt)),
     z: approach(was.z, goal.z, follow),
   };
-  const { eye, scale } = dodged(free, ride.position, pines);
+  const eye = dodged(free, ride.position, pines);
   const eased = approachVec(carried(rig.view), eye, ease(DODGE_RATE, dt));
   const view = isClear(eased, ride.position, pines) ? eased : eye;
-  const aim = aimThrough(view, ride.position, scale);
-  const aimed = carried(rig.target);
-  const target = {
-    x: approach(aimed.x, aim.x, follow),
-    y: approach(aimed.y, aim.y, ease(AIM_HEIGHT_RATE, dt)),
-    z: approach(aimed.z, aim.z, follow),
-  };
+  const target = aimThrough(view, ride.position, boomScale(view, free, ride.position));
 
   const landing = input.landed && !input.reduceMotion;
   const shake = landing ? 1 : rig.shake * Math.exp(-SHAKE_DECAY * dt);
