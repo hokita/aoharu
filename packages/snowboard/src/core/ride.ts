@@ -7,26 +7,36 @@ export type Ride = { position: Vec3; heading: number; speed: number; climb: numb
 
 export type Ground = (x: number, z: number) => number;
 
-export const CRUISE_SPEED = 8;
-const TURN_RATE = 1.6;
 export const GRAVITY = 9.81;
+export const PUSH_OFF_SPEED = 4;
+export const TOP_SPEED = 60 / 3.6;
+const TURN_RATE = 1.6;
+const SLOPE_ANGLE = (12 * Math.PI) / 180;
+const SNOW_FRICTION = 0.04;
+const CARVE_DRAG = 0.08;
 const OLLIE_SPEED = 3.2;
 const CHARGE_SPEED = 1.5;
 const BRAKE_DECEL = 6;
-const PICKUP_ACCEL = 2;
+const DOWNHILL_PULL = GRAVITY * Math.sin(SLOPE_ANGLE);
+const FRICTION_PULL = SNOW_FRICTION * GRAVITY * Math.cos(SLOPE_ANGLE);
+const AIR_DRAG = (DOWNHILL_PULL - FRICTION_PULL) / TOP_SPEED ** 2;
 const MAX_RAMP_GRADE = 0.5;
 
-function nextSpeed(speed: number, braking: boolean, dt: number): number {
-  return braking
-    ? Math.max(0, speed - BRAKE_DECEL * dt)
-    : Math.min(CRUISE_SPEED, speed + PICKUP_ACCEL * dt);
+function nextSpeed(speed: number, heading: number, intent: Intent, dt: number): number {
+  const accel =
+    DOWNHILL_PULL * Math.cos(heading) -
+    FRICTION_PULL -
+    AIR_DRAG * speed * speed -
+    CARVE_DRAG * Math.abs(intent.edge) * speed -
+    (intent.skid ? BRAKE_DECEL : 0);
+  return Math.min(TOP_SPEED, Math.max(0, speed + accel * dt));
 }
 
 export function startRide(): Ride {
   return {
     position: { x: 0, y: 0, z: 0 },
     heading: 0,
-    speed: CRUISE_SPEED,
+    speed: PUSH_OFF_SPEED,
     climb: 0,
     air: false,
   };
@@ -36,7 +46,7 @@ type Step = { ride: Ride; event: RunEvent | null };
 
 function glide(ride: Ride, intent: Intent, dt: number, ground: Ground): Step {
   const heading = ride.heading - intent.edge * TURN_RATE * dt;
-  const speed = nextSpeed(ride.speed, intent.skid, dt);
+  const speed = nextSpeed(ride.speed, heading, intent, dt);
   const x = ride.position.x + Math.sin(heading) * speed * dt;
   const z = ride.position.z + Math.cos(heading) * speed * dt;
   const surface = ground(x, z);
