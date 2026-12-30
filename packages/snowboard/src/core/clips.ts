@@ -9,6 +9,7 @@ export type Playback = 'loop' | 'once' | 'once-hold';
 export type ClipState = { clip: ClipName; switches: number };
 
 export const CROSS_FADE_SECONDS = 0.2;
+export const LANDING_FADE_SECONDS = 0.3;
 export const CARVE_EASE_SECONDS = 0.15;
 export const JUMP_TUCK_SECONDS = 0.73;
 const MAX_JUMP_TIME_SCALE = 3;
@@ -58,6 +59,10 @@ export function carveWeights(edge: number): CarveWeights {
     carve_left: edge < 0 ? amount : 0,
     carve_right: edge > 0 ? amount : 0,
   };
+}
+
+export function fadeSeconds(to: ClipName): number {
+  return to === 'landing' ? LANDING_FADE_SECONDS : CROSS_FADE_SECONDS;
 }
 
 export function fadeLevel(elapsed: number, seconds: number): number {

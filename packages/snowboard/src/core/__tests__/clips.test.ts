@@ -8,13 +8,16 @@ import {
   clipFinished,
   easeCarve,
   fadeLevel,
+  fadeSeconds,
   JUMP_TUCK_SECONDS,
   jumpTimeScale,
+  LANDING_FADE_SECONDS,
   playback,
   requestClip,
   startClips,
   transition,
 } from '../clips.ts';
+import { LANDED_SECONDS } from '../run.ts';
 
 describe('clip switching', () => {
   it('starts in the riding stance', () => {
@@ -140,5 +143,19 @@ describe('fadeLevel', () => {
     expect(fadeLevel(0.5, 0.2)).toBe(1);
     expect(fadeLevel(0.01, 0.2)).toBeLessThan(0.01);
     expect(1 - fadeLevel(0.19, 0.2)).toBeLessThan(0.01);
+  });
+});
+
+describe('fadeSeconds', () => {
+  it('gives the landing a longer fade so the jump pose settles into it', () => {
+    expect(fadeSeconds('landing')).toBeCloseTo(LANDING_FADE_SECONDS, 6);
+    expect(LANDING_FADE_SECONDS).toBeCloseTo(0.3, 6);
+    expect(LANDING_FADE_SECONDS).toBeLessThan(LANDED_SECONDS);
+  });
+
+  it('keeps the standard fade for every other clip', () => {
+    for (const clip of CLIPS.filter((name) => name !== 'landing')) {
+      expect(fadeSeconds(clip)).toBe(CROSS_FADE_SECONDS);
+    }
   });
 });

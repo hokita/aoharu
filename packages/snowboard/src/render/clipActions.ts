@@ -3,16 +3,16 @@ import { type AnimationAction, LoopOnce, LoopRepeat } from 'three';
 import {
   type CarveWeights,
   type ClipName,
-  CROSS_FADE_SECONDS,
   carveWeights,
   fadeLevel,
+  fadeSeconds,
   playback,
   transition,
 } from '../core/clips.ts';
 
 export type Actions = Partial<Record<string, AnimationAction | null>>;
 
-type Fade = { from: number; out: boolean; elapsed: number };
+type Fade = { from: number; out: boolean; elapsed: number; seconds: number };
 
 const FLAT: Partial<Record<ClipName, number>> = carveWeights(0);
 
@@ -31,9 +31,9 @@ export function clipBlender() {
   const fades = new Map<ClipName, Fade>();
   let shares: Partial<Record<ClipName, number>> = FLAT;
 
-  function fadeTo(actions: Actions, clip: ClipName, out: boolean): number {
+  function fadeTo(actions: Actions, clip: ClipName, out: boolean, seconds: number): number {
     const from = shown(actions[clip]);
-    fades.set(clip, { from, out, elapsed: 0 });
+    fades.set(clip, { from, out, elapsed: 0, seconds });
     return from;
   }
 
@@ -42,7 +42,7 @@ export function clipBlender() {
       const action = actions[to];
       if (from === to && action && playback(to) !== 'loop') {
         start(action, to);
-        fades.set(to, { from: 1, out: false, elapsed: 0 });
+        fades.set(to, { from: 1, out: false, elapsed: 0, seconds: fadeSeconds(to) });
         action.play();
         return;
       }
@@ -52,14 +52,14 @@ export function clipBlender() {
       for (const clip of fadeIn) {
         const incoming = actions[clip];
         if (!incoming) continue;
-        const from = fadeTo(actions, clip, false);
+        const from = fadeTo(actions, clip, false, fadeSeconds(to));
         if (incoming.isRunning() && playback(clip) === 'loop') continue;
         start(incoming, clip);
         incoming.weight = from;
         incoming.play();
       }
       if (!from || from === to) return;
-      for (const clip of fadeOut) fadeTo(actions, clip, true);
+      for (const clip of fadeOut) fadeTo(actions, clip, true, fadeSeconds(to));
     },
 
     step(actions: Actions, seconds: number, carve?: CarveWeights): void {
@@ -69,7 +69,7 @@ export function clipBlender() {
         const action = actions[clip];
         if (!action) continue;
         const target = fade.out ? 0 : (shares[clip] ?? 1);
-        const eased = fadeLevel(fade.elapsed, CROSS_FADE_SECONDS);
+        const eased = fadeLevel(fade.elapsed, fade.seconds);
         action.weight = fade.from + (target - fade.from) * eased;
         if (fade.out && eased === 1) {
           action.enabled = false;
