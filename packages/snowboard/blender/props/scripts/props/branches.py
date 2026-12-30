@@ -1,6 +1,8 @@
 import bpy
 import numpy as np
 
+from props.paint import textured_material
+
 SIZE = 512
 COLUMN = SIZE // 4
 MARGIN = 6
@@ -10,6 +12,7 @@ BARK_TOP = 0.2
 NOTCH_REACH = 0.62
 SEED = 11
 FRINGE = 0.14
+CLUMP_SHADE = 0.7
 NEEDLE_TEETH = 36
 NEEDLE_DEEP = np.array((0x14, 0x2c, 0x20)) / 255
 NEEDLE = np.array((0x2c, 0x50, 0x34)) / 255
@@ -69,7 +72,9 @@ def branch(rng, u, reach, snow_line):
     limit = snow_line * (1 - 0.35 * spine) + 0.2 * lumps
     sprinkle = value_noise(rng, (28, 14), u, np.clip(reach, 0, 1)) > 0.86
     shade = np.clip((reach - limit + 0.18) / 0.18, 0, 1) * 0.8 + spine * 0.25
-    snow = mix(SNOW, SNOW_SHADE, np.clip(shade, 0, 1))
+    clumps = value_noise(rng, (16, 9), u, np.clip(reach, 0, 1))
+    crevice = np.clip((0.5 - clumps) / 0.3, 0, 1) * CLUMP_SHADE
+    snow = mix(SNOW, SNOW_SHADE, np.clip(shade + crevice, 0, 1))
     covered = (reach < limit) | (sprinkle & (reach < limit + 0.2))
     return np.where(covered[..., None], snow, colour)
 
@@ -111,26 +116,13 @@ def branch_image():
 
 
 def branch_material(name):
-    material = bpy.data.materials.new(name)
-    material.use_nodes = True
+    material = textured_material(name, branch_image())
     nodes = material.node_tree.nodes
     links = material.node_tree.links
-    shader = nodes['Principled BSDF']
-    shader.inputs['Roughness'].default_value = 0.9
-    texture = nodes.new('ShaderNodeTexImage')
-    texture.image = branch_image()
-    shade = nodes.new('ShaderNodeVertexColor')
-    shade.layer_name = 'Col'
-    multiply = nodes.new('ShaderNodeMix')
-    multiply.data_type = 'RGBA'
-    multiply.blend_type = 'MULTIPLY'
-    multiply.inputs['Factor'].default_value = 1.0
-    links.new(texture.outputs['Color'], multiply.inputs['A'])
-    links.new(shade.outputs['Color'], multiply.inputs['B'])
-    links.new(multiply.outputs['Result'], shader.inputs['Base Color'])
+    texture = next(n for n in nodes if n.type == 'TEX_IMAGE')
     cut = nodes.new('ShaderNodeMath')
     cut.operation = 'ROUND'
     links.new(texture.outputs['Alpha'], cut.inputs[0])
-    links.new(cut.outputs['Value'], shader.inputs['Alpha'])
+    links.new(cut.outputs['Value'], nodes['Principled BSDF'].inputs['Alpha'])
     material.surface_render_method = 'DITHERED'
     return material

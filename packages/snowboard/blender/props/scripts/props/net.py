@@ -3,7 +3,7 @@ import math
 import bmesh
 import bpy
 
-from props.paint import finish, solid_material
+from props.paint import finish, linear, paint_faces, vertex_colour_material
 
 LENGTH = 4.0
 BOTTOM = 0.1
@@ -11,14 +11,16 @@ TOP = 1.2
 POST_HEIGHT = 1.3
 POST_RADIUS = 0.035
 POST_SIDES = 6
-SAG = 0.06
+SAG = 0.14
 COLUMNS = 8
 MESH = 0.2
 CELLS_PER_TILE = 8
 TILE = 128
 STRAND_WIDTH = 6
+NETTING_SLOT = 1
 STRAND = (0xf0 / 255, 0x7a / 255, 0x1e / 255)
-POST_COLOUR = 'e8701a'
+POST_COLOUR = linear('e8701a')
+NEUTRAL = (1.0, 1.0, 1.0, 1.0)
 
 
 def is_strand(x, y):
@@ -75,7 +77,7 @@ def add_netting(bm):
     for c in range(COLUMNS):
         quad = (bottom[c], bottom[c + 1], top[c + 1], top[c])
         face = bm.faces.new([v for v, _ in quad])
-        face.material_index = 1
+        face.material_index = NETTING_SLOT
         for loop, (vert, u) in zip(face.loops, quad):
             loop[uv].uv = (u, (vert.co.z - BOTTOM) / span)
 
@@ -85,4 +87,5 @@ def build_net():
     add_post(bm, LENGTH / 2 - POST_RADIUS)
     add_post(bm, 0.0)
     add_netting(bm)
-    return finish(bm, 'net', [solid_material('net_post', POST_COLOUR, roughness=0.6), netting_material()])
+    paint_faces(bm, lambda face, _loop: NEUTRAL if face.material_index == NETTING_SLOT else POST_COLOUR)
+    return finish(bm, 'net', [vertex_colour_material('net_post', roughness=0.6), netting_material()])

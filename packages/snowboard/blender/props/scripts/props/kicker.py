@@ -1,6 +1,8 @@
 import bmesh
+import bpy
+import numpy as np
 
-from props.paint import finish, linear, paint_faces, vertex_colour_material
+from props.paint import finish, linear, paint_faces, textured_material
 
 STEPS = 16
 COLUMNS = 6
@@ -12,6 +14,47 @@ LIP = linear('ffffff')
 SHOULDER_SNOW = linear('dce5f1')
 SIDE = linear('a9b8cf')
 BACK = linear('b4c2d8')
+SNOW_TILE = 128
+RIDGES = 12
+RIDGE_DEPTH = 0.1
+GRAIN = 0.04
+SNOW_SEED = 5
+TILES_ACROSS = 3.0
+TILES_ALONG = 3.6
+TILES_UP = 0.6
+
+
+def snow_pixels():
+    rng = np.random.default_rng(SNOW_SEED)
+    x = np.arange(SNOW_TILE) / SNOW_TILE
+    ridge = 1 - RIDGE_DEPTH * (0.5 + 0.5 * np.cos(2 * np.pi * RIDGES * x))
+    value = ridge[None, :] - GRAIN * rng.random((SNOW_TILE, SNOW_TILE))
+    pixels = np.ones((SNOW_TILE, SNOW_TILE, 4))
+    pixels[..., :3] = value[..., None]
+    return pixels
+
+
+def snow_image():
+    image = bpy.data.images.new('kicker_snow', SNOW_TILE, SNOW_TILE, alpha=False)
+    image.pixels.foreach_set(snow_pixels().astype(np.float32).ravel())
+    image.pack()
+    return image
+
+
+def surface_uv(face, vert, walls):
+    x, y, z = vert.co
+    if abs(face.normal.x) > 0.7:
+        return (z * TILES_UP, -y * TILES_ALONG)
+    if face in walls:
+        return (z * TILES_UP, (x + 0.5) * TILES_ACROSS)
+    return ((x + 0.5) * TILES_ACROSS, -y * TILES_ALONG)
+
+
+def unwrap(bm, walls):
+    uv = bm.loops.layers.uv.new('UVMap')
+    for face in bm.faces:
+        for loop in face.loops:
+            loop[uv].uv = surface_uv(face, loop.vert, walls)
 
 
 def cross_section(step):
@@ -75,4 +118,5 @@ def build_kicker():
         return tuple(s + (h - s) * rise for s, h in zip(SIDE, SHOULDER_SNOW))
 
     paint_faces(bm, colour)
-    return finish(bm, 'kicker', [vertex_colour_material('kicker')])
+    unwrap(bm, back)
+    return finish(bm, 'kicker', [textured_material('kicker', snow_image())])

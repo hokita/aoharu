@@ -21,6 +21,24 @@ def vertex_colour_material(name, roughness=0.9):
     return material
 
 
+def textured_material(name, image, roughness=0.9):
+    material = vertex_colour_material(name, roughness)
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = nodes['Principled BSDF']
+    shade = next(n for n in nodes if n.type == 'VERTEX_COLOR')
+    texture = nodes.new('ShaderNodeTexImage')
+    texture.image = image
+    multiply = nodes.new('ShaderNodeMix')
+    multiply.data_type = 'RGBA'
+    multiply.blend_type = 'MULTIPLY'
+    multiply.inputs['Factor'].default_value = 1.0
+    links.new(texture.outputs['Color'], multiply.inputs['A'])
+    links.new(shade.outputs['Color'], multiply.inputs['B'])
+    links.new(multiply.outputs['Result'], shader.inputs['Base Color'])
+    return material
+
+
 def solid_material(name, hex_color, roughness=0.9):
     material = bpy.data.materials.new(name)
     material.use_nodes = True

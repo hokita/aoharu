@@ -165,11 +165,50 @@ class PropsTest(unittest.TestCase):
         coverage = sum(1 for a in alpha if a > 0.5) / len(alpha)
         self.assertTrue(0.55 <= coverage <= 0.7, coverage)
 
-    def test_net_posts_are_marker_orange(self):
-        post = self.prop('net').material_slots[0].material
-        colour = post.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value
-        self.assertGreater(colour[0], 0.6)
-        self.assertLess(colour[2], 0.05)
+    def test_net_posts_are_marker_orange_in_vertex_colours(self):
+        net = self.prop('net').data
+        post = net.materials[0]
+        self.assertTrue(any(n.type == 'VERTEX_COLOR' for n in post.node_tree.nodes))
+        values = [tuple(c.color[:3]) for c in net.color_attributes[0].data]
+        self.assertTrue(any(v[0] > 0.6 and v[2] < 0.05 for v in values))
+
+    def test_netting_vertex_colours_leave_its_texture_untinted(self):
+        net = self.prop('net').data
+        colours = net.color_attributes[0].data
+        for polygon in net.polygons:
+            if polygon.material_index == 1:
+                for index in polygon.loop_indices:
+                    self.assertEqual(tuple(colours[index].color), (1.0, 1.0, 1.0, 1.0))
+
+    def test_net_top_sags_a_hand_between_posts(self):
+        tops = {}
+        for x, y, z in gltf_points(self.prop('net')):
+            if abs(x) < 1e-4 and y > 0.6:
+                tops[round(z, 3)] = y
+        at_post = tops[0.0]
+        mid_span = tops[1.0]
+        self.assertGreaterEqual(at_post - mid_span, 0.1)
+
+    def test_branch_snow_is_shaded_into_clumps(self):
+        pixels = bpy.data.images['spruce_branches'].pixels[:]
+        snow = [sum(pixels[i:i + 3]) / 3 for i in range(0, len(pixels), 4 * 7)
+                if min(pixels[i:i + 3]) > 0.6 and pixels[i + 3] == 1.0]
+        mean = sum(snow) / len(snow)
+        spread = (sum((v - mean) ** 2 for v in snow) / len(snow)) ** 0.5
+        self.assertGreaterEqual(spread, 0.05)
+
+    def test_kicker_wears_a_groomed_snow_texture(self):
+        kicker = self.prop('kicker')
+        images = [n.image for n in kicker.material_slots[0].material.node_tree.nodes
+                  if n.type == 'TEX_IMAGE']
+        self.assertEqual([i.name for i in images], ['kicker_snow'])
+        self.assertEqual(len(kicker.data.uv_layers), 1)
+        image = images[0]
+        width, height = image.size
+        pixels = image.pixels[:]
+        row = [pixels[(height // 2 * width + x) * 4] for x in range(width)]
+        column = [pixels[(y * width + width // 2) * 4] for y in range(height)]
+        self.assertGreater(max(row) - min(row), 2 * (max(column) - min(column)))
 
     def test_stays_inside_triangle_caps(self):
         caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 480, 'net': 300, 'pole': 120}
