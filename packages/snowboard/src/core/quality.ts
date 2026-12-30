@@ -6,15 +6,40 @@ export type TierSettings = {
   flare: boolean;
   shadows: boolean;
   glints: boolean;
+  sprayPool: number;
 };
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { pixelRatio: 2, shadowMapSize: 2048, flare: true, shadows: true, glints: true },
-  medium: { pixelRatio: 1.6, shadowMapSize: 1024, flare: true, shadows: true, glints: false },
-  low: { pixelRatio: 1.25, shadowMapSize: 512, flare: false, shadows: false, glints: false },
+  high: {
+    pixelRatio: 2,
+    shadowMapSize: 2048,
+    flare: true,
+    shadows: true,
+    glints: true,
+    sprayPool: 800,
+  },
+  medium: {
+    pixelRatio: 1.6,
+    shadowMapSize: 1024,
+    flare: true,
+    shadows: true,
+    glints: false,
+    sprayPool: 400,
+  },
+  low: {
+    pixelRatio: 1.25,
+    shadowMapSize: 512,
+    flare: false,
+    shadows: false,
+    glints: false,
+    sprayPool: 150,
+  },
 };
 
+export const TIER_NAMES: readonly Tier[] = ['low', 'medium', 'high'];
+
 const STEP_DOWN: Record<Tier, Tier> = { high: 'medium', medium: 'low', low: 'low' };
+const STEP_UP: Record<Tier, Tier> = { low: 'medium', medium: 'high', high: 'high' };
 
 export function initialTier(device: { coarsePointer: boolean }): Tier {
   return device.coarsePointer ? 'medium' : 'high';
@@ -34,4 +59,45 @@ export function watchesFrames({
   now: number;
 }): boolean {
   return physicsReadyAt !== null && now - physicsReadyAt >= WARM_UP_SECONDS;
+}
+
+const WINDOW_SECONDS = 0.5;
+const STALL_FRAME_SECONDS = 0.25;
+const LOW_FPS = 55;
+const HIGH_FPS = 58;
+const DROP_AFTER_SECONDS = 2;
+const RAISE_AFTER_SECONDS = 10;
+
+export type TierWatch = {
+  tier: Tier;
+  ceiling: Tier;
+  raised: boolean;
+  frames: number;
+  seconds: number;
+  below: number;
+  above: number;
+};
+
+export function startTierWatch(tier: Tier): TierWatch {
+  return { tier, ceiling: tier, raised: false, frames: 0, seconds: 0, below: 0, above: 0 };
+}
+
+const counted = { frames: 0, seconds: 0, below: 0, above: 0 };
+
+function judgeWindow(watch: TierWatch): TierWatch {
+  const fps = watch.frames / watch.seconds;
+  const below = fps < LOW_FPS ? watch.below + watch.seconds : 0;
+  const above = fps > HIGH_FPS ? watch.above + watch.seconds : 0;
+  if (below >= DROP_AFTER_SECONDS) return { ...watch, ...counted, tier: lowerTier(watch.tier) };
+  const canRaise = !watch.raised && watch.tier !== watch.ceiling;
+  if (above >= RAISE_AFTER_SECONDS && canRaise) {
+    return { ...watch, ...counted, tier: STEP_UP[watch.tier], raised: true };
+  }
+  return { ...watch, frames: 0, seconds: 0, below, above };
+}
+
+export function watchFrame(watch: TierWatch, delta: number): TierWatch {
+  if (delta > STALL_FRAME_SECONDS) return watch;
+  const next = { ...watch, frames: watch.frames + 1, seconds: watch.seconds + delta };
+  return next.seconds >= WINDOW_SECONDS ? judgeWindow(next) : next;
 }

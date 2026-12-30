@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clipForKey, debugView, replaySeconds } from '../flags.ts';
+import { clipForKey, debugView, forcedTier, replaySeconds, showsStats } from '../flags.ts';
 
 describe('debugView', () => {
   it('opens the character viewer with ?debug=viewer', () => {
@@ -40,5 +40,31 @@ describe('replaySeconds', () => {
   it('stays off without the flag', () => {
     expect(replaySeconds('')).toBeNull();
     expect(replaySeconds('?debug=viewer&t=3')).toBeNull();
+  });
+});
+
+describe('showsStats', () => {
+  it('shows the stats panel only with ?debug=stats', () => {
+    expect(showsStats('?debug=stats')).toBe(true);
+    expect(showsStats('')).toBe(false);
+    expect(showsStats('?debug=viewer')).toBe(false);
+  });
+
+  it('combines with the replay', () => {
+    const search = '?debug=replay&t=60&debug=stats';
+    expect(showsStats(search)).toBe(true);
+    expect(replaySeconds(search)).toBe(60);
+  });
+});
+
+describe('forcedTier', () => {
+  it('pins the quality tier named by ?tier=', () => {
+    expect(forcedTier('?debug=stats&tier=low')).toBe('low');
+    expect(forcedTier('?tier=high')).toBe('high');
+  });
+
+  it('leaves the tier to the device without a known tier', () => {
+    expect(forcedTier('')).toBeNull();
+    expect(forcedTier('?tier=ultra')).toBeNull();
   });
 });

@@ -1,16 +1,23 @@
-import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
 import { menuKey } from '../core/menuKeys.ts';
-import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
+import {
+  initialTier,
+  startTierWatch,
+  TIERS,
+  type Tier,
+  type TierWatch,
+  watchesFrames,
+  watchFrame,
+} from '../core/quality.ts';
 import { replayInput } from '../core/replay.ts';
 import type { Phase } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
-import { replaySeconds } from '../debug/flags.ts';
+import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
 import { CameraLens } from './CameraLens.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
@@ -49,16 +56,24 @@ const seconds = () => performance.now() / 1000;
 
 function QualityWatch({
   physicsReadyAt,
-  onDecline,
+  watch,
+  onTier,
 }: {
   physicsReadyAt: number | null;
-  onDecline: () => void;
+  watch: RefObject<TierWatch>;
+  onTier: (tier: Tier) => void;
 }) {
-  const [watching, setWatching] = useState(false);
-  useFrame(() => {
-    if (!watching && watchesFrames({ physicsReadyAt, now: seconds() })) setWatching(true);
+  useFrame((_, delta) => {
+    if (!watchesFrames({ physicsReadyAt, now: seconds() })) return;
+    const before = watch.current.tier;
+    watch.current = watchFrame(watch.current, delta);
+    if (watch.current.tier !== before) onTier(watch.current.tier);
   });
-  return watching ? <PerformanceMonitor onDecline={onDecline} /> : null;
+  return null;
+}
+
+function startingTier(): Tier {
+  return forcedTier(window.location.search) ?? initialTier({ coarsePointer: coarsePointer() });
 }
 
 export function GamePage() {
@@ -72,7 +87,10 @@ export function GamePage() {
   const [replayDriven] = useState(replayInput);
   const [replayDone, setReplayDone] = useState(false);
   const finishReplay = useCallback(() => setReplayDone(true), []);
-  const [tier, setTier] = useState<Tier>(() => initialTier({ coarsePointer: coarsePointer() }));
+  const [pinnedTier] = useState(() => forcedTier(window.location.search) !== null);
+  const [stats] = useState(() => showsStats(window.location.search));
+  const [tier, setTier] = useState<Tier>(startingTier);
+  const tierWatch = useRef(startTierWatch(tier));
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(startClips);
   const [phase, setPhase] = useState<Phase>('ready');
@@ -89,11 +107,11 @@ export function GamePage() {
     charge,
     blobShadow: !settings.shadows,
     glints: settings.glints,
+    sprayPool: settings.sprayPool,
   };
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
-  const decline = useCallback(() => setTier(lowerTier), []);
   const pause = useCallback(() => setPaused(true), []);
   const resume = useCallback(() => setPaused(false), []);
   const restart = useCallback(() => {
@@ -138,15 +156,16 @@ export function GamePage() {
               <PhysicsGame {...scene} onReady={markReady} clock={clock} />
             </Suspense>
           </Suspense>
-          {replay === null ? (
-            !paused && <QualityWatch physicsReadyAt={physicsReadyAt} onDecline={decline} />
-          ) : (
+          {replay !== null && (
             <ReplayDriver seconds={replay} ready={physicsReadyAt !== null} onDone={finishReplay} />
           )}
-          <FrameStats onSample={setSample} clock={clock} />
+          {replay === null && !pinnedTier && !paused && (
+            <QualityWatch physicsReadyAt={physicsReadyAt} watch={tierWatch} onTier={setTier} />
+          )}
+          {stats && <FrameStats onSample={setSample} clock={clock} />}
         </Canvas>
         <Hud speed={hud} score={score} onPause={replay === null ? pause : null} />
-        {replay === null && <Stats sample={sample} tier={tier} corner="right" />}
+        {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
         {phase === 'ready' && !paused && <ReadyHint />}
         {paused && <PauseMenu onResume={resume} onRestart={restart} />}

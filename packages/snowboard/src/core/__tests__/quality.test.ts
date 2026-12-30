@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { initialTier, lowerTier, TIERS, WARM_UP_SECONDS, watchesFrames } from '../quality.ts';
+import {
+  initialTier,
+  lowerTier,
+  startTierWatch,
+  TIERS,
+  type TierWatch,
+  WARM_UP_SECONDS,
+  watchesFrames,
+  watchFrame,
+} from '../quality.ts';
 
 describe('initialTier', () => {
   it('starts phones on medium', () => {
@@ -66,5 +75,65 @@ describe('sun shadows by tier', () => {
       false,
       false,
     ]);
+  });
+});
+
+describe('spray pool by tier', () => {
+  it('keeps 800 puffs on high, 400 on medium and 150 on low', () => {
+    expect([TIERS.high.sprayPool, TIERS.medium.sprayPool, TIERS.low.sprayPool]).toEqual([
+      800, 400, 150,
+    ]);
+  });
+});
+
+function play(watch: TierWatch, fps: number, seconds: number): TierWatch {
+  let state = watch;
+  for (let t = 0; t < seconds; t += 1 / fps) state = watchFrame(state, 1 / fps);
+  return state;
+}
+
+describe('watchFrame', () => {
+  it('keeps the tier through a half-second stall', () => {
+    let watch = play(startTierWatch('medium'), 60, 3);
+    watch = play(watch, 30, 0.5);
+    watch = play(watch, 60, 3);
+    expect(watch.tier).toBe('medium');
+  });
+
+  it('ignores a single long frame such as a tab switch or a resume', () => {
+    let watch = play(startTierWatch('high'), 60, 1);
+    watch = watchFrame(watch, 3);
+    watch = play(watch, 60, 1);
+    expect(watch.tier).toBe('high');
+  });
+
+  it('drops one tier after two seconds under 55 fps, and stops at low', () => {
+    const start = startTierWatch('high');
+    expect(play(start, 40, 1.6).tier).toBe('high');
+    const dropped = play(start, 40, 2.1);
+    expect(dropped.tier).toBe('medium');
+    expect(play(dropped, 40, 2.1).tier).toBe('low');
+    expect(play(dropped, 40, 6).tier).toBe('low');
+  });
+
+  it('starts the count again when the frame rate sits between the two thresholds', () => {
+    let watch = play(startTierWatch('medium'), 40, 1.5);
+    watch = play(watch, 56, 0.5);
+    watch = play(watch, 40, 1.5);
+    expect(watch.tier).toBe('medium');
+  });
+
+  it('raises the tier back after ten seconds over 58 fps, once a run', () => {
+    const dropped = play(startTierWatch('high'), 40, 2.1);
+    expect(play(dropped, 60, 9).tier).toBe('medium');
+    const raised = play(dropped, 60, 11);
+    expect(raised.tier).toBe('high');
+    const droppedAgain = play(raised, 40, 2.1);
+    expect(droppedAgain.tier).toBe('medium');
+    expect(play(droppedAgain, 60, 30).tier).toBe('medium');
+  });
+
+  it('never raises a tier above the one the run started on', () => {
+    expect(play(startTierWatch('medium'), 60, 30).tier).toBe('medium');
   });
 });

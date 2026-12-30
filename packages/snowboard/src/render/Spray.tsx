@@ -8,7 +8,6 @@ import {
   emitCarve,
   emitLanding,
   puffSize,
-  SPRAY_POOL,
   stepSpray,
 } from '../core/spray.ts';
 
@@ -34,9 +33,9 @@ function puffTexture(): CanvasTexture {
   return new CanvasTexture(canvas);
 }
 
-export function Spray({ feed }: { feed: RefObject<SprayFeed> }) {
+export function Spray({ feed, pool }: { feed: RefObject<SprayFeed>; pool: number }) {
   const mesh = useRef<InstancedMesh>(null);
-  const spray = useMemo(() => createSpray(SPRAY_POOL), []);
+  const spray = useMemo(() => createSpray(pool), [pool]);
   const texture = useMemo(puffTexture, []);
   const motion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), []);
   const scratch = useMemo(
@@ -63,7 +62,7 @@ export function Spray({ feed }: { feed: RefObject<SprayFeed> }) {
     const { matrix, at, size, turn } = scratch;
     target.getWorldQuaternion(turn).invert();
     turn.multiply(camera.quaternion);
-    for (let i = 0; i < SPRAY_POOL; i++) {
+    for (let i = 0; i < pool; i++) {
       const scale = puffSize(spray.age[i] ?? 0, spray.life[i] ?? 0);
       at.fromArray(spray.position, i * 3);
       size.setScalar(scale);
@@ -73,7 +72,7 @@ export function Spray({ feed }: { feed: RefObject<SprayFeed> }) {
   });
 
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, SPRAY_POOL]} frustumCulled={false}>
+    <instancedMesh ref={mesh} args={[undefined, undefined, pool]} frustumCulled={false}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial
         map={texture}

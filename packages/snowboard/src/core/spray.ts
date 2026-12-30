@@ -17,7 +17,6 @@ export type CarveInput = {
   grounded: boolean;
 };
 
-export const SPRAY_POOL = 400;
 export const LANDING_PUFFS = { min: 12, max: 60, perImpact: 8, reduced: 6 };
 
 const PUFFS_PER_EDGE_SPEED = 14;

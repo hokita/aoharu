@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TIERS } from '../quality.ts';
 import { SLOPE_GRAVITY } from '../ride.ts';
 import {
   createSpray,
@@ -6,7 +7,6 @@ import {
   emitLanding,
   LANDING_PUFFS,
   puffSize,
-  SPRAY_POOL,
   sprayRate,
   stepSpray,
 } from '../spray.ts';
@@ -40,7 +40,7 @@ describe('sprayRate', () => {
 
 describe('emitCarve', () => {
   it('throws the snow to the outside of the turn', () => {
-    const spray = createSpray(SPRAY_POOL);
+    const spray = createSpray(TIERS.medium.sprayPool);
     const heading = 0;
     emitCarve(
       spray,
@@ -56,7 +56,7 @@ describe('emitCarve', () => {
   });
 
   it('keeps fractions of a puff across frames so slow carves still spray', () => {
-    const spray = createSpray(SPRAY_POOL);
+    const spray = createSpray(TIERS.medium.sprayPool);
     const input = { position: origin, heading: 0, speed: 4, edge: 0.2, grounded: true };
     for (let frame = 0; frame < 60; frame++) emitCarve(spray, input, 1 / 60, steady);
     expect(alive(spray)).toBeGreaterThan(0);
@@ -76,11 +76,11 @@ describe('emitCarve', () => {
 
 describe('emitLanding', () => {
   it('bursts around the board on landing, more on harder impacts, and only a little under reduced motion', () => {
-    const soft = createSpray(SPRAY_POOL);
+    const soft = createSpray(TIERS.medium.sprayPool);
     emitLanding(soft, origin, 2, false, steady);
-    const hard = createSpray(SPRAY_POOL);
+    const hard = createSpray(TIERS.medium.sprayPool);
     emitLanding(hard, origin, 8, false, steady);
-    const calm = createSpray(SPRAY_POOL);
+    const calm = createSpray(TIERS.medium.sprayPool);
     emitLanding(calm, origin, 8, true, steady);
     expect(alive(hard)).toBeGreaterThan(alive(soft));
     expect(alive(calm)).toBe(LANDING_PUFFS.reduced);
