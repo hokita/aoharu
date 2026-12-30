@@ -109,7 +109,7 @@ export function GamePage() {
           <FrameStats onSample={setSample} clock={clock} />
         </Canvas>
         <p className="hud" ref={hud} aria-live="off" />
-        <Stats sample={sample} tier={tier} corner="right" />
+        {replay === null && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} />
         {phase === 'ready' && <ReadyHint />}
         <Loading />
