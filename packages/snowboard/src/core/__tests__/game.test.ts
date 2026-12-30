@@ -52,4 +52,15 @@ describe('stepGame', () => {
     expect(game.run.phase).toBe('air');
     expect(game.ride.position.y).toBeGreaterThan(0);
   });
+
+  it('still lands when a start press arrives on the landing step', () => {
+    let game = play([
+      { frame: idle, start: true, seconds: 0.1 },
+      { frame: { ...idle, jumpHeld: true }, seconds: 0.3 },
+      { frame: idle, seconds: STEP * 2 },
+    ]);
+    expect(game.run.phase).toBe('air');
+    while (game.ride.position.y > 0) game = stepGame(game, idle, true, STEP);
+    expect(game.run.phase).toBe('landed');
+  });
 });

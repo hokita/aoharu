@@ -16,6 +16,7 @@ export function startGame(): Game {
 export function stepGame(game: Game, frame: InputFrame, start: boolean, dt: number): Game {
   const read = readInput(game.input, frame, dt);
   const moved = rideStep(game.ride, read.intent, isMoving(game.run), dt);
-  const run = stepRun(game.run, start ? 'start' : moved.event, dt);
+  const starting = start && game.run.phase === 'ready';
+  const run = stepRun(game.run, starting ? 'start' : moved.event, dt);
   return { input: read.state, intent: read.intent, run, ride: moved.ride };
 }
