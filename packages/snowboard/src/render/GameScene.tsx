@@ -50,6 +50,7 @@ type Props = {
   glints: boolean;
   sprayPool: number;
   sprayStyle: SprayStyle;
+  trackSeconds: number;
 };
 
 export function GameScene({
@@ -69,6 +70,7 @@ export function GameScene({
   glints,
   sprayPool,
   sprayStyle,
+  trackSeconds,
 }: Props) {
   const rider = useRef<Group>(null);
   const blob = useRef<Mesh>(null);
@@ -164,7 +166,7 @@ export function GameScene({
         />
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
-      <Track feed={spray} />
+      <Track feed={spray} seconds={trackSeconds} />
       <Spray key={sprayPool} feed={spray} pool={sprayPool} style={sprayStyle} />
       <Course glints={glints} rider={shownRider} />
     </group>

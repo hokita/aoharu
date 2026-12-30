@@ -9,6 +9,7 @@ export type TierSettings = {
   sprayPool: number;
   sprayShare: number;
   plume: boolean;
+  trackSeconds: number;
   textureCap: number;
 };
 
@@ -22,6 +23,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     sprayPool: 800,
     sprayShare: 1,
     plume: true,
+    trackSeconds: 8,
     textureCap: Number.POSITIVE_INFINITY,
   },
   medium: {
@@ -33,6 +35,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     sprayPool: 400,
     sprayShare: 0.8,
     plume: true,
+    trackSeconds: 8,
     textureCap: Number.POSITIVE_INFINITY,
   },
   low: {
@@ -44,6 +47,7 @@ export const TIERS: Record<Tier, TierSettings> = {
     sprayPool: 150,
     sprayShare: 0.5,
     plume: false,
+    trackSeconds: 4,
     textureCap: 1024,
   },
 };

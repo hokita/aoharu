@@ -121,6 +121,7 @@ export function GamePage() {
     glints: settings.glints,
     sprayPool: settings.sprayPool,
     sprayStyle: { share: settings.sprayShare, plume: settings.plume },
+    trackSeconds: settings.trackSeconds,
   };
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
