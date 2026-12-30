@@ -7,21 +7,30 @@ import { FOG_FAR } from '../core/course.ts';
 import { initialTier, lowerTier, TIERS, type Tier, watchesFrames } from '../core/quality.ts';
 import { replayInput } from '../core/replay.ts';
 import type { Phase } from '../core/run.ts';
+import { SKY, SUN_DIRECTION } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
 import { replaySeconds } from '../debug/flags.ts';
+import { CameraLens } from './CameraLens.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
 import { ReplayDriver } from './ReplayDriver.tsx';
+import { Sky } from './Sky.tsx';
+import { SunFlare } from './SunFlare.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 
 const physicsChunk = import('./PhysicsGame.tsx');
 const PhysicsGame = lazy(() => physicsChunk);
 
-const SKY = '#bcd6ea';
-const FOV_DEGREES = 55;
+const FOG_NEAR = 40;
+const SUN_LIGHT_DISTANCE = 60;
+const SUN_POSITION: [number, number, number] = [
+  SUN_DIRECTION.x * SUN_LIGHT_DISTANCE,
+  SUN_DIRECTION.y * SUN_LIGHT_DISTANCE,
+  SUN_DIRECTION.z * SUN_LIGHT_DISTANCE,
+];
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 
 function ReadyHint() {
@@ -89,13 +98,16 @@ export function GamePage() {
           frameloop={replay === null ? 'always' : 'never'}
           shadows
           dpr={[1, settings.pixelRatio]}
-          camera={{ fov: FOV_DEGREES, near: 0.1, far: 200 }}
+          camera={{ near: 0.1, far: 200 }}
           aria-label="スノーボード"
         >
-          <color attach="background" args={[SKY]} />
-          <fog attach="fog" args={[SKY, 30, FOG_FAR]} />
-          <hemisphereLight args={['#f4f8ff', '#9fb6ca', 1.6]} />
-          <directionalLight position={[6, 10, -4]} intensity={2.4} />
+          <color attach="background" args={[SKY.horizon]} />
+          <fog attach="fog" args={[SKY.horizon, FOG_NEAR, FOG_FAR]} />
+          <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
+          <directionalLight position={SUN_POSITION} color={SKY.sunlight} intensity={2.6} />
+          <CameraLens />
+          <Sky />
+          {settings.flare && <SunFlare />}
           <Suspense fallback={null}>
             <Suspense fallback={<GameScene {...scene} step={null} />}>
               <PhysicsGame {...scene} onReady={markReady} clock={clock} />

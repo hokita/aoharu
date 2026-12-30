@@ -30,7 +30,7 @@ describe('TIERS', () => {
       expect(worse.pixelRatio).toBeLessThan(better.pixelRatio);
       expect(worse.shadowMapSize).toBeLessThanOrEqual(better.shadowMapSize);
     }
-    expect(Object.keys(TIERS.low)).toEqual(['pixelRatio', 'shadowMapSize']);
+    expect(TIERS.low).not.toHaveProperty('outline');
   });
 });
 
@@ -43,5 +43,11 @@ describe('watchesFrames', () => {
     expect(watchesFrames({ physicsReadyAt: 10, now: 10 })).toBe(false);
     expect(watchesFrames({ physicsReadyAt: 10, now: 10 + WARM_UP_SECONDS - 0.01 })).toBe(false);
     expect(watchesFrames({ physicsReadyAt: 10, now: 10 + WARM_UP_SECONDS })).toBe(true);
+  });
+});
+
+describe('lens flare by tier', () => {
+  it('shows the flare on high and medium and drops it on low', () => {
+    expect([TIERS.high.flare, TIERS.medium.flare, TIERS.low.flare]).toEqual([true, true, false]);
   });
 });

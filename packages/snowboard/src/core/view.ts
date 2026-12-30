@@ -1,7 +1,7 @@
 import type { Ride, Vec3 } from './ride.ts';
 
-export const CHASE_BACK = 4.5;
-export const CHASE_UP = 1.8;
+export const CHASE_BACK = 3.4;
+export const CHASE_UP = 1.9;
 const LOOK_AHEAD = 6;
 const LOOK_HEIGHT = 0.9;
 
@@ -34,4 +34,12 @@ export function chaseCamera(rider: Vec3, heading: number): { position: Vec3; tar
       z: rider.z + dz * LOOK_AHEAD,
     },
   };
+}
+
+const LANDSCAPE_FOV = 55;
+const MIN_ACROSS_RADIANS = (46 * Math.PI) / 180;
+
+export function verticalFov(aspect: number): number {
+  const portrait = (2 * Math.atan(Math.tan(MIN_ACROSS_RADIANS / 2) / aspect) * 180) / Math.PI;
+  return Math.max(LANDSCAPE_FOV, portrait);
 }

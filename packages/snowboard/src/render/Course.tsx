@@ -28,7 +28,7 @@ const WINDOW_SEGMENTS = WINDOW.last - WINDOW.first + 1;
 const WINDOW_LENGTH = WINDOW_SEGMENTS * SEGMENT_LENGTH;
 const MAX_PINES = WINDOW_SEGMENTS * segmentItems(0).pines.length;
 const MAX_POLES = WINDOW_SEGMENTS * (SEGMENT_LENGTH / POLE_SPACING);
-const OFF_PISTE_SIZE = 600;
+const OFF_PISTE_SIZE = 260;
 
 type Layer = 'pines' | 'poles' | 'nets' | 'kickers';
 type Instances = Record<Layer | 'snow' | 'trunks', InstancedMesh | null>;
