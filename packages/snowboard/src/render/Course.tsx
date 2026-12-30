@@ -171,18 +171,19 @@ export function Course({ glints, rider }: CourseProps) {
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
+    if (shownFirst.current !== first) {
+      shownFirst.current = first;
+      const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
+      const m = meshes.current;
+      nearPines.current = items.pines;
+      place(m.spruces, items.pines);
+      place(m.spruceShadows, items.pines);
+      place(m.farSpruces, items.farPines);
+      place(m.poles, items.poles);
+      place(m.nets, items.nets);
+      place(m.kickers, items.kickers, KICKER_SIZE);
+    }
     fadeCrowns(fade, nearPines.current, eye, rider.current);
-    if (shownFirst.current === first) return;
-    shownFirst.current = first;
-    const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
-    const m = meshes.current;
-    nearPines.current = items.pines;
-    place(m.spruces, items.pines);
-    place(m.spruceShadows, items.pines);
-    place(m.farSpruces, items.farPines);
-    place(m.poles, items.poles);
-    place(m.nets, items.nets);
-    place(m.kickers, items.kickers, KICKER_SIZE);
   });
 
   const bind = (layer: Layer) => (index: number) => (mesh: InstancedMesh | null) => {
