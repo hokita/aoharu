@@ -5,11 +5,11 @@ import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
 import { CLIPS, type ClipName, type ClipState } from '../core/clips.ts';
+import { modelUrl } from '../core/modelUrl.ts';
 import { switchClip } from './clipActions.ts';
 
-const MODELS = `${import.meta.env.BASE_URL}models/meshy`;
-const RIDER_URL = `${MODELS}/rider.glb`;
-const BOARD_URL = `${MODELS}/board.glb`;
+const RIDER_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/rider.glb', __MODEL_VERSIONS__);
+const BOARD_URL = modelUrl(import.meta.env.BASE_URL, 'models/meshy/board.glb', __MODEL_VERSIONS__);
 
 function findBone(root: Object3D, suffix: string): Object3D {
   let found: Object3D | undefined;
