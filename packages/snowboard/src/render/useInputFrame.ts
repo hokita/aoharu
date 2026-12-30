@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { InputFrame } from '../core/input.ts';
+import { keyReachesRide } from '../core/menuKeys.ts';
 
 type TouchState = { stick: number | null; jumpHeld: boolean; brakeHeld: boolean };
 
@@ -12,6 +13,8 @@ export type InputSource = {
 };
 
 const START_KEYS = ['Space', 'Enter'];
+const targetTag = (event: KeyboardEvent) =>
+  event.target instanceof Element ? event.target.tagName : null;
 
 export function useInputFrame(): InputSource {
   const keys = useRef(new Set<string>());
@@ -20,6 +23,7 @@ export function useInputFrame(): InputSource {
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (!keyReachesRide(targetTag(event))) return;
       keys.current.add(event.code);
       if (START_KEYS.includes(event.code)) start.current = true;
     };

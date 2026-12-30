@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { menuKey } from '../menuKeys.ts';
+import { keyReachesRide, menuKey } from '../menuKeys.ts';
 
 describe('menuKey', () => {
   it('pauses on Escape or P', () => {
@@ -15,5 +15,19 @@ describe('menuKey', () => {
   it('leaves riding keys alone', () => {
     expect(menuKey('Space')).toBeNull();
     expect(menuKey('ArrowLeft')).toBeNull();
+  });
+});
+
+describe('keyReachesRide', () => {
+  it('lets keys on the page reach the rider', () => {
+    expect(keyReachesRide('BODY')).toBe(true);
+    expect(keyReachesRide('CANVAS')).toBe(true);
+    expect(keyReachesRide(null)).toBe(true);
+  });
+
+  it('keeps keys that press a focused button away from the rider', () => {
+    expect(keyReachesRide('BUTTON')).toBe(false);
+    expect(keyReachesRide('A')).toBe(false);
+    expect(keyReachesRide('INPUT')).toBe(false);
   });
 });
