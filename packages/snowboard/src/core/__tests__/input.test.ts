@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { EDGE_RAMP_SECONDS, type InputFrame, readInput, restingInput } from '../input.ts';
+import {
+  chargeOf,
+  EDGE_RAMP_SECONDS,
+  type InputFrame,
+  readInput,
+  restingInput,
+  STICK_DEAD_ZONE,
+  stickEdge,
+} from '../input.ts';
 
 const STEP = 1 / 60;
 const frame = (over: Partial<InputFrame> = {}): InputFrame => ({
@@ -30,8 +38,8 @@ describe('readInput', () => {
     expect(hold({ keys: new Set(['KeyA']) }, EDGE_RAMP_SECONDS * 2).intent.edge).toBe(-1);
   });
 
-  it('takes the edge straight from the joystick, clamped to full', () => {
-    expect(readInput(restingInput(), frame({ stick: 0.5 }), STEP).intent.edge).toBeCloseTo(0.5);
+  it('takes the edge from the joystick through the response curve, clamped to full', () => {
+    expect(readInput(restingInput(), frame({ stick: 0.5 }), STEP).intent.edge).toBe(stickEdge(0.5));
     expect(readInput(restingInput(), frame({ stick: -1.4 }), STEP).intent.edge).toBe(-1);
   });
 
@@ -42,9 +50,21 @@ describe('readInput', () => {
     expect(released.jump).toBeCloseTo(0.5, 1);
   });
 
-  it('does not jump from a quick tap', () => {
+  it('pops the smallest ollie from a quick tap', () => {
     const tapped = hold({ keys: new Set(['Space']) }, 0.05);
-    expect(readInput(tapped.state, frame(), STEP).intent.jump).toBeNull();
+    const jump = readInput(tapped.state, frame(), STEP).intent.jump;
+    expect(jump).toBeGreaterThan(0);
+    expect(jump).toBeLessThan(0.15);
+  });
+
+  it('does not jump without a crouch', () => {
+    expect(readInput(restingInput(), frame(), STEP).intent.jump).toBeNull();
+  });
+
+  it('reports the charge of a held crouch from empty to full', () => {
+    expect(chargeOf(restingInput())).toBe(0);
+    expect(chargeOf(hold({ jumpHeld: true }, 0.3).state)).toBeCloseTo(0.5, 1);
+    expect(chargeOf(hold({ jumpHeld: true }, 2).state)).toBe(1);
   });
 
   it('crouches while JUMP is held and jumps on release', () => {
@@ -58,5 +78,28 @@ describe('readInput', () => {
       true,
     );
     expect(readInput(restingInput(), frame({ brakeHeld: true }), STEP).intent.skid).toBe(true);
+  });
+});
+
+describe('stickEdge', () => {
+  it('ignores the stick inside the dead zone', () => {
+    expect(stickEdge(0)).toBe(0);
+    expect(stickEdge(STICK_DEAD_ZONE)).toBe(0);
+    expect(stickEdge(-STICK_DEAD_ZONE / 2)).toBe(0);
+  });
+
+  it('reaches full edge at full stick on both sides', () => {
+    expect(stickEdge(1)).toBe(1);
+    expect(stickEdge(-1)).toBe(-1);
+  });
+
+  it('is gentle near the centre and steeper toward the rim', () => {
+    expect(stickEdge(0.67)).toBeLessThan(0.5);
+    expect(stickEdge(0.67)).toBeGreaterThan(0.4);
+    expect(stickEdge(0.9) - stickEdge(0.8)).toBeGreaterThan(stickEdge(0.3) - stickEdge(0.2));
+  });
+
+  it('rises without a step as the stick leaves the dead zone', () => {
+    expect(stickEdge(STICK_DEAD_ZONE + 0.01)).toBeLessThan(0.01);
   });
 });

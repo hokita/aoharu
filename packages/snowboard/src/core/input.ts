@@ -10,7 +10,8 @@ export type InputFrame = {
 export type InputState = { keyEdge: number; crouchSeconds: number };
 
 export const EDGE_RAMP_SECONDS = 0.25;
-const MIN_CROUCH_SECONDS = 0.15;
+export const STICK_DEAD_ZONE = 0.1;
+const STICK_CURVE = 1.6;
 const FULL_CROUCH_SECONDS = 0.6;
 
 const LEFT = ['ArrowLeft', 'KeyA'];
@@ -34,9 +35,13 @@ function rampToward(value: number, target: number, dt: number): number {
   return value + clamp(target - value, -reach, reach);
 }
 
-function jumpCharge(crouchSeconds: number): number | null {
-  if (crouchSeconds < MIN_CROUCH_SECONDS) return null;
-  return clamp(crouchSeconds / FULL_CROUCH_SECONDS, 0, 1);
+export function stickEdge(stick: number): number {
+  const past = (Math.min(1, Math.abs(stick)) - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE);
+  return past <= 0 ? 0 : Math.sign(stick) * past ** STICK_CURVE;
+}
+
+export function chargeOf(state: InputState): number {
+  return clamp(state.crouchSeconds / FULL_CROUCH_SECONDS, 0, 1);
 }
 
 export function readInput(
@@ -50,9 +55,9 @@ export function readInput(
   return {
     state: { keyEdge, crouchSeconds },
     intent: {
-      edge: frame.stick === null ? keyEdge : clamp(frame.stick, -1, 1),
+      edge: frame.stick === null ? keyEdge : stickEdge(frame.stick),
       crouch,
-      jump: crouch ? null : jumpCharge(state.crouchSeconds),
+      jump: crouch || state.crouchSeconds === 0 ? null : chargeOf(state),
       skid: frame.brakeHeld || anyHeld(frame.keys, SKID),
     },
   };
