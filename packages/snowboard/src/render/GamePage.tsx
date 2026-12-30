@@ -3,7 +3,6 @@ import { lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useStat
 
 import { isSilent, VOLUME_STEPS } from '../audio/settings.ts';
 import { startClips } from '../core/clips.ts';
-import { FOG_FAR } from '../core/course.ts';
 import { menuKey } from '../core/menuKeys.ts';
 import {
   initialTier,
@@ -31,15 +30,17 @@ import { ReplayDriver } from './ReplayDriver.tsx';
 import { Sky } from './Sky.tsx';
 import { SunFlare } from './SunFlare.tsx';
 import { SunLight } from './SunLight.tsx';
+import { FOG_DENSITY, installSkyFog } from './skyFog.ts';
 import { TextureCap } from './TextureCap.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
 import { useMusic } from './useMusic.ts';
 
+installSkyFog();
+
 const physicsChunk = import('./PhysicsGame.tsx');
 const PhysicsGame = lazy(() => physicsChunk);
 
-const FOG_NEAR = 40;
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 
 function ReadyHint() {
@@ -159,7 +160,7 @@ export function GamePage() {
           aria-label="スノーボード"
         >
           <color attach="background" args={[SKY.horizon]} />
-          <fog attach="fog" args={[SKY.horizon, FOG_NEAR, FOG_FAR]} />
+          <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />
           <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
           <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
           <CameraLens />

@@ -6,6 +6,7 @@ import { BackSide, Color, type Group, ShaderMaterial, SphereGeometry, Vector3 } 
 import { SKY, SUN_DIRECTION } from '../core/sky.ts';
 import { BACKDROP_URL } from './glbUrls.ts';
 import { rangeParts } from './mountainRanges.ts';
+import { SUN_GLOW_GLSL } from './sunGlow.ts';
 
 const DOME_RADIUS = 196;
 const BACKDROP_ORDER = -10;
@@ -19,6 +20,7 @@ void main() {
 `;
 
 const skyFragment = `
+${SUN_GLOW_GLSL}
 uniform vec3 zenith;
 uniform vec3 horizon;
 uniform vec3 glow;
@@ -29,7 +31,7 @@ void main() {
   float height = clamp(direction.y, 0.0, 1.0);
   vec3 colour = mix(horizon, zenith, pow(height, 0.3));
   float toSun = max(dot(direction, sun), 0.0);
-  colour += glow * (0.3 * pow(toSun, 14.0) + 0.9 * pow(toSun, 120.0));
+  colour += glow * sunGlow(toSun);
   colour = mix(colour, vec3(1.6, 1.5, 1.35), smoothstep(0.99955, 0.9998, toSun));
   gl_FragColor = vec4(colour, 1.0);
   #include <tonemapping_fragment>

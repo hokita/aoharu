@@ -31,5 +31,6 @@ describe('the sun', () => {
 
   it('fogs the course into the haze the Blender mountain ranges fade to', () => {
     expect(SKY.horizon).toBe(shared.horizon);
+    expect(SKY.glow).toBe(shared.glow);
   });
 });

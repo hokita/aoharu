@@ -37,6 +37,7 @@ SNOW = linear('f4f7fc')
 SNOW_SHADE = linear('c9d4e6')
 ROCK = linear('4d5d74')
 HAZE = linear(SKY['horizon'].lstrip('#'))
+GLOW = linear(SKY['glow'].lstrip('#'))
 VALLEY_HEIGHT = 0.45
 
 
@@ -51,6 +52,15 @@ def smooth(edge0, edge1, value):
 
 def sunlight(normal):
     return min(max((Vector(normal).dot(SUN) + SUN_WRAP) / (1 + SUN_WRAP), 0.0), 1.0)
+
+
+def sun_glow(to_sun):
+    return sum(term['weight'] * to_sun ** term['power'] for term in SKY['glowTerms'])
+
+
+def sky_haze(position):
+    glow = sun_glow(max(0.0, Vector(position).normalized().dot(SUN)))
+    return tuple(h + g * glow for h, g in zip(HAZE[:3], GLOW[:3])) + (1.0,)
 
 
 def ridge_noise(spec, x, y):
@@ -108,7 +118,7 @@ def build_range(spec):
         light = lerp(SHADE, (1.0, 1.0, 1.0, 1.0), sunlight(vert.normal))
         ground = tuple(c * l for c, l in zip(lerp(ROCK, snow, snowy * gentle), light))
         valley = 1 - smooth(0.0, VALLEY_HEIGHT, height)
-        return lerp(ground, HAZE, spec['haze'] + (1 - spec['haze']) * valley)
+        return lerp(ground, sky_haze(vert.co), spec['haze'] + (1 - spec['haze']) * valley)
 
     paint_faces(bm, colour)
     return finish(bm, spec['name'], [vertex_colour_material(spec['name'])])

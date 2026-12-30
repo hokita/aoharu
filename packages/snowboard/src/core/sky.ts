@@ -13,7 +13,7 @@ export const SUN_DIRECTION: Vec3 = {
 export const SKY = {
   zenith: '#1f55c0',
   horizon: shared.horizon,
-  glow: '#ffd9a8',
+  glow: shared.glow,
   sunlight: '#ffe6c7',
   snowBounce: '#b7acd9',
 };

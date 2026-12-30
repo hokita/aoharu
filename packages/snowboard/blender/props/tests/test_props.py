@@ -378,15 +378,24 @@ class PropsTest(unittest.TestCase):
         self.assertTrue(steep)
         self.assertGreater(mean([brightness(i) for _, i, _ in tops]), mean([brightness(i) for _, i, _ in steep]) + 0.15)
 
-    def test_range_bases_dissolve_fully_into_the_horizon_haze(self):
-        from props.mountains import HAZE
+    def test_range_bases_dissolve_fully_into_the_sky_dome_horizon_seen_in_their_direction(self):
+        from props.mountains import sky_haze
         for name in ('range_near', 'range_far'):
             mesh = self.prop(name).data
             colours = mesh.color_attributes[0].data
-            lowest = min(mesh.vertices, key=lambda v: v.co.z).index
-            base = next(loop.index for loop in mesh.loops if loop.vertex_index == lowest)
+            lowest = min(mesh.vertices, key=lambda v: v.co.z)
+            base = next(loop.index for loop in mesh.loops if loop.vertex_index == lowest.index)
+            expected = sky_haze(lowest.co)
             for k in range(3):
-                self.assertAlmostEqual(colours[base].color[k], HAZE[k], places=3, msg=name)
+                self.assertAlmostEqual(colours[base].color[k], expected[k], places=3, msg=name)
+
+    def test_haze_glows_warm_toward_the_sun_like_the_sky_dome(self):
+        from props.mountains import HAZE, SUN, sky_haze
+        toward = sky_haze(SUN * 150)
+        away = sky_haze(-SUN * 150)
+        self.assertGreater(toward[0] - toward[2], away[0] - away[2] + 0.1)
+        for k in range(3):
+            self.assertAlmostEqual(away[k], HAZE[k], places=6)
 
     def test_the_far_range_is_hazier_than_the_near_one(self):
         from props.mountains import HAZE
