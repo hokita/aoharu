@@ -9,7 +9,7 @@ from .feet import carve_range, foot_spread, landing_range, pin_feet, steady_rang
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .fabric import finish_fabrics
-from .parts import split_parts
+from .parts import dress, split_parts
 from .posture import ride_posture
 from .seams import smooth_seams
 from .skin import reskin
@@ -44,7 +44,7 @@ def build_rider(raw):
     smooth_seams(body)
     shrink_textures(sharp=base_colour_image(body))
     samples = apply_palette(body, load_palette())
-    finish_fabrics(rig, split_parts(rig, body))
+    dress(rig, split_parts(rig, body), finish_fabrics)
     return rig, samples
 
 

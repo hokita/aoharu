@@ -159,10 +159,14 @@ def openings(parts):
     return {key for key, count in counts.items() if count == 1}
 
 
-def layer_parts(parts):
+def dress(rig, parts, bake):
     holes = openings(parts)
+    bake(rig, parts)
     for part in parts.values():
         thicken_openings(part, holes, OPENING_THICKNESS, OPENING_REACH)
+
+
+def layer_parts(parts):
     for outer, inner in LAYERS:
         if outer in parts and inner in parts:
             add_lip(parts[outer], seam_edges(parts[outer], parts[inner]), LIP_OFFSET, LIP_FALLOFF)

@@ -7,7 +7,7 @@ from common.export import export_glb
 from common.scene import reset_scene
 from meshy_rider.build import build_rider
 from meshy_rider.fabric import FABRICS, orm_image
-from meshy_rider.parts import merge_parts
+from meshy_rider.parts import dress, merge_parts
 from test_build import raw_folder
 from test_clips import glb_json
 
@@ -59,3 +59,28 @@ class ExportTest(unittest.TestCase):
         material = glb_json(out)['materials'][0]
         self.assertEqual(material['occlusionTexture']['index'], material['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
         self.assertIn('normalTexture', material)
+
+
+def uv_overlaps(obj):
+    seen = set()
+    for face in obj.data.polygons:
+        key = frozenset(tuple(round(c, 6) for c in obj.data.uv_layers.active.data[i].uv) for i in face.loop_indices)
+        if len(key) > 2 and key in seen:
+            return True
+        seen.add(key)
+    return False
+
+
+class OpeningShellTest(unittest.TestCase):
+    def test_inner_shells_are_added_after_the_bake(self):
+        reset_scene()
+        calls = []
+        obj = bpy.data.objects.new('hair', bpy.data.meshes.new('hair'))
+        obj.data.from_pydata([(0, 0, 0), (0.02, 0, 0), (0.02, 0, 0.02), (0, 0, 0.02)], [], [(0, 1, 2, 3)])
+        layer = obj.data.uv_layers.new()
+        for loop, uv in zip(layer.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+            loop.uv = uv
+        bpy.context.scene.collection.objects.link(obj)
+        dress(None, {'hair': obj}, lambda rig, parts: calls.append(any(uv_overlaps(part) for part in parts.values())))
+        self.assertEqual(calls, [False])
+        self.assertTrue(uv_overlaps(obj))
