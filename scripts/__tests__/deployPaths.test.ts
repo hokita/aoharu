@@ -19,7 +19,7 @@ function listUnder(yaml: string, key: string): string[] {
 }
 
 function diffPathspec(workflow: string): string[] {
-  const pathspec = workflow.match(/git diff --quiet "\$BEFORE" HEAD -- ([^;]+);/);
+  const pathspec = workflow.match(/git diff --quiet "\$BASE" HEAD -- ([^;]+);/);
   if (!pathspec) throw new Error('no git diff pathspec in the changes job');
   return pathspec[1].trim().split(/\s+/);
 }
