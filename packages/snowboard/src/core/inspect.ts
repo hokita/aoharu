@@ -16,8 +16,8 @@ export function focusChoices({
 
 export const FOCUS_DISTANCE: Record<Exclude<FocusPart, 'body'>, number> = {
   face: 0.9,
-  hands: 0.7,
-  boots: 0.9,
+  hands: 0.8,
+  boots: 1.1,
 };
 
 export type Point = { x: number; y: number; z: number };
@@ -30,8 +30,9 @@ export type RiderPoints = {
   feet: [Point, Point];
 };
 
-const HAND_LIFT = 0.4;
-const BOOTS_MIN_RISE = 0.5;
+const HAND_LIFT = 0.3;
+const HAND_FRONT = 0.6;
+const BOOTS_RISE = 0.35;
 
 export type View = { target: Point; position: Point };
 
@@ -52,34 +53,31 @@ function unit(v: Point): Point {
   return { x: v.x / length, y: v.y / length, z: v.z / length };
 }
 
-function partTarget(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
+export function focusTarget(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
   if (part === 'face') return points.head;
   if (part === 'hands') return points.hand;
   const [a, b] = points.feet;
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
 }
 
-function partDirection(
-  part: Exclude<FocusPart, 'body'>,
-  points: RiderPoints,
-  fromTarget: Point,
-): Point {
-  if (part === 'face') return unit({ ...sub(points.faceFront, points.head), y: 0 });
+function partDirection(part: Exclude<FocusPart, 'body'>, points: RiderPoints): Point {
+  const front = unit({ ...sub(points.faceFront, points.head), y: 0 });
+  if (part === 'face') return front;
   if (part === 'hands') {
     const out = unit({ ...sub(points.hand, points.chest), y: 0 });
-    return unit({ ...out, y: HAND_LIFT });
+    const toward = unit({
+      x: out.x + front.x * HAND_FRONT,
+      y: 0,
+      z: out.z + front.z * HAND_FRONT,
+    });
+    return unit({ ...toward, y: HAND_LIFT });
   }
-  const side = unit({ ...fromTarget, y: 0 });
-  return unit({ ...side, y: Math.max(BOOTS_MIN_RISE, unit(fromTarget).y) });
+  return unit({ ...front, y: BOOTS_RISE });
 }
 
-export function focusView(
-  part: Exclude<FocusPart, 'body'>,
-  points: RiderPoints,
-  fromTarget: Point,
-): View {
-  const target = partTarget(part, points);
-  const direction = partDirection(part, points, fromTarget);
+export function focusView(part: Exclude<FocusPart, 'body'>, points: RiderPoints): View {
+  const target = focusTarget(part, points);
+  const direction = partDirection(part, points);
   const distance = FOCUS_DISTANCE[part];
   return {
     target,

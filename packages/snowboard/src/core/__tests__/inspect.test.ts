@@ -5,6 +5,7 @@ import {
   FOCUS_DISTANCE,
   FOCUS_PARTS,
   focusChoices,
+  focusTarget,
   focusView,
   ORBIT,
   type RiderPoints,
@@ -33,21 +34,22 @@ describe('ORBIT', () => {
 
 describe('focusView', () => {
   it('looks at the face from the front, whichever way she is turned', () => {
-    const view = focusView('face', points, { x: 0, y: 0, z: -2 });
+    const view = focusView('face', points);
     expect(view.target).toEqual(points.head);
     expect(view.position.z - view.target.z).toBeCloseTo(FOCUS_DISTANCE.face, 1);
     expect(view.position.y).toBe(view.target.y);
   });
 
-  it('looks at the glove from outside her body, not through it', () => {
-    const view = focusView('hands', points, { x: 2, y: 0, z: 0 });
+  it('looks at the glove from the side she faces, independent of the previous camera', () => {
+    const view = focusView('hands', points);
     expect(view.target).toEqual(points.hand);
-    expect(view.position.x).toBeLessThan(points.hand.x);
+    expect(view.position.z).toBeGreaterThan(points.hand.z + 0.3);
   });
 
-  it('frames the boots between both feet from above the board', () => {
-    const view = focusView('boots', points, { x: 1, y: -1, z: 0 });
+  it('frames the boots from in front of her and above, independent of the previous camera', () => {
+    const view = focusView('boots', points);
     expect(view.target).toEqual({ x: 0, y: 0.05, z: 0 });
+    expect(view.position.z).toBeGreaterThan(0.3);
     expect(view.position.y).toBeGreaterThan(view.target.y + 0.2);
   });
 
@@ -77,5 +79,13 @@ describe('focusChoices', () => {
     expect(focusChoices({ meshy: true, ready: true })).toEqual(FOCUS_PARTS);
     expect(focusChoices({ meshy: true, ready: false })).toEqual([]);
     expect(focusChoices({ meshy: false, ready: true })).toEqual([]);
+  });
+});
+
+describe('focusTarget', () => {
+  it('follows the part as the clip moves it', () => {
+    const moved = { ...points, hand: { x: -0.2, y: 0.9, z: 0.3 } };
+    expect(focusTarget('hands', moved)).toEqual(moved.hand);
+    expect(focusTarget('face', moved)).toEqual(points.head);
   });
 });
