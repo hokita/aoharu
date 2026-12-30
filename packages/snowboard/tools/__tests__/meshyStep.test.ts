@@ -168,6 +168,24 @@ describe('runStep', () => {
     expect(manifest.calls[0]?.step).toBe('motion:jump');
   });
 
+  it('records a motion URL without its download signature', async () => {
+    const { meshy } = fakeMeshy(
+      {
+        motion_url:
+          'https://assets.meshy.ai/u/tasks/t/output/clip.fbx?Expires=1&Signature=s&Key-Pair-Id=k',
+      },
+      10,
+    );
+    const { files } = memoryFiles();
+    const manifest = await runStep(
+      { kind: 'motion', clip: 'jump' },
+      { meshy, files, manifest: emptyManifest(), now, log, save },
+    );
+    expect(manifest.calls[0]?.answer).toEqual({
+      motion_url: 'https://assets.meshy.ai/u/tasks/t/output/clip.fbx',
+    });
+  });
+
   it('plays a motion on the rig and keeps the animated GLB under the clip name', async () => {
     const { meshy, created } = fakeMeshy({ animation_glb_url: 'https://assets.meshy.ai/a.glb' }, 3);
     const { files, written } = memoryFiles();

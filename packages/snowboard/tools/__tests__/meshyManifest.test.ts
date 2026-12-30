@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
+
+import { MESHY_MANIFEST } from '../assetFiles.ts';
 
 import {
   type CallRecord,
@@ -59,5 +63,24 @@ describe('the Meshy manifest', () => {
     expect(() => manifestJson(leaked, 'msy_secret')).toThrow(
       'the manifest would contain the API key',
     );
+  });
+
+  it.each(['Signature=', 'Expires='])(
+    'refuses to write a manifest with a signed URL (%s)',
+    (mark) => {
+      const signed = recordCall(emptyManifest(), {
+        ...call,
+        answer: { motion_url: `https://assets.meshy.ai/t/clip.fbx?${mark}abc` },
+      });
+      expect(() => manifestJson(signed, 'msy_secret')).toThrow(
+        'the manifest would contain a signed download URL',
+      );
+    },
+  );
+
+  it('holds no signed download URL in the committed file', () => {
+    const text = readFileSync(MESHY_MANIFEST, 'utf8');
+    expect(text).not.toContain('Signature=');
+    expect(text).not.toContain('Expires=');
   });
 });

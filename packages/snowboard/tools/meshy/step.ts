@@ -9,6 +9,7 @@ import {
   replaceCall,
   spentCredits,
   unretrievedCall,
+  withoutSignatures,
 } from './manifest.ts';
 import { budgetOf, capProblem, type Step, stepCost } from './plan.ts';
 import { stepName, stepRequest } from './requests.ts';
@@ -116,7 +117,10 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
     endpoint: request.endpoint,
     taskId: id,
     request: recorded,
-    answer: request.downloads.length === 0 && isRecord(task.output) ? task.output : null,
+    answer:
+      request.downloads.length === 0 && isRecord(task.output)
+        ? withoutSignatures(task.output)
+        : null,
     status: task.status,
     consumedCredits: task.consumedCredits,
     balanceBefore,

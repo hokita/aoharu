@@ -20,6 +20,7 @@ export type CallRecord = {
 export type Manifest = { version: 1; calls: CallRecord[] };
 
 const NOT_A_MANIFEST = 'not a Meshy manifest';
+const SIGNED_URL_MARKS = ['Signature=', 'Expires='];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -92,5 +93,22 @@ export function spentCredits(manifest: Manifest, budget: Budget): number {
 export function manifestJson(manifest: Manifest, key: string): string {
   const json = `${JSON.stringify(manifest, null, 2)}\n`;
   if (json.includes(key)) throw new Error('the manifest would contain the API key');
+  if (SIGNED_URL_MARKS.some((mark) => json.includes(mark))) {
+    throw new Error('the manifest would contain a signed download URL');
+  }
   return json;
+}
+
+function unsigned(value: unknown): unknown {
+  if (typeof value === 'string' && URL.canParse(value)) {
+    const url = new URL(value);
+    return url.search ? `${url.origin}${url.pathname}` : value;
+  }
+  if (Array.isArray(value)) return value.map(unsigned);
+  if (isRecord(value)) return withoutSignatures(value);
+  return value;
+}
+
+export function withoutSignatures(answer: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(answer).map(([key, value]) => [key, unsigned(value)]));
 }
