@@ -133,6 +133,7 @@ export function Focus({ request, controls, home, onReady }: Props) {
       orbit.target.y + turned.y,
       orbit.target.z + turned.z,
     );
+    camera.lookAt(orbit.target);
   });
 
   return null;
