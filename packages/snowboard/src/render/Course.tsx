@@ -1,8 +1,8 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import { type InstancedMesh, type Mesh, Object3D } from 'three';
-
+import { useMemo, useRef, useState } from 'react';
+import { InstancedBufferAttribute, type InstancedMesh, type Mesh, Object3D, Vector3 } from 'three';
+import { crownFade, type PineSpot } from '../core/camera.ts';
 import {
   KICKER,
   NEAR_SEGMENTS,
@@ -19,6 +19,8 @@ import {
 import { modelUrl } from '../core/modelUrl.ts';
 import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
+import { CHASE_BACK } from '../core/view.ts';
+import { crownFadeMaterial } from './crownFadeMaterial.ts';
 import { type PropPart, propParts } from './propParts.ts';
 import { corduroyMaps, glintRoughness } from './snowTextures.ts';
 
@@ -40,6 +42,44 @@ type Size = [number, number, number];
 type Spot = { x: number; z: number; scale?: number; yaw?: number };
 
 const placer = new Object3D();
+const forward = new Vector3();
+
+function fadingParts(parts: PropPart[], fade: InstancedBufferAttribute): PropPart[] {
+  return parts.map(({ geometry, material }) => {
+    geometry.setAttribute('crownFade', fade);
+    return {
+      geometry,
+      material: Array.isArray(material)
+        ? material.map(crownFadeMaterial)
+        : crownFadeMaterial(material),
+    };
+  });
+}
+
+function fadeCrowns(
+  fade: InstancedBufferAttribute,
+  pines: PineSpot[],
+  eye: Vector3,
+  look: Vector3,
+) {
+  const eyeOnSlope = toSlope(eye);
+  const ahead = toSlope(look);
+  const across = Math.hypot(ahead.x, ahead.z) || 1;
+  const rider = {
+    x: eyeOnSlope.x + (ahead.x / across) * CHASE_BACK,
+    y: eyeOnSlope.y,
+    z: eyeOnSlope.z + (ahead.z / across) * CHASE_BACK,
+  };
+  let changed = false;
+  pines.forEach((pine, i) => {
+    const value = crownFade(pine, eyeOnSlope, rider);
+    if (fade.getX(i) !== value) {
+      fade.setX(i, value);
+      changed = true;
+    }
+  });
+  if (changed) fade.needsUpdate = true;
+}
 
 function place(meshes: (InstancedMesh | null)[], spots: Spot[], size: Size = [1, 1, 1]) {
   for (const mesh of meshes) {
@@ -117,16 +157,20 @@ export function Course({ glints }: { glints: boolean }) {
   const piste = useRef<Mesh>(null);
   const offPiste = useRef<Mesh>(null);
   const shownFirst = useRef<number | null>(null);
+  const nearPines = useRef<PineSpot[]>([]);
+  const [fade] = useState(
+    () => new InstancedBufferAttribute(new Float32Array(MAX_NEAR_PINES).fill(1), 1),
+  );
   const { scene } = useGLTF(PROPS_URL);
   const props = useMemo(
     () => ({
-      spruce: propParts(scene, 'spruce'),
+      spruce: fadingParts(propParts(scene, 'spruce'), fade),
       farSpruce: propParts(scene, 'spruce_far'),
       pole: propParts(scene, 'pole'),
       net: propParts(scene, 'net'),
       kicker: propParts(scene, 'kicker'),
     }),
-    [scene],
+    [scene, fade],
   );
   const snow = useMemo(
     () => ({ corduroy: corduroyMaps(), glint: glintRoughness(WINDOW_LENGTH) }),
@@ -139,10 +183,12 @@ export function Course({ glints }: { glints: boolean }) {
     const start = first * SEGMENT_LENGTH;
     piste.current?.position.set(0, 0.005, start + WINDOW_LENGTH / 2);
     offPiste.current?.position.set(eye.x, 0, start + WINDOW_LENGTH / 2);
+    fadeCrowns(fade, nearPines.current, camera.position, camera.getWorldDirection(forward));
     if (shownFirst.current === first) return;
     shownFirst.current = first;
     const items = gather(first, last, Math.floor(eye.z / SEGMENT_LENGTH));
     const m = meshes.current;
+    nearPines.current = items.pines;
     place(m.spruces, items.pines);
     place(m.spruceShadows, items.pines);
     place(m.farSpruces, items.farPines);

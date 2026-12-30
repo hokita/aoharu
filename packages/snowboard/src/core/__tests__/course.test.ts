@@ -8,6 +8,7 @@ import {
   netSections,
   PISTE_HALF_WIDTH,
   POLE_SPACING,
+  pinesAround,
   SEGMENT_LENGTH,
   segmentItems,
   segmentWindow,
@@ -106,5 +107,13 @@ describe('spruceDetail', () => {
   it('skips spruces two or more segments behind the camera, out of view', () => {
     expect(spruceDetail(3, 5)).toBe('none');
     expect(spruceDetail(2, 5)).toBe('none');
+  });
+});
+
+describe('pinesAround', () => {
+  it('gathers the pines of the segment around a point and its two neighbours', () => {
+    const z = 5 * SEGMENT_LENGTH + 3;
+    const expected = [4, 5, 6].flatMap((i) => segmentItems(i).pines);
+    expect(pinesAround(z)).toEqual(expected);
   });
 });

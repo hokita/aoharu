@@ -1,0 +1,35 @@
+import type { Camera } from 'three';
+
+import { followRig, type PineSpot, type Rig, startRig } from '../core/camera.ts';
+import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
+import type { Ride } from '../core/ride.ts';
+import type { Phase } from '../core/run.ts';
+import { toWorld } from '../core/slope.ts';
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export type ChaseFollower = (camera: Camera, ride: Ride, phase: Phase, dt: number) => void;
+
+export function chaseFollower(): ChaseFollower {
+  let rig: Rig | null = null;
+  let lastPhase: Phase | null = null;
+  let pineSegment: number | null = null;
+  let pines: PineSpot[] = [];
+
+  return (camera, ride, phase, dt) => {
+    const segment = Math.floor(ride.position.z / SEGMENT_LENGTH);
+    if (segment !== pineSegment) {
+      pineSegment = segment;
+      pines = pinesAround(ride.position.z);
+    }
+    const landed = phase === 'landed' && lastPhase !== 'landed';
+    lastPhase = phase;
+    rig = rig
+      ? followRig(rig, { ride, landed, reduceMotion: reducedMotion(), pines }, dt)
+      : startRig(ride);
+    const eye = toWorld(rig.position);
+    const aim = toWorld(rig.target);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.lookAt(aim.x, aim.y, aim.z);
+  };
+}

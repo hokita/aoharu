@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+
+import { crownFade, followRig, PINE_CLEARANCE, type RigInput, startRig } from '../camera.ts';
+import { groundHeight, KICKER, segmentItems } from '../course.ts';
+import type { Ride } from '../ride.ts';
+import { chaseCamera } from '../view.ts';
+
+const FRAME = 1 / 60;
+
+function ride(x: number, y: number, z: number, vx = 0, vz = 12): Ride {
+  return { position: { x, y, z }, velocity: { x: vx, y: 0, z: vz }, heading: 0, air: false };
+}
+
+const calm: Omit<RigInput, 'ride'> = { landed: false, reduceMotion: false, pines: [] };
+
+function settle(input: RigInput, seconds: number) {
+  let rig = startRig(ride(0, 0, 0));
+  for (let t = 0; t < seconds; t += FRAME) rig = followRig(rig, input, FRAME);
+  return rig;
+}
+
+describe('followRig', () => {
+  it('settles on the chase framing behind a rider riding straight', () => {
+    const at = ride(0, 0, 0);
+    const rig = settle({ ...calm, ride: at }, 3);
+    const goal = chaseCamera(at.position, 0);
+    expect(rig.position.x).toBeCloseTo(goal.position.x, 2);
+    expect(rig.position.y).toBeCloseTo(goal.position.y, 2);
+    expect(rig.position.z).toBeCloseTo(goal.position.z, 2);
+  });
+
+  it('lags a jump in height more than it lags a sidestep', () => {
+    const start = startRig(ride(0, 0, 0));
+    const up = followRig(start, { ...calm, ride: ride(0, 1, 0) }, 0.1);
+    const side = followRig(start, { ...calm, ride: ride(1, 0, 0) }, 0.1);
+    const goal = chaseCamera({ x: 0, y: 0, z: 0 }, 0).position;
+    expect(up.position.y - goal.y).toBeLessThan(side.position.x - goal.x);
+    expect(up.position.y - goal.y).toBeGreaterThan(0);
+  });
+
+  it('turns with the direction of travel gradually, not with each flick of the board', () => {
+    const start = startRig(ride(0, 0, 0));
+    const flick = { ...ride(0, 0, 0), heading: 0.6 };
+    const next = followRig(start, { ...calm, ride: flick }, FRAME);
+    expect(next.heading).toBeCloseTo(0, 3);
+    const carving = ride(0, 0, 0, 6, 10);
+    const later = followRig(start, { ...calm, ride: carving }, 0.1);
+    expect(later.heading).toBeGreaterThan(0);
+    expect(later.heading).toBeLessThan(Math.atan2(6, 10));
+  });
+
+  it('jumps with the rider when a respawn moves it far away', () => {
+    const start = startRig(ride(0, 0, 0));
+    const respawned = followRig(start, { ...calm, ride: ride(0, 0, 80) }, FRAME);
+    expect(respawned.position.z).toBeCloseTo(chaseCamera({ x: 0, y: 0, z: 80 }, 0).position.z, 3);
+  });
+
+  it('never goes under the snow, even over a kicker', () => {
+    const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+    const lip = ride(kicker.x, KICKER.height, kicker.z + KICKER.length + 3.2);
+    let rig = startRig(lip);
+    for (let i = 0; i < 30; i++) {
+      rig = followRig(rig, { ...calm, ride: lip }, FRAME);
+      expect(rig.position.y).toBeGreaterThan(groundHeight(rig.position.x, rig.position.z) + 0.5);
+    }
+  });
+
+  it('stays out of a pine crown by moving in toward the rider', () => {
+    const at = ride(0, 0, 0);
+    const behind = chaseCamera(at.position, 0).position;
+    const pine = { x: behind.x + 0.4, z: behind.z, scale: 1 };
+    const rig = settle({ ...calm, ride: at, pines: [pine] }, 2);
+    expect(Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z)).toBeGreaterThanOrEqual(
+      PINE_CLEARANCE - 1e-6,
+    );
+    expect(Math.hypot(rig.position.x, rig.position.z)).toBeLessThan(Math.hypot(behind.x, behind.z));
+  });
+
+  it('stays out of a pine crown when the rider has crashed into it', () => {
+    const at = ride(0, 0, 0, 0, 0);
+    const pine = { x: 0.2, z: -1.7, scale: 1.1 };
+    const rig = settle({ ...calm, ride: at, pines: [pine] }, 2);
+    expect(Math.hypot(rig.position.x - pine.x, rig.position.z - pine.z)).toBeGreaterThanOrEqual(
+      PINE_CLEARANCE * pine.scale - 1e-6,
+    );
+  });
+
+  it('shakes briefly on landing and not at all with reduced motion', () => {
+    const at = ride(0, 0, 0);
+    const steady = settle({ ...calm, ride: at }, 2);
+    const landing = { ...calm, ride: at, landed: true };
+    let shaken = followRig(steady, landing, FRAME);
+    let moved = 0;
+    for (let i = 0; i < 6; i++) {
+      shaken = followRig(shaken, { ...calm, ride: at }, FRAME);
+      moved = Math.max(moved, Math.abs(shaken.position.y - steady.position.y));
+    }
+    expect(moved).toBeGreaterThan(0.01);
+    let still = followRig(steady, { ...landing, reduceMotion: true }, FRAME);
+    for (let i = 0; i < 6; i++)
+      still = followRig(still, { ...calm, ride: at, reduceMotion: true }, FRAME);
+    expect(Math.abs(still.position.y - steady.position.y)).toBeLessThan(1e-3);
+    for (let i = 0; i < 60; i++) shaken = followRig(shaken, { ...calm, ride: at }, FRAME);
+    expect(Math.abs(shaken.position.y - steady.position.y)).toBeLessThan(1e-3);
+  });
+});
+
+describe('crownFade', () => {
+  const eye = { x: 0, y: 1.9, z: -3.4 };
+  const rider = { x: 0, y: 0, z: 0 };
+
+  it('leaves a pine off to the side solid', () => {
+    expect(crownFade({ x: 6, z: -1, scale: 1 }, eye, rider)).toBe(1);
+  });
+
+  it('fades a pine whose crown covers the line from the camera to the rider', () => {
+    expect(crownFade({ x: 0.8, z: -1.5, scale: 1 }, eye, rider)).toBeLessThan(0.5);
+  });
+
+  it('fades a pine the rider has crashed under', () => {
+    expect(crownFade({ x: 0.4, z: 0.6, scale: 1.2 }, eye, rider)).toBeLessThan(0.5);
+  });
+
+  it('fades smoothly between solid and faded', () => {
+    const edge = crownFade({ x: PINE_CLEARANCE + 0.3, z: -1.5, scale: 1 }, eye, rider);
+    expect(edge).toBeGreaterThan(0.2);
+    expect(edge).toBeLessThan(1);
+  });
+});

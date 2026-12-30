@@ -102,3 +102,8 @@ export function spruceDetail(segment: number, eyeSegment: number): 'near' | 'far
   if (ahead < -SEGMENTS_BEHIND_IN_VIEW) return 'none';
   return ahead >= 0 && ahead <= NEAR_SEGMENTS_AHEAD ? 'near' : 'far';
 }
+
+export function pinesAround(z: number): Pine[] {
+  const segment = Math.floor(z / SEGMENT_LENGTH);
+  return [segment - 1, segment, segment + 1].flatMap((i) => segmentItems(i).pines);
+}

@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
@@ -11,10 +11,11 @@ import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed } from '../core/ride.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { clipFor, type Phase } from '../core/run.ts';
-import { SLOPE_RADIANS, toWorld } from '../core/slope.ts';
-import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
+import { SLOPE_RADIANS } from '../core/slope.ts';
+import { blendRide, riderYaw } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
+import { chaseFollower } from './chaseFollower.ts';
 import { MeshyRider } from './MeshyRider.tsx';
 
 const ignoreFinished = () => {};
@@ -49,6 +50,7 @@ export function GameScene({
   const lean = useRef(0);
   const carve = useRef(0);
   const jumpScale = useRef(1);
+  const [follow] = useState(chaseFollower);
 
   useEffect(() => {
     rider.current?.traverse((node) => {
@@ -74,11 +76,7 @@ export function GameScene({
       0,
       riderYaw(shown.heading),
     );
-    const view = chaseCamera(shown.position, shown.heading);
-    const eye = toWorld(view.position);
-    const aim = toWorld(view.target);
-    camera.position.set(eye.x, eye.y, eye.z);
-    camera.lookAt(aim.x, aim.y, aim.z);
+    follow(camera, shown, state.current.run.phase, delta);
 
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
