@@ -3,7 +3,7 @@ import unittest
 
 import bpy
 
-from props.build import PROP_NAMES, build_props, reset_scene
+from props.build import BACKDROP_NAMES, PROP_NAMES, build_backdrop, build_props, reset_scene
 
 
 def gltf_points(obj):
@@ -28,13 +28,15 @@ class PropsTest(unittest.TestCase):
     def setUpClass(cls):
         reset_scene()
         build_props()
+        build_backdrop()
 
     def prop(self, name):
         return bpy.data.objects[name]
 
     def test_builds_one_mesh_object_per_prop(self):
         self.assertEqual(sorted(PROP_NAMES), ['kicker', 'net', 'pole', 'spruce', 'spruce_far'])
-        for name in PROP_NAMES:
+        self.assertEqual(sorted(BACKDROP_NAMES), ['range_far', 'range_near'])
+        for name in PROP_NAMES + BACKDROP_NAMES:
             self.assertEqual(self.prop(name).type, 'MESH')
 
     def test_kicker_spans_its_footprint_from_its_tail_in_unit_run_and_height(self):
@@ -329,6 +331,76 @@ class PropsTest(unittest.TestCase):
             self.assertEqual(mounds, [], name)
 
     def test_stays_inside_triangle_caps(self):
-        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 760, 'net': 48, 'pole': 84}
+        caps = {'spruce': 480, 'spruce_far': 130, 'kicker': 760, 'net': 48, 'pole': 84, 'range_near': 2600, 'range_far': 2600}
         for name, cap in caps.items():
             self.assertLessEqual(triangles(self.prop(name)), cap, name)
+
+    def ring(self, name):
+        return gltf_points(self.prop(name))
+
+    def test_ranges_circle_the_camera_inside_the_sky_dome(self):
+        from props.mountains import FAR, NEAR
+        for name, spec in (('range_near', NEAR), ('range_far', FAR)):
+            points = self.ring(name)
+            radii = [math.hypot(x, z) for x, _, z in points]
+            self.assertGreaterEqual(min(radii), spec['inner'] - 1e-3, name)
+            self.assertLessEqual(max(radii), spec['outer'] + 1e-3, name)
+            self.assertLess(max(radii), 196, name)
+            sectors = {int((math.atan2(z, x) + math.pi) / (2 * math.pi) * 12) % 12 for x, _, z in points}
+            self.assertEqual(len(sectors), 12, name)
+
+    def test_far_peaks_stand_above_the_near_ridges_and_bases_sink_below_the_horizon(self):
+        elevation = lambda p: math.degrees(math.atan2(p[1], math.hypot(p[0], p[2])))
+        near = [elevation(p) for p in self.ring('range_near')]
+        far = [elevation(p) for p in self.ring('range_far')]
+        self.assertGreater(max(far), max(near))
+        self.assertTrue(3 <= max(near) <= 6, max(near))
+        self.assertTrue(5 <= max(far) <= 9, max(far))
+        self.assertLess(min(near), -3)
+
+    def test_ridges_vary_around_the_ring(self):
+        points = self.ring('range_far')
+        tops = [0.0] * 36
+        for x, y, z in points:
+            sector = int((math.atan2(z, x) + math.pi) / (2 * math.pi) * 36) % 36
+            tops[sector] = max(tops[sector], y)
+        self.assertGreater(max(tops) - min(tops), 8)
+
+    def test_snow_caps_the_peaks_and_rock_shows_on_steep_upper_faces(self):
+        mesh = self.prop('range_far').data
+        colours = mesh.color_attributes[0].data
+        brightness = lambda i: sum(colours[i].color[:3]) / 3
+        mean = lambda values: sum(values) / len(values)
+        loops = [(mesh.loops[i].vertex_index, i, p.normal.z) for p in mesh.polygons for i in p.loop_indices]
+        by_height = sorted(loops, key=lambda loop: mesh.vertices[loop[0]].co.z)
+        tops = by_height[-len(loops) // 20:]
+        steep = [loop for loop in by_height[len(loops) // 2:] if loop[2] < 0.55]
+        self.assertTrue(steep)
+        self.assertGreater(mean([brightness(i) for _, i, _ in tops]), mean([brightness(i) for _, i, _ in steep]) + 0.15)
+
+    def test_range_bases_dissolve_fully_into_the_horizon_haze(self):
+        from props.mountains import HAZE
+        for name in ('range_near', 'range_far'):
+            mesh = self.prop(name).data
+            colours = mesh.color_attributes[0].data
+            lowest = min(mesh.vertices, key=lambda v: v.co.z).index
+            base = next(loop.index for loop in mesh.loops if loop.vertex_index == lowest)
+            for k in range(3):
+                self.assertAlmostEqual(colours[base].color[k], HAZE[k], places=3, msg=name)
+
+    def test_the_far_range_is_hazier_than_the_near_one(self):
+        from props.mountains import HAZE
+        def haze_distance(name):
+            colours = self.prop(name).data.color_attributes[0].data
+            return sum(sum(abs(c.color[k] - HAZE[k]) for k in range(3)) for c in colours) / len(colours)
+        self.assertLess(haze_distance('range_far'), haze_distance('range_near'))
+
+    def test_slopes_facing_the_game_sun_are_shaded_lighter(self):
+        from props.mountains import SUN, sunlight
+        away = -SUN.x, -SUN.y, -SUN.z
+        self.assertAlmostEqual(sunlight(tuple(SUN)), 1.0)
+        self.assertAlmostEqual(sunlight(away), 0.0)
+        self.assertAlmostEqual(SUN.length, 1.0, places=6)
+        self.assertGreater(SUN.z, 0)
+        self.assertLess(SUN.y, 0)
+

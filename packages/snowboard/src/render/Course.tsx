@@ -24,11 +24,11 @@ import {
   spruceDetail,
 } from '../core/course.ts';
 import { crownFade, type PineSpot } from '../core/crowns.ts';
-import { modelUrl } from '../core/modelUrl.ts';
 import type { Vec3 } from '../core/ride.ts';
 import { SHADOW_ONLY_LAYER } from '../core/shadow.ts';
 import { toSlope } from '../core/slope.ts';
 import { crownFadeMaterial } from './crownFadeMaterial.ts';
+import { PROPS_URL } from './glbUrls.ts';
 import { type PropPart, propParts } from './propParts.ts';
 import {
   glintRoughness,
@@ -39,7 +39,6 @@ import {
   tilesOver,
 } from './snowTextures.ts';
 
-const PROPS_URL = modelUrl(import.meta.env.BASE_URL, 'models/props.glb', __MODEL_VERSIONS__);
 const WINDOW = segmentWindow(0);
 const WINDOW_SEGMENTS = WINDOW.last - WINDOW.first + 1;
 const WINDOW_LENGTH = WINDOW_SEGMENTS * SEGMENT_LENGTH;

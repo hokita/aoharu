@@ -13,5 +13,6 @@ mkdir -p "$out/renders" "$package_dir/public/models"
 "$blender" --background --factory-startup --python-exit-code 1 \
   --python "$scripts/render_props.py" -- "$out/renders"
 node "$package_dir/tools/optimize.ts" "$out/props.raw.glb" "$package_dir/public/models/props.glb"
+node "$package_dir/tools/optimize.ts" "$out/backdrop.raw.glb" "$package_dir/public/models/backdrop.glb"
 node "$package_dir/tools/writePropsLock.ts"
 node "$package_dir/tools/checkAssets.ts"

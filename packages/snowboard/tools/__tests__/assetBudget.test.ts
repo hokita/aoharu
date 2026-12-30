@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type AssetStats,
+  BACKDROP_BUDGET,
   BOARD_BUDGET,
   budgetProblems,
   PROPS_BUDGET,
@@ -91,5 +92,18 @@ describe('PROPS_BUDGET', () => {
 
   it('allows the 512 px spruce branch texture and nothing larger', () => {
     expect(PROPS_BUDGET.maxTextureSide).toBe(512);
+  });
+});
+
+describe('BACKDROP_BUDGET', () => {
+  it('keeps the mountain ranges, drawn once, on one material with no textures', () => {
+    expect(BACKDROP_BUDGET).toMatchObject({
+      maxJoints: 0,
+      maxMaterials: 1,
+      maxTextureSide: 0,
+      requiredAnimations: [],
+    });
+    expect(BACKDROP_BUDGET.maxTriangles).toBeLessThanOrEqual(5000);
+    expect(BACKDROP_BUDGET.maxBytes).toBeLessThanOrEqual(60_000);
   });
 });

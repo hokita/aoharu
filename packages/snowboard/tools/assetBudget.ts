@@ -53,6 +53,17 @@ export const PROPS_BUDGET: Budget = {
   requiredAnimations: [],
 };
 
+export const BACKDROP_BUDGET: Budget = {
+  maxBytes: 60_000,
+  maxTriangles: 5000,
+  maxMaterials: 1,
+  maxJoints: 0,
+  maxTextureSide: 0,
+  sharpTextures: 0,
+  maxSharpTextureSide: 0,
+  requiredAnimations: [],
+};
+
 export function budgetProblems(stats: AssetStats, budget: Budget): string[] {
   const problems: string[] = [];
   if (stats.bytes > budget.maxBytes) {

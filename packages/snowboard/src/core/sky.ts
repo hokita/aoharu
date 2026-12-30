@@ -1,7 +1,8 @@
+import shared from '../../blender/props/scripts/sky.json' with { type: 'json' };
 import type { Vec3 } from './ride.ts';
 
-const SUN_ELEVATION = (12 * Math.PI) / 180;
-const SUN_AZIMUTH = (20 * Math.PI) / 180;
+const SUN_ELEVATION = (shared.sunElevationDegrees * Math.PI) / 180;
+const SUN_AZIMUTH = (shared.sunAzimuthDegrees * Math.PI) / 180;
 
 export const SUN_DIRECTION: Vec3 = {
   x: Math.sin(SUN_AZIMUTH) * Math.cos(SUN_ELEVATION),
@@ -11,7 +12,7 @@ export const SUN_DIRECTION: Vec3 = {
 
 export const SKY = {
   zenith: '#1f55c0',
-  horizon: '#c9daee',
+  horizon: shared.horizon,
   glow: '#ffd9a8',
   sunlight: '#ffe6c7',
   snowBounce: '#b7acd9',

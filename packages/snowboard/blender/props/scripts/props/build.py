@@ -1,6 +1,9 @@
 import bpy
 
 from props.kicker import build_kicker
+from props.mountains import FAR as RANGE_FAR
+from props.mountains import NEAR as RANGE_NEAR
+from props.mountains import build_range
 from props.net import build_net
 from props.pole import build_pole
 from props.spruce import FAR, NEAR, build_spruce
@@ -12,7 +15,12 @@ BUILDERS = {
     'net': build_net,
     'pole': build_pole,
 }
+BACKDROP_BUILDERS = {
+    'range_near': lambda: build_range(RANGE_NEAR),
+    'range_far': lambda: build_range(RANGE_FAR),
+}
 PROP_NAMES = list(BUILDERS)
+BACKDROP_NAMES = list(BACKDROP_BUILDERS)
 
 
 def reset_scene():
@@ -21,3 +29,7 @@ def reset_scene():
 
 def build_props():
     return [build() for build in BUILDERS.values()]
+
+
+def build_backdrop():
+    return [build() for build in BACKDROP_BUILDERS.values()]

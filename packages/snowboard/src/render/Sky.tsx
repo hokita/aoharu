@@ -1,19 +1,11 @@
+import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import {
-  BackSide,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  type Group,
-  ShaderMaterial,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import { Suspense, useMemo, useRef } from 'react';
+import { BackSide, Color, type Group, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 
-import { MOUNTAIN_RINGS, mountainRing } from '../core/mountains.ts';
 import { SKY, SUN_DIRECTION } from '../core/sky.ts';
+import { BACKDROP_URL } from './glbUrls.ts';
+import { rangeParts } from './mountainRanges.ts';
 
 const DOME_RADIUS = 196;
 const BACKDROP_ORDER = -10;
@@ -61,21 +53,18 @@ function skyMaterial(): ShaderMaterial {
   });
 }
 
-function ringGeometry(index: number): BufferGeometry {
-  const spec = MOUNTAIN_RINGS[index];
-  if (!spec) throw new Error(`no mountain ring ${index}`);
-  const ring = mountainRing(spec);
-  const colors = new Float32Array(ring.colors);
-  const linear = new Color();
-  for (let i = 0; i < colors.length; i += 3) {
-    linear.setRGB(colors[i] ?? 0, colors[i + 1] ?? 0, colors[i + 2] ?? 0).convertSRGBToLinear();
-    colors.set([linear.r, linear.g, linear.b], i);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(ring.positions), 3));
-  geometry.setAttribute('color', new BufferAttribute(colors, 3));
-  geometry.setIndex(ring.indices);
-  return geometry;
+function MountainRanges() {
+  const { scene } = useGLTF(BACKDROP_URL);
+  const parts = useMemo(() => rangeParts(scene), [scene]);
+  return parts.map((part) => (
+    <mesh
+      key={part.name}
+      geometry={part.geometry}
+      material={part.material}
+      renderOrder={BACKDROP_ORDER + 1}
+      frustumCulled={false}
+    />
+  ));
 }
 
 export function Sky() {
@@ -84,7 +73,6 @@ export function Sky() {
     () => ({
       dome: new SphereGeometry(DOME_RADIUS, 32, 16),
       sky: skyMaterial(),
-      rings: MOUNTAIN_RINGS.map((_, index) => ringGeometry(index)),
     }),
     [],
   );
@@ -101,16 +89,11 @@ export function Sky() {
         renderOrder={BACKDROP_ORDER}
         frustumCulled={false}
       />
-      {shapes.rings.map((geometry, index) => (
-        <mesh
-          key={geometry.uuid}
-          geometry={geometry}
-          renderOrder={BACKDROP_ORDER + shapes.rings.length - index}
-          frustumCulled={false}
-        >
-          <meshBasicMaterial vertexColors fog={false} depthWrite={false} side={DoubleSide} />
-        </mesh>
-      ))}
+      <Suspense fallback={null}>
+        <MountainRanges />
+      </Suspense>
     </group>
   );
 }
+
+useGLTF.preload(BACKDROP_URL);

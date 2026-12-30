@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Document } from '@gltf-transform/core';
 import {
+  BACKDROP_BUDGET,
   BOARD_BUDGET,
   type Budget,
   budgetProblems,
@@ -8,6 +9,8 @@ import {
   RIDER_BUDGET,
 } from './assetBudget.ts';
 import {
+  BACKDROP_GLB,
+  BACKDROP_LOCK_FILE,
   BOARD_GLB,
   blenderSources,
   gltfIO,
@@ -83,5 +86,11 @@ const rider = await check(RIDER_GLB, RIDER_BUDGET, async (document) => [
   ...(await paletteCheck(document)),
 ]);
 const board = await check(BOARD_GLB, BOARD_BUDGET);
+const backdropLock = lockProblems(
+  parseLock(readFileSync(BACKDROP_LOCK_FILE, 'utf8')),
+  { scripts: treeHash(propSources()), glb: readFileSync(BACKDROP_GLB) },
+  { scriptsDir: 'blender/props/scripts', buildCommand: 'props:build' },
+);
 const props = await check(PROPS_GLB, PROPS_BUDGET, async () => propsLock);
-if (!rider || !board || !props) process.exit(1);
+const backdrop = await check(BACKDROP_GLB, BACKDROP_BUDGET, async () => backdropLock);
+if (!rider || !board || !props || !backdrop) process.exit(1);
