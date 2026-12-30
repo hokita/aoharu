@@ -4,15 +4,13 @@ import {
   CanvasTexture,
   ConeGeometry,
   CylinderGeometry,
-  ExtrudeGeometry,
   PlaneGeometry,
   RepeatWrapping,
-  Shape,
   SRGBColorSpace,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { KICKER, PISTE_HALF_WIDTH, SEGMENT_LENGTH } from '../core/course.ts';
+import { PISTE_HALF_WIDTH, SEGMENT_LENGTH } from '../core/course.ts';
 
 export const COLORS = {
   piste: '#f6f9fc',
@@ -26,7 +24,6 @@ export const COLORS = {
 };
 
 const CORDUROY_PITCH = 0.25;
-const KICKER_STEPS = 16;
 const NET_MESH = 0.2;
 const NET_HEIGHT = 1.1;
 const POLE = { width: 0.22, height: 1.5 };
@@ -56,20 +53,6 @@ export function pineNeedles(): BufferGeometry {
 
 export function pineSnow(): BufferGeometry {
   return stack(CAP_SCALE.radius, CAP_SCALE.height, CAP_SCALE.lift + 0.9);
-}
-
-export function kickerGeometry(): BufferGeometry {
-  const profile = new Shape();
-  profile.moveTo(0, 0);
-  for (let i = 1; i <= KICKER_STEPS; i++) {
-    const t = i / KICKER_STEPS;
-    profile.lineTo(t * KICKER.length, KICKER.height * t * t);
-  }
-  profile.lineTo(KICKER.length, 0);
-  profile.closePath();
-  return new ExtrudeGeometry(profile, { depth: KICKER.width, bevelEnabled: false })
-    .rotateY(-Math.PI / 2)
-    .translate(KICKER.width / 2, 0, 0);
 }
 
 function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void) {

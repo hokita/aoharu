@@ -1,9 +1,25 @@
-import { surfaceHeight } from './course.ts';
+import { COURSE_HALF_WIDTH, PISTE_HALF_WIDTH } from './course.ts';
 import { type InputFrame, type InputState, type Intent, readInput, restingInput } from './input.ts';
-import { type Ride, rideStep, startRide } from './ride.ts';
+import { contactEvent, PUSH_OFF_SPEED, type Ride, startRide, steer, type Vec3 } from './ride.ts';
 import { isMoving, type Run, startRun, stepRun } from './run.ts';
 
-export type Game = { input: InputState; intent: Intent; run: Run; ride: Ride };
+export type Game = {
+  input: InputState;
+  intent: Intent;
+  run: Run;
+  ride: Ride;
+  jumped: boolean;
+  respawn: Vec3 | null;
+};
+
+export type Command = { velocity: Vec3; place: Vec3 | null; hold: boolean };
+
+export type Observed = { position: Vec3; velocity: Vec3; grounded: boolean; hit: boolean };
+
+const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+const RESPAWN_EDGE_MARGIN = 2;
+export const GROUND_MARGIN = 0.15;
+const RESPAWN_LIFT = GROUND_MARGIN / 3;
 
 export function startGame(): Game {
   return {
@@ -11,13 +27,75 @@ export function startGame(): Game {
     intent: { edge: 0, crouch: false, jump: null, skid: false },
     run: startRun(),
     ride: startRide(),
+    jumped: false,
+    respawn: null,
   };
 }
 
-export function stepGame(game: Game, frame: InputFrame, start: boolean, dt: number): Game {
+export function controlStep(
+  game: Game,
+  frame: InputFrame,
+  start: boolean,
+  dt: number,
+): { game: Game; command: Command } {
   const read = readInput(game.input, frame, dt);
-  const moved = rideStep(game.ride, read.intent, isMoving(game.run), dt, surfaceHeight);
   const starting = start && game.run.phase === 'ready';
-  const run = stepRun(game.run, starting ? 'start' : moved.event, dt);
-  return { input: read.state, intent: read.intent, run, ride: moved.ride };
+  const run = starting ? stepRun(game.run, 'start', 0) : game.run;
+  const ride = starting ? { ...game.ride, velocity: startRide().velocity } : game.ride;
+  const base = { ...game, input: read.state, intent: read.intent, run, ride, jumped: false };
+  if (game.respawn) {
+    const velocity = { x: 0, y: 0, z: PUSH_OFF_SPEED };
+    return {
+      game: {
+        ...base,
+        respawn: null,
+        ride: { position: game.respawn, velocity, heading: 0, air: false },
+      },
+      command: { velocity, place: game.respawn, hold: false },
+    };
+  }
+  if (!isMoving(run)) return { game: base, command: { velocity: STILL, place: null, hold: true } };
+  const motion = { velocity: ride.velocity, grounded: !ride.air };
+  const board = steer(ride.heading, read.intent, motion, dt);
+  return {
+    game: {
+      ...base,
+      jumped: motion.grounded && read.intent.jump !== null,
+      ride: { ...ride, heading: board.heading, velocity: board.velocity },
+    },
+    command: { velocity: board.velocity, place: null, hold: false },
+  };
+}
+
+function respawnAt(position: Vec3): Vec3 {
+  const limit = PISTE_HALF_WIDTH - RESPAWN_EDGE_MARGIN;
+  return {
+    x: Math.max(-limit, Math.min(limit, position.x)),
+    y: position.y + RESPAWN_LIFT,
+    z: position.z,
+  };
+}
+
+export function observeStep(game: Game, observed: Observed, dt: number): Game {
+  const before = {
+    wasGrounded: !game.ride.air,
+    impact: game.ride.velocity.y,
+    jumped: game.jumped,
+  };
+  const astray = Math.abs(observed.position.x) > COURSE_HALF_WIDTH;
+  const contact = { grounded: observed.grounded, hit: observed.hit || astray };
+  const event = isMoving(game.run) ? contactEvent(before, contact) : null;
+  const run = stepRun(game.run, event, dt);
+  const getsUp = game.run.phase === 'fallen' && run.phase === 'riding';
+  return {
+    ...game,
+    run,
+    ride: {
+      ...game.ride,
+      position: observed.position,
+      velocity: observed.velocity,
+      air: !observed.grounded,
+    },
+    respawn: getsUp ? respawnAt(observed.position) : game.respawn,
+  };
 }

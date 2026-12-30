@@ -10,10 +10,10 @@ import {
   segmentItems,
   segmentWindow,
 } from '../core/course.ts';
+import { kickerGeometry } from '../shapes/kicker.ts';
 import {
   COLORS,
   corduroyTexture,
-  kickerGeometry,
   netGeometry,
   netTexture,
   pineNeedles,

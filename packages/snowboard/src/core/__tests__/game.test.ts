@@ -1,81 +1,131 @@
 import { describe, expect, it } from 'vitest';
-import { KICKER, segmentItems } from '../course.ts';
-import { startGame, stepGame } from '../game.ts';
+
+import { COURSE_HALF_WIDTH, PISTE_HALF_WIDTH } from '../course.ts';
+import {
+  type Command,
+  controlStep,
+  type Game,
+  GROUND_MARGIN,
+  type Observed,
+  observeStep,
+  startGame,
+} from '../game.ts';
 import type { InputFrame } from '../input.ts';
+import { groundSpeed, PUSH_OFF_SPEED, SLOPE_GRAVITY } from '../ride.ts';
+import { FALLEN_SECONDS } from '../run.ts';
 
 const STEP = 1 / 60;
 const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
-const right: InputFrame = {
-  keys: new Set(['ArrowRight']),
-  stick: null,
-  jumpHeld: false,
-  brakeHeld: false,
-};
+const held = (code: string): InputFrame => ({ ...idle, keys: new Set([code]) });
 
-function play(frames: { frame: InputFrame; start?: boolean; seconds: number }[]) {
-  let game = startGame();
-  for (const { frame, start, seconds } of frames) {
-    game = stepGame(game, frame, start ?? false, STEP);
-    for (let t = STEP; t < seconds; t += STEP) game = stepGame(game, frame, false, STEP);
-  }
-  return game;
+function flatSnow(game: Game, command: Command, hit = false): Observed {
+  const from = command.place ?? game.ride.position;
+  if (command.hold) return { position: from, velocity: command.velocity, grounded: true, hit };
+  const v = {
+    x: command.velocity.x,
+    y: command.velocity.y + SLOPE_GRAVITY.y * STEP,
+    z: command.velocity.z + SLOPE_GRAVITY.z * STEP,
+  };
+  const rise = Math.max(0, from.y + v.y * STEP);
+  const grounded = rise <= GROUND_MARGIN && v.y <= 0;
+  const y = grounded ? 0 : rise;
+  return {
+    position: { x: from.x + v.x * STEP, y, z: from.z + v.z * STEP },
+    velocity: { ...v, y: grounded ? 0 : v.y },
+    grounded,
+    hit,
+  };
 }
 
-describe('stepGame', () => {
-  it('stays at the gate until started, whatever is held', () => {
-    const game = play([{ frame: right, seconds: 1 }]);
-    expect(game.run.phase).toBe('ready');
-    expect(game.ride.position.z).toBe(0);
+function step(game: Game, frame: InputFrame, start = false, hit = false) {
+  const control = controlStep(game, frame, start, STEP);
+  return {
+    game: observeStep(control.game, flatSnow(control.game, control.command, hit), STEP),
+    command: control.command,
+  };
+}
+
+function play(game: Game, frame: InputFrame, seconds: number): Game {
+  let current = game;
+  for (let t = 0; t < seconds; t += STEP) current = step(current, frame).game;
+  return current;
+}
+
+const started = () => step(startGame(), idle, true).game;
+
+describe('controlStep and observeStep', () => {
+  it('holds the rider still at the gate until started, whatever is held', () => {
+    const first = step(startGame(), held('ArrowRight'));
+    expect(first.command.velocity).toEqual({ x: 0, y: 0, z: 0 });
+    const waited = play(first.game, held('ArrowRight'), 1);
+    expect(waited.run.phase).toBe('ready');
+    expect(waited.ride.position).toEqual({ x: 0, y: 0, z: 0 });
   });
 
-  it('rides and turns once started', () => {
-    const game = play([
-      { frame: idle, start: true, seconds: 0.5 },
-      { frame: right, seconds: 1 },
-    ]);
+  it('pushes off at the start, however long the rider waited at the gate', () => {
+    const waited = play(startGame(), idle, 1);
+    const first = controlStep(waited, idle, true, STEP).command;
+    expect(groundSpeed(first.velocity)).toBeGreaterThan(PUSH_OFF_SPEED - 0.1);
+  });
+
+  it('rides off downhill and turns once started', () => {
+    const game = play(play(started(), idle, 0.5), held('ArrowRight'), 1);
     expect(game.run.phase).toBe('riding');
     expect(game.ride.position.z).toBeGreaterThan(5);
     expect(game.ride.position.x).toBeLessThan(0);
   });
 
   it('turns a released crouch into a jump and the run into the air', () => {
-    const crouch: InputFrame = {
-      keys: new Set(['Space']),
-      stick: null,
-      jumpHeld: false,
-      brakeHeld: false,
-    };
-    const game = play([
-      { frame: idle, start: true, seconds: 0.1 },
-      { frame: crouch, seconds: 0.3 },
-      { frame: idle, seconds: STEP * 2 },
-    ]);
+    const crouched = play(play(started(), idle, 0.1), held('Space'), 0.3);
+    const game = play(crouched, idle, STEP * 2);
     expect(game.run.phase).toBe('air');
     expect(game.ride.position.y).toBeGreaterThan(0);
   });
 
   it('still lands when a start press arrives on the landing step', () => {
-    let game = play([
-      { frame: idle, start: true, seconds: 0.1 },
-      { frame: { ...idle, jumpHeld: true }, seconds: 0.3 },
-      { frame: idle, seconds: STEP * 2 },
-    ]);
+    let game = play(play(play(started(), idle, 0.1), held('Space'), 0.3), idle, STEP * 2);
     expect(game.run.phase).toBe('air');
-    while (game.ride.position.y > 0) game = stepGame(game, idle, true, STEP);
+    while (game.ride.position.y > 0) game = step(game, idle, true).game;
     expect(game.run.phase).toBe('landed');
   });
 
-  it('launches the run into the air off a kicker on the course', () => {
-    const kicker = segmentItems(2).kickers[0];
-    if (!kicker) throw new Error('segment 2 has a kicker');
-    let game = play([{ frame: idle, start: true, seconds: STEP }]);
-    game = { ...game, ride: { ...game.ride, position: { x: kicker.x, y: 0, z: kicker.z - 1 } } };
-    let airborne = false;
-    for (let t = 0; t < 2 && !airborne; t += STEP) {
-      game = stepGame(game, idle, false, STEP);
-      airborne = game.run.phase === 'air';
+  it('falls on a hit, holds still, then puts the rider back on the piste facing downhill', () => {
+    const wide = {
+      ...started(),
+      ride: { ...started().ride, position: { x: PISTE_HALF_WIDTH + 1, y: 0, z: 50 } },
+    };
+    const crashed = step(wide, held('ArrowLeft'), false, true).game;
+    expect(crashed.run.phase).toBe('fallen');
+    const frozen = step(crashed, held('ArrowLeft'));
+    expect(frozen.command.velocity).toEqual({ x: 0, y: 0, z: 0 });
+    let game = frozen.game;
+    let waited = 0;
+    while (game.run.phase === 'fallen') {
+      game = step(game, idle).game;
+      waited += STEP;
     }
-    expect(airborne).toBe(true);
-    expect(game.ride.position.z).toBeGreaterThan(kicker.z + KICKER.length - 0.3);
+    expect(waited).toBeCloseTo(FALLEN_SECONDS, 1);
+    expect(game.run.phase).toBe('riding');
+    const back = controlStep(game, idle, false, STEP);
+    expect(back.command.place?.x).toBeLessThan(PISTE_HALF_WIDTH);
+    expect(back.command.place?.z).toBeCloseTo(50, 0);
+    expect(back.game.ride.heading).toBe(0);
+    expect(controlStep(back.game, idle, false, STEP).command.place).toBeNull();
+  });
+
+  it('counts riding out past the forest as a fall, so the rider comes back to the piste', () => {
+    const base = started();
+    const astray = {
+      ...base,
+      ride: {
+        ...base.ride,
+        position: { x: -COURSE_HALF_WIDTH + 0.1, y: 0, z: 80 },
+        heading: -Math.PI / 2,
+        velocity: { x: -8, y: 0, z: 0 },
+      },
+    };
+    let game = astray;
+    for (let t = 0; t < 0.5 && game.run.phase === 'riding'; t += STEP) game = step(game, idle).game;
+    expect(game.run.phase).toBe('fallen');
   });
 });

@@ -2,20 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import type { Intent } from '../input.ts';
 import {
-  GRAVITY,
-  type Ground,
+  contactEvent,
+  groundSpeed,
   PUSH_OFF_SPEED,
-  type Ride,
-  rideStep,
-  startRide,
+  SLOPE_GRAVITY,
+  steer,
   TOP_SPEED,
+  type Vec3,
 } from '../ride.ts';
 
 const STEP = 1 / 60;
-const flat: Ground = () => 0;
-const RAMP = { start: 2, end: 5, rise: 0.4 };
-const ramp: Ground = (_x, z) =>
-  z >= RAMP.start && z < RAMP.end ? RAMP.rise * (z - RAMP.start) : 0;
 const intent = (over: Partial<Intent> = {}): Intent => ({
   edge: 0,
   crouch: false,
@@ -24,101 +20,96 @@ const intent = (over: Partial<Intent> = {}): Intent => ({
   ...over,
 });
 
-function ride(seconds: number, over: Partial<Intent>, from: Ride = startRide()) {
-  let state = from;
-  for (let t = 0; t < seconds; t += STEP)
-    state = rideStep(state, intent(over), true, STEP, flat).ride;
-  return state;
+type Board = { heading: number; velocity: Vec3 };
+
+function onSlope(seconds: number, over: Partial<Intent>, from: Board): Board {
+  let board = from;
+  for (let t = 0; t < seconds; t += STEP) {
+    const pulled = {
+      x: board.velocity.x,
+      y: 0,
+      z: board.velocity.z + SLOPE_GRAVITY.z * STEP,
+    };
+    board = steer(board.heading, intent(over), { velocity: pulled, grounded: true }, STEP);
+  }
+  return board;
 }
 
-describe('rideStep', () => {
-  it('pushes off, then gathers speed straight down the fall line up to a top speed', () => {
-    expect(startRide().speed).toBe(PUSH_OFF_SPEED);
-    const early = ride(2, {});
-    expect(early.position.x).toBeCloseTo(0, 5);
-    expect(early.speed).toBeGreaterThan(PUSH_OFF_SPEED + 1);
-    const settled = ride(90, {});
-    expect(settled.speed).toBeLessThanOrEqual(TOP_SPEED);
-    expect(settled.speed).toBeGreaterThan(TOP_SPEED - 0.5);
+const downhill = (speed: number): Board => ({ heading: 0, velocity: { x: 0, y: 0, z: speed } });
+
+describe('steer', () => {
+  it('gathers speed down the fall line from the push-off up to a top speed', () => {
+    expect(groundSpeed(onSlope(2, {}, downhill(PUSH_OFF_SPEED)).velocity)).toBeGreaterThan(
+      PUSH_OFF_SPEED + 1,
+    );
+    const settled = groundSpeed(onSlope(90, {}, downhill(PUSH_OFF_SPEED)).velocity);
+    expect(settled).toBeLessThanOrEqual(TOP_SPEED);
+    expect(settled).toBeGreaterThan(TOP_SPEED - 0.5);
   });
 
-  it('pays speed for carving', () => {
-    const fast = { ...startRide(), speed: 12 };
-    const straight = rideStep(fast, intent(), true, STEP, flat).ride.speed;
-    const carving = rideStep(fast, intent({ edge: 1 }), true, STEP, flat).ride.speed;
-    expect(carving).toBeLessThan(straight);
-  });
-
-  it('slows across the slope and stops facing up it, never riding backwards', () => {
-    const across = ride(2, {}, { ...startRide(), heading: Math.PI / 2, speed: 10 });
-    expect(across.speed).toBeLessThan(10);
-    const uphill = ride(5, {}, { ...startRide(), heading: Math.PI, speed: 6 });
-    expect(uphill.speed).toBe(0);
-  });
-
-  it('slows to a stop while braking, then the slope picks speed back up', () => {
-    const braked = ride(3, { skid: true }, { ...startRide(), speed: 12 });
-    expect(braked.speed).toBe(0);
-    const held = rideStep(braked, intent({ skid: true }), true, STEP, flat).ride;
-    expect(held.position).toEqual(braked.position);
-    expect(ride(1, {}, braked).speed).toBeGreaterThan(0.5);
+  it('keeps the board running along its heading, dropping any sideways slide', () => {
+    const board = steer(0, intent(), { velocity: { x: 3, y: 0, z: 10 }, grounded: true }, STEP);
+    expect(board.velocity.x).toBe(0);
+    expect(board.velocity.z).toBeGreaterThan(9.9);
   });
 
   it('turns toward the edge side: right edge heads to −x when facing +z', () => {
-    expect(ride(1, { edge: 1 }).position.x).toBeLessThan(-0.5);
-    expect(ride(1, { edge: -1 }).position.x).toBeGreaterThan(0.5);
+    expect(onSlope(1, { edge: 1 }, downhill(8)).heading).toBeLessThan(-1);
+    expect(onSlope(1, { edge: -1 }, downhill(8)).heading).toBeGreaterThan(1);
   });
 
-  it('leaves the ground on a jump and reports takeoff, then lands', () => {
-    const first = rideStep(startRide(), intent({ jump: 1 }), true, STEP, flat);
-    expect(first.event).toBe('takeoff');
-    let state = first.ride;
-    let landedAt = -1;
-    for (let i = 1; i < 200 && landedAt < 0; i++) {
-      const step = rideStep(state, intent(), true, STEP, flat);
-      state = step.ride;
-      if (step.event === 'clean-landing') landedAt = i * STEP;
-    }
-    expect(state.position.y).toBe(0);
-    expect(landedAt).toBeGreaterThan(0.4);
-    expect(landedAt).toBeLessThan((2 * 4.7) / GRAVITY + 0.05);
+  it('pays speed for carving', () => {
+    const motion = { velocity: { x: 0, y: 0, z: 12 }, grounded: true };
+    const straight = groundSpeed(steer(0, intent(), motion, STEP).velocity);
+    const carving = groundSpeed(steer(0, intent({ edge: 1 }), motion, STEP).velocity);
+    expect(carving).toBeLessThan(straight);
   });
 
-  it('follows a ramp up, takes off at its lip and lands back on the snow', () => {
-    let state = { ...startRide(), speed: 8 };
-    const events: { event: string; z: number }[] = [];
-    let peak = 0;
-    for (let i = 0; i < 180; i++) {
-      const step = rideStep(state, intent(), true, STEP, ramp);
-      state = step.ride;
-      peak = Math.max(peak, state.position.y);
-      if (step.event) events.push({ event: step.event, z: state.position.z });
-      if (state.position.z > RAMP.start + 0.5 && state.position.z < RAMP.end - 0.2) {
-        expect(state.position.y).toBeCloseTo(ramp(0, state.position.z), 1);
-      }
-    }
-    expect(events.map((e) => e.event)).toEqual(['takeoff', 'clean-landing']);
-    expect(events[0]?.z).toBeGreaterThan(RAMP.end - 0.2);
-    expect(events[0]?.z).toBeLessThan(RAMP.end + 0.2);
-    expect(peak).toBeGreaterThan(RAMP.rise * (RAMP.end - RAMP.start) + 0.2);
-    expect(state.position.y).toBe(0);
-    expect(state.air).toBe(false);
+  it('stops facing up the slope, never riding backwards', () => {
+    const uphill = onSlope(5, {}, { heading: Math.PI, velocity: { x: 0, y: 0, z: -6 } });
+    expect(groundSpeed(uphill.velocity)).toBe(0);
   });
 
-  it('steps up onto a kicker hit from the side without being flung into the sky', () => {
-    const wall: Ground = (x) => (x > 1 ? 1 : 0);
-    let state = { ...startRide(), heading: Math.PI / 2 };
-    let peak = 0;
-    for (let i = 0; i < 120; i++) {
-      state = rideStep(state, intent(), true, STEP, wall).ride;
-      peak = Math.max(peak, state.position.y);
-    }
-    expect(peak).toBeLessThan(1.5);
-    expect(state.position.y).toBe(1);
+  it('brakes to a stop, then the slope picks speed back up', () => {
+    const braked = onSlope(3, { skid: true }, downhill(12));
+    expect(groundSpeed(braked.velocity)).toBe(0);
+    expect(groundSpeed(onSlope(1, {}, braked).velocity)).toBeGreaterThan(0.5);
   });
 
-  it('stands still while the run is not moving', () => {
-    const state = rideStep(startRide(), intent({ edge: 1 }), false, STEP, flat).ride;
-    expect(state.position).toEqual(startRide().position);
+  it('pops upward on a jump, harder the longer the crouch was held', () => {
+    const motion = { velocity: { x: 0, y: 0, z: 8 }, grounded: true };
+    const quick = steer(0, intent({ jump: 0 }), motion, STEP);
+    const charged = steer(0, intent({ jump: 1 }), motion, STEP);
+    expect(quick.velocity.y).toBeGreaterThan(2);
+    expect(charged.velocity.y).toBeGreaterThan(quick.velocity.y);
+  });
+
+  it('leaves the air to physics: no steering, no jump, no drag', () => {
+    const motion = { velocity: { x: 1, y: 3, z: 8 }, grounded: false };
+    const board = steer(0.2, intent({ edge: 1, jump: 1, skid: true }), motion, STEP);
+    expect(board).toEqual({ heading: 0.2, velocity: motion.velocity });
+  });
+});
+
+describe('contactEvent', () => {
+  const ground = { grounded: true, hit: false };
+  const air = { grounded: false, hit: false };
+  const rolling = { wasGrounded: true, impact: 0, jumped: false };
+  const flying = { wasGrounded: false, impact: -6, jumped: false };
+
+  it('takes off when the snow drops away or the rider jumps', () => {
+    expect(contactEvent(rolling, air)).toBe('takeoff');
+    expect(contactEvent({ ...rolling, jumped: true }, ground)).toBe('takeoff');
+    expect(contactEvent(rolling, ground)).toBeNull();
+  });
+
+  it('lands clean from an ordinary drop and crashes from a hard one', () => {
+    expect(contactEvent(flying, ground)).toBe('clean-landing');
+    expect(contactEvent({ ...flying, impact: -14 }, ground)).toBe('crash');
+    expect(contactEvent(flying, air)).toBeNull();
+  });
+
+  it('crashes on hitting a pine, pole or the netting, whatever else happened', () => {
+    expect(contactEvent({ ...rolling, jumped: true }, { ...ground, hit: true })).toBe('crash');
   });
 });

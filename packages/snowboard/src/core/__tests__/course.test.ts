@@ -8,7 +8,6 @@ import {
   SEGMENT_LENGTH,
   segmentItems,
   segmentWindow,
-  surfaceHeight,
 } from '../course.ts';
 
 const kickerSegment = Array.from({ length: 12 }, (_, i) => i).find(
@@ -60,23 +59,5 @@ describe('segmentItems', () => {
         expect(Math.abs(kicker.x) + KICKER.width / 2).toBeLessThan(PISTE_HALF_WIDTH);
       }
     }
-  });
-});
-
-describe('surfaceHeight', () => {
-  const kicker = segmentItems(kickerSegment ?? 0).kickers[0] ?? { x: 0, z: 0 };
-
-  it('is flat snow away from kickers', () => {
-    expect(surfaceHeight(0, 5)).toBe(0);
-    expect(surfaceHeight(kicker.x + KICKER.width, kicker.z + KICKER.length / 2)).toBe(0);
-  });
-
-  it('rises along a kicker to its lip, then drops back to the snow', () => {
-    const along = (t: number) => surfaceHeight(kicker.x, kicker.z + t * KICKER.length);
-    expect(along(0)).toBeCloseTo(0, 5);
-    expect(along(0.5)).toBeGreaterThan(0);
-    expect(along(0.5)).toBeLessThan(along(0.99));
-    expect(along(0.999)).toBeCloseTo(KICKER.height, 1);
-    expect(along(1.01)).toBe(0);
   });
 });

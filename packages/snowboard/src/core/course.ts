@@ -9,6 +9,7 @@ const SEGMENTS_AHEAD = 3;
 const PINES_PER_SIDE = 16;
 const PINE_MARGIN = 3;
 const FOREST_DEPTH = 24;
+export const COURSE_HALF_WIDTH = PISTE_HALF_WIDTH + PINE_MARGIN + FOREST_DEPTH;
 const EDGE_OFFSET = 0.5;
 const FIRST_KICKER_SEGMENT = 2;
 const KICKER_EVERY = 2;
@@ -72,16 +73,4 @@ export function segmentItems(index: number): SegmentItems {
     nets: [{ x: PISTE_HALF_WIDTH + EDGE_OFFSET, z: start + SEGMENT_LENGTH / 2 }],
     kickers: kickers(index),
   };
-}
-
-function kickerHeight(kicker: Spot, x: number, z: number): number {
-  if (Math.abs(x - kicker.x) > KICKER.width / 2) return 0;
-  const t = (z - kicker.z) / KICKER.length;
-  if (t < 0 || t >= 1) return 0;
-  return KICKER.height * t * t;
-}
-
-export function surfaceHeight(x: number, z: number): number {
-  const index = Math.floor(z / SEGMENT_LENGTH);
-  return kickers(index).reduce((height, kicker) => Math.max(height, kickerHeight(kicker, x, z)), 0);
 }

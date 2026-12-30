@@ -1,0 +1,78 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { KICKER, segmentItems } from '../../core/course.ts';
+import { controlStep, type Game, observeStep, startGame } from '../../core/game.ts';
+import type { InputFrame } from '../../core/input.ts';
+import { SLOPE_GRAVITY, type Vec3 } from '../../core/ride.ts';
+import { applyCommand, createCourse, createRider, observe } from '../world.ts';
+
+const STEP = 1 / 60;
+const idle: InputFrame = { keys: new Set(), stick: null, jumpHeld: false, brakeHeld: false };
+
+beforeAll(async () => {
+  await RAPIER.init();
+});
+
+function setup(at: Vec3, heading: number, speed: number) {
+  const world = new RAPIER.World(SLOPE_GRAVITY);
+  world.timestep = STEP;
+  const course = createCourse(RAPIER, world);
+  course.show(-1, 4);
+  const rider = createRider(RAPIER, world, at);
+  const velocity = { x: Math.sin(heading) * speed, y: 0, z: Math.cos(heading) * speed };
+  rider.body.setLinvel(velocity, true);
+  const started = controlStep(startGame(), idle, true, STEP).game;
+  const game: Game = { ...started, ride: { position: at, velocity, heading, air: false } };
+  return { world, course, rider, game };
+}
+
+function ride(setupState: ReturnType<typeof setup>, seconds: number) {
+  const { world, course, rider } = setupState;
+  let game = setupState.game;
+  const phases = new Set<string>();
+  let peak = 0;
+  for (let t = 0; t < seconds; t += STEP) {
+    const control = controlStep(game, idle, false, STEP);
+    applyCommand(rider, control.command);
+    world.step();
+    game = observeStep(control.game, observe(RAPIER, world, rider, course.obstacles), STEP);
+    phases.add(game.run.phase);
+    peak = Math.max(peak, game.ride.position.y);
+  }
+  return { game, phases, peak };
+}
+
+const kicker = segmentItems(2).kickers[0] ?? { x: 0, z: 0 };
+const pine = segmentItems(1).pines[0] ?? { x: 0, z: 0, scale: 1, yaw: 0 };
+
+describe('the rider on the Rapier course', () => {
+  it('rides down the slope on the snow, gathering speed', () => {
+    const { game, phases } = ride(setup({ x: 0, y: 0, z: 0 }, 0, 4), 3);
+    expect([...phases]).toEqual(['riding']);
+    expect(game.ride.position.z).toBeGreaterThan(14);
+    expect(game.ride.position.y).toBeCloseTo(0, 1);
+  });
+
+  it('climbs a kicker, takes off at its lip and lands', () => {
+    const start = { x: kicker.x, y: 0, z: kicker.z - 3 };
+    const { game, phases, peak } = ride(setup(start, 0, 10), 3);
+    expect(phases.has('air')).toBe(true);
+    expect(phases.has('landed')).toBe(true);
+    expect(phases.has('fallen')).toBe(false);
+    expect(peak).toBeGreaterThan(KICKER.height + 0.3);
+    expect(game.ride.position.z).toBeGreaterThan(kicker.z + KICKER.length + 5);
+  });
+
+  it('is stopped by a kicker side, not flung over it', () => {
+    const start = { x: kicker.x - KICKER.width, y: 0, z: kicker.z + KICKER.length * 0.8 };
+    const { peak } = ride(setup(start, Math.PI / 2, 10), 2);
+    expect(peak).toBeLessThan(KICKER.height + 0.6);
+  });
+
+  it('falls when riding into a pine', () => {
+    const start = { x: pine.x, y: 0, z: pine.z - 4 };
+    const { phases } = ride(setup(start, 0, 8), 1.5);
+    expect(phases.has('fallen')).toBe(true);
+  });
+});

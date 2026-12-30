@@ -3,9 +3,11 @@ import { type RefObject, useRef } from 'react';
 import type { Group } from 'three';
 
 import { type ClipState, requestClip } from '../core/clips.ts';
-import { startGame, stepGame } from '../core/game.ts';
+import { type Game, startGame } from '../core/game.ts';
 import { hudText } from '../core/hud.ts';
-import { advance, STEP_SECONDS } from '../core/loop.ts';
+import type { InputFrame } from '../core/input.ts';
+import { advance } from '../core/loop.ts';
+import { groundSpeed } from '../core/ride.ts';
 import { clipFor, type Phase } from '../core/run.ts';
 import { blendRide, chaseCamera, riderYaw } from '../core/view.ts';
 import { Course } from './Course.tsx';
@@ -14,6 +16,8 @@ import type { InputSource } from './useInputFrame.ts';
 
 const ignoreFinished = () => {};
 
+export type Stepper = (game: Game, frame: InputFrame, start: boolean) => Game;
+
 type Props = {
   input: InputSource;
   clips: ClipState;
@@ -21,9 +25,10 @@ type Props = {
   phase: Phase;
   onPhase: (phase: Phase) => void;
   hud: RefObject<HTMLParagraphElement | null>;
+  step: Stepper | null;
 };
 
-export function GameScene({ input, clips, onClips, phase, onPhase, hud }: Props) {
+export function GameScene({ input, clips, onClips, phase, onPhase, hud, step }: Props) {
   const rider = useRef<Group>(null);
   const loop = useRef({ carry: 0, previous: startGame(), current: startGame() });
 
@@ -31,9 +36,9 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud }: Props)
     const state = loop.current;
     const tick = advance(state.carry, delta);
     state.carry = tick.carry;
-    for (let i = 0; i < tick.steps; i++) {
+    for (let i = 0; step && i < tick.steps; i++) {
       state.previous = state.current;
-      state.current = stepGame(state.current, input.frame(), input.takeStart(), STEP_SECONDS);
+      state.current = step(state.current, input.frame(), input.takeStart());
     }
     const shown = blendRide(state.previous.ride, state.current.ride, tick.alpha);
     const { x, y, z } = shown.position;
@@ -47,7 +52,7 @@ export function GameScene({ input, clips, onClips, phase, onPhase, hud }: Props)
     const clip = clipFor(run, intent.edge);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
-    if (hud.current) hud.current.textContent = hudText(run.time, ride.speed);
+    if (hud.current) hud.current.textContent = hudText(run.time, groundSpeed(ride.velocity));
   });
 
   return (

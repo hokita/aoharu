@@ -1,6 +1,6 @@
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
-import { Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 
 import { startClips } from '../core/clips.ts';
 import { FOG_FAR } from '../core/course.ts';
@@ -12,6 +12,8 @@ import { LoadFailed } from './LoadFailed.tsx';
 import { Loading, Stats } from './Overlay.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useInputFrame } from './useInputFrame.ts';
+
+const PhysicsGame = lazy(() => import('./PhysicsGame.tsx'));
 
 const SKY = '#bcd6ea';
 const FOV_DEGREES = 55;
@@ -38,6 +40,7 @@ export function GamePage() {
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(startClips);
   const [phase, setPhase] = useState<Phase>('ready');
+  const scene = { input, clips, onClips: setClips, phase, onPhase: setPhase, hud };
   const settings = TIERS[tier];
 
   return (
@@ -54,14 +57,9 @@ export function GamePage() {
           <hemisphereLight args={['#f4f8ff', '#9fb6ca', 1.6]} />
           <directionalLight position={[6, 10, -4]} intensity={2.4} />
           <Suspense fallback={null}>
-            <GameScene
-              input={input}
-              clips={clips}
-              onClips={setClips}
-              phase={phase}
-              onPhase={setPhase}
-              hud={hud}
-            />
+            <Suspense fallback={<GameScene {...scene} step={null} />}>
+              <PhysicsGame {...scene} />
+            </Suspense>
           </Suspense>
           <PerformanceMonitor onDecline={() => setTier(lowerTier)} />
           <FrameStats onSample={setSample} />
