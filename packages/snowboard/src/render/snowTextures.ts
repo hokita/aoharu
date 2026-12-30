@@ -5,8 +5,8 @@ import { PISTE_HALF_WIDTH, SEGMENT_LENGTH } from '../core/course.ts';
 
 const WIDTH = 128;
 const HEIGHT = 4;
-const GROOVE = new Color('#d4d3ee');
-const CREST = new Color('#f8f9fd');
+const GROOVE = new Color('#a8a6da');
+const CREST = new Color('#eff2fa');
 const GROOVE_SHARPNESS = 0.5;
 
 function stripeTexture(pixel: (u: number) => [number, number, number]): CanvasTexture {
@@ -31,12 +31,17 @@ function stripeTexture(pixel: (u: number) => [number, number, number]): CanvasTe
 
 const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
 
+const mixed = new Color();
+const encoded = { r: 0, g: 0, b: 0 };
+
+export function corduroyAlbedo(u: number): [number, number, number] {
+  mixed.copy(GROOVE).lerp(CREST, grooveShade(u) ** GROOVE_SHARPNESS);
+  mixed.getRGB(encoded, SRGBColorSpace);
+  return [byte(encoded.r), byte(encoded.g), byte(encoded.b)];
+}
+
 export function corduroyMaps(): { map: CanvasTexture; normalMap: CanvasTexture } {
-  const mixed = new Color();
-  const map = stripeTexture((u) => {
-    mixed.copy(GROOVE).lerp(CREST, grooveShade(u) ** GROOVE_SHARPNESS);
-    return [byte(mixed.r), byte(mixed.g), byte(mixed.b)];
-  });
+  const map = stripeTexture(corduroyAlbedo);
   map.colorSpace = SRGBColorSpace;
   const normalMap = stripeTexture((u) => {
     const { across, up } = ridgeNormal(u);
