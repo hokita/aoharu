@@ -2,8 +2,8 @@ import type { Ride, Vec3 } from './ride.ts';
 
 export const CHASE_BACK = 3.4;
 export const CHASE_UP = 1.9;
-const LOOK_AHEAD = 6;
-const LOOK_HEIGHT = 0.9;
+export const LOOK_AHEAD = 6;
+export const LOOK_HEIGHT = 0.9;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 

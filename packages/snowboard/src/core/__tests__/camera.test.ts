@@ -88,6 +88,7 @@ describe('followRig', () => {
   it.each([
     [28.5, 5],
     [36, 81],
+    [18, 6],
   ])('clears overlapping crowns in the generated forest around (%d, %d)', (x, z) => {
     const at = ride(x, 0, z, 0, 0);
     const pines = pinesAround(z);
@@ -99,6 +100,18 @@ describe('followRig', () => {
         PINE_CLEARANCE * pine.scale - 1e-6,
     );
     expect(inside).toEqual([]);
+  });
+
+  it('keeps the rider in the middle of the view after dodging crowns', () => {
+    const at = ride(36, 0, 81, 0, 0);
+    const pines = pinesAround(81);
+    let rig = startRig(at);
+    for (let i = 0; i < 120; i++) rig = followRig(rig, { ...calm, ride: at, pines }, FRAME);
+    const look = Math.atan2(rig.target.x - rig.position.x, rig.target.z - rig.position.z);
+    const toRider = Math.atan2(at.position.x - rig.position.x, at.position.z - rig.position.z);
+    expect(Math.abs(Math.atan2(Math.sin(look - toRider), Math.cos(look - toRider)))).toBeLessThan(
+      0.2,
+    );
   });
 
   it('shakes briefly on landing and not at all with reduced motion', () => {

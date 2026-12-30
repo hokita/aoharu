@@ -1,6 +1,6 @@
 import { groundHeight } from './course.ts';
 import type { Ride, Vec3 } from './ride.ts';
-import { chaseCamera } from './view.ts';
+import { CHASE_BACK, chaseCamera, LOOK_AHEAD, LOOK_HEIGHT } from './view.ts';
 
 export const PINE_CLEARANCE = 2.3;
 const FOLLOW_RATE = 12;
@@ -112,18 +112,17 @@ const crownDepth = (x: number, z: number, pines: PineSpot[]) =>
   );
 
 const SEARCH_ANGLES = 24;
-const SEARCH_REACHES = [1, 0.75, 0.5, 0.3];
+const SEARCH_REACHES = [1, 1.3, 0.75, 1.7, 0.5, 2.2, 0.3, 3];
 
 function clearSpotNear(eye: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
   if (crownDepth(eye.x, eye.z, pines) <= 1e-6) return eye;
-  const back = Math.hypot(eye.x - rider.x, eye.z - rider.z) || 1;
   let best = eye;
   let bestScore = Number.POSITIVE_INFINITY;
   for (const reach of SEARCH_REACHES) {
     for (let i = 0; i < SEARCH_ANGLES; i++) {
       const angle = (2 * Math.PI * i) / SEARCH_ANGLES;
-      const x = rider.x + Math.sin(angle) * back * reach;
-      const z = rider.z + Math.cos(angle) * back * reach;
+      const x = rider.x + Math.sin(angle) * CHASE_BACK * reach;
+      const z = rider.z + Math.cos(angle) * CHASE_BACK * reach;
       const depth = crownDepth(x, z, pines);
       const score = depth * 1000 + Math.hypot(x - eye.x, z - eye.z);
       if (score < bestScore) {
@@ -137,6 +136,17 @@ function clearSpotNear(eye: Vec3, rider: Vec3, pines: PineSpot[]): Vec3 {
 
 function aboveGround(eye: Vec3): Vec3 {
   return { ...eye, y: Math.max(eye.y, groundHeight(eye.x, eye.z) + GROUND_CLEARANCE) };
+}
+
+function aimThrough(eye: Vec3, rider: Vec3): Vec3 {
+  const dx = rider.x - eye.x;
+  const dz = rider.z - eye.z;
+  const length = Math.hypot(dx, dz) || 1;
+  return {
+    x: rider.x + (dx / length) * LOOK_AHEAD,
+    y: rider.y + LOOK_HEIGHT,
+    z: rider.z + (dz / length) * LOOK_AHEAD,
+  };
 }
 
 export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
@@ -158,10 +168,11 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
     z: approach(rig.base.z, goal.position.z, follow),
   };
   const base = aboveGround(clearOfPines(sprung, ride.position, input.pines));
+  const aim = aimThrough(base, ride.position);
   const target = {
-    x: approach(rig.target.x, goal.target.x, follow),
-    y: approach(rig.target.y, goal.target.y, ease(AIM_HEIGHT_RATE, dt)),
-    z: approach(rig.target.z, goal.target.z, follow),
+    x: approach(rig.target.x, aim.x, follow),
+    y: approach(rig.target.y, aim.y, ease(AIM_HEIGHT_RATE, dt)),
+    z: approach(rig.target.z, aim.z, follow),
   };
 
   const landing = input.landed && !input.reduceMotion;
