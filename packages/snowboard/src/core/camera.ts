@@ -2,7 +2,7 @@ import { wrapAngle } from './angle.ts';
 import { groundHeight } from './course.ts';
 import { clearOfCrowns, isClear, type PineSpot } from './crowns.ts';
 import type { Ride, Vec3 } from './ride.ts';
-import { chaseCamera, LOOK_AHEAD, LOOK_HEIGHT } from './view.ts';
+import { chaseCamera, lookTarget, panTowardLean } from './view.ts';
 
 const FOLLOW_RATE = 12;
 const HEIGHT_RATE = 4;
@@ -48,15 +48,6 @@ function travelHeading(ride: Ride, fallback: number): number {
   return Math.hypot(x, z) > TRAVEL_MIN_SPEED ? Math.atan2(x, z) : fallback;
 }
 
-function aimThrough(eye: Vec3, rider: Vec3, scale: number): Vec3 {
-  const length = across(rider, eye) || 1;
-  return {
-    x: rider.x + ((rider.x - eye.x) / length) * LOOK_AHEAD * scale,
-    y: rider.y + LOOK_HEIGHT * scale,
-    z: rider.z + ((rider.z - eye.z) / length) * LOOK_AHEAD * scale,
-  };
-}
-
 function boomScale(eye: Vec3, free: Vec3, rider: Vec3): number {
   return Math.min(1, Math.max(SHORTEST_SCALE, across(eye, rider) / (across(free, rider) || 1)));
 }
@@ -75,7 +66,7 @@ function rigAt(ride: Ride, heading: number, pines: PineSpot[]): Rig {
     free,
     view: eye,
     position: eye,
-    target: aimThrough(eye, ride.position, boomScale(eye, free, ride.position)),
+    target: lookTarget(eye, ride.position, heading, boomScale(eye, free, ride.position)),
     heading,
     shake: 0,
     shakeSeconds: 0,
@@ -88,8 +79,8 @@ export function startRig(ride: Ride, pines: PineSpot[]): Rig {
 
 export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
   const { ride, pines } = input;
-  const turn = wrapAngle(travelHeading(ride, rig.heading) - rig.heading);
-  const heading = rig.heading + turn * ease(TURN_RATE, dt);
+  const travel = travelHeading(ride, rig.heading);
+  const heading = rig.heading + wrapAngle(travel - rig.heading) * ease(TURN_RATE, dt);
   const moved = { x: ride.position.x - rig.rider.x, y: 0, z: ride.position.z - rig.rider.z };
   if (Math.hypot(moved.x, ride.position.y - rig.rider.y, moved.z) > SNAP_DISTANCE) {
     return rigAt(ride, heading, pines);
@@ -107,7 +98,9 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
   const eye = dodged(free, ride.position, pines);
   const eased = approachVec(carried(rig.view), eye, ease(DODGE_RATE, dt));
   const view = isClear(eased, ride.position, pines) ? eased : eye;
-  const target = aimThrough(view, ride.position, boomScale(view, free, ride.position));
+  const scale = boomScale(view, free, ride.position);
+  const pan = panTowardLean(wrapAngle(travel - heading));
+  const target = lookTarget(view, ride.position, heading, scale, pan);
 
   const landing = input.landed && !input.reduceMotion;
   const shake = landing ? 1 : rig.shake * Math.exp(-SHAKE_DECAY * dt);

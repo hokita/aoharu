@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { startGame } from '../game.ts';
-import { startRide } from '../ride.ts';
+import { startRide, type Vec3 } from '../ride.ts';
 import {
   blendRide,
-  CHASE_BACK,
   CHASE_UP,
   chaseCamera,
   riderLocal,
@@ -48,10 +47,39 @@ describe('riderYaw', () => {
 });
 
 describe('chaseCamera', () => {
-  it('sits behind and above the rider and looks ahead of her', () => {
-    const view = chaseCamera({ x: 0, y: 0, z: 10 }, 0);
-    expect(view.position).toEqual({ x: 0, y: CHASE_UP, z: 10 - CHASE_BACK });
-    expect(view.target.z).toBeGreaterThan(10);
+  const rider = { x: 0, y: 0, z: 10 };
+  const bearing = (from: Vec3, to: Vec3) => Math.atan2(to.x - from.x, to.z - from.z);
+  const degrees = (radians: number) => (radians * 180) / Math.PI;
+
+  it('sits behind and above the rider, swung off the travel line toward her back', () => {
+    const view = chaseCamera(rider, 0);
+    expect(view.position.y).toBeCloseTo(CHASE_UP);
+    expect(view.position.z).toBeLessThan(rider.z);
+    expect(view.position.x).toBeGreaterThan(0);
+    const swing = degrees(Math.abs(bearing(view.position, rider)));
+    expect(swing).toBeGreaterThanOrEqual(20);
+    expect(swing).toBeLessThanOrEqual(35);
+  });
+
+  it('keeps the same swing whichever way she travels', () => {
+    const straight = chaseCamera(rider, 0);
+    const turned = chaseCamera(rider, 0.6);
+    expect(bearing(turned.position, rider) - 0.6).toBeCloseTo(bearing(straight.position, rider));
+  });
+
+  it.each([
+    ['portrait phone', 390 / 844],
+    ['short portrait', 500 / 773],
+    ['landscape', 1440 / 900],
+  ])('keeps her and the course 20 m ahead on a %s screen', (_, aspect) => {
+    const view = chaseCamera(rider, 0);
+    const look = bearing(view.position, view.target);
+    const halfAcross = Math.atan(Math.tan((verticalFov(aspect) * Math.PI) / 360) * aspect);
+    const ahead = { x: 0, y: 0, z: rider.z + 20 };
+    for (const point of [rider, ahead]) {
+      expect(Math.abs(bearing(view.position, point) - look)).toBeLessThan(halfAcross * 0.75);
+    }
+    expect(Math.abs(bearing(view.position, rider) - look)).toBeGreaterThan(0.02);
   });
 });
 
@@ -60,11 +88,11 @@ describe('verticalFov', () => {
     expect(verticalFov(1440 / 900)).toBe(55);
   });
 
-  it('opens up on a portrait phone so the view is at least 46 degrees across', () => {
+  it('opens up on a portrait phone, but less than a 46 degree width would need', () => {
     const vertical = verticalFov(390 / 844);
     const across = 2 * Math.atan(Math.tan((vertical * Math.PI) / 360) * (390 / 844));
-    expect((across * 180) / Math.PI).toBeCloseTo(46);
-    expect(vertical).toBeLessThan(90);
+    expect((across * 180) / Math.PI).toBeGreaterThanOrEqual(36);
+    expect(vertical).toBeLessThanOrEqual(77);
   });
 });
 

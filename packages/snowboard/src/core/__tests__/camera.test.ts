@@ -4,7 +4,7 @@ import { followRig, type RigInput, startRig } from '../camera.ts';
 import { groundHeight, KICKER, pinesAround, segmentItems } from '../course.ts';
 import { crownFade, MIN_BOOM, PINE_CLEARANCE } from '../crowns.ts';
 import type { Ride, Vec3 } from '../ride.ts';
-import { CHASE_BACK, chaseCamera } from '../view.ts';
+import { chaseCamera } from '../view.ts';
 
 const FRAME = 1 / 60;
 
@@ -56,7 +56,9 @@ describe('followRig', () => {
       rig = followRig(rig, { ...calm, ride: ride(0, 0, frame * FRAME * 16.7, 0, 16.7) }, FRAME);
     }
     const riderZ = 240 * FRAME * 16.7;
-    expect(riderZ - rig.position.z).toBeCloseTo(CHASE_BACK, 1);
+    const goal = chaseCamera({ x: 0, y: 0, z: riderZ }, 0).position;
+    expect(rig.position.z).toBeCloseTo(goal.z, 1);
+    expect(rig.position.x).toBeCloseTo(goal.x, 1);
   });
 
   it('lags a jump in height more than it lags a sidestep', () => {
@@ -190,6 +192,40 @@ describe('followRig', () => {
         expect(away).toBeGreaterThanOrEqual(PINE_CLEARANCE * pine.scale - 1e-6);
       }
     }
+  });
+
+  function offsetThroughCarve(turnRate: number) {
+    const speed = 12;
+    let heading = 0;
+    let at = ride(0, 0, 0, 0, speed);
+    let rig = settle({ ...calm, ride: at }, 2);
+    const offset = () => {
+      const look = Math.atan2(rig.target.x - rig.position.x, rig.target.z - rig.position.z);
+      return Math.atan2(at.position.x - rig.position.x, at.position.z - rig.position.z) - look;
+    };
+    const rest = offset();
+    for (let frame = 1; frame <= 60; frame++) {
+      heading += turnRate * FRAME;
+      const velocity = { x: Math.sin(heading) * speed, y: 0, z: Math.cos(heading) * speed };
+      const position = {
+        x: at.position.x + velocity.x * FRAME,
+        y: 0,
+        z: at.position.z + velocity.z * FRAME,
+      };
+      at = { ...at, position, velocity, heading };
+      rig = followRig(rig, { ...calm, ride: at }, FRAME);
+    }
+    return { rest, carving: offset() };
+  }
+
+  it('pans toward her while she carves toward her side of the screen, leaving room for the lean', () => {
+    const { rest, carving } = offsetThroughCarve(-0.8);
+    expect(Math.abs(carving)).toBeLessThan(Math.abs(rest) - (4 * Math.PI) / 180);
+  });
+
+  it('holds the framing when she carves toward the middle of the screen', () => {
+    const { rest, carving } = offsetThroughCarve(0.8);
+    expect(Math.abs(carving)).toBeLessThan(Math.abs(rest) + (1 * Math.PI) / 180);
   });
 
   it('keeps the rider in view on every frame of a run past the trees', () => {
