@@ -1,16 +1,11 @@
 import { useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { type AnimationAction, LoopOnce, LoopRepeat, type Object3D, Vector3 } from 'three';
+import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
 import { boardPose } from '../core/boardPose.ts';
-import {
-  CLIPS,
-  type ClipName,
-  type ClipState,
-  CROSS_FADE_SECONDS,
-  playback,
-} from '../core/clips.ts';
+import { CLIPS, type ClipName, type ClipState } from '../core/clips.ts';
+import { switchClip } from './clipActions.ts';
 
 const MODELS = `${import.meta.env.BASE_URL}models/meshy`;
 const RIDER_URL = `${MODELS}/rider.glb`;
@@ -23,14 +18,6 @@ function findBone(root: Object3D, suffix: string): Object3D {
   });
   if (!found) throw new Error(`rider.glb has no ${suffix} bone`);
   return found;
-}
-
-function start(action: AnimationAction, clip: ClipName): AnimationAction {
-  const mode = playback(clip);
-  action.reset();
-  action.setLoop(mode === 'loop' ? LoopRepeat : LoopOnce, Number.POSITIVE_INFINITY);
-  action.clampWhenFinished = mode !== 'loop';
-  return action.fadeIn(CROSS_FADE_SECONDS).play();
 }
 
 type Props = { state: ClipState; onFinished: (clip: ClipName) => void };
@@ -54,9 +41,7 @@ export function MeshyRider({ state, onFinished }: Props) {
   useEffect(() => {
     const next = actions[state.clip];
     if (!next) return;
-    const previous = playing.current;
-    start(next, state.clip);
-    if (previous && previous !== next) previous.fadeOut(CROSS_FADE_SECONDS);
+    switchClip(playing.current, next, state.clip);
     playing.current = next;
   }, [actions, state]);
 
