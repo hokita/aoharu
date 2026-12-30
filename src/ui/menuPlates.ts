@@ -1,5 +1,6 @@
 import { HEIGHT, WIDTH } from '../gameConfig';
 import type { Rect } from './sheet/shapes';
+import type { Target } from './target';
 
 export const GAME_PLATE_HEIGHT = 80;
 export const LINK_PLATE_HEIGHT = 64;
@@ -10,7 +11,7 @@ export const PLATE_BOTTOM = 28;
 export interface MenuLink {
   label: string;
   icon: string;
-  target: { scene: string } | { href: string };
+  target: Target;
 }
 
 export const MENU_LINKS: MenuLink[] = [

@@ -1,10 +1,12 @@
+import type { Target } from './ui/target';
+
 export interface GameEntry {
   title: string;
   tagline: string;
-  sceneKey: string;
+  target: Target;
   gameKey: string;
   accent: number;
-  icon: 'bird' | 'die' | 'disc';
+  icon: 'bird' | 'die' | 'snowboard';
   unreleased?: boolean;
 }
 
@@ -12,7 +14,7 @@ export const GAMES: GameEntry[] = [
   {
     title: '青鳥',
     tagline: '空をとべ、どこまでも',
-    sceneKey: 'Bird',
+    target: { scene: 'Bird' },
     gameKey: 'bird',
     accent: 0x4da6ff,
     icon: 'bird',
@@ -20,14 +22,27 @@ export const GAMES: GameEntry[] = [
   {
     title: '人生ゲーム',
     tagline: 'サイコロをふって、ゴールへ',
-    sceneKey: 'LifeLobby',
+    target: { scene: 'LifeLobby' },
     gameKey: 'life',
     accent: 0xffb347,
     icon: 'die',
+    unreleased: true,
+  },
+  {
+    title: 'スノーボード',
+    tagline: 'ゲレンデを、すべりおりろ',
+    target: { href: '/snowboard/' },
+    gameKey: 'snowboard',
+    accent: 0x7fdbd4,
+    icon: 'snowboard',
     unreleased: true,
   },
 ];
 
 export function visibleGames(games: GameEntry[], debug: boolean): GameEntry[] {
   return debug ? games : games.filter((game) => game.unreleased !== true);
+}
+
+export function gameGlyphs(games: GameEntry[]): string {
+  return games.map((game) => game.title + game.tagline).join('');
 }

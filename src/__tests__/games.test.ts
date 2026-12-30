@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { GAMES, type GameEntry, visibleGames } from '../games';
+import { GAMES, type GameEntry, gameGlyphs, visibleGames } from '../games';
 
 function entry(title: string, unreleased = false): GameEntry {
   return {
     title,
     tagline: '',
-    sceneKey: title,
+    target: { scene: title },
     gameKey: title.toLowerCase(),
     accent: 0,
     icon: 'bird',
@@ -36,7 +36,14 @@ describe('visibleGames', () => {
 
   it('treats an entry with no flag as released', () => {
     const games: GameEntry[] = [
-      { title: 'plain', tagline: '', sceneKey: 'P', gameKey: 'p', accent: 0, icon: 'bird' },
+      {
+        title: 'plain',
+        tagline: '',
+        target: { scene: 'P' },
+        gameKey: 'p',
+        accent: 0,
+        icon: 'bird',
+      },
     ];
 
     expect(visibleGames(games, false)).toHaveLength(1);
@@ -48,8 +55,31 @@ describe('GAMES', () => {
     expect(GAMES.find((game) => game.gameKey === 'life')?.icon).toBe('die');
   });
 
-  it('lists 青鳥 and 人生ゲーム only, with no snowboard game even in debug', () => {
-    expect(GAMES.map((game) => game.gameKey)).toEqual(['bird', 'life']);
-    expect(visibleGames(GAMES, true).map((game) => game.sceneKey)).not.toContain('Snow');
+  it('lists 青鳥, 人生ゲーム and スノーボード, never the removed 白銀 scene even in debug', () => {
+    expect(GAMES.map((game) => game.gameKey)).toEqual(['bird', 'life', 'snowboard']);
+    expect(visibleGames(GAMES, true).map((game) => game.target)).not.toContainEqual({
+      scene: 'Snow',
+    });
+  });
+
+  it('opens the snowboard game page, not its model viewer', () => {
+    expect(GAMES.find((game) => game.gameKey === 'snowboard')).toMatchObject({
+      title: 'スノーボード',
+      target: { href: '/snowboard/' },
+      icon: 'snowboard',
+    });
+  });
+
+  it('shows スノーボード only once the debug flag is on', () => {
+    expect(visibleGames(GAMES, false).map((game) => game.gameKey)).not.toContain('snowboard');
+    expect(visibleGames(GAMES, true).map((game) => game.gameKey)).toContain('snowboard');
+  });
+});
+
+describe('gameGlyphs', () => {
+  it('covers every title and tagline, so the font is ready before the menu draws', () => {
+    const glyphs = gameGlyphs([entry('スノーボード'), { ...entry('青鳥'), tagline: 'ゲレンデ' }]);
+
+    for (const char of 'スノーボード青鳥ゲレンデ') expect(glyphs).toContain(char);
   });
 });

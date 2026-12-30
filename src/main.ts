@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { isDebug } from './core/debug';
 import { createLoopWatchdog } from './core/loopWatchdog';
 import { CANVAS_OPTIONS, HEIGHT, WIDTH } from './gameConfig';
+import { GAMES, gameGlyphs } from './games';
 import { BirdScene } from './scenes/BirdScene';
 import { FriendsScene } from './scenes/FriendsScene';
 import { LifeLobbyScene } from './scenes/LifeLobbyScene';
@@ -69,7 +70,7 @@ Promise.race([
           'ランキング入り！なまえを入力とうろくキャンセルランキングを取得できませんでしたとうろくに失敗しました' +
           `${REWARD_DISMISS_LABEL}${REWARD_PROMPT_LABEL}${REWARD_MESSAGE}` +
           (isDebug(window.location.search)
-            ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS
+            ? LIFE_GLYPHS + JOB_GLYPHS + EXAM_GLYPHS + ROMANCE_GLYPHS + gameGlyphs(GAMES)
             : ''),
       )
       .catch(() => undefined),

@@ -14,6 +14,7 @@ import { fadeIn } from '../ui/sheet/entrance';
 import { buildSheet, type Sheet } from '../ui/sheet/sheet';
 import { SURFACES } from '../ui/sheet/surface';
 import { repaintWhenLoaded, sheetText } from '../ui/sheet/text';
+import { openTarget } from '../ui/target';
 import { drawTitleArt, loadTitleArt, TITLE_ART_KEY } from '../ui/titleArt';
 import { TYPE } from '../ui/typeScale';
 
@@ -73,7 +74,7 @@ export class RankingScene extends Phaser.Scene {
         y: PLAY_Y,
         label: header.play,
         kind: 'primary',
-        onTap: () => this.scene.start(game.sceneKey),
+        onTap: () => openTarget(this, game.target),
       }).label,
     ]);
     void this.fetchBoard();
