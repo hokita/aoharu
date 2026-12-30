@@ -11,6 +11,17 @@ import {
 } from './ride.ts';
 import { isMoving, type Run, startRun, stepRun } from './run.ts';
 import { type Score, scoreStep, startScore } from './score.ts';
+import {
+  fadeTrick,
+  judgeLanding,
+  landedTrick,
+  type Spin,
+  settleOnSnow,
+  spinInAir,
+  startSpin,
+  type Trick,
+  takeOff,
+} from './spin.ts';
 
 export type Game = {
   input: InputState;
@@ -22,6 +33,8 @@ export type Game = {
   score: Score;
   respawns: number;
   landingImpact: number;
+  spin: Spin;
+  trick: Trick | null;
 };
 
 export type Command = { velocity: Vec3; place: Vec3 | null; hold: boolean };
@@ -44,6 +57,8 @@ export function startGame(): Game {
     score: startScore(),
     respawns: 0,
     landingImpact: 0,
+    spin: startSpin(),
+    trick: null,
   };
 }
 
@@ -62,7 +77,19 @@ export function controlStep(
   const starting = start && game.run.phase === 'ready';
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
   const ride = starting ? { ...game.ride, velocity: startRide().velocity } : game.ride;
-  const base = { ...game, input: read.state, intent: read.intent, run, ride, jumped: false };
+  const spin =
+    ride.air && isMoving(run)
+      ? spinInAir(game.spin, read.intent.edge, dt)
+      : settleOnSnow(game.spin, dt);
+  const base = {
+    ...game,
+    input: read.state,
+    intent: read.intent,
+    run,
+    ride,
+    jumped: false,
+    spin,
+  };
   if (game.respawn) {
     const velocity = { x: 0, y: 0, z: PUSH_OFF_SPEED };
     return {
@@ -70,6 +97,7 @@ export function controlStep(
         ...base,
         respawn: null,
         respawns: game.respawns + 1,
+        spin: startSpin(),
         ride: { position: game.respawn, velocity, heading: 0, air: false },
       },
       command: { velocity, place: game.respawn, hold: false },
@@ -104,7 +132,10 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     jumped: game.jumped,
   };
   const astray = Math.abs(observed.position.x) > COURSE_HALF_WIDTH;
-  const contact = { grounded: observed.grounded, hit: observed.hit || astray };
+  const touchdown = isMoving(game.run) && game.ride.air && observed.grounded;
+  const landing = touchdown ? judgeLanding(game.spin) : null;
+  const sideways = landing !== null && !landing.clean;
+  const contact = { grounded: observed.grounded, hit: observed.hit || astray || sideways };
   const event = isMoving(game.run) ? contactEvent(before, contact) : null;
   const run = stepRun(game.run, event, dt);
   const getsUp = game.run.phase === 'fallen' && run.phase === 'riding';
@@ -115,10 +146,14 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     skid: game.intent.skid,
     speed: groundSpeed(observed.velocity),
   };
+  const trick = event === 'clean-landing' && landing ? landedTrick(landing) : null;
+  const score = scoreStep(game.score, moment, dt);
   return {
     ...game,
     run,
-    score: scoreStep(game.score, moment, dt),
+    score: trick ? { ...score, chain: score.chain + trick.points } : score,
+    trick: trick ?? fadeTrick(game.trick, dt),
+    spin: event === 'takeoff' ? takeOff(game.spin, game.intent.edge) : game.spin,
     ride: {
       ...game.ride,
       position: observed.position,

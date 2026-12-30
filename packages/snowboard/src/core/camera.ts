@@ -1,3 +1,4 @@
+import { wrapAngle } from './angle.ts';
 import { groundHeight } from './course.ts';
 import { clearOfCrowns, isClear, type PineSpot } from './crowns.ts';
 import type { Ride, Vec3 } from './ride.ts';
@@ -41,10 +42,6 @@ const approachVec = (from: Vec3, to: Vec3, t: number) => ({
   z: approach(from.z, to.z, t),
 });
 const across = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
-
-function wrapAngle(angle: number): number {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
-}
 
 function travelHeading(ride: Ride, fallback: number): number {
   const { x, z } = ride.velocity;

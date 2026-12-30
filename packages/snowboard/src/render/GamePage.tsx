@@ -47,8 +47,8 @@ function ReadyHint() {
       <p>{touch ? 'スティックかJUMPでスタート' : 'スペースでスタート'}</p>
       <p>
         {touch
-          ? '左右にドラッグで曲がる・JUMPを押して離すとジャンプ'
-          : '← → で曲がる・スペースを押して離すとジャンプ'}
+          ? '左右にドラッグで曲がる・JUMPを押して離すとジャンプ・空中で左右にたおすとスピン'
+          : '← → で曲がる・スペースを押して離すとジャンプ・空中で ← → を押すとスピン'}
       </p>
     </div>
   );
@@ -81,6 +81,7 @@ function startingTier(): Tier {
 export function GamePage() {
   const hud = useRef<HTMLSpanElement>(null);
   const score = useRef<HTMLParagraphElement>(null);
+  const trick = useRef<HTMLParagraphElement>(null);
   const [paused, setPaused] = useState(false);
   const [restarts, setRestarts] = useState(0);
   const charge = useRef<HTMLButtonElement>(null);
@@ -105,6 +106,7 @@ export function GamePage() {
     onPhase: setPhase,
     hud,
     score,
+    trick,
     restarts,
     charge,
     blobShadow: !settings.shadows,
@@ -169,7 +171,7 @@ export function GamePage() {
           )}
           {stats && <FrameStats onSample={setSample} clock={clock} />}
         </Canvas>
-        <Hud speed={hud} score={score} onPause={replay === null ? pause : null} />
+        <Hud speed={hud} score={score} trick={trick} onPause={replay === null ? pause : null} />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
         {phase === 'ready' && !paused && <ReadyHint />}

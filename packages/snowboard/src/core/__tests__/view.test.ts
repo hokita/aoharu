@@ -9,6 +9,7 @@ import {
   chaseCamera,
   riderYaw,
   shownRide,
+  shownSpin,
   verticalFov,
 } from '../view.ts';
 
@@ -63,5 +64,28 @@ describe('verticalFov', () => {
     const across = 2 * Math.atan(Math.tan((vertical * Math.PI) / 360) * (390 / 844));
     expect((across * 180) / Math.PI).toBeCloseTo(46);
     expect(vertical).toBeLessThan(90);
+  });
+});
+
+describe('shownSpin', () => {
+  const at = (angle: number, respawns = 0) => ({
+    ...startGame(),
+    respawns,
+    spin: { ...startGame().spin, angle },
+  });
+
+  it('blends the spin between two steps', () => {
+    expect(shownSpin(at(0), at(-0.2), 0.5)).toBeCloseTo(-0.1);
+  });
+
+  it('blends the short way when the angle drops whole turns on landing', () => {
+    const landedAt = (-350 * Math.PI) / 180;
+    const settled = landedAt + 2 * Math.PI + 0.01;
+    const shown = shownSpin(at(landedAt), at(settled), 0.5);
+    expect(Math.cos(shown - landedAt)).toBeCloseTo(1, 3);
+  });
+
+  it('shows the new spin straight away after a respawn', () => {
+    expect(shownSpin(at(2), at(0, 1), 0.3)).toBe(0);
   });
 });

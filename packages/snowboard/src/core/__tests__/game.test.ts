@@ -174,3 +174,67 @@ describe('restartGame', () => {
     expect(ridden.ride.position).not.toEqual(placed);
   });
 });
+
+const DEGREES = Math.PI / 180;
+
+function airborne(spinDegrees: number): Game {
+  const game = play(started(), idle, 1);
+  const lift = { ...game.ride.position, y: 0.6 };
+  return {
+    ...game,
+    run: { ...game.run, phase: 'air' },
+    ride: { ...game.ride, position: lift, velocity: { ...game.ride.velocity, y: 0 }, air: true },
+    spin: { ...game.spin, angle: spinDegrees * DEGREES, takeoff: 0, armed: true },
+  };
+}
+
+function untilDown(game: Game): Game {
+  let current = game;
+  for (let i = 0; i < 120 && current.run.phase === 'air'; i++) current = step(current, idle).game;
+  return current;
+}
+
+describe('spins', () => {
+  it('spins the rider in the air without turning where she travels', () => {
+    const jumping = play(step(play(started(), held('Space'), 0.6), idle).game, idle, 0.05);
+    expect(jumping.run.phase).toBe('air');
+    const spun = play(jumping, held('ArrowRight'), 0.3);
+    expect(spun.run.phase).toBe('air');
+    expect(spun.spin.angle).toBeLessThan(-20 * DEGREES);
+    expect(spun.ride.heading).toBe(jumping.ride.heading);
+    expect(spun.ride.velocity.x).toBe(jumping.ride.velocity.x);
+  });
+
+  it('falls when she lands sideways', () => {
+    expect(untilDown(airborne(90)).run.phase).toBe('fallen');
+  });
+
+  it('lands a 360 clean, scores it and names it on the HUD', () => {
+    const plain = untilDown(airborne(0));
+    const spun = untilDown(airborne(-350));
+    expect(spun.run.phase).toBe('landed');
+    expect(spun.trick).toMatchObject({ halfTurns: 2, points: 800, switchStance: false });
+    expect(scoreTotal(spun.score) - scoreTotal(plain.score)).toBe(800);
+    expect(plain.trick).toBeNull();
+  });
+
+  it('lands a 180 switch and rides on facing backwards', () => {
+    const landed = untilDown(airborne(170));
+    expect(landed.trick).toMatchObject({ halfTurns: 1, switchStance: true });
+    const riding = play(landed, idle, 1);
+    expect(Math.cos(riding.spin.angle)).toBeCloseTo(-1, 3);
+    expect(riding.run.phase).toBe('riding');
+  });
+
+  it('shows the trick for a moment, then clears it', () => {
+    const landed = untilDown(airborne(-350));
+    expect(play(landed, idle, 1).trick).not.toBeNull();
+    expect(play(landed, idle, 2).trick).toBeNull();
+  });
+
+  it('puts the rider back facing forward after a fall', () => {
+    const fallen = untilDown(airborne(90));
+    const back = play(fallen, idle, FALLEN_SECONDS + 0.2);
+    expect(back.spin.angle).toBe(0);
+  });
+});

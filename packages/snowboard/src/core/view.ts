@@ -1,3 +1,4 @@
+import { wrapAngle } from './angle.ts';
 import type { Game } from './game.ts';
 import type { Ride, Vec3 } from './ride.ts';
 
@@ -23,6 +24,13 @@ export function blendRide(previous: Ride, current: Ride, alpha: number): Ride {
 export function shownRide(previous: Game, current: Game, alpha: number): Ride {
   if (previous.respawns !== current.respawns) return current.ride;
   return blendRide(previous.ride, current.ride, alpha);
+}
+
+export function shownSpin(previous: Game, current: Game, alpha: number): number {
+  const to = current.spin.angle;
+  if (previous.respawns !== current.respawns) return to;
+  const from = previous.spin.angle;
+  return from + wrapAngle(to - from) * alpha;
 }
 
 export function riderYaw(heading: number): number {

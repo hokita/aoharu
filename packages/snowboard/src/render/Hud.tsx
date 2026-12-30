@@ -5,10 +5,11 @@ import { Icon } from './icons.tsx';
 type Props = {
   speed: RefObject<HTMLSpanElement | null>;
   score: RefObject<HTMLParagraphElement | null>;
+  trick: RefObject<HTMLParagraphElement | null>;
   onPause: (() => void) | null;
 };
 
-export function Hud({ speed, score, onPause }: Props) {
+export function Hud({ speed, score, trick, onPause }: Props) {
   return (
     <div className="hud">
       <p className="speed">
@@ -24,6 +25,7 @@ export function Hud({ speed, score, onPause }: Props) {
           </button>
         )}
       </div>
+      <p className="trick" ref={trick} role="status" />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/c
 import { groundHeight } from '../core/course.ts';
 import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
-import { scoreText, speedText } from '../core/hud.ts';
+import { scoreText, speedText, trickText } from '../core/hud.ts';
 import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
@@ -15,7 +15,7 @@ import { clipFor, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { TrackInput } from '../core/track.ts';
-import { riderYaw, shownRide } from '../core/view.ts';
+import { riderYaw, shownRide, shownSpin } from '../core/view.ts';
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
@@ -38,6 +38,7 @@ type Props = {
   onPhase: (phase: Phase) => void;
   hud: RefObject<HTMLSpanElement | null>;
   score: RefObject<HTMLParagraphElement | null>;
+  trick: RefObject<HTMLParagraphElement | null>;
   restarts: number;
   charge: RefObject<HTMLElement | null>;
   step: Stepper | null;
@@ -54,6 +55,7 @@ export function GameScene({
   onPhase,
   hud,
   score,
+  trick,
   restarts,
   charge,
   step,
@@ -102,14 +104,11 @@ export function GameScene({
     const headingRate = (state.current.ride.heading - state.previous.ride.heading) / STEP_SECONDS;
     const target = turnLean(groundSpeed(shown.velocity), headingRate, !shown.air);
     lean.current = easeLean(lean.current, target, delta);
-    rider.current?.rotation.set(0, riderYaw(shown.heading), 0);
+    const facing = riderYaw(shown.heading + shownSpin(state.previous, state.current, next.alpha));
+    rider.current?.rotation.set(0, facing, 0);
     const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
     blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
-    blob.current?.rotation.set(
-      -Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE),
-      0,
-      riderYaw(shown.heading),
-    );
+    blob.current?.rotation.set(-Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE), 0, facing);
     follow(camera, shown, state.current.run.phase, delta);
 
     const { run, intent, ride } = state.current;
@@ -128,6 +127,7 @@ export function GameScene({
     if (run.phase !== phase) onPhase(run.phase);
     showText(hud.current, speedText(groundSpeed(ride.velocity)));
     showText(score.current, scoreText(scoreTotal(state.current.score)));
+    showText(trick.current, trickText(state.current.trick));
     charge.current?.style.setProperty('--charge', chargeOf(state.current.input).toFixed(3));
   });
 
