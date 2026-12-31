@@ -12,6 +12,7 @@ const SINGLE = [
   'v2-rig-check',
   'v2-rig',
   'v2-remesh',
+  'v2-retexture',
 ] as const;
 const PER_CLIP = ['motion', 'animate', 'v2-animate'] as const;
 

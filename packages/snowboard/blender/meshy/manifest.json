@@ -970,6 +970,50 @@
           "bytes": 14748728
         }
       ]
+    },
+    {
+      "step": "v2-retexture",
+      "endpoint": "/retexture",
+      "taskId": "01a2c9c7-d024-7647-87ba-0b7e458afd6a",
+      "request": {
+        "input_task_id": "01a2c52a-f996-75a7-8314-59067c085c1d",
+        "multiview_image_urls": [
+          {
+            "file": "crops/v2_front.png",
+            "sha256": "d930d6b4b88c6fb6aacaf7eed7c263368aa0c25fbb023dfb107988b838da1774"
+          },
+          {
+            "file": "crops/v2_side.png",
+            "sha256": "af992ed10c4b0ae2e27ff011a54ea5c30d694391f7d487b8905d89035139c795"
+          },
+          {
+            "file": "crops/v2_back.png",
+            "sha256": "d4b218bf04f3b533af25939a78bc44d65c838cbe0ca2cf674f97bd3fe1dd31a2"
+          }
+        ],
+        "texture_model": "meshy-7",
+        "uv_mode": "preserve",
+        "enable_pbr": true,
+        "texture_resolution": "4k",
+        "target_formats": [
+          "glb"
+        ]
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 809,
+      "balanceAfter": 799,
+      "finishedAt": "2026-12-31T01:48:46.878Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/character.retexture.glb",
+          "sha256": "11c086a801effd812b011f1edc68be4edb416d23b0fc1fd07ee337ce3334db0f",
+          "bytes": 76346332
+        }
+      ]
     }
   ]
 }

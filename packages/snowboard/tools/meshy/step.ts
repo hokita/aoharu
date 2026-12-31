@@ -102,16 +102,13 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
   );
   const task = await meshy.waitFor(id);
 
-  const recorded =
-    crops.length > 0
-      ? {
-          ...body,
-          image_urls: crops.map(({ name, bytes }) => ({
-            file: `crops/${name}.png`,
-            sha256: sha256(bytes),
-          })),
-        }
-      : body;
+  const cropFiles = crops.map(({ name, bytes }) => ({
+    file: `crops/${name}.png`,
+    sha256: sha256(bytes),
+  }));
+  const recorded = Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [key, value === images ? cropFiles : value]),
+  );
   const call: CallRecord = {
     step: stepName(step),
     endpoint: request.endpoint,

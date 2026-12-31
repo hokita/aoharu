@@ -12,6 +12,7 @@ from .grind import grind_clip
 from .press import PRESSES, press_clip
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
+from .surface import roughness_image
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
 from .seams import smooth_seams
@@ -61,7 +62,7 @@ def build_rider(raw):
     swap_body(rig, body, raw / 'character.mesh.glb')
     reskin(rig, body)
     smooth_seams(body)
-    shrink_textures(sharp=base_colour_image(body))
+    shrink_textures(sharp=base_colour_image(body), soft=roughness_image(body))
     return rig, apply_palette(body, load_palette())
 
 
