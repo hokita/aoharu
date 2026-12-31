@@ -5,6 +5,10 @@ import { soundKey } from './trickSounds.ts';
 const SFX_LEVEL = 0.5;
 const SCRAPE_RAMP = 0.05;
 
+export function isAudible(state: AudioContextState): boolean {
+  return state === 'running';
+}
+
 export type Sfx = { play: (cue: Cue) => void; scrape: (rate: number | null) => void };
 
 export function createSfx(context: AudioContext, destination: AudioNode, stems: StemStore): Sfx {
@@ -14,6 +18,7 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
   let loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   const play = (cue: Cue) => {
+    if (!isAudible(context.state)) return;
     const buffer = stems.buffer(context, soundKey(cue));
     if (!buffer) return;
     const source = context.createBufferSource();
@@ -46,7 +51,7 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
 
   const scrape = (rate: number | null) => {
     const now = context.currentTime;
-    if (rate === null) stopScrape(now);
+    if (rate === null || !isAudible(context.state)) stopScrape(now);
     else if (loop) loop.source.playbackRate.setTargetAtTime(rate, now, SCRAPE_RAMP);
     else startScrape(now, rate);
   };
