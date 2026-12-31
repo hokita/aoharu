@@ -67,6 +67,15 @@ class MatchSeams(unittest.TestCase):
         self.assertEqual(weights_of(inner, top), {'Spine': 1.0})
         self.assertEqual(weights_of(inner, bottom), {'Hips': 1.0})
 
+    def test_vertices_left_out_keep_their_own_weights_at_the_seam(self):
+        outer = strip('jacket', 1.0, 1.1, {'Spine': 1.0})
+        inner = strip('head', 0.9, 1.0, {'Head': 1.0})
+        left = {v.index for v in inner.data.vertices if v.co.x > 0}
+        match_seams(inner, [outer], REACH, set(range(len(inner.data.vertices))) - left)
+        tops = [v.index for v in inner.data.vertices if v.co.z > 0.999]
+        self.assertTrue(all(weights_of(inner, i) == {'Head': 1.0} for i in tops if i in left))
+        self.assertTrue(all(weights_of(inner, i) == {'Spine': 1.0} for i in tops if i not in left))
+
     def test_weights_stay_normalised(self):
         outer = strip('jacket', 1.0, 1.1, {'Spine': 1.0})
         inner = strip('pants', 0.9, 1.0, {'Hips': 1.0})

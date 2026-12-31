@@ -9,7 +9,7 @@ from common.scene import reset_scene
 from meshy_rider.garment_source import prepare_garments
 
 require_pinned_blender()
-rigged, mesh, original, out, samples_file = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:5])
+rigged, mesh, original, generated_head, out, samples_file = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:6])
 reset_scene()
-samples = prepare_garments(rigged, mesh, original, out)
+samples = prepare_garments(rigged, mesh, original, generated_head, out)
 samples_file.write_text(json.dumps(samples, separators=(',', ':')) + '\n')

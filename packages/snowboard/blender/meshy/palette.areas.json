@@ -75,14 +75,14 @@
     {
       "view": "rest right",
       "region": "skin",
-      "share": 0.0179,
-      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.0167,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then the k53 bob is fuller at the sides and covers more cheek and ear; the face is the unchanged k51 face; skin px against the k51 build: rest front 6438 to 6289, rest right 3304 to 2723, stance front 7111 to 6318, stance right 4343 to 3096, while hair px rises in the same views (rest right 36083 to 43692, stance right 58848 to 67599)"
     },
     {
       "view": "stance right",
       "region": "skin",
-      "share": 0.013,
-      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.0112,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then the k53 bob is fuller at the sides and covers more cheek and ear; the face is the unchanged k51 face; skin px against the k51 build: rest front 6438 to 6289, rest right 3304 to 2723, stance front 7111 to 6318, stance right 4343 to 3096, while hair px rises in the same views (rest right 36083 to 43692, stance right 58848 to 67599)"
     },
     {
       "view": "rest front",
@@ -93,56 +93,56 @@
     {
       "view": "rest front",
       "region": "tips",
-      "share": 0.0057,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.01,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "rest left",
       "region": "tips",
-      "share": 0.0123,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.0137,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "rest right",
       "region": "tips",
-      "share": 0.012,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.0143,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "stance front",
       "region": "tips",
-      "share": 0.005,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.0087,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "stance back",
       "region": "tips",
-      "share": 0.0058,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.0063,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "stance left",
       "region": "tips",
-      "share": 0.0064,
-      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+      "share": 0.0103,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "rest back",
       "region": "tips",
-      "share": 0.0069,
-      "reason": "hair tips move from cyan to the slate of face-goal.jpg and fullbody-sheet.jpg (palette tips #367C9A to #2F5F78), so the nearest-colour count reads more of the jacket's shaded folds as tips; the jacket texels are unchanged and the drop in jacket share matches the rise; k53, 2026-12-31"
+      "share": 0.004,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "stance right",
       "region": "tips",
-      "share": 0.0073,
-      "reason": "hair tips move from cyan to the slate of face-goal.jpg and fullbody-sheet.jpg (palette tips #367C9A to #2F5F78), so the nearest-colour count reads more of the jacket's shaded folds as tips; the jacket texels are unchanged and the drop in jacket share matches the rise; k53, 2026-12-31"
+      "share": 0.0092,
+      "reason": "k53 replaces the head's hair with a separate Meshy hair piece whose blue fade covers the lower third of the visible hair (palette tips #2F5F78), as in face-goal.jpg, and the hood no longer carries fused hair tips; tips px against the k51 build: rest front 2185 to 2634, rest back 1954 to 1059 (the hood hides the hair ends from behind), rest left 2515 to 2242, rest right 2348 to 2344, stance front 2139 to 2572, stance back 2108 to 1854, stance left 2184 to 2868, stance right 2133 to 2575"
     },
     {
       "view": "rest front",
       "region": "skin",
-      "share": 0.022,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.0239,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then the k53 bob is fuller at the sides and covers more cheek and ear; the face is the unchanged k51 face; skin px against the k51 build: rest front 6438 to 6289, rest right 3304 to 2723, stance front 7111 to 6318, stance right 4343 to 3096, while hair px rises in the same views (rest right 36083 to 43692, stance right 58848 to 67599)"
     },
     {
       "view": "rest left",
@@ -171,14 +171,14 @@
     {
       "view": "stance front",
       "region": "skin",
-      "share": 0.0212,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.0216,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then the k53 bob is fuller at the sides and covers more cheek and ear; the face is the unchanged k51 face; skin px against the k51 build: rest front 6438 to 6289, rest right 3304 to 2723, stance front 7111 to 6318, stance right 4343 to 3096, while hair px rises in the same views (rest right 36083 to 43692, stance right 58848 to 67599)"
     },
     {
       "view": "stance left",
       "region": "boots",
-      "share": 0.0697,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.0698,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then hair moves to the lighter grey-black of face-goal.jpg (palette hair #34353B to #575962, matched to the goal's hair luma in game light), so the nearest-colour count reads some shaded boot texels as hair, and the fuller bob grows the silhouette by 0.5%; counted with the k51 palette the boots are unchanged (rest front 18725 to 18735 px, stance left 19465 to 19545 px)"
     },
     {
       "view": "stance right",
@@ -195,8 +195,8 @@
     {
       "view": "rest front",
       "region": "boots",
-      "share": 0.0686,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01; then pants and gloves move from #292D34 to the sheets' lit charcoal (#44434A, gloves #3D3C44) and the jacket from #7195AC to their slate (#64798A); the boots' shaded rim now sits nearer the lighter charcoal and counts as dark, 0.1 point at most; rest front and rest right already read 7.0% on the 033f5b1 build, rest left 7.0% (k67, 2027-01-01)"
+      "share": 0.0703,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01; then pants and gloves move from #292D34 to the sheets' lit charcoal (#44434A, gloves #3D3C44) and the jacket from #7195AC to their slate (#64798A); the boots' shaded rim now sits nearer the lighter charcoal and counts as dark, 0.1 point at most; rest front and rest right already read 7.0% on the 033f5b1 build, rest left 7.0% (k67, 2027-01-01); then hair moves to the lighter grey-black of face-goal.jpg (palette hair #34353B to #575962, matched to the goal's hair luma in game light), so the nearest-colour count reads some shaded boot texels as hair, and the fuller bob grows the silhouette by 0.5%; counted with the k51 palette the boots are unchanged (rest front 18725 to 18735 px, stance left 19465 to 19545 px)"
     },
     {
       "view": "rest left",

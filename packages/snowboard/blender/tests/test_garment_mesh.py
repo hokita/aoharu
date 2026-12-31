@@ -8,7 +8,7 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.garment_mesh import KEPT_SHARE, SPECS, TRIANGLE_BUDGET, GarmentCollapsed, Spec, check_extent, shape_garment, wire_maps
+from meshy_rider.garment_mesh import KEPT_SHARE, SPECS, TRIANGLE_BUDGET, GarmentCollapsed, Spec, check_extent, normal_size, shape_garment, wire_maps
 from meshy_rider.mesh import triangle_count
 
 SIZE = 16
@@ -97,6 +97,15 @@ class WireMaps(unittest.TestCase):
         self.assertTrue(shader.inputs['Roughness'].links)
         self.assertTrue(any(n.type == 'NORMAL_MAP' for n in nodes))
         self.assertTrue(any(n.type == 'GROUP' and any(s.name == 'Occlusion' and s.links for s in n.inputs) for n in nodes))
+
+
+
+class NormalSizeTest(unittest.TestCase):
+    def test_the_head_bakes_its_normals_at_half_its_colour_size(self):
+        self.assertEqual(normal_size(SPECS['head']), SPECS['head'].texture // 2)
+
+    def test_other_garments_bake_normals_at_their_colour_size(self):
+        self.assertEqual(normal_size(SPECS['jacket']), SPECS['jacket'].texture)
 
 
 if __name__ == '__main__':

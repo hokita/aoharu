@@ -31,15 +31,20 @@ class Spec(NamedTuple):
     triangles: int
     texture: int
     occlusion_reach: float = OCCLUSION_REACH
+    normal_share: int = 1
 
 
 SPECS = {
-    'head': Spec('decimate', 20_000, 2048),
+    'head': Spec('decimate', 20_000, 2048, normal_share=2),
     'jacket': Spec('quads', 34_600, 2048),
     'pants': Spec('quads', 17_100, 1024, occlusion_reach=0.05),
     'gloves': Spec('decimate', 2_500, 512),
     'boots': Spec('decimate', 5_000, 1024),
 }
+
+
+def normal_size(spec):
+    return spec.texture // spec.normal_share
 
 
 def shape_garment(obj, spec, kept=None):

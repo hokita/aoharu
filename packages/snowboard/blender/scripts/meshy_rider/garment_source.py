@@ -1,15 +1,19 @@
 import bpy
 import numpy as np
 
-from .face_region import face_normals, face_region, transferred_region
+from .face_region import LANDMARKS, face_normals, face_region, transferred_region
+from .hair_tone import tone_hair
+from .head_merge import joined
+from .head_swap import face_colours, import_generated_head, skin_by_colour
+from .mesh import decimate
 from .face_tone import tone_face
 from .garment_bake import bake_from, bake_occlusion, pack_orm
-from .garment_mesh import SPECS, shape_garment, wire_maps
+from .garment_mesh import SPECS, normal_size, shape_garment, wire_maps
 from .garment_palette import garment_samples
 from .palette import apply_palette, load_palette
 from .garment_uv import unwrap_garment, unwrap_head
 from .garments import face_centres, face_neighbours, face_samples, garment_regions, label_garments
-from .parts import bake_sources, split_by_label
+from .parts import bake_sources, grown, split_by_label, split_faces
 from .retopo import surface_copy
 from .skin import reskin
 from .source_mesh import DETAIL_REACH, import_mesh, merge_seams, register, swap_body
@@ -19,6 +23,8 @@ UPLOAD_FACE_SCALE = 3.5
 SEAM_RINGS = 2
 ORM_SHARE = 2
 HEAD = 'head'
+FACE_TRIANGLES = 4_000
+HAIR_TRIANGLES = 16_000
 SKIN = 'skin'
 
 
@@ -52,6 +58,41 @@ def shape_head(head, body, masks, pixels, face_scale=FACE_SCALE):
     return face | skin_faces(head, body, masks, pixels)
 
 
+def old_face(head, source, body, masks, pixels):
+    region = head_region(head, body, masks, pixels)
+    carried = grown(transferred_region(head, region, source), face_neighbours(source), SEAM_RINGS)
+    return split_faces(head, region, 'face_high'), split_faces(source, carried, 'face_source')
+
+
+def generated_hair(path):
+    source = import_generated_head(path, LANDMARKS)
+    face = face_region(skin_by_colour(face_colours(source)), face_neighbours(source), face_centres(source), face_normals(source))
+    hair = split_faces(source, ~face, 'hair_source')
+    bpy.data.objects.remove(source)
+    return hair
+
+
+def reduced(obj, triangles):
+    low = surface_copy(obj)
+    decimate(low, triangles)
+    for polygon in low.data.polygons:
+        polygon.use_smooth = True
+    return low
+
+
+def merged_head(old_head, old_source, body, masks, pixels, generated):
+    face_high, face_source = old_face(old_head, old_source, body, masks, pixels)
+    bpy.data.objects.remove(old_head)
+    bpy.data.objects.remove(old_source)
+    hair_source = generated_hair(generated)
+    head, leading = joined(reduced(face_high, FACE_TRIANGLES), reduced(hair_source, HAIR_TRIANGLES), HEAD)
+    face = set(range(leading))
+    unwrap_head(head, face, FACE_SCALE)
+    source, _ = joined(face_source, hair_source, f'{HEAD}_source')
+    bpy.data.objects.remove(face_high)
+    return source, head, face
+
+
 def fresh_material(part):
     material = bpy.data.materials.new(part.name)
     material.use_nodes = True
@@ -64,7 +105,7 @@ def bake_garment(source, part, parts):
     size = SPECS[part.name].texture
     orm_size = size // ORM_SHARE
     base = bake_from(source, part, 'DIFFUSE', size, DETAIL_REACH)
-    normal = bake_from(source, part, 'NORMAL', size, DETAIL_REACH)
+    normal = bake_from(source, part, 'NORMAL', normal_size(SPECS[part.name]), DETAIL_REACH)
     roughness = bake_from(source, part, 'ROUGHNESS', orm_size, DETAIL_REACH)
     occlusion = bake_occlusion(part, [other for other in parts if other is not part], orm_size, reach=SPECS[part.name].occlusion_reach)
     orm = pack_orm(f'{part.name}_orm', occlusion, roughness, orm_size)
@@ -86,23 +127,23 @@ def export(parts, out):
     bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_image_format='AUTO')
 
 
-def prepare_garments(rigged, mesh, original, out):
+def prepare_garments(rigged, mesh, original, generated_head, out):
     body, high, labels, masks, pixels = labelled_source(rigged, mesh, original)
-    samples = apply_palette(body, load_palette(), covering=high, labelled_head=np.flatnonzero(labels == HEAD))
+    palette = load_palette()
+    samples = apply_palette(body, palette, covering=high, labelled_head=np.flatnonzero(labels == HEAD))
     wear_paletted_texture(high, body)
     sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
     parts = split_by_label(high, labels)
-    toned = set()
+    sources[HEAD], parts[HEAD], face = merged_head(parts.pop(HEAD), sources[HEAD], body, masks, pixels, generated_head)
     for name, part in parts.items():
-        if name == HEAD:
-            toned = shape_head(part, body, masks, pixels)
-        else:
+        if name != HEAD:
             shape_garment(part, SPECS[name])
             unwrap_garment(part)
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
-    tone_face(parts[HEAD], toned, sources[HEAD])
-    moved = {'regions': garment_samples(body, parts, samples)}
+    tone_face(parts[HEAD], face, sources[HEAD])
+    hair_samples = tone_hair(parts[HEAD], set(range(len(parts[HEAD].data.polygons))) - face, palette)
+    moved = {'regions': {**garment_samples(body, parts, samples), **hair_samples}}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)
     export(list(parts.values()), out)

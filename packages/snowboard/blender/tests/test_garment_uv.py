@@ -58,5 +58,21 @@ class UnwrapHead(unittest.TestCase):
         self.assertGreater(skin_density / hair_density, FACE_SCALE ** 2 * 0.7)
 
 
+    def test_thousands_of_strand_islands_still_fill_the_texture(self):
+        reset_scene()
+        bm = bmesh.new()
+        for row in range(70):
+            for col in range(70):
+                bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.004, matrix=Matrix.Translation((col * 0.01, row * 0.01, 0)))
+        mesh = bpy.data.meshes.new('head')
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new('head', mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        unwrap_head(obj, set(), FACE_SCALE)
+        self.assertTrue(inside_unit_square(obj))
+        self.assertGreater(uv_area(obj, range(len(obj.data.polygons))), 0.25)
+
+
 if __name__ == '__main__':
     unittest.main()

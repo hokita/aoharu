@@ -5,6 +5,8 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform, intersect_point_line
 from mathutils.kdtree import KDTree
 
+from .head_skin import rigid_head
+from .head_swap import face_colours, skin_by_colour
 from .skin import (
     TorsoBand,
     follow_spine_in_torso,
@@ -27,6 +29,7 @@ HEM_BAND = 0.2
 TORSO_PART = 'jacket'
 BOOTS_PART = 'boots'
 PANTS_PART = 'pants'
+HEAD_PART = 'head'
 LEG_SIDES = ('Left', 'Right')
 OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',)}
 LAYERS = (('jacket', 'pants'),)
@@ -96,19 +99,22 @@ def boundary_indices(obj):
     return sorted({i for key, n in counts.items() if n == 1 for i in key})
 
 
-def match_seams(inner, outers, reach):
+def match_seams(inner, outers, reach, matched_only=None):
     world = [inner.matrix_world @ v.co for v in inner.data.vertices]
+    allowed = range(len(world)) if matched_only is None else matched_only
     targets = [(outer, kd_tree([outer.matrix_world @ v.co for v in outer.data.vertices])) for outer in outers]
 
     def nearest_outer(point):
         return min(((outer, *tree.find(point)[1:]) for outer, tree in targets), key=lambda hit: hit[2])
 
-    seam = [i for i in boundary_indices(inner) if nearest_outer(world[i])[2] <= SEAM_GAP]
+    seam = [i for i in boundary_indices(inner) if i in allowed and nearest_outer(world[i])[2] <= SEAM_GAP]
     if not seam:
         return 0
     seam_tree = kd_tree([world[i] for i in seam])
     matched = 0
     for index, point in enumerate(world):
+        if index not in allowed:
+            continue
         distance = seam_tree.find(point)[2]
         if distance > reach:
             continue
@@ -214,6 +220,11 @@ def follow_layer_beneath(outer, inner, body, band=HEM_BAND):
     take_from_surface(outer, inner, rim_tree, band)
 
 
+def skin_vertices(part):
+    skin = skin_by_colour(face_colours(part))
+    return {v for polygon in part.data.polygons if skin[polygon.index] for v in polygon.vertices}
+
+
 def heat_skin(rig, part):
     proxy = merged_proxy(part)
     try:
@@ -261,7 +272,10 @@ def follow_rig(rig, part):
 def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     stop_tip_bones_deforming(rig)
     for name, part in parts.items():
-        heat_skin(rig, part)
+        if name == HEAD_PART:
+            rigid_head(rig, part, skin_vertices(part))
+        else:
+            heat_skin(rig, part)
         if name == TORSO_PART:
             torso_with_sleeves(rig, part, blend)
         if name == BOOTS_PART:
@@ -272,7 +286,7 @@ def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     for inner, outers in OUTER.items():
         present = [parts[o] for o in outers if o in parts]
         if inner in parts and present:
-            match_seams(parts[inner], present, reach)
+            match_seams(parts[inner], present, reach, skin_vertices(parts[inner]) if inner == HEAD_PART else None)
     if body is not None:
         for outer, inner in LAYERS:
             if outer in parts and inner in parts:

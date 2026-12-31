@@ -6,6 +6,7 @@ import bpy
 ANGLE_LIMIT = math.radians(60)
 HAIR_ANGLE_LIMIT = math.radians(66)
 PACK_MARGIN = 0.006
+HEAD_PACK_MARGIN = 0.001
 UV_MATCH = 1e-6
 
 
@@ -29,11 +30,11 @@ def smart_project(angle):
     bpy.ops.uv.smart_project(angle_limit=angle, island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
 
 
-def pack():
+def pack(margin=PACK_MARGIN):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(
-        rotate=True, rotate_method='ANY', shape_method='CONCAVE', margin_method='FRACTION', margin=PACK_MARGIN, scale=True,
+        rotate=True, rotate_method='ANY', shape_method='CONCAVE', margin_method='FRACTION', margin=margin, scale=True,
     )
 
 
@@ -100,5 +101,5 @@ def unwrap_head(obj, skin, face_scale):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
     scale_islands(obj, skin, face_scale)
-    pack()
+    pack(HEAD_PACK_MARGIN)
     bpy.ops.object.mode_set(mode='OBJECT')
