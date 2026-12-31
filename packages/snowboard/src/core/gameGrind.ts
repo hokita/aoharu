@@ -1,5 +1,5 @@
 import { railsNear } from './course.ts';
-import { restingFlip, takeOffFlip } from './flip.ts';
+import { expectedAirSeconds, restingFlip, takeOffFlip } from './flip.ts';
 import type { Command, Game, Observed } from './game.ts';
 import { restingGrab, takeOffGrab } from './grab.ts';
 import {
@@ -13,6 +13,7 @@ import {
   snapOn,
 } from './grind.ts';
 import type { Intent } from './input.ts';
+import { RAILS } from './railShape.ts';
 import { popSpeed } from './ride.ts';
 import { stepRun } from './run.ts';
 import { fadeTrick, type Spin, takeOff } from './spin.ts';
@@ -104,6 +105,7 @@ export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: n
     spin: exitSpin(game, grind),
     grab: takeOffGrab(game.intent.grab),
     flip: takeOffFlip(observed.velocity.y),
+    expectedAir: expectedAirSeconds(observed.velocity.y, RAILS[grind.rail.kind].top),
     ride: { ...ride, air: true },
   };
 }

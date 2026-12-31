@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { featurePoint, type Rail, segmentItems } from '../course.ts';
+import { expectedAirSeconds } from '../flip.ts';
 import type { Game } from '../game.ts';
 import type { InputFrame } from '../input.ts';
 import { RAILS } from '../railShape.ts';
@@ -83,6 +84,22 @@ describe('grinds', () => {
     const off = step(grinding, idle).game;
     expect(off.run.phase).toBe('air');
     expect(off.ride.velocity.y).toBeGreaterThan(0);
+  });
+
+  it('works out the air afresh when she leaves the feature, not from the jump onto it', () => {
+    const stale = { ...aboveBox(), expectedAir: 1.3 };
+    const rolled = grindOut(step(stale, idle).game);
+    expect(rolled.expectedAir).toBeCloseTo(
+      expectedAirSeconds(rolled.ride.velocity.y, RAILS.box.top),
+      6,
+    );
+    expect(rolled.expectedAir).toBeLessThan(1);
+    const grinding = play(step(stale, idle).game, held('Space'), 0.15);
+    const ollied = step(grinding, idle).game;
+    expect(ollied.expectedAir).toBeCloseTo(
+      expectedAirSeconds(ollied.ride.velocity.y, RAILS.box.top),
+      6,
+    );
   });
 
   it('takes a boardslide with the board across the box', () => {
