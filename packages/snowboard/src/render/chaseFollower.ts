@@ -39,7 +39,8 @@ export function chaseFollower(): ChaseFollower {
     }
     sinceStart = phase === 'ready' ? 0 : sinceStart + dt;
     const level = phase === 'ready' ? 0 : swingLevel(sinceStart, reducedMotion());
-    const view = swingView(introView(ride), rig, ride.position, level);
+    const frame = { aspect: lens ? lens.aspect : 1, fov };
+    const view = swingView(introView(ride, frame), rig, ride.position, level);
     const eye = toWorld(view.position);
     const aim = toWorld(view.target);
     camera.position.set(eye.x, eye.y, eye.z);

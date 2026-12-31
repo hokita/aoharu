@@ -432,7 +432,7 @@ canvas {
 
 .hint {
   position: absolute;
-  inset: 22% 0 auto 0;
+  inset: 76px 0 auto 0;
   display: grid;
   justify-items: center;
   gap: 8px;
@@ -475,6 +475,16 @@ canvas {
 
 .hint dd {
   margin: 0;
+}
+
+@media (min-aspect-ratio: 1 / 1) {
+  .hint {
+    justify-items: start;
+  }
+
+  .hint dl {
+    max-width: min(560px, 42vw);
+  }
 }
 
 .touch {

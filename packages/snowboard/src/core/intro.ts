@@ -6,20 +6,37 @@ import { riderYaw } from './view.ts';
 export type View = { position: Vec3; target: Vec3 };
 
 export const SWING_SECONDS = 1;
-export const INTRO_BACK = 4.4;
-const INTRO_UP = 1.1;
-const INTRO_AIM_UP = 1.9;
 
-export function introView(ride: Ride): View {
+export type Frame = { aspect: number; fov: number };
+
+const DEGREES = Math.PI / 180;
+const TALL_FILL = 3.47;
+const TALL = { up: 0.9, aimUp: 1.37 };
+const WIDE_FILL = 2.25;
+const WIDE_AIM_UP = 0.82;
+const WIDE_SHIFT = 0.42;
+const MAX_SHIFT = 1;
+
+function framing(frame: Frame) {
+  const half = Math.tan((frame.fov * DEGREES) / 2);
+  if (frame.aspect < 1) return { ...TALL, back: TALL_FILL / 2 / half, shift: 0 };
+  const back = WIDE_FILL / 2 / half;
+  return {
+    back,
+    up: WIDE_AIM_UP,
+    aimUp: WIDE_AIM_UP,
+    shift: Math.min(WIDE_SHIFT * back * half * frame.aspect, MAX_SHIFT),
+  };
+}
+
+export function introView(ride: Ride, frame: Frame): View {
   const chest = riderYaw(ride.heading);
   const { x, y, z } = ride.position;
+  const { back, up, aimUp, shift } = framing(frame);
+  const toward = { x: Math.sin(chest), z: Math.cos(chest) };
   return {
-    position: {
-      x: x + Math.sin(chest) * INTRO_BACK,
-      y: y + INTRO_UP,
-      z: z + Math.cos(chest) * INTRO_BACK,
-    },
-    target: { x, y: y + INTRO_AIM_UP, z },
+    position: { x: x + toward.x * back, y: y + up, z: z + toward.z * back },
+    target: { x: x - toward.z * shift, y: y + aimUp, z: z + toward.x * shift },
   };
 }
 
