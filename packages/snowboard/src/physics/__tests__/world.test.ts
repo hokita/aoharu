@@ -279,6 +279,14 @@ describe('the rider on the Rapier course', () => {
   });
 });
 
+function triangleMeshes(world: RAPIER.World): number {
+  let count = 0;
+  world.colliders.forEach((collider) => {
+    if (collider.shapeType() === RAPIER.ShapeType.TriMesh) count += 1;
+  });
+  return count;
+}
+
 function shownCourse(first: number, last: number) {
   const world = new RAPIER.World(SLOPE_GRAVITY);
   const course = createCourse(RAPIER, world);
@@ -291,11 +299,35 @@ describe('the course window', () => {
     const { world, course } = shownCourse(0, 0);
     const before = world.colliders.len();
     course.show(0, 1, 4);
-    expect(world.colliders.len()).toBe(before + 4);
-    for (let call = 0; call < 100; call++) course.show(0, 1, 4);
+    expect(world.colliders.len()).toBe(before);
+    let shown = world.colliders.len();
+    for (let call = 0; call < 100; call++) {
+      course.show(0, 1, 4);
+      const added = world.colliders.len() - shown;
+      expect(added).toBeLessThanOrEqual(4);
+      shown += added;
+    }
     const whole = shownCourse(0, 1);
     expect(world.colliders.len()).toBe(whole.world.colliders.len());
     expect(course.obstacles.size).toBe(whole.course.obstacles.size);
+  });
+
+  it('creates at most one triangle mesh a step, since each costs as much as the rest of the step', () => {
+    const { world, course } = shownCourse(0, 0);
+    let meshes = triangleMeshes(world);
+    for (let call = 0; call < 100; call++) {
+      course.show(0, 3, 6);
+      const now = triangleMeshes(world);
+      expect(now - meshes).toBeLessThanOrEqual(1);
+      meshes = now;
+    }
+    expect(meshes).toBe(triangleMeshes(shownCourse(0, 3).world));
+  });
+
+  it('removes a segment that left the window in a step of its own', () => {
+    const { world, course } = shownCourse(0, 1);
+    course.show(1, 2, 6);
+    expect(world.colliders.len()).toBe(shownCourse(1, 1).world.colliders.len());
   });
 
   it('drops a half-built segment that leaves the window', () => {

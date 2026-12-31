@@ -81,4 +81,18 @@ describe('ground rows', () => {
       expect(z % Math.min(before, after)).toBe(0);
     });
   });
+
+  it('reuse the rows a moved window shares with the last one, so only the new metres are worked out', () => {
+    const last = rowPlanner(80, 360);
+    const before = last.rows(100);
+    const after = rowPlanner(120, 400, last).rows(140);
+    const shared = after.find((row) => row.z === 200);
+    expect(shared).toBeDefined();
+    expect(before.find((row) => row.z === 200)).toBe(shared);
+    expect(
+      rowPlanner(120, 400)
+        .rows(140)
+        .find((row) => row.z === 200),
+    ).not.toBe(shared);
+  });
 });

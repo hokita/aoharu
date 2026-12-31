@@ -223,7 +223,10 @@ export function Course({ glints, rider }: CourseProps) {
     const start = first * SEGMENT_LENGTH;
     const offPisteX = Math.round(eye.x / LOOSE_SNOW_TILE) * LOOSE_SNOW_TILE;
     if (planner.current?.first !== first) {
-      planner.current = { first, plan: rowPlanner(start, start + WINDOW_LENGTH) };
+      planner.current = {
+        first,
+        plan: rowPlanner(start, start + WINDOW_LENGTH, planner.current?.plan),
+      };
     }
     const eyeRow = Math.round(eye.z);
     const pisteAt = `${first}:${eyeRow}`;

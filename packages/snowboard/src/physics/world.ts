@@ -205,7 +205,8 @@ export function createCourse(rapier: Rapier, world: RAPIER.World): Course {
   const obstacles = new Set<number>();
   const shown = new Map<number, Segment>();
   const kicker = kickerShape();
-  const build = (segment: Segment, budget: number): number => {
+  const isMesh = (part: Part) => part.desc.shape.type === rapier.ShapeType.TriMesh;
+  const build = (segment: Segment, budget: number, spread: boolean): number => {
     let built = 0;
     while (built < budget) {
       const part = segment.parts.pop();
@@ -213,27 +214,38 @@ export function createCourse(rapier: Rapier, world: RAPIER.World): Course {
       const collider = world.createCollider(part.desc, segment.body);
       if (part.obstacle) obstacles.add(collider.handle);
       built += 1;
+      if (spread && isMesh(part)) return budget;
     }
     return built;
+  };
+  const drop = (index: number, body: RAPIER.RigidBody) => {
+    for (let i = 0; i < body.numColliders(); i++) obstacles.delete(body.collider(i).handle);
+    world.removeRigidBody(body);
+    shown.delete(index);
+  };
+  const start = (index: number): Segment => {
+    const body = world.createRigidBody(rapier.RigidBodyDesc.fixed());
+    const segment = { body, parts: segmentParts(rapier, index, kicker).reverse() };
+    shown.set(index, segment);
+    return segment;
   };
   return {
     obstacles,
     show(first, last, budget = Number.POSITIVE_INFINITY) {
+      const spread = Number.isFinite(budget);
       for (const [index, { body }] of shown) {
         if (index >= first && index <= last) continue;
-        for (let i = 0; i < body.numColliders(); i++) obstacles.delete(body.collider(i).handle);
-        world.removeRigidBody(body);
-        shown.delete(index);
+        drop(index, body);
+        if (spread) return;
       }
       let left = budget;
-      for (let index = first; index <= last; index++) {
-        let segment = shown.get(index);
-        if (!segment) {
-          const body = world.createRigidBody(rapier.RigidBodyDesc.fixed());
-          segment = { body, parts: segmentParts(rapier, index, kicker).reverse() };
-          shown.set(index, segment);
+      for (let index = first; index <= last && left > 0; index++) {
+        const known = shown.get(index);
+        if (!known && spread) {
+          start(index);
+          return;
         }
-        left -= build(segment, left);
+        left -= build(known ?? start(index), left, spread);
       }
     },
   };

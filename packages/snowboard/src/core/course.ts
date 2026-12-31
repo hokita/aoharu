@@ -1,3 +1,4 @@
+import { byIndex } from './byIndex.ts';
 import { crownSpot, type PineKind, pineKind } from './forest.ts';
 import { KICKER, KICKER_HALF_FOOTPRINT, kickerSurface } from './kickerShape.ts';
 import { RAILS, type RailKind } from './railShape.ts';
@@ -11,6 +12,7 @@ export const FOG_FAR = 120;
 
 const SEGMENTS_BEHIND = 3;
 const SEGMENTS_AHEAD = 3;
+const SEGMENTS_KEPT = 4 * (SEGMENTS_BEHIND + SEGMENTS_AHEAD);
 const PINES_PER_SIDE = 16;
 const PINE_MARGIN = 3;
 const FOREST_DEPTH = 24;
@@ -122,7 +124,7 @@ function rocks(index: number, trees: Pine[]): Rock[] {
   return placed;
 }
 
-function kickers(index: number): Turned[] {
+const kickers = byIndex(SEGMENTS_KEPT, (index: number): Turned[] => {
   if (index < FIRST_KICKER_SEGMENT || index % KICKER_EVERY !== 0) return [];
   const random = seeded(index * 104729 + 31);
   const room = PISTE_HALF_WIDTH - KICKER_HALF_FOOTPRINT - KICKER_EDGE_CLEARANCE;
@@ -139,7 +141,7 @@ function kickers(index: number): Turned[] {
       yaw,
     },
   ];
-}
+});
 
 function railKind(index: number): RailKind | null {
   if (index < FIRST_RAIL_SEGMENT || index % 2 === 0) return null;
@@ -154,7 +156,7 @@ function kickerFlat(kicker: Turned): Span {
   return { from: kicker.z - FLAT_BEFORE_KICKER, to: lip + FLAT_AFTER_LIP };
 }
 
-function placedRail(index: number): PlacedRail | null {
+const placedRail = byIndex(SEGMENTS_KEPT, (index: number): PlacedRail | null => {
   const kind = railKind(index);
   if (!kind) return null;
   const { length } = RAILS[kind];
@@ -168,7 +170,7 @@ function placedRail(index: number): PlacedRail | null {
   const end = tail + length + FLAT_AROUND_RAIL;
   const rail = { kind, x: centreX(tail) + across, z: tail, yaw };
   return { rail, flat: { from: before, to: after - end < 2 * FLAT_EASE ? after : end } };
-}
+});
 
 function rails(index: number): Rail[] {
   const placed = placedRail(index);
