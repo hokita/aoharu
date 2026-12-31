@@ -1,6 +1,7 @@
 import bpy
 
 from .part_skin import skin_parts
+from .skin import reskin
 
 
 def import_garments(path):
@@ -26,8 +27,9 @@ def dress(rig, body, path):
     bpy.context.view_layer.update()
     try:
         parts = import_garments(path)
+        reskin(rig, body)
+        skin_parts(rig, parts, body)
         bpy.data.objects.remove(body)
-        skin_parts(rig, parts)
     finally:
         rig.data.pose_position = shown
     return parts

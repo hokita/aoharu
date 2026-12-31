@@ -5,7 +5,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from common.scene import reset_scene
-from meshy_rider.part_skin import CUFF_FADE, follow_boots, kept_sleeve_share, match_seams, skin_parts, sleeve_share
+from meshy_rider.part_skin import CUFF_FADE, MIN_WEIGHT, follow_boots, follow_layer_beneath, kept_sleeve_share, match_seams, skin_parts, sleeve_share, surface_weights
 
 ARM = [(Vector((0.17, 0, 1.3)), Vector((0.45, 0, 1.3)))]
 CORE = [(Vector((0, 0, 1.0)), Vector((0, 0, 1.4)))]
@@ -164,6 +164,79 @@ class FollowBoots(unittest.TestCase):
             self.assertEqual(weights_of(self.boots, vert.index), {'mixamorig:LeftFoot': 1.0})
 
 
+def assert_weights_close(case, found, wanted):
+    for name in found.keys() | wanted.keys():
+        case.assertAlmostEqual(found.get(name, 0.0), wanted.get(name, 0.0), delta=2 * MIN_WEIGHT, msg=name)
+
+
+def layer(name, low, high, depth, weights):
+    obj = strip(name, low, high, weights)
+    obj.data.transform(Matrix.Translation((0, depth, 0)))
+    return obj
+
+
+def nearest_to(obj, height):
+    return min(obj.data.vertices, key=lambda v: (abs(v.co.z - height), abs(v.co.x))).index
+
+
+class SurfaceWeights(unittest.TestCase):
+    def test_a_point_between_two_vertices_blends_their_weights(self):
+        reset_scene()
+        source = layer('source', 0.0, 1.0, 0.0, {})
+        lower = source.vertex_groups.new(name='mixamorig:Hips')
+        upper = source.vertex_groups.new(name='mixamorig:Spine')
+        for vert in source.data.vertices:
+            (upper if vert.co.z > 0.5 else lower).add([vert.index], 1.0, 'REPLACE')
+        rows = sorted({round(v.co.z, 6) for v in source.data.vertices})
+        below, above = max(z for z in rows if z <= 0.5), min(z for z in rows if z > 0.5)
+        weights = surface_weights(source)(Vector((0.0, 0.01, (below + above) / 2)))
+        self.assertAlmostEqual(weights['mixamorig:Hips'], 0.5, places=4)
+        self.assertAlmostEqual(weights['mixamorig:Spine'], 0.5, places=4)
+
+
+class FollowLayerBeneath(unittest.TestCase):
+    BAND = 0.1
+    RIM = 0.85
+    BODY = {'mixamorig:Spine': 1.0}
+    PANTS = {'mixamorig:LeftUpLeg': 1.0}
+    JACKET = {'mixamorig:Hips': 1.0}
+
+    def setUp(self):
+        reset_scene()
+        self.body = layer('body', 0.4, 1.4, 0.02, self.BODY)
+        self.pants = layer('pants', 0.5, 0.95, 0.0, self.PANTS)
+        self.jacket = layer('jacket', self.RIM, 1.3, -0.01, self.JACKET)
+
+    def follow(self):
+        follow_layer_beneath(self.jacket, self.pants, self.body, self.BAND)
+
+    def test_the_inner_layer_under_the_rim_takes_the_body_weights(self):
+        self.follow()
+        self.assertGreater(weights_of(self.pants, nearest_to(self.pants, self.RIM)).get('mixamorig:Spine', 0.0), 0.9)
+
+    def test_the_rim_takes_the_weights_of_the_layer_beneath(self):
+        self.follow()
+        rim = nearest_to(self.jacket, self.RIM)
+        assert_weights_close(self, weights_of(self.jacket, rim), surface_weights(self.pants)(self.jacket.data.vertices[rim].co))
+
+    def test_both_layers_keep_their_own_weights_beyond_the_band(self):
+        self.follow()
+        self.assertEqual(weights_of(self.pants, nearest_to(self.pants, 0.5)), self.PANTS)
+        self.assertEqual(weights_of(self.jacket, nearest_to(self.jacket, 1.3)), self.JACKET)
+
+    def test_the_inner_layer_hands_over_inside_the_band(self):
+        self.follow()
+        weights = weights_of(self.pants, nearest_to(self.pants, self.RIM - self.BAND / 2))
+        self.assertGreater(weights['mixamorig:Spine'], 0.0)
+        self.assertGreater(weights['mixamorig:LeftUpLeg'], 0.0)
+
+    def test_an_outer_layer_off_the_inner_one_changes_nothing(self):
+        self.jacket.data.transform(Matrix.Translation((0, -0.1, 0)))
+        self.follow()
+        self.assertEqual({tuple(weights_of(self.pants, v.index).items()) for v in self.pants.data.vertices}, {tuple(self.PANTS.items())})
+        self.assertEqual({tuple(weights_of(self.jacket, v.index).items()) for v in self.jacket.data.vertices}, {tuple(self.JACKET.items())})
+
+
 class SkinParts(unittest.TestCase):
     def setUp(self):
         reset_scene()
@@ -197,6 +270,17 @@ class SkinParts(unittest.TestCase):
         pants = tube('pants', (0.1, 0, 0), 0.07, 0.12, 0.5)
         skin_parts(self.rig, {'pants': pants, 'boots': boots})
         self.assertEqual([weights_of(boots, v.index) for v in boots.data.vertices], own)
+
+    def test_with_a_body_the_jacket_hem_moves_with_the_pants_beneath(self):
+        reset_scene()
+        self.rig = rig()
+        body = tube('body', (0, 0, 0), 0.13, 0.4, 1.4)
+        body.vertex_groups.new(name='mixamorig:Hips').add(range(len(body.data.vertices)), 1.0, 'REPLACE')
+        jacket = tube('jacket', (0, 0, 0), 0.16, 0.85, 1.3)
+        pants = tube('pants', (0, 0, 0), 0.15, 0.5, 0.95)
+        skin_parts(self.rig, {'jacket': jacket, 'pants': pants}, body=body)
+        hem = min(jacket.data.vertices, key=lambda v: v.co.z)
+        assert_weights_close(self, weights_of(jacket, hem.index), surface_weights(pants)(jacket.matrix_world @ hem.co))
 
     def test_tip_bones_and_markers_move_nothing(self):
         for part in self.parts.values():

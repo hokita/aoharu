@@ -1,5 +1,8 @@
+import bmesh
 import bpy
-from mathutils.geometry import intersect_point_line
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform, intersect_point_line
 from mathutils.kdtree import KDTree
 
 from .skin import (
@@ -20,11 +23,13 @@ MIN_WEIGHT = 0.01
 SLEEVE_BLEND = 0.06
 SEAM_REACH = 0.03
 CUFF_FADE = 0.04
+HEM_BAND = 0.2
 TORSO_PART = 'jacket'
 BOOTS_PART = 'boots'
 PANTS_PART = 'pants'
 LEG_SIDES = ('Left', 'Right')
 OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',)}
+LAYERS = (('jacket', 'pants'),)
 
 
 def segment_distance(point, segment):
@@ -160,6 +165,55 @@ def follow_boots(rig, pants, boots):
         set_weights(pants, vert.index, mix(vertex_weights(boots, boot_index), vertex_weights(pants, vert.index), share))
 
 
+def world_points(obj):
+    return [obj.matrix_world @ v.co for v in obj.data.vertices]
+
+
+def surface_weights(source):
+    bm = bmesh.new()
+    bm.from_mesh(source.data)
+    bm.transform(source.matrix_world)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    triangles = [[v.index for v in face.verts] for face in bm.faces]
+    corners = [v.co.copy() for v in bm.verts]
+    bm.free()
+    weights = [vertex_weights(source, index) for index in range(len(corners))]
+    unit = (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+
+    def at(point):
+        hit, _, face, _ = tree.find_nearest(point)
+        triangle = triangles[face]
+        shares = barycentric_transform(hit, *(corners[i] for i in triangle), *unit)
+        blended = {}
+        for share, index in zip(shares, triangle):
+            for name, weight in weights[index].items():
+                blended[name] = blended.get(name, 0.0) + share * weight
+        return blended
+    return at
+
+
+def take_from_surface(target, source, rim_tree, band):
+    sample = surface_weights(source)
+    for vert in target.data.vertices:
+        point = target.matrix_world @ vert.co
+        share = 1 - smoothstep(rim_tree.find(point)[2] / band)
+        if share > 0:
+            set_weights(target, vert.index, mix(sample(point), vertex_weights(target, vert.index), share))
+
+
+def follow_layer_beneath(outer, inner, body, band=HEM_BAND):
+    inner_tree = kd_tree(world_points(inner))
+    outer_points = world_points(outer)
+    rim = [i for i in boundary_indices(outer) if inner_tree.find(outer_points[i])[2] <= SEAM_GAP]
+    if not rim:
+        return
+    rim_tree = kd_tree([outer_points[i] for i in rim])
+    take_from_surface(inner, body, rim_tree, band)
+    take_from_surface(outer, inner, rim_tree, band)
+
+
 def heat_skin(rig, part):
     proxy = merged_proxy(part)
     try:
@@ -204,7 +258,7 @@ def follow_rig(rig, part):
     part.modifiers.new('Armature', 'ARMATURE').object = rig
 
 
-def skin_parts(rig, parts, blend=SLEEVE_BLEND, reach=SEAM_REACH):
+def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     stop_tip_bones_deforming(rig)
     for name, part in parts.items():
         heat_skin(rig, part)
@@ -219,6 +273,10 @@ def skin_parts(rig, parts, blend=SLEEVE_BLEND, reach=SEAM_REACH):
         present = [parts[o] for o in outers if o in parts]
         if inner in parts and present:
             match_seams(parts[inner], present, reach)
+    if body is not None:
+        for outer, inner in LAYERS:
+            if outer in parts and inner in parts:
+                follow_layer_beneath(parts[outer], parts[inner], body)
     for part in parts.values():
         follow_rig(rig, part)
     keep_markers_as_joints(rig)
