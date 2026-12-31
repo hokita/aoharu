@@ -66,7 +66,7 @@ def bake_garment(source, part, parts):
     base = bake_from(source, part, 'DIFFUSE', size, DETAIL_REACH)
     normal = bake_from(source, part, 'NORMAL', size, DETAIL_REACH)
     roughness = bake_from(source, part, 'ROUGHNESS', orm_size, DETAIL_REACH)
-    occlusion = bake_occlusion(part, [other for other in parts if other is not part], orm_size)
+    occlusion = bake_occlusion(part, [other for other in parts if other is not part], orm_size, reach=SPECS[part.name].occlusion_reach)
     orm = pack_orm(f'{part.name}_orm', occlusion, roughness, orm_size)
     for image in (roughness, occlusion):
         bpy.data.images.remove(image)

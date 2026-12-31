@@ -3,6 +3,7 @@ from typing import NamedTuple
 import bpy
 from io_scene_gltf2.blender.com.material_helpers import create_settings_group, get_gltf_node_name
 
+from .garment_bake import OCCLUSION_REACH
 from .mesh import decimate, decimate_keeping
 from .retopo import quad_retopo
 
@@ -29,12 +30,13 @@ class Spec(NamedTuple):
     method: str
     triangles: int
     texture: int
+    occlusion_reach: float = OCCLUSION_REACH
 
 
 SPECS = {
     'head': Spec('decimate', 20_000, 2048),
     'jacket': Spec('quads', 34_600, 2048),
-    'pants': Spec('quads', 17_100, 1024),
+    'pants': Spec('quads', 17_100, 1024, occlusion_reach=0.05),
     'gloves': Spec('decimate', 2_500, 512),
     'boots': Spec('decimate', 5_000, 1024),
 }

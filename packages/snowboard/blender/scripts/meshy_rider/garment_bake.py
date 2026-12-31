@@ -166,10 +166,10 @@ def occlusion_reach(reach):
         bpy.data.worlds.remove(world)
 
 
-def bake_occlusion(target, occluders, size, samples=OCCLUSION_SAMPLES):
+def bake_occlusion(target, occluders, size, samples=OCCLUSION_SAMPLES, reach=OCCLUSION_REACH):
     image = new_image(f'{target.name}_occlusion', 'AO', size)
     bpy.context.scene.render.bake.use_selected_to_active = False
-    with rendering_only([target, *occluders]), plain_surface(target), occlusion_reach(OCCLUSION_REACH):
+    with rendering_only([target, *occluders]), plain_surface(target), occlusion_reach(reach):
         return bake(target, [target], 'AO', image, samples)
 
 

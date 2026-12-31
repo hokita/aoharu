@@ -192,6 +192,13 @@ class BakeOcclusion(unittest.TestCase):
         self.assertGreater(float(values[SIZE // 2, SIZE // 2]), 0.9)
         self.assertFalse(shell.hide_render)
 
+    def test_a_longer_reach_lets_a_farther_cover_shade_it(self):
+        reset_scene()
+        garment = plane('garment', segments=4)
+        cover = plane('cover', z=OCCLUSION_REACH * 3, size=0.6)
+        image = bake_occlusion(garment, [cover], SIZE, samples=16, reach=OCCLUSION_REACH * 10)
+        self.assertLess(float(pixels(image)[SIZE // 2, SIZE // 2, 0]), 0.8)
+
 
 if __name__ == '__main__':
     unittest.main()
