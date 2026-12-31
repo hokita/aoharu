@@ -14,6 +14,7 @@ from meshy_rider.build import (
     build_board,
     build_rider,
 )
+from meshy_rider.garment_mesh import wire_maps
 from meshy_rider.mesh import triangle_count
 from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.skin import MARKER_BONES
@@ -25,24 +26,59 @@ from test_clips import PIN_TOLERANCE, fixture_files, glb_json
 from test_lean import feet_middle, point, roll_over_heel, sample
 
 
-def prepared_mesh_glb(path):
+GARMENT_BONES = {
+    'head': ('Head', 'Neck', 'headfront'),
+    'gloves': ('LeftHand', 'RightHand'),
+    'boots': ('LeftFoot', 'RightFoot'),
+    'pants': ('LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'),
+}
+GARMENT_MAP_SIZE = 16
+
+
+def garment_of_bone(name):
+    return next((garment for garment, bones in GARMENT_BONES.items() if name in bones), 'jacket')
+
+
+def garments_glb(path):
     reset_scene()
     rig = build_rig()
     body = next(child for child in rig.children if child.type == 'MESH')
+    owners = {}
+    for group in body.vertex_groups:
+        for vertex in body.data.vertices:
+            if any(g.group == group.index for g in vertex.groups):
+                owners[vertex.index] = garment_of_bone(group.name)
     world = body.matrix_world.copy()
-    body.parent = None
-    body.modifiers.clear()
-    body.data.transform(world)
-    body.matrix_world.identity()
-    body.vertex_groups.clear()
-    bm = bmesh.new()
-    bm.from_mesh(body.data)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
-    bm.to_mesh(body.data)
-    bm.free()
+    counts = {}
+    for garment in ('head', 'jacket', 'gloves', 'pants', 'boots'):
+        bm = bmesh.new()
+        bm.from_mesh(body.data)
+        bm.transform(world)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if owners[f.verts[0].index] != garment], context='FACES')
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
+        mesh = bpy.data.meshes.new(garment)
+        bm.to_mesh(mesh)
+        bm.free()
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        part = bpy.data.objects.new(garment, mesh)
+        bpy.context.scene.collection.objects.link(part)
+        material = bpy.data.materials.new(garment)
+        material.use_nodes = True
+        mesh.materials.append(material)
+        maps = []
+        for kind in ('base', 'normal', 'orm'):
+            image = bpy.data.images.new(f'{garment}_{kind}', GARMENT_MAP_SIZE, GARMENT_MAP_SIZE)
+            if kind != 'base':
+                image.colorspace_settings.name = 'Non-Color'
+            image.pack()
+            maps.append(image)
+        wire_maps(material, *maps)
+        counts[garment] = triangle_count(part)
     bpy.data.objects.remove(rig)
+    bpy.data.objects.remove(body)
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB')
-    return triangle_count(body)
+    return counts
 
 
 def raw_folder():
@@ -52,7 +88,7 @@ def raw_folder():
     (raw / 'clips').mkdir()
     for name, path in clips.items():
         shutil.copy(path, raw / 'clips' / f'{name}.glb')
-    prepared_mesh_glb(raw / 'character.mesh.glb')
+    garments_glb(raw / 'garments.glb')
     return raw
 
 
@@ -89,7 +125,7 @@ class BuildRiderTest(unittest.TestCase):
     def test_exports_every_clip_with_the_feet_pinned(self):
         raw = raw_folder()
         reset_scene()
-        rig, _ = build_rider(raw)
+        rig = build_rider(raw)
         width = foot_spread(rig, bpy.data.actions['stance'])[0]
         spread = foot_spread(rig, bpy.data.actions['jump'])
         self.assertLess(max(abs(s - width) for s in spread), PIN_TOLERANCE)
@@ -102,7 +138,7 @@ class BuildRiderTest(unittest.TestCase):
         raw = raw_folder()
         shutil.copy(raw / 'clips' / 'stance.glb', raw / 'clips' / 'carve_left.glb')
         reset_scene()
-        rig, _ = build_rider(raw)
+        rig = build_rider(raw)
         stance = hip_rolls(rig, bpy.data.actions['stance'])
         carve = hip_rolls(rig, bpy.data.actions['carve_left'])
         for leaned, upright in zip(carve, stance):
@@ -113,31 +149,42 @@ class BuildRiderTest(unittest.TestCase):
         for carve in ('carve_left', 'carve_right'):
             shutil.copy(raw / 'clips' / 'stance.glb', raw / 'clips' / f'{carve}.glb')
         reset_scene()
-        rig, _ = build_rider(raw)
+        rig = build_rider(raw)
         stance = hand_toe_reach(rig, bpy.data.actions['stance'])
         for carve, outward in (('carve_left', 1), ('carve_right', -1)):
             for leaned, upright in zip(hand_toe_reach(rig, bpy.data.actions[carve]), stance):
                 self.assertGreater((leaned - upright) * outward, 0.08)
 
-    def test_the_rider_is_one_body_with_palette_samples(self):
+    def test_the_rider_is_five_garments(self):
         raw = raw_folder()
         reset_scene()
-        rig, samples = build_rider(raw)
-        parts = [child for child in rig.children if child.type == 'MESH']
-        self.assertEqual([part.name for part in parts], ['body'])
-        self.assertIn('jacket', samples['regions'])
+        rig = build_rider(raw)
+        parts = sorted(child.name for child in rig.children if child.type == 'MESH')
+        self.assertEqual(parts, ['boots', 'gloves', 'head', 'jacket', 'pants'])
 
-    def test_the_rider_body_is_the_prepared_source_mesh(self):
+    def test_the_garments_keep_the_triangles_they_were_made_with(self):
         raw = raw_folder()
-        want = prepared_mesh_glb(raw / 'character.mesh.glb')
+        want = garments_glb(raw / 'garments.glb')
         reset_scene()
-        rig, _ = build_rider(raw)
-        body = next(child for child in rig.children if child.type == 'MESH')
-        self.assertEqual(triangle_count(body), want)
+        rig = build_rider(raw)
+        found = {child.name: triangle_count(child) for child in rig.children if child.type == 'MESH'}
+        self.assertEqual(found, want)
+
+    def test_every_garment_has_its_own_base_colour_and_packed_occlusion_roughness_metal(self):
+        reset_scene()
+        rig = build_rider(raw_folder())
+        for part in (child for child in rig.children if child.type == 'MESH'):
+            self.assertEqual(len(part.data.materials), 1)
+            nodes = part.data.materials[0].node_tree.nodes
+            shader = nodes['Principled BSDF']
+            base = shader.inputs['Base Color'].links[0].from_node
+            self.assertEqual(base.type, 'TEX_IMAGE')
+            packed = {n.image.name for n in nodes if n.type == 'TEX_IMAGE' and n.image.colorspace_settings.name == 'Non-Color'}
+            self.assertEqual(len(packed), 2, part.name)
 
     def test_the_rider_is_reskinned_without_tip_bones(self):
         reset_scene()
-        rig, _ = build_rider(raw_folder())
+        rig = build_rider(raw_folder())
         tips = [bone.name for bone in rig.data.bones if not bone.children]
         self.assertTrue(tips)
         self.assertFalse([name for name in tips if rig.data.bones[name].use_deform and name not in MARKER_BONES])
@@ -145,20 +192,23 @@ class BuildRiderTest(unittest.TestCase):
 
     def test_the_rider_shades_smoothly_across_her_normal_splits(self):
         reset_scene()
-        rig, _ = build_rider(raw_folder())
-        mesh = next(child for child in rig.children if child.type == 'MESH').data
-        points = {}
-        for loop in mesh.loops:
-            key = tuple(round(c, 5) for c in mesh.vertices[loop.vertex_index].co)
-            points.setdefault(key, []).append(Vector(mesh.corner_normals[loop.index].vector))
-        gaps = [
-            a.angle(b)
-            for normals in points.values()
-            for a in normals
-            for b in normals
-            if 1e-3 < a.angle(b) < SEAM_ANGLE
-        ]
-        self.assertEqual(gaps, [])
+        rig = build_rider(raw_folder())
+        for part in (child for child in rig.children if child.type == 'MESH'):
+            self.assertEqual(normal_gaps(part.data), [], part.name)
+
+
+def normal_gaps(mesh):
+    points = {}
+    for loop in mesh.loops:
+        key = tuple(round(c, 5) for c in mesh.vertices[loop.vertex_index].co)
+        points.setdefault(key, []).append(Vector(mesh.corner_normals[loop.index].vector))
+    return [
+        a.angle(b)
+        for normals in points.values()
+        for a in normals
+        for b in normals
+        if 1e-3 < a.angle(b) < SEAM_ANGLE
+    ]
 
 
 class BuildBoardTest(unittest.TestCase):

@@ -26,7 +26,7 @@ def surface_copy(obj):
     return copy
 
 
-def quad_retopo(obj, quads, smoothing, pre_triangles=PRE_TRIANGLES):
+def quad_retopo(obj, quads, smoothing, relax_steps=0, pre_triangles=PRE_TRIANGLES):
     if len(obj.data.polygons) > pre_triangles:
         decimate(obj, pre_triangles)
     reference = surface_copy(obj)
@@ -48,6 +48,8 @@ def quad_retopo(obj, quads, smoothing, pre_triangles=PRE_TRIANGLES):
         wrap.target = reference
         wrap.wrap_method = 'NEAREST_SURFACEPOINT'
         apply_modifier(obj, wrap)
+        if relax_steps:
+            relax_boundary(obj, reference, relax_steps)
     finally:
         bpy.data.objects.remove(reference)
     for polygon in obj.data.polygons:

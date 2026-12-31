@@ -7,6 +7,7 @@ from mathutils import Matrix
 
 from common.scene import reset_scene
 from meshy_rider.parts import (
+    clean_labels,
     garment_of,
     keep_largest,
     lift_above_hem,
@@ -95,6 +96,28 @@ class LabelCleanup(unittest.TestCase):
         torso = np.ones(5, bool)
         lifted = lift_above_hem(labels, centres, torso, hips=np.zeros(3), margin=0.015)
         self.assertEqual(list(lifted), ['pants', 'pants', 'jacket', 'jacket', 'jacket'])
+
+
+class CleanLabels(unittest.TestCase):
+    def test_noise_goes_and_a_stray_glove_island_joins_its_surroundings(self):
+        width = 20
+        neighbours = grid(width, width)
+        centres = np.array([[x * 0.01, -0.1, 1.0 + y * 0.01] for y in range(width) for x in range(width)])
+        labels = np.array(['jacket'] * width * width, object)
+        for y in range(10):
+            for x in range(width):
+                labels[y * width + x] = 'pants'
+        labels[15 * width + 5] = 'pants'
+        labels[[17 * width + 15, 17 * width + 16]] = 'gloves'
+        for y in range(8):
+            for x in range(8):
+                labels[y * width + x] = 'gloves'
+        spine = np.zeros(width * width, bool)
+        cleaned = clean_labels(labels, neighbours, centres, spine, hips=np.zeros(3))
+        self.assertEqual(cleaned[15 * width + 5], 'jacket')
+        self.assertEqual(cleaned[17 * width + 15], 'jacket')
+        self.assertEqual(cleaned[0], 'gloves')
+        self.assertEqual(cleaned[5 * width + 14], 'pants')
 
 
 class SplitByLabel(unittest.TestCase):

@@ -1,4 +1,3 @@
-import json
 import pathlib
 import sys
 
@@ -12,11 +11,10 @@ from common.scene import reset_scene
 from common.pinned import require_pinned_blender
 
 require_pinned_blender()
-raw, out, samples_file = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:3])
+raw, out = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:2])
 out.mkdir(parents=True, exist_ok=True)
 reset_scene()
-_, samples = build_rider(raw)
-samples_file.write_text(json.dumps(samples, separators=(',', ':')) + '\n')
+build_rider(raw)
 bpy.ops.wm.save_as_mainfile(filepath=str(out / 'rider.blend'), compress=True)
 export_glb(out / 'rider.raw.glb', 'WEBP')
 reset_scene()

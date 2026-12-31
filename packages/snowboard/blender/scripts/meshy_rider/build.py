@@ -10,17 +10,12 @@ from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_
 from .grab import GRABS, grab_clip
 from .grind import grind_clip
 from .press import PRESSES, press_clip
+from .dress import dress
 from .mesh import decimate, import_meshes, join, shrink_textures
-from .palette import apply_palette, load_palette
-from .surface import roughness_image
 from .wobble import wobble_clip
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
-from .seams import smooth_seams
-from .skin import reskin
 from .soles import flatten_feet, rest_feet
-from .source_mesh import swap_body
-from .uv import base_colour_image
 
 STANCE = 'stance'
 JUMP = 'jump'
@@ -61,11 +56,8 @@ def build_rider(raw):
         flatten_feet(rig, bpy.data.actions[track.name], rest)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
-    swap_body(rig, body, raw / 'character.mesh.glb')
-    reskin(rig, body)
-    smooth_seams(body)
-    shrink_textures(sharp=base_colour_image(body), soft=roughness_image(body))
-    return rig, apply_palette(body, load_palette())
+    dress(rig, body, raw / 'garments.glb')
+    return rig
 
 
 def bounds(obj):

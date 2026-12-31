@@ -15,7 +15,8 @@
     "meshy:step": "node tools/meshyStep.ts",
     "meshy:build": "bash tools/buildMeshy.sh",
     "meshy:source": "node tools/stripClips.ts",
-    "meshy:mesh": "bash tools/meshySourceMesh.sh"
+    "meshy:mesh": "bash tools/meshySourceMesh.sh",
+    "meshy:garments": "bash tools/meshyGarments.sh"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

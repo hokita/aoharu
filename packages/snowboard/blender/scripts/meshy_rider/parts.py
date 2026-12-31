@@ -20,6 +20,10 @@ BLUE_LIFT = 0.06
 UPPER_BODY = ('Spine', 'Neck', 'Head', 'Shoulder', 'Arm')
 HEM_BINS = 36
 HEM_PERCENTILE = 2
+SMOOTH_PASSES = 12
+HEM_MARGIN = 0.015
+OPENINGS = (('pants', 6), ('gloves', 3), ('boots', 3))
+ISLANDS_KEPT = {'gloves': 2, 'boots': 2}
 
 
 def blue_share(rgb):
@@ -148,6 +152,16 @@ def lift_above_hem(labels, centres, torso, hips, margin):
             steady[k] = np.median(nearby)
     above = (labels == 'pants') & torso & (centres[:, 2] > steady[bins] + margin)
     labels[above] = 'jacket'
+    return labels
+
+
+def clean_labels(labels, neighbours, centres, spine, hips):
+    labels = smooth_labels(labels, neighbours, SMOOTH_PASSES)
+    labels = lift_above_hem(labels, centres, spine, hips, HEM_MARGIN)
+    for garment, steps in OPENINGS:
+        labels = open_label(labels, neighbours, garment, steps)
+    for garment in GARMENTS:
+        labels = keep_largest(labels, neighbours, garment, ISLANDS_KEPT.get(garment, 1))
     return labels
 
 
