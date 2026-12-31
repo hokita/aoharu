@@ -10,6 +10,10 @@ export const FLIP = {
   windowSeconds: 0.3,
   minAirSeconds: 0.8,
   points: 1000,
+  comboBonus: 500,
+  corkTilt: 30 * DEGREES,
+  corkMinSpinRate: 90 * DEGREES,
+  corkEaseSeconds: 0.1,
 };
 
 export type FlipDirection = 'front' | 'back';
@@ -79,4 +83,13 @@ export function judgeFlip(flip: Flip): FlipLanding {
 
 export function flipPoints(landing: FlipLanding): number {
   return FLIP.points * landing.turns;
+}
+
+export function corkTilt(flip: Flip, spinRate: number): number {
+  if (flip.direction === null || Math.abs(spinRate) < FLIP.corkMinSpinRate) return 0;
+  return Math.sign(spinRate) * FLIP.corkTilt;
+}
+
+export function easeCork(current: number, target: number, dt: number): number {
+  return target + (current - target) * Math.exp(-dt / FLIP.corkEaseSeconds);
 }

@@ -1,4 +1,4 @@
-import { type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
+import { FLIP, type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
 import { type AirGrab, type GrabKind, grabPoints } from './grab.ts';
 import { type GrindTrick, grindPoints } from './grind.ts';
 import { LANDING, type LandingQuality } from './landing.ts';
@@ -111,6 +111,7 @@ export function landedTrick(
   const grinded = carried.grind;
   const grabbed = grabPoints(airGrab);
   const flipped = flipPoints(flip);
+  const combo = flipped > 0 && halfTurns > 0 ? FLIP.comboBonus : 0;
   const ground =
     (grinded ? grindPoints(grinded) : 0) + (carried.press ? pressPoints(carried.press) : 0);
   if (quality === 'fall' || (halfTurns === 0 && grabbed === 0 && flipped === 0 && ground === 0))
@@ -124,7 +125,7 @@ export function landedTrick(
     grind: grinded ? { kind: grinded.kind, slide: grinded.slide, press: grinded.press } : null,
     press: pressName(carried.press),
     points: Math.round(
-      (trickPoints(halfTurns) + grabbed + flipped + ground) *
+      (trickPoints(halfTurns) + grabbed + flipped + combo + ground) *
         (quality === 'sketchy' ? LANDING.sketchyPay : 1),
     ),
     seconds: TRICK_SECONDS,

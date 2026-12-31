@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type FlipLanding, flipPoints } from '../flip.ts';
+import { FLIP, type FlipLanding, flipPoints } from '../flip.ts';
 import { type AirGrab, type GrabKind, grabPoints, restingGrab } from '../grab.ts';
 import { grindPoints } from '../grind.ts';
 import {
@@ -152,6 +152,14 @@ describe('landedTrick', () => {
     expect(full?.sketchy).toBe(false);
     expect(sketchy?.sketchy).toBe(true);
     expect(sketchy?.points).toBe(Math.round((full?.points ?? 0) / 2));
+  });
+
+  it('pays a flip with a spin the combo bonus on top of both', () => {
+    const flip: FlipLanding = { off: 0, direction: 'front', turns: 1 };
+    expect(landedTrick(clean(1), restingGrab(), flip, NOTHING, 'clean')?.points).toBe(
+      flipPoints(flip) + trickPoints(1) + FLIP.comboBonus,
+    );
+    expect(FLIP.comboBonus).toBe(500);
   });
 
   it('adds a landed flip to the spin and the grab', () => {

@@ -4,6 +4,7 @@ import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
+import { corkTilt, easeCork } from '../core/flip.ts';
 import type { FrameJournal } from '../core/frameJournal.ts';
 import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
@@ -35,6 +36,7 @@ import {
 import { BLOB_LIFT, BlobShadow } from './BlobShadow.tsx';
 import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
+import { corkRotation } from './corkRotation.ts';
 import { MeshyRider } from './MeshyRider.tsx';
 import { Spray, type SprayFeed } from './Spray.tsx';
 import { withOwnShadowDepth } from './shadowDepth.ts';
@@ -96,6 +98,7 @@ export function GameScene({
 }: Props) {
   const rider = useRef<Group>(null);
   const flipPivot = useRef<Group>(null);
+  const cork = useRef(0);
   const body = useRef<Group>(null);
   const turn = useRef(0);
   const skid = useRef(0);
@@ -162,7 +165,13 @@ export function GameScene({
     const shownYaw = spin + skid.current;
     const facing = riderYaw(shown.heading + shownYaw);
     rider.current?.rotation.set(0, shown.heading, 0);
-    flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
+    cork.current = easeCork(
+      cork.current,
+      corkTilt(state.current.flip, state.current.spin.rate),
+      delta,
+    );
+    const pitched = shownFlip(state.previous, state.current, next.alpha);
+    if (flipPivot.current) corkRotation(pitched, cork.current, flipPivot.current.quaternion);
     body.current?.rotation.set(0, riderYaw(shownYaw), 0);
     const pressEnd = grinding?.press ?? state.current.press.end;
     pitch.current = easePress(pitch.current, pressEnd, delta);

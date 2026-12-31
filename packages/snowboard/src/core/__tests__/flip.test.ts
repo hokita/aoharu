@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  corkTilt,
+  easeCork,
   FLIP,
   type Flip,
   type FlipInput,
@@ -143,5 +145,31 @@ describe('flipPoints', () => {
   it('pays for each whole flip', () => {
     expect(flipPoints({ off: 0, direction: 'front', turns: 1 })).toBe(FLIP.points);
     expect(flipPoints({ off: 0, direction: 'back', turns: 0 })).toBe(0);
+  });
+});
+
+describe('corkTilt', () => {
+  const flipping = fly(takeOffFlip(KICKER_POP), FRONT, 0.2);
+
+  it('tilts the flip axis toward a spin turning during the flip', () => {
+    expect(corkTilt(flipping, 6)).toBeCloseTo(FLIP.corkTilt, 5);
+    expect(corkTilt(flipping, -6)).toBeCloseTo(-FLIP.corkTilt, 5);
+    expect(FLIP.corkTilt).toBeCloseTo((30 * Math.PI) / 180, 5);
+  });
+
+  it('keeps the axis level with no flip or no real spin', () => {
+    expect(corkTilt(takeOffFlip(KICKER_POP), 6)).toBe(0);
+    expect(corkTilt(flipping, 0.5)).toBe(0);
+  });
+});
+
+describe('easeCork', () => {
+  it('eases toward the tilt instead of jumping, and settles there', () => {
+    const first = easeCork(0, FLIP.corkTilt, STEP);
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(FLIP.corkTilt / 2);
+    let tilt = 0;
+    for (let t = 0; t < 1; t += STEP) tilt = easeCork(tilt, FLIP.corkTilt, STEP);
+    expect(tilt).toBeCloseTo(FLIP.corkTilt, 3);
   });
 });

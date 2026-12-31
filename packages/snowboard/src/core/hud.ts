@@ -30,6 +30,8 @@ const FLIP_NAMES: Record<FlipDirection, string> = {
   back: 'バックフリップ',
 };
 
+const CORK_NAMES: Record<FlipDirection, string> = { front: 'コーク', back: 'ロデオ' };
+
 const PRESS_NAMES: Record<PressEnd, string> = { nose: 'ノーズプレス', tail: 'テールプレス' };
 
 function pressName(press: NonNullable<Trick['press']>): string | null {
@@ -47,6 +49,13 @@ function grindName({ kind, slide, press }: GrindName): string {
   return `${RAIL_NAMES[kind]} ${stance}`;
 }
 
+function airParts({ flip, grab, halfTurns }: Trick): (string | null)[] {
+  const spin = halfTurns > 0 ? String(halfTurns * DEGREES_PER_HALF_TURN) : null;
+  const grabbed = grab ? GRAB_NAMES[grab] : null;
+  if (flip && spin) return [CORK_NAMES[flip], spin, grabbed];
+  return [flip ? FLIP_NAMES[flip] : null, grabbed, spin];
+}
+
 export function trickText(trick: Trick | null): string {
   if (!trick) return '';
   const parts = [
@@ -55,9 +64,7 @@ export function trickText(trick: Trick | null): string {
     trick.press?.nollie ? 'ノーリー' : null,
     trick.press ? pressName(trick.press) : null,
     trick.grind ? grindName(trick.grind) : null,
-    trick.flip ? FLIP_NAMES[trick.flip] : null,
-    trick.grab ? GRAB_NAMES[trick.grab] : null,
-    trick.halfTurns > 0 ? String(trick.halfTurns * DEGREES_PER_HALF_TURN) : null,
+    ...airParts(trick),
     `+${scoreText(trick.points)}`,
   ];
   return parts.filter((part) => part !== null).join(' ');

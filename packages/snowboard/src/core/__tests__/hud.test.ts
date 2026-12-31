@@ -118,7 +118,23 @@ describe('trickText', () => {
         seconds: 1,
         sketchy: false,
       }),
-    ).toBe('フロントフリップ 360 +1,800');
+    ).toBe('コーク 360 +1,800');
+  });
+
+  it('names a back flip with a spin a rodeo, with the spin before the grab', () => {
+    const rodeo = {
+      halfTurns: 3,
+      points: 2650,
+      switchStance: true,
+      grab: 'indy' as const,
+      flip: 'back' as const,
+      flips: 1,
+      grind: null,
+      press: null,
+      seconds: 1,
+      sketchy: false,
+    };
+    expect(trickText(rodeo)).toBe('スイッチ ロデオ 540 インディ +2,650');
   });
 
   it('names the grind first, as the feature and how the board sat on it', () => {
