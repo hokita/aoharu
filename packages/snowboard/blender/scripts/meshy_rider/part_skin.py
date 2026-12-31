@@ -19,9 +19,6 @@ SEAM_GAP = 0.02
 MIN_WEIGHT = 0.01
 SLEEVE_BLEND = 0.06
 SEAM_REACH = 0.03
-BAND_YIELDS_FROM = 0.7
-BAND_YIELDS_BY = 0.95
-UPPER_ARMS = ('LeftArm', 'RightArm')
 TORSO_PART = 'jacket'
 BOOTS_PART = 'boots'
 OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',), 'boots': ('pants',)}
@@ -48,14 +45,8 @@ def sleeve_share(point, arm_segments, core_segments, blend):
     return smoothstep((core - arm + blend) / (2 * blend))
 
 
-def kept_sleeve_share(sleeve, block, along):
-    by_shoulder = 1 - smoothstep((along - BAND_YIELDS_FROM) / (BAND_YIELDS_BY - BAND_YIELDS_FROM))
-    return sleeve * (1 - block * by_shoulder)
-
-
-def along_upper_arm(point, upper_arms):
-    nearest = min(upper_arms, key=lambda segment: segment_distance(point, segment))
-    return intersect_point_line(point, *nearest)[1]
+def kept_sleeve_share(sleeve, block):
+    return sleeve * (1 - block)
 
 
 def vertex_weights(obj, index):
@@ -137,15 +128,13 @@ def deform_segments(rig):
 
 def torso_with_sleeves(rig, jacket, blend):
     arms, core = deform_segments(rig)
-    world = rig.matrix_world
-    upper_arms = [(world @ b.head_local, world @ b.tail_local) for b in rig.data.bones if b.name.endswith(UPPER_ARMS)]
     band = TorsoBand(rig)
-    to_rig = world.inverted() @ jacket.matrix_world
+    to_rig = rig.matrix_world.inverted() @ jacket.matrix_world
     kept = {}
     for vert in jacket.data.vertices:
         point = jacket.matrix_world @ vert.co
         block = band.extents(to_rig @ vert.co)[0]
-        share = kept_sleeve_share(sleeve_share(point, arms, core, blend), block, along_upper_arm(point, upper_arms))
+        share = kept_sleeve_share(sleeve_share(point, arms, core, blend), block)
         if share > 0:
             kept[vert.index] = (vertex_weights(jacket, vert.index), share)
     follow_spine_in_torso(rig, jacket)

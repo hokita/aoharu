@@ -44,14 +44,14 @@ class SleeveShare(unittest.TestCase):
 
 
 class KeptSleeveShare(unittest.TestCase):
-    def test_the_torso_band_wins_by_the_shoulder(self):
-        self.assertAlmostEqual(kept_sleeve_share(1.0, block=1.0, along=0.2), 0.0)
+    def test_inside_the_band_the_torso_band_wins(self):
+        self.assertAlmostEqual(kept_sleeve_share(1.0, block=1.0), 0.0)
 
-    def test_the_sleeve_keeps_its_heat_by_the_elbow_even_inside_the_band(self):
-        self.assertAlmostEqual(kept_sleeve_share(1.0, block=1.0, along=1.0), 1.0)
+    def test_part_way_into_the_band_the_sleeve_keeps_the_rest(self):
+        self.assertAlmostEqual(kept_sleeve_share(1.0, block=0.25), 0.75)
 
     def test_outside_the_band_the_sleeve_share_is_unchanged(self):
-        self.assertAlmostEqual(kept_sleeve_share(0.4, block=0.0, along=0.2), 0.4)
+        self.assertAlmostEqual(kept_sleeve_share(0.4, block=0.0), 0.4)
 
 
 class MatchSeams(unittest.TestCase):
