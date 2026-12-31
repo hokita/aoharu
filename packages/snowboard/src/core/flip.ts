@@ -30,7 +30,7 @@ export function restingFlip(): Flip {
 
 const NORMAL_GRAVITY = -SLOPE_GRAVITY.y;
 
-function expectedAirSeconds(rise: number, height: number): number {
+export function expectedAirSeconds(rise: number, height: number): number {
   return (rise + Math.sqrt(rise * rise + 2 * NORMAL_GRAVITY * height)) / NORMAL_GRAVITY;
 }
 

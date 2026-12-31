@@ -5,7 +5,14 @@ import {
   kickerHeight,
   PISTE_HALF_WIDTH,
 } from './course.ts';
-import { type Flip, flipInAir, judgeFlip, restingFlip, takeOffFlip } from './flip.ts';
+import {
+  expectedAirSeconds,
+  type Flip,
+  flipInAir,
+  judgeFlip,
+  restingFlip,
+  takeOffFlip,
+} from './flip.ts';
 import { grindControl, grindObserve, snapFromAir, snapped } from './gameGrind.ts';
 import {
   type AirGrab,
@@ -27,12 +34,14 @@ import {
 import { flipQuality, spinQuality, worstOf } from './landing.ts';
 import {
   butterSpin,
+  PRESS,
   type Press,
   type PressTrick,
   pressStep,
   pressTrick,
   restingPress,
 } from './press.ts';
+import { isHopping, outgrowHop, popSpin } from './pressHop.ts';
 import {
   contactEvent,
   groundSpeed,
@@ -98,7 +107,7 @@ export function startGame(): Game {
       skid: false,
       grab: restingGrabInput(),
       flip: { front: false, back: false },
-      press: { nose: false, tail: false },
+      press: { nose: false, tail: false, deliberate: false },
     },
     run: startRun(),
     ride: startRide(),
@@ -137,6 +146,7 @@ export function controlStep(
 ): { game: Game; command: Command } {
   const waiting = game.run.phase === 'ready';
   const flying = game.ride.air && isMoving(game.run) && !game.grind;
+  const hopping = flying && isHopping(game);
   const read = readInput(waiting || flying ? swallowCrouch(game.input) : game.input, frame, dt);
   const starting = start && waiting;
   const run = starting ? stepRun(game.run, 'start', 0) : game.run;
@@ -155,15 +165,15 @@ export function controlStep(
   const popping = pressing.done !== null && read.intent.jump !== null;
   const press = popping && pressing.done ? pressing.done : pressing.press;
   const buttering = press.end !== null;
-  const spin = flying
-    ? spinInAir(game.spin, read.intent.edge, dt)
-    : buttering
-      ? butterSpin(game.spin, read.intent.edge, dt)
+  const spin = buttering
+    ? butterSpin(game.spin, read.intent.edge, dt)
+    : flying
+      ? spinInAir(game.spin, read.intent.edge, dt)
       : settleOnSnow(game.spin, dt);
   const pressDone = pressing.done && !popping ? pressTrick(pressing.done, game.spin.angle) : null;
   const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;
-  const grab = flying ? airGrab(game, flip, read.intent.grab, dt) : game.grab;
+  const grab = flying && !hopping ? airGrab(game, flip, read.intent.grab, dt) : game.grab;
   const base = {
     ...game,
     input: read.state,
@@ -231,7 +241,30 @@ function nextFlip(game: Game, event: RunEvent | null, touchdown: boolean, rise: 
   return touchdown ? restingFlip() : game.flip;
 }
 
-function nextPressed(game: Game, event: RunEvent | null, touchdown: boolean): PressTrick | null {
+function hopsOff(game: Game, event: RunEvent | null, rise: number): boolean {
+  if (event !== 'takeoff' || game.jumped || game.press.end === null) return false;
+  const { x, z } = game.ride.position;
+  return expectedAirSeconds(rise, kickerHeight(x, z)) < PRESS.hopSeconds;
+}
+
+function takeOffSpin(game: Game, event: RunEvent | null, hop: boolean): Spin {
+  if (event !== 'takeoff' || hop) return game.spin;
+  const popped = game.jumped && game.press.end !== null;
+  return popped ? popSpin(game.spin, game.intent.edge) : takeOff(game.spin, game.intent.edge);
+}
+
+function nextPress(game: Game, event: RunEvent | null, hop: boolean): Press {
+  if (event === 'crash' || (event === 'takeoff' && !hop)) return restingPress();
+  return game.press;
+}
+
+function nextPressed(
+  game: Game,
+  event: RunEvent | null,
+  touchdown: boolean,
+  hop: boolean,
+): PressTrick | null {
+  if (hop) return game.pressed;
   if (event === 'takeoff' && game.press.end !== null) {
     const nollie = game.jumped && game.press.end === 'nose';
     return { ...pressTrick({ ...game.press, end: game.press.end }, game.spin.angle), nollie };
@@ -250,7 +283,8 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   };
   const astray = Math.abs(observed.position.x - centreX(observed.position.z)) > COURSE_HALF_WIDTH;
   const touchdown = isMoving(game.run) && game.ride.air && observed.grounded;
-  const landing = touchdown ? judgeLanding(game.spin) : null;
+  const hopLanding = touchdown && isHopping(game);
+  const landing = touchdown && !hopLanding ? judgeLanding(game.spin) : null;
   const flipLanding = touchdown ? judgeFlip(game.flip) : null;
   const trickQuality =
     landing && flipLanding
@@ -268,6 +302,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   const event = isMoving(game.run) ? contactEvent(before, contact) : null;
   const landedOn = event === 'clean-landing' || event === 'sketchy-landing';
   const run = stepRun(game.run, event, dt);
+  const hop = hopsOff(game, event, observed.velocity.y);
   const getsUp = game.run.phase === 'fallen' && run.phase === 'riding';
   const moment = {
     from: game.run.phase,
@@ -287,17 +322,17 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
         )
       : null;
   const score = scoreStep(game.score, moment, dt);
-  return {
+  return outgrowHop({
     ...game,
     run,
     score: trick ? { ...score, chain: score.chain + trick.points } : score,
     trick: trick ?? fadeTrick(game.trick, dt),
-    spin: event === 'takeoff' ? takeOff(game.spin, game.intent.edge) : game.spin,
+    spin: takeOffSpin(game, event, hop),
     grab: nextGrab(game, event, touchdown),
     flip: nextFlip(game, event, touchdown, observed.velocity.y),
     grinded: touchdown || event === 'crash' ? null : game.grinded,
-    press: event === 'takeoff' || event === 'crash' ? restingPress() : game.press,
-    pressed: nextPressed(game, event, touchdown),
+    press: nextPress(game, event, hop),
+    pressed: nextPressed(game, event, touchdown, hop),
     ride: {
       ...game.ride,
       position: observed.position,
@@ -306,5 +341,5 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     },
     respawn: getsUp ? respawnAt(observed.position) : game.respawn,
     landingImpact: landedOn ? -before.impact : game.landingImpact,
-  };
+  });
 }

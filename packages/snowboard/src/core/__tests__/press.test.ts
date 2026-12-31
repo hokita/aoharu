@@ -12,8 +12,9 @@ import {
 const STEP = 1 / 60;
 const DEGREES = Math.PI / 180;
 const FAST = 8;
-const nose = { nose: true, tail: false };
-const none = { nose: false, tail: false };
+const nose = { nose: true, tail: false, deliberate: true };
+const none = { nose: false, tail: false, deliberate: false };
+const drifting = { nose: true, tail: false, deliberate: false };
 
 function hold(press: Press, input: typeof nose, seconds: number, speed = FAST) {
   let current = press;
@@ -23,9 +24,17 @@ function hold(press: Press, input: typeof nose, seconds: number, speed = FAST) {
 }
 
 describe('pressStep', () => {
+  it('needs a deliberate push to start, but keeps a started press while the push drifts', () => {
+    expect(hold(restingPress(), drifting, 0.2).end).toBeNull();
+    const pressed = hold(restingPress(), nose, 0.1);
+    expect(hold(pressed, drifting, 0.3).end).toBe('nose');
+  });
+
   it('starts a nose or tail press on the snow at its minimum speed or faster', () => {
     expect(hold(restingPress(), nose, 0.1).end).toBe('nose');
-    expect(hold(restingPress(), { nose: false, tail: true }, 0.1).end).toBe('tail');
+    expect(hold(restingPress(), { nose: false, tail: true, deliberate: true }, 0.1).end).toBe(
+      'tail',
+    );
     expect(hold(restingPress(), nose, 0.1, PRESS.minSpeed - 0.5).end).toBeNull();
   });
 

@@ -183,16 +183,36 @@ describe('press input', () => {
     readInput(restingInput(), frame(over), STEP).intent.press;
 
   it('reads up as a nose press and either Shift as a tail press, leaving down to the brake', () => {
-    expect(pressOf({ keys: new Set(['ArrowUp']) })).toEqual({ nose: true, tail: false });
-    expect(pressOf({ keys: new Set(['ShiftLeft']) })).toEqual({ nose: false, tail: true });
-    expect(pressOf({ keys: new Set(['ShiftRight']) })).toEqual({ nose: false, tail: true });
-    expect(pressOf({ keys: new Set(['ArrowDown']) })).toEqual({ nose: false, tail: false });
+    expect(pressOf({ keys: new Set(['ArrowUp']) })).toEqual({
+      nose: true,
+      tail: false,
+      deliberate: true,
+    });
+    expect(pressOf({ keys: new Set(['ShiftLeft']) })).toEqual({
+      nose: false,
+      tail: true,
+      deliberate: true,
+    });
+    expect(pressOf({ keys: new Set(['ShiftRight']) })).toEqual({
+      nose: false,
+      tail: true,
+      deliberate: true,
+    });
+    expect(pressOf({ keys: new Set(['ArrowDown']) })).toMatchObject({ nose: false, tail: false });
   });
 
   it('reads the stick pushed up or down past the grab threshold', () => {
-    expect(pressOf({ lift: 0.6 })).toEqual({ nose: true, tail: false });
-    expect(pressOf({ lift: -0.6 })).toEqual({ nose: false, tail: true });
-    expect(pressOf({ lift: 0.3 })).toEqual({ nose: false, tail: false });
+    expect(pressOf({ lift: 0.6 })).toMatchObject({ nose: true, tail: false });
+    expect(pressOf({ lift: -0.6 })).toMatchObject({ nose: false, tail: true });
+    expect(pressOf({ lift: 0.3 })).toMatchObject({ nose: false, tail: false });
+  });
+
+  it('only calls a stick press deliberate when it is past 0.6 and more up or down than across', () => {
+    expect(pressOf({ stick: 0.2, lift: 0.7 }).deliberate).toBe(true);
+    expect(pressOf({ stick: -0.1, lift: -0.65 }).deliberate).toBe(true);
+    expect(pressOf({ stick: 0, lift: 0.55 }).deliberate).toBe(false);
+    expect(pressOf({ stick: 0.8, lift: 0.7 }).deliberate).toBe(false);
+    expect(pressOf({ stick: -0.75, lift: -0.7 }).deliberate).toBe(false);
   });
 });
 

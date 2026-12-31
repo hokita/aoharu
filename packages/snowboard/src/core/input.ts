@@ -84,11 +84,20 @@ function flipInput(frame: InputFrame): FlipInput {
   };
 }
 
+const PRESS_START_LIFT = 0.6;
+
+function deliberateLift(frame: InputFrame): boolean {
+  const lift = Math.abs(frame.lift ?? 0);
+  return lift > PRESS_START_LIFT && lift > Math.abs(frame.stick ?? 0);
+}
+
 function pressInput(frame: InputFrame): PressInput {
   const lift = frame.lift ?? 0;
+  const keyed = anyHeld(frame.keys, UP) || anyHeld(frame.keys, TAIL_PRESS);
   return {
     nose: anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD,
     tail: anyHeld(frame.keys, TAIL_PRESS) || lift < -LIFT_THRESHOLD,
+    deliberate: keyed || deliberateLift(frame),
   };
 }
 

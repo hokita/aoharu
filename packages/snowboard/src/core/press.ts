@@ -12,10 +12,11 @@ export const PRESS = {
   butterEaseSeconds: 0.12,
   butterShare: 0.5,
   nollieBonus: 100,
+  hopSeconds: 0.35,
 };
 
 export type PressEnd = 'nose' | 'tail';
-export type PressInput = { nose: boolean; tail: boolean };
+export type PressInput = { nose: boolean; tail: boolean; deliberate: boolean };
 export type Press = { end: PressEnd | null; seconds: number; startAngle: number };
 export type PressTrick = { end: PressEnd; seconds: number; halfTurns: number; nollie: boolean };
 type Pressed = { end: PressEnd; seconds: number; startAngle: number };
@@ -43,7 +44,9 @@ export function pressStep(
     if (end === press.end) return { press: { ...press, seconds: press.seconds + dt }, done: null };
     return { press: restingPress(), done: { ...press, end: press.end } };
   }
-  if (end === null || !grounded || speed < PRESS.minSpeed) return { press, done: null };
+  if (end === null || !input.deliberate || !grounded || speed < PRESS.minSpeed) {
+    return { press, done: null };
+  }
   return { press: { end, seconds: dt, startAngle: angle }, done: null };
 }
 
