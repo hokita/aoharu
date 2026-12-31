@@ -14,6 +14,7 @@ const SINGLE = [
   'v2-remesh',
   'v2-retexture',
   'v2-retexture-face',
+  'v2-retexture-head',
 ] as const;
 const PER_CLIP = ['motion', 'animate', 'v2-animate'] as const;
 

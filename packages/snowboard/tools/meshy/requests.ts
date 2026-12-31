@@ -11,6 +11,13 @@ const CANONICAL_FACE_CROPS = ['face_front', 'face_side'] as const;
 const V2_CHARACTER_CROPS = ['v2_front', 'v2_side', 'v2_back'] as const;
 const V2_FACE_CROPS = ['v2_face_front', 'v2_face_side', 'v2_face_back'] as const;
 const V2_CHARACTER_AND_FACE_CROPS = [...V2_CHARACTER_CROPS, 'v2_face_front'] as const;
+const V2_GOAL_HEAD_CROPS = [
+  'v2_face_front',
+  'v2_face_three_quarter',
+  'v2_face_side',
+  'v2_face_back',
+] as const;
+const FACE_WEIGHTED_HEAD = 'raw/v2/head.uv.glb';
 
 const GENERATION = {
   ai_model: 'meshy-7.5',
@@ -26,7 +33,12 @@ type Download = { source: string; file: string };
 export type StepRequest = {
   endpoint: string;
   crops: readonly string[];
-  body: (inputs: { images: string[]; taskId: (step: string) => string }) => Record<string, unknown>;
+  model?: string;
+  body: (inputs: {
+    images: string[];
+    model: string;
+    taskId: (step: string) => string;
+  }) => Record<string, unknown>;
   downloads: Download[];
 };
 
@@ -176,6 +188,22 @@ export function stepRequest(step: Step): StepRequest {
       return retextureRequest(V2_CHARACTER_CROPS, 'raw/v2/character.retexture.glb');
     case 'v2-retexture-face':
       return retextureRequest(V2_CHARACTER_AND_FACE_CROPS, 'raw/v2/character.retexture-face.glb');
+    case 'v2-retexture-head':
+      return {
+        endpoint: '/retexture',
+        crops: V2_GOAL_HEAD_CROPS,
+        model: FACE_WEIGHTED_HEAD,
+        body: ({ images, model }) => ({
+          model_url: model,
+          multiview_image_urls: images,
+          texture_model: GENERATION.texture_model,
+          uv_mode: 'preserve',
+          enable_pbr: true,
+          texture_resolution: '4k',
+          target_formats: GENERATION.target_formats,
+        }),
+        downloads: [{ source: 'model_urls.glb', file: 'raw/v2/head.retexture.glb' }],
+      };
     case 'v2-rig':
       return rigRequest('v2-remesh', 'raw/v2/character.rigged.glb');
     case 'v2-animate':

@@ -18,6 +18,7 @@
     "meshy:source": "node tools/stripClips.ts",
     "meshy:mesh": "bash tools/meshySourceMesh.sh",
     "meshy:garments": "bash tools/meshyGarments.sh",
+    "meshy:head-uv": "bash tools/meshyHeadUv.sh",
     "meshy:stretch": "bash tools/stretchMeshy.sh"
   },
   "dependencies": {

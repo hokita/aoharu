@@ -62,6 +62,7 @@ try {
     files: {
       readCrop: async (name) =>
         new Uint8Array(await readFile(join(MESHY_DIR, 'crops', `${name}.png`))),
+      readModel: async (path) => new Uint8Array(await readFile(join(MESHY_DIR, path))),
       write: async (path, bytes) => {
         const target = join(MESHY_DIR, path);
         await mkdir(dirname(target), { recursive: true });

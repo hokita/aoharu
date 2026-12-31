@@ -28,6 +28,7 @@ export function memoryFiles() {
   const written = new Map<string, Uint8Array>();
   const files: StepFiles = {
     readCrop: async (name) => new TextEncoder().encode(name),
+    readModel: async (path) => new TextEncoder().encode(path),
     write: async (path, bytes) => {
       written.set(path, bytes);
     },

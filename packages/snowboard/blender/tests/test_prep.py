@@ -80,8 +80,8 @@ class SheetV2ViewsTest(unittest.TestCase):
     def test_face_sheet_v2_views_are_its_four_equal_columns(self):
         pixels = np.zeros((420, 1260, 4), dtype=np.float32)
         shapes = [crop_view(pixels, box).shape[:2] for box in FACE_V2_VIEWS.values()]
-        self.assertEqual(list(FACE_V2_VIEWS), ['v2_face_front', 'v2_face_side', 'v2_face_back'])
-        self.assertEqual(shapes, [(420, 315)] * 3)
+        self.assertEqual(list(FACE_V2_VIEWS), ['v2_face_front', 'v2_face_three_quarter', 'v2_face_side', 'v2_face_back'])
+        self.assertEqual(shapes, [(420, 315)] * 4)
 
     def test_each_full_body_view_holds_one_whole_figure(self):
         sheet = load_pixels(FULLBODY_SHEET)

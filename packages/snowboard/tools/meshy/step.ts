@@ -16,6 +16,7 @@ import { stepName, stepRequest } from './requests.ts';
 
 export type StepFiles = {
   readCrop: (name: string) => Promise<Uint8Array>;
+  readModel: (path: string) => Promise<Uint8Array>;
   write: (path: string, bytes: Uint8Array) => Promise<void>;
 };
 
@@ -99,8 +100,12 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
   const images = crops.map(
     ({ bytes }) => `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`,
   );
+  const modelBytes = request.model ? await files.readModel(request.model) : null;
+  const model = modelBytes
+    ? `data:model/gltf-binary;base64,${Buffer.from(modelBytes).toString('base64')}`
+    : '';
   const taskId = (name: string) => succeededTask(manifest, name);
-  const body = request.body({ images, taskId });
+  const body = request.body({ images, model, taskId });
 
   const balanceBefore = await meshy.balance();
   const id = await meshy.create(request.endpoint, body);
@@ -113,8 +118,12 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
     file: `crops/${name}.png`,
     sha256: sha256(bytes),
   }));
+  const modelFile =
+    request.model && modelBytes ? { file: request.model, sha256: sha256(modelBytes) } : null;
+  const recordedValue = (value: unknown) =>
+    value === images ? cropFiles : modelFile && value === model ? modelFile : value;
   const recorded = Object.fromEntries(
-    Object.entries(body).map(([key, value]) => [key, value === images ? cropFiles : value]),
+    Object.entries(body).map(([key, value]) => [key, recordedValue(value)]),
   );
   const call: CallRecord = {
     step: stepName(step),

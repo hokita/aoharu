@@ -101,3 +101,50 @@ describe('the rider retexture step with the face sheet', () => {
     expect(created).toHaveLength(0);
   });
 });
+
+describe('the head retexture step', () => {
+  it('uploads the face-weighted head and keeps its UVs, front goal view first', async () => {
+    const { meshy, created } = fakeMeshy(GLB, 10);
+    const { files, written } = memoryFiles();
+    const manifest = await runStep(
+      { kind: 'v2-retexture-head' },
+      { meshy, files, manifest: withCalls(), now, log, save },
+    );
+    expect(created[0]?.path).toBe('/retexture');
+    expect(created[0]?.body).toMatchObject({
+      texture_model: 'meshy-7',
+      uv_mode: 'preserve',
+      enable_pbr: true,
+      texture_resolution: '4k',
+      target_formats: ['glb'],
+    });
+    expect(created[0]?.body).not.toHaveProperty('input_task_id');
+    expect(created[0]?.body.model_url).toBe(
+      `data:model/gltf-binary;base64,${Buffer.from('raw/v2/head.uv.glb').toString('base64')}`,
+    );
+    expect(manifest.calls.at(-1)?.request.model_url).toEqual({
+      file: 'raw/v2/head.uv.glb',
+      sha256: expect.any(String),
+    });
+    expect(manifest.calls.at(-1)?.request.multiview_image_urls).toEqual([
+      { file: 'crops/v2_face_front.png', sha256: expect.any(String) },
+      { file: 'crops/v2_face_three_quarter.png', sha256: expect.any(String) },
+      { file: 'crops/v2_face_side.png', sha256: expect.any(String) },
+      { file: 'crops/v2_face_back.png', sha256: expect.any(String) },
+    ]);
+    expect(written.get('raw/v2/head.retexture.glb')).toEqual(new Uint8Array([7, 7]));
+  });
+
+  it('costs 10 credits from the texture cap and runs once', async () => {
+    expect(parseStep('v2-retexture-head')).toEqual({ kind: 'v2-retexture-head' });
+    expect(stepCost({ kind: 'v2-retexture-head' })).toBe(10);
+    expect(budgetOf('v2-retexture-head')).toBe('texture');
+    const { meshy, created } = fakeMeshy(GLB, 10);
+    const { files } = memoryFiles();
+    const tried = withCalls(done('v2-retexture-head', 'h1', 10));
+    await expect(
+      runStep({ kind: 'v2-retexture-head' }, { meshy, files, manifest: tried, now, log, save }),
+    ).rejects.toThrow(/may run 1 time/);
+    expect(created).toHaveLength(0);
+  });
+});

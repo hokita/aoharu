@@ -15,6 +15,7 @@ from .skin import reskin
 from .source_mesh import DETAIL_REACH, import_mesh, merge_seams, register, swap_body
 
 FACE_SCALE = 2.2
+UPLOAD_FACE_SCALE = 3.5
 SEAM_RINGS = 2
 ORM_SHARE = 2
 HEAD = 'head'
@@ -41,13 +42,13 @@ def head_region(head, body, masks, pixels):
     return face_region(skin, face_neighbours(head), face_centres(head), face_normals(head))
 
 
-def shape_head(head, body, masks, pixels):
+def shape_head(head, body, masks, pixels, face_scale=FACE_SCALE):
     high = surface_copy(head)
     region = head_region(head, body, masks, pixels)
     shape_garment(head, SPECS[HEAD], region)
     face = set(np.flatnonzero(transferred_region(high, region, head)).tolist())
     bpy.data.objects.remove(high)
-    unwrap_head(head, face, FACE_SCALE)
+    unwrap_head(head, face, face_scale)
     return face | skin_faces(head, body, masks, pixels)
 
 
@@ -86,12 +87,7 @@ def export(parts, out):
 
 
 def prepare_garments(rigged, mesh, original, out):
-    rig, body = weighted_body(rigged, mesh)
-    high, _ = import_mesh(original)
-    register(high, body)
-    merge_seams(high)
-    masks, pixels = garment_regions(body)
-    labels = label_garments(high, body, rig, masks, pixels)
+    body, high, labels, masks, pixels = labelled_source(rigged, mesh, original)
     samples = apply_palette(body, load_palette(), covering=high, labelled_head=np.flatnonzero(labels == HEAD))
     wear_paletted_texture(high, body)
     sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
@@ -111,3 +107,24 @@ def prepare_garments(rigged, mesh, original, out):
         bpy.data.objects.remove(obj)
     export(list(parts.values()), out)
     return moved
+
+
+def labelled_source(rigged, mesh, original):
+    rig, body = weighted_body(rigged, mesh)
+    high, _ = import_mesh(original)
+    register(high, body)
+    merge_seams(high)
+    masks, pixels = garment_regions(body)
+    labels = label_garments(high, body, rig, masks, pixels)
+    return body, high, labels, masks, pixels
+
+
+def export_face_weighted_head(rigged, mesh, original, out):
+    body, high, labels, masks, pixels = labelled_source(rigged, mesh, original)
+    head = split_by_label(high, labels)[HEAD]
+    face = shape_head(head, body, masks, pixels, UPLOAD_FACE_SCALE)
+    head.data.materials.clear()
+    for obj in [o for o in bpy.data.objects if o is not head]:
+        bpy.data.objects.remove(obj)
+    export([head], out)
+    return len(head.data.polygons), len(face)
