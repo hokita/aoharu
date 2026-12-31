@@ -1,0 +1,184 @@
+import bpy
+from mathutils.geometry import intersect_point_line
+from mathutils.kdtree import KDTree
+
+from .skin import (
+    TorsoBand,
+    follow_spine_in_torso,
+    heat_weights,
+    is_arm,
+    keep_markers_as_joints,
+    merged_proxy,
+    rigid_boots,
+    stop_tip_bones_deforming,
+    transfer_weights,
+)
+
+INFLUENCES = 4
+SEAM_GAP = 0.02
+MIN_WEIGHT = 0.01
+SLEEVE_BLEND = 0.06
+SEAM_REACH = 0.03
+BAND_YIELDS_FROM = 0.7
+BAND_YIELDS_BY = 0.95
+UPPER_ARMS = ('LeftArm', 'RightArm')
+TORSO_PART = 'jacket'
+BOOTS_PART = 'boots'
+OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',), 'boots': ('pants',)}
+
+
+def segment_distance(point, segment):
+    head, tail = segment
+    closest, along = intersect_point_line(point, head, tail)
+    if along < 0:
+        closest = head
+    elif along > 1:
+        closest = tail
+    return (point - closest).length
+
+
+def smoothstep(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def sleeve_share(point, arm_segments, core_segments, blend):
+    arm = min(segment_distance(point, s) for s in arm_segments)
+    core = min(segment_distance(point, s) for s in core_segments)
+    return smoothstep((core - arm + blend) / (2 * blend))
+
+
+def kept_sleeve_share(sleeve, block, along):
+    by_shoulder = 1 - smoothstep((along - BAND_YIELDS_FROM) / (BAND_YIELDS_BY - BAND_YIELDS_FROM))
+    return sleeve * (1 - block * by_shoulder)
+
+
+def along_upper_arm(point, upper_arms):
+    nearest = min(upper_arms, key=lambda segment: segment_distance(point, segment))
+    return intersect_point_line(point, *nearest)[1]
+
+
+def vertex_weights(obj, index):
+    names = {g.index: g.name for g in obj.vertex_groups}
+    return {names[g.group]: g.weight for g in obj.data.vertices[index].groups}
+
+
+def mix(first, second, share):
+    return {k: share * first.get(k, 0.0) + (1 - share) * second.get(k, 0.0) for k in set(first) | set(second)}
+
+
+def strongest(weights):
+    top = sorted(((k, w) for k, w in weights.items() if w >= MIN_WEIGHT), key=lambda item: item[1], reverse=True)[:INFLUENCES]
+    total = sum(w for _, w in top)
+    return {k: w / total for k, w in top if w > 0} if total > 0 else {}
+
+
+def set_weights(obj, index, weights):
+    for group in obj.vertex_groups:
+        group.remove([index])
+    for name, weight in strongest(weights).items():
+        group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        group.add([index], weight, 'REPLACE')
+
+
+def kd_tree(points):
+    tree = KDTree(len(points))
+    for index, point in enumerate(points):
+        tree.insert(point, index)
+    tree.balance()
+    return tree
+
+
+def boundary_indices(obj):
+    counts = {}
+    for polygon in obj.data.polygons:
+        for key in polygon.edge_keys:
+            counts[key] = counts.get(key, 0) + 1
+    return sorted({i for key, n in counts.items() if n == 1 for i in key})
+
+
+def match_seams(inner, outers, reach):
+    world = [inner.matrix_world @ v.co for v in inner.data.vertices]
+    targets = [(outer, kd_tree([outer.matrix_world @ v.co for v in outer.data.vertices])) for outer in outers]
+
+    def nearest_outer(point):
+        return min(((outer, *tree.find(point)[1:]) for outer, tree in targets), key=lambda hit: hit[2])
+
+    seam = [i for i in boundary_indices(inner) if nearest_outer(world[i])[2] <= SEAM_GAP]
+    if not seam:
+        return 0
+    seam_tree = kd_tree([world[i] for i in seam])
+    matched = 0
+    for index, point in enumerate(world):
+        distance = seam_tree.find(point)[2]
+        if distance > reach:
+            continue
+        outer, outer_index, _ = nearest_outer(point)
+        share = smoothstep(1 - distance / reach)
+        set_weights(inner, index, mix(vertex_weights(outer, outer_index), vertex_weights(inner, index), share))
+        matched += 1
+    return matched
+
+
+def heat_skin(rig, part):
+    proxy = merged_proxy(part)
+    try:
+        heat_weights(rig, proxy)
+        transfer_weights(proxy, part)
+    finally:
+        bpy.data.objects.remove(proxy)
+
+
+def deform_segments(rig):
+    world = rig.matrix_world
+    bones = [(b.name, (world @ b.head_local, world @ b.tail_local)) for b in rig.data.bones if b.use_deform]
+    return [s for n, s in bones if is_arm(n)], [s for n, s in bones if not is_arm(n)]
+
+
+def torso_with_sleeves(rig, jacket, blend):
+    arms, core = deform_segments(rig)
+    world = rig.matrix_world
+    upper_arms = [(world @ b.head_local, world @ b.tail_local) for b in rig.data.bones if b.name.endswith(UPPER_ARMS)]
+    band = TorsoBand(rig)
+    to_rig = world.inverted() @ jacket.matrix_world
+    kept = {}
+    for vert in jacket.data.vertices:
+        point = jacket.matrix_world @ vert.co
+        block = band.extents(to_rig @ vert.co)[0]
+        share = kept_sleeve_share(sleeve_share(point, arms, core, blend), block, along_upper_arm(point, upper_arms))
+        if share > 0:
+            kept[vert.index] = (vertex_weights(jacket, vert.index), share)
+    follow_spine_in_torso(rig, jacket)
+    for index, (heat, share) in kept.items():
+        set_weights(jacket, index, mix(heat, vertex_weights(jacket, index), share))
+
+
+def tidy(part):
+    for vert in part.data.vertices:
+        set_weights(part, vert.index, vertex_weights(part, vert.index))
+
+
+def follow_rig(rig, part):
+    part.modifiers.clear()
+    world = part.matrix_world.copy()
+    part.parent = rig
+    part.matrix_world = world
+    part.modifiers.new('Armature', 'ARMATURE').object = rig
+
+
+def skin_parts(rig, parts, blend=SLEEVE_BLEND, reach=SEAM_REACH):
+    stop_tip_bones_deforming(rig)
+    for name, part in parts.items():
+        heat_skin(rig, part)
+        if name == TORSO_PART:
+            torso_with_sleeves(rig, part, blend)
+        if name == BOOTS_PART:
+            rigid_boots(rig, part)
+        tidy(part)
+    for inner, outers in OUTER.items():
+        present = [parts[o] for o in outers if o in parts]
+        if inner in parts and present:
+            match_seams(parts[inner], present, reach)
+    for part in parts.values():
+        follow_rig(rig, part)
+    keep_markers_as_joints(rig)

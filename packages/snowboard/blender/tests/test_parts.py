@@ -1,0 +1,120 @@
+import unittest
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix
+
+from common.scene import reset_scene
+from meshy_rider.parts import (
+    garment_of,
+    keep_largest,
+    lift_above_hem,
+    open_label,
+    smooth_labels,
+    split_by_label,
+)
+
+JACKET_BLUE = np.array([0.44, 0.58, 0.67])
+TEAL_TIPS = np.array([0.21, 0.49, 0.6])
+DARK = np.array([0.16, 0.176, 0.204])
+
+
+def chain(count):
+    return [[j for j in (i - 1, i + 1) if 0 <= j < count] for i in range(count)]
+
+
+def grid(width, height):
+    def index(x, y):
+        return y * width + x
+
+    return [
+        [index(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= x + dx < width and 0 <= y + dy < height]
+        for y in range(height)
+        for x in range(width)
+    ]
+
+
+class GarmentRules(unittest.TestCase):
+    def test_painted_regions_name_their_garment(self):
+        self.assertEqual(garment_of('skin', 'mixamorig:Head', JACKET_BLUE), 'head')
+        self.assertEqual(garment_of('hair', 'mixamorig:Head', DARK), 'head')
+        self.assertEqual(garment_of('jacket', 'mixamorig:LeftArm', JACKET_BLUE), 'jacket')
+        self.assertEqual(garment_of('pants', 'mixamorig:LeftLeg', DARK), 'pants')
+        self.assertEqual(garment_of('boots', 'mixamorig:LeftFoot', DARK), 'boots')
+        self.assertEqual(garment_of('gloves', 'mixamorig:LeftHand', DARK), 'gloves')
+
+    def test_dark_strips_on_the_upper_body_are_jacket_zips_and_tabs(self):
+        self.assertEqual(garment_of('pants', 'mixamorig:Spine1', DARK), 'jacket')
+        self.assertEqual(garment_of('gloves', 'mixamorig:LeftArm', DARK), 'jacket')
+
+    def test_saturated_teal_by_the_head_is_hair_even_where_painted_as_jacket(self):
+        self.assertEqual(garment_of('jacket', 'mixamorig:Neck', TEAL_TIPS), 'head')
+
+    def test_unpainted_faces_fall_back_to_hue_then_nearest_bone(self):
+        self.assertEqual(garment_of(None, 'mixamorig:Hips', JACKET_BLUE), 'jacket')
+        self.assertEqual(garment_of(None, 'mixamorig:LeftHand', DARK), 'gloves')
+        self.assertEqual(garment_of(None, 'mixamorig:LeftToeBase', DARK), 'boots')
+        self.assertEqual(garment_of(None, 'mixamorig:LeftUpLeg', DARK), 'pants')
+        self.assertEqual(garment_of(None, 'mixamorig:Neck', DARK), 'head')
+        self.assertEqual(garment_of(None, 'mixamorig:Spine2', DARK), 'jacket')
+
+
+class LabelCleanup(unittest.TestCase):
+    def test_smoothing_absorbs_a_lone_face_into_its_neighbours(self):
+        neighbours = grid(5, 5)
+        labels = np.array(['jacket'] * 25, object)
+        labels[12] = 'pants'
+        cleaned = smooth_labels(labels, neighbours, passes=2)
+        self.assertEqual(cleaned[12], 'jacket')
+
+    def test_opening_removes_a_thin_strip_but_keeps_a_wide_region(self):
+        neighbours = grid(12, 12)
+        labels = np.array(['jacket'] * 144, object)
+        for y in range(12):
+            labels[y * 12 + 2] = 'pants'
+        for y in range(12):
+            for x in range(6, 12):
+                labels[y * 12 + x] = 'pants'
+        opened = open_label(labels, neighbours, 'pants', steps=2)
+        self.assertTrue(all(opened[y * 12 + 2] == 'jacket' for y in range(12)))
+        self.assertTrue(all(opened[y * 12 + 9] == 'pants' for y in range(12)))
+
+    def test_only_the_largest_islands_keep_their_label(self):
+        neighbours = chain(12)
+        labels = np.array(['jacket'] * 12, object)
+        labels[[0, 1, 2, 3, 4]] = 'gloves'
+        labels[[8]] = 'gloves'
+        kept = keep_largest(labels, neighbours, 'gloves', keep=1)
+        self.assertEqual(list(kept[:5]), ['gloves'] * 5)
+        self.assertEqual(kept[8], 'jacket')
+
+    def test_pants_faces_above_the_jacket_hem_join_the_jacket(self):
+        centres = np.array([[0.0, -0.1, z] for z in (0.80, 0.85, 0.95, 1.05, 1.10)])
+        labels = np.array(['pants', 'pants', 'jacket', 'pants', 'jacket'], object)
+        torso = np.ones(5, bool)
+        lifted = lift_above_hem(labels, centres, torso, hips=np.zeros(3), margin=0.015)
+        self.assertEqual(list(lifted), ['pants', 'pants', 'jacket', 'jacket', 'jacket'])
+
+
+class SplitByLabel(unittest.TestCase):
+    def setUp(self):
+        reset_scene()
+
+    def test_each_garment_becomes_its_own_object_with_its_faces(self):
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=4, y_segments=4, size=1, matrix=Matrix.Identity(4))
+        mesh = bpy.data.meshes.new('source')
+        bm.to_mesh(mesh)
+        bm.free()
+        source = bpy.data.objects.new('source', mesh)
+        bpy.context.scene.collection.objects.link(source)
+        labels = np.array(['jacket'] * 8 + ['pants'] * 8, object)
+        parts = split_by_label(source, labels)
+        self.assertEqual(sorted(parts), ['jacket', 'pants'])
+        self.assertEqual(len(parts['jacket'].data.polygons), 8)
+        self.assertEqual(len(parts['pants'].data.polygons), 8)
+
+
+if __name__ == '__main__':
+    unittest.main()
