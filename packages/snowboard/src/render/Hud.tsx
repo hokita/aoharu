@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 
+import { SHORT_TITLE, TITLE } from '../core/title.ts';
 import { Icon } from './icons.tsx';
 
 type MusicToggle = { silent: boolean; onToggle: () => void };
@@ -10,16 +11,24 @@ type Props = {
   trick: RefObject<HTMLParagraphElement | null>;
   balance: RefObject<HTMLDivElement | null>;
   grinding: boolean;
+  ready: boolean;
   onPause: (() => void) | null;
   music: MusicToggle | null;
 };
 
-export function Hud({ speed, score, trick, balance, grinding, onPause, music }: Props) {
+export function Hud({ speed, score, trick, balance, grinding, ready, onPause, music }: Props) {
   return (
     <div className="hud">
-      <p className="speed">
-        <span ref={speed}>0</span> km/h
-      </p>
+      {ready ? (
+        <h1 className="title">
+          <span className="full">{TITLE}</span>
+          <span className="short">{SHORT_TITLE}</span>
+        </h1>
+      ) : (
+        <p className="speed">
+          <span ref={speed}>0</span> km/h
+        </p>
+      )}
       <div className="hud-right">
         <p className="score" ref={score}>
           0

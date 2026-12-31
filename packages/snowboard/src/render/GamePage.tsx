@@ -18,6 +18,7 @@ import { replayInput } from '../core/replay.ts';
 import { clipFor, type Phase, startRun } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample } from '../core/stepClock.ts';
+import { TITLE } from '../core/title.ts';
 import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
@@ -150,7 +151,7 @@ export function GamePage() {
           shadows
           dpr={[1, settings.pixelRatio]}
           camera={{ near: 0.1, far: 200 }}
-          aria-label="スノーボード"
+          aria-label={TITLE}
         >
           <color attach="background" args={[SKY.horizon]} />
           <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />
@@ -178,6 +179,7 @@ export function GamePage() {
           trick={trick}
           balance={balance}
           grinding={phase === 'grind'}
+          ready={phase === 'ready'}
           onPause={replay === null ? pause : null}
           music={replay === null ? { silent, onToggle: toggleMute } : null}
         />

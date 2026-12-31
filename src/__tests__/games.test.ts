@@ -68,9 +68,9 @@ describe('GAMES', () => {
     });
   });
 
-  it('opens the snowboard game page, not its model viewer', () => {
+  it('opens Powder Rin, the snowboard game page, not its model viewer', () => {
     expect(GAMES.find((game) => game.gameKey === 'snowboard')).toMatchObject({
-      title: 'スノーボード',
+      title: 'Powder Rin',
       target: { href: '/snowboard/' },
       icon: 'snowboard',
     });

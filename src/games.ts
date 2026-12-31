@@ -29,7 +29,7 @@ export const GAMES: GameEntry[] = [
     unreleased: true,
   },
   {
-    title: 'スノーボード',
+    title: 'Powder Rin',
     tagline: 'ゲレンデを、すべりおりろ',
     target: { href: '/snowboard/' },
     gameKey: 'snowboard',
