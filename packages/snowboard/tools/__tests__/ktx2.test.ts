@@ -25,11 +25,21 @@ function garment(document: Document, name: string) {
 describe('textureKinds', () => {
   it('reads each texture as colour, normal or packed data from the slots that use it', () => {
     const document = new Document();
-    const { base, normal, orm } = garment(document, 'jacket');
+    const { base, normal, orm } = garment(document, 'pants');
     const kinds = textureKinds(document);
     expect(kinds.get(base)).toBe('colour');
     expect(kinds.get(normal)).toBe('normal');
     expect(kinds.get(orm)).toBe('data');
+  });
+
+  it('keeps the orange-on-blue jacket colour crisp, and only the jacket', () => {
+    const document = new Document();
+    const jacket = garment(document, 'jacket');
+    const pants = garment(document, 'pants');
+    const kinds = textureKinds(document);
+    expect(kinds.get(jacket.base)).toBe('crisp-colour');
+    expect(kinds.get(jacket.normal)).toBe('normal');
+    expect(kinds.get(pants.base)).toBe('colour');
   });
 });
 
@@ -50,6 +60,13 @@ describe('basisuArgs', () => {
     expect(quality('colour')).toBe(192);
     expect(quality('normal')).toBe(128);
     expect(quality('data')).toBe(128);
+  });
+
+  it('encodes crisp colour as sRGB UASTC with mipmaps instead of ETC1S', () => {
+    const args = basisuArgs('j.png', 'j.ktx2', 'crisp-colour');
+    expect(args).toEqual(expect.arrayContaining(['-ktx2', '-mipmap', '-uastc', '-quality', '40']));
+    expect(args).not.toContain('-linear');
+    expect(args).not.toContain('-q');
   });
 
   it('keeps normals and packed data linear, and tunes normals for normal maps', () => {

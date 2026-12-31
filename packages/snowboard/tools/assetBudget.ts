@@ -21,7 +21,7 @@ export type Budget = {
 };
 
 export const RIDER_BUDGET: Budget = {
-  maxBytes: 5_000_000,
+  maxBytes: 6_500_000,
   maxTriangles: 80_000,
   maxMaterials: 5,
   maxJoints: 31,

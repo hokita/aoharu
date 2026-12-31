@@ -28,14 +28,14 @@ describe('budgetProblems', () => {
   it('names each limit an asset breaks', () => {
     const heavy: AssetStats = {
       ...withinBudget,
-      bytes: 5_200_000,
+      bytes: 6_600_000,
       triangles: 81_000,
       materials: 6,
       joints: 32,
       textures: [{ name: 'board', width: 4096, height: 512 }],
     };
     expect(budgetProblems(heavy, RIDER_BUDGET)).toEqual([
-      'size 5200000 bytes is over 5000000',
+      'size 6600000 bytes is over 6500000',
       'triangles 81000 is over 80000',
       'materials 6 is over 5',
       'joints 32 is over 31',

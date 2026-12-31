@@ -75,14 +75,14 @@
     {
       "view": "rest right",
       "region": "skin",
-      "share": 0.02,
-      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31"
+      "share": 0.0179,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
     },
     {
       "view": "stance right",
       "region": "skin",
-      "share": 0.0158,
-      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31"
+      "share": 0.013,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
     },
     {
       "view": "rest front",
@@ -139,10 +139,58 @@
       "reason": "hair tips move from cyan to the slate of face-goal.jpg and fullbody-sheet.jpg (palette tips #367C9A to #2F5F78), so the nearest-colour count reads more of the jacket's shaded folds as tips; the jacket texels are unchanged and the drop in jacket share matches the rise; k53, 2026-12-31"
     },
     {
+      "view": "rest front",
+      "region": "skin",
+      "share": 0.022,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "rest left",
+      "region": "jacket",
+      "share": 0.345,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "rest left",
+      "region": "accent",
+      "share": 0.0934,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "rest right",
+      "region": "accent",
+      "share": 0.0933,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
       "view": "stance front",
       "region": "boots",
       "share": 0.0819,
-      "reason": "hair moves from near black to the charcoal of the design sheets (palette hair #25272D to #34353B), so the nearest-colour count reads some shaded boot texels as dark; the boot texels are unchanged; k53, 2026-12-31"
+      "reason": "hair moves from near black to the charcoal of the design sheets (palette hair #25272D to #34353B), so the nearest-colour count reads some shaded boot texels as dark; the boot texels are unchanged; k53, 2026-12-31; then the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "stance front",
+      "region": "skin",
+      "share": 0.0212,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "stance left",
+      "region": "boots",
+      "share": 0.0697,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "stance right",
+      "region": "jacket",
+      "share": 0.3094,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "stance right",
+      "region": "accent",
+      "share": 0.087,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
     }
   ]
 }
