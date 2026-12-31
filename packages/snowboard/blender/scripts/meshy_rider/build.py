@@ -3,6 +3,7 @@ import math
 import bpy
 from mathutils import Matrix, Vector
 
+from .brake import brake_clip
 from .clips import merge_clips
 from .drift import remove_drift
 from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_feet, steady_range
@@ -51,6 +52,7 @@ def build_rider(raw):
     grind_clip(rig, bpy.data.actions[STANCE], width)
     for name, lean in PRESSES.items():
         press_clip(rig, bpy.data.actions[STANCE], name, lean, width)
+    brake_clip(rig, bpy.data.actions[STANCE], width)
     rest = rest_feet(rig)
     for track in rig.animation_data.nla_tracks:
         flatten_feet(rig, bpy.data.actions[track.name], rest)

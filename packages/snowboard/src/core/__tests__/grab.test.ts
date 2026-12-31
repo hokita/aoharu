@@ -103,17 +103,29 @@ describe('riderClip', () => {
   const run = (phase: Phase): Run => ({ phase, phaseSeconds: 0, time: 0 });
 
   it('shows a held grab in the air', () => {
-    expect(riderClip(run('air'), holdFor(0.2, 'tail'), null)).toBe('grab_tail');
+    expect(riderClip(run('air'), holdFor(0.2, 'tail'), null, false)).toBe('grab_tail');
   });
 
   it('shows the press clip while she presses on the snow', () => {
-    expect(riderClip(run('riding'), restingGrab(), 'nose')).toBe('press_nose');
-    expect(riderClip(run('riding'), restingGrab(), 'tail')).toBe('press_tail');
-    expect(riderClip(run('landed'), restingGrab(), 'tail')).toBe('landing');
+    expect(riderClip(run('riding'), restingGrab(), 'nose', false)).toBe('press_nose');
+    expect(riderClip(run('riding'), restingGrab(), 'tail', false)).toBe('press_tail');
+    expect(riderClip(run('landed'), restingGrab(), 'tail', false)).toBe('landing');
+  });
+
+  it('shows the brake clip while she skids on the snow', () => {
+    expect(riderClip(run('riding'), restingGrab(), null, true)).toBe('brake');
+  });
+
+  it('lets the landing absorb finish before the brake pose', () => {
+    expect(riderClip(run('landed'), restingGrab(), null, true)).toBe('landing');
+  });
+
+  it('keeps the press clip when a press and a skid overlap', () => {
+    expect(riderClip(run('riding'), restingGrab(), 'tail', true)).toBe('press_tail');
   });
 
   it('shows the phase clip otherwise', () => {
-    expect(riderClip(run('air'), restingGrab(), null)).toBe('jump');
-    expect(riderClip(run('landed'), holdFor(0.2, 'tail'), null)).toBe('landing');
+    expect(riderClip(run('air'), restingGrab(), null, false)).toBe('jump');
+    expect(riderClip(run('landed'), holdFor(0.2, 'tail'), null, false)).toBe('landing');
   });
 });

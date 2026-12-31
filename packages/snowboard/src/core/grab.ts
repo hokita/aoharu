@@ -69,7 +69,13 @@ export function grabClip(grab: AirGrab): ClipName | null {
 
 const PRESS_CLIPS: Record<PressEnd, ClipName> = { nose: 'press_nose', tail: 'press_tail' };
 
-export function riderClip(run: Run, grab: AirGrab, press: PressEnd | null): ClipName {
+export function riderClip(
+  run: Run,
+  grab: AirGrab,
+  press: PressEnd | null,
+  skids: boolean,
+): ClipName {
   if (run.phase === 'riding' && press) return PRESS_CLIPS[press];
+  if (run.phase === 'riding' && skids) return 'brake';
   return (run.phase === 'air' && grabClip(grab)) || clipFor(run);
 }

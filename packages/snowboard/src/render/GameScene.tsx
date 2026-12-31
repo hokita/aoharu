@@ -16,6 +16,7 @@ import type { Riding } from '../core/riderPose.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import type { Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
+import { easeSkid, skidding, skidTarget } from '../core/skid.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { SprayStyle } from '../core/spray.ts';
 import type { TrackInput } from '../core/track.ts';
@@ -92,6 +93,7 @@ export function GameScene({
   const flipPivot = useRef<Group>(null);
   const body = useRef<Group>(null);
   const turn = useRef(0);
+  const skid = useRef(0);
   const press = useRef<Group>(null);
   const pressTilt = useRef<Group>(null);
   const pitch = useRef(0);
@@ -146,10 +148,14 @@ export function GameScene({
     lean.current = easeLean(lean.current, target, delta);
     turn.current = slideTurn(turn.current, grinding?.turn ?? null, delta);
     const spin = shownSpin(state.previous, state.current, next.alpha) + turn.current;
-    const facing = riderYaw(shown.heading + spin);
+    const skids = skidding(state.current.intent.skid, state.current.run, state.current.ride.air);
+    const stance = spottedRiding(spin, state.current.spin.rate);
+    skid.current = easeSkid(skid.current, skidTarget(skids, stance), delta);
+    const shownYaw = spin + skid.current;
+    const facing = riderYaw(shown.heading + shownYaw);
     rider.current?.rotation.set(0, shown.heading, 0);
     flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
-    body.current?.rotation.set(0, riderYaw(spin), 0);
+    body.current?.rotation.set(0, riderYaw(shownYaw), 0);
     pitch.current = easePress(pitch.current, state.current.press.end, delta);
     const pivot = pressPivot(pitch.current);
     press.current?.position.set(pivot, 0, 0);
@@ -162,11 +168,11 @@ export function GameScene({
 
     const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
-    poseLean.current = riderLocal(lean.current, spin);
-    poseCarve.current = riderLocal(carve.current, spin);
+    poseLean.current = riderLocal(lean.current, shownYaw);
+    poseCarve.current = riderLocal(carve.current, shownYaw);
     spinRate.current = state.current.spin.rate;
     landingImpact.current = state.current.landingImpact;
-    riding.current = spottedRiding(spin, spinRate.current);
+    riding.current = stance;
     if (run.phase === 'air' && phase !== 'air') jumpScale.current = jumpTimeScale(ride.velocity.y);
     const feed = spray.current;
     feed.position = shown.position;
@@ -177,7 +183,7 @@ export function GameScene({
     feed.skid = state.current.intent.skid;
     feed.segment = state.current.respawns;
     if (run.phase === 'landed' && phase !== 'landed') feed.landing = state.current.landingImpact;
-    const clip = riderClip(run, state.current.grab, state.current.press.end);
+    const clip = riderClip(run, state.current.grab, state.current.press.end, skids);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
     speed.current = groundSpeed(ride.velocity);
