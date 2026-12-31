@@ -1062,6 +1062,57 @@
           "bytes": 75729396
         }
       ]
+    },
+    {
+      "step": "v2-retexture-head",
+      "endpoint": "/retexture",
+      "taskId": "01a2cc8d-c6d8-7482-bb36-1fa86b68287f",
+      "request": {
+        "model_url": {
+          "file": "raw/v2/head.uv.glb",
+          "sha256": "87bcf76e57a0f0b3f98de1ae81d41568e2822d9cf57602445cbf0cc808025f55"
+        },
+        "multiview_image_urls": [
+          {
+            "file": "crops/v2_face_front.png",
+            "sha256": "86860a18c6a2a07cd6bdbef3a7806ea4cc914c95507823263033b500ad939662"
+          },
+          {
+            "file": "crops/v2_face_three_quarter.png",
+            "sha256": "a94a93b7b3e276cf34125cbc8cc7fc02ce5209c2ea44d0dc7eb16c15fb389d41"
+          },
+          {
+            "file": "crops/v2_face_side.png",
+            "sha256": "477d0467a449d087bf5b72fd5e55226588b8cb776b0f557fe699bf9bf85b06a6"
+          },
+          {
+            "file": "crops/v2_face_back.png",
+            "sha256": "573382a60299d32647b016cf9b80c79a74a0df65d3c529c490ddf504dea8f1bb"
+          }
+        ],
+        "texture_model": "meshy-7",
+        "uv_mode": "preserve",
+        "enable_pbr": true,
+        "texture_resolution": "4k",
+        "target_formats": [
+          "glb"
+        ]
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 10,
+      "balanceBefore": 789,
+      "balanceAfter": 779,
+      "finishedAt": "2026-12-31T14:43:48.371Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/head.retexture.glb",
+          "sha256": "0dd89070cc736ee7fef0ee10ab665d2184b51e30dfcc95e92abf3de4f186f28a",
+          "bytes": 15797248
+        }
+      ]
     }
   ]
 }
