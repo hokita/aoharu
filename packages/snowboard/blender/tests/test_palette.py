@@ -122,14 +122,15 @@ class NearestRegionTest(unittest.TestCase):
 class ApplyPaletteTest(unittest.TestCase):
     def test_the_palette_file_holds_the_users_colours(self):
         palette = load_palette()
-        self.assertEqual(palette['regions']['jacket'], '#7195AC')
-        self.assertEqual(palette['regions']['gloves'], palette['regions']['pants'])
+        self.assertEqual(palette['regions']['jacket'], '#64798A')
+        self.assertEqual(palette['regions']['pants'], '#44434A')
+        self.assertEqual(palette['regions']['gloves'], '#3D3C44')
 
     def test_a_drifted_region_lands_its_median_on_the_palette_colour_and_keeps_its_shading(self):
         body, image = rider_mesh()
         apply_palette(body, load_palette())
         jacket = column(image, 0)
-        target = hex_to_srgb('#7195AC')
+        target = hex_to_srgb(load_palette()['regions']['jacket'])
         self.assertTrue(np.allclose(np.median(jacket, axis=0), target, atol=1.5 / 255))
         self.assertGreater(jacket[:, 0].max() - jacket[:, 0].min(), 0.05)
 
@@ -159,7 +160,7 @@ class ApplyPaletteTest(unittest.TestCase):
         samples = apply_palette(body, load_palette())
         after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
         sampled = np.array([after[SIZE - 1 - y, x, :3] for x, y in samples['regions']['jacket']])
-        self.assertTrue(np.allclose(np.median(sampled, axis=0), hex_to_srgb('#7195AC'), atol=1.5 / 255))
+        self.assertTrue(np.allclose(np.median(sampled, axis=0), hex_to_srgb(load_palette()['regions']['jacket']), atol=1.5 / 255))
 
     def test_a_region_is_still_found_when_its_palette_colour_changes(self):
         body, image = rider_mesh()
@@ -272,8 +273,8 @@ class ApplyPaletteTest(unittest.TestCase):
         apply_palette(body, load_palette())
         pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)[..., :3]
         gutter = int((third + inset) * SIZE) - 1
-        self.assertTrue(np.allclose(pixels[5:-5, gutter], hex_to_srgb('#292D34'), atol=1.5 / 255))
-        glove = hex_to_srgb('#292D34')
+        glove = hex_to_srgb(load_palette()['regions']['gloves'])
+        self.assertTrue(np.allclose(pixels[5:-5, gutter], glove, atol=1.5 / 255))
         self.assertFalse(np.isclose(column(image, 2), glove, atol=10 / 255).all(axis=1).any())
 
     def test_hair_keeps_the_spread_of_its_strand_highlights(self):

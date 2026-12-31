@@ -195,14 +195,20 @@
     {
       "view": "rest front",
       "region": "boots",
+      "share": 0.0686,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01; then pants and gloves move from #292D34 to the sheets' lit charcoal (#44434A, gloves #3D3C44) and the jacket from #7195AC to their slate (#64798A); the boots' shaded rim now sits nearer the lighter charcoal and counts as dark, 0.1 point at most; rest front and rest right already read 7.0% on the 033f5b1 build, rest left 7.0% (k67, 2027-01-01)"
+    },
+    {
+      "view": "rest left",
+      "region": "boots",
       "share": 0.0696,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01"
+      "reason": "pants and gloves move from #292D34 to the sheets' lit charcoal (#44434A, gloves #3D3C44) and the jacket from #7195AC to their slate (#64798A); the boots' shaded rim now sits nearer the lighter charcoal and counts as dark, 0.1 point at most; rest front and rest right already read 7.0% on the 033f5b1 build, rest left 7.0% (k67, 2027-01-01)"
     },
     {
       "view": "rest right",
       "region": "boots",
-      "share": 0.0705,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01"
+      "share": 0.0698,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01; then pants and gloves move from #292D34 to the sheets' lit charcoal (#44434A, gloves #3D3C44) and the jacket from #7195AC to their slate (#64798A); the boots' shaded rim now sits nearer the lighter charcoal and counts as dark, 0.1 point at most; rest front and rest right already read 7.0% on the 033f5b1 build, rest left 7.0% (k67, 2027-01-01)"
     }
   ]
 }
