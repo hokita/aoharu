@@ -4,7 +4,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from meshy_rider.palette import LUMA, SOURCE_COLOURS, SHADE_INVARIANT_PARTS, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, nearest_region, srgb_to_linear
+from meshy_rider.palette import LUMA, SOURCE_COLOURS, PART_REGIONS, SHADE_INVARIANT_PARTS, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, nearest_region, srgb_to_linear
 from common.scene import reset_scene
 
 SIZE = 64
@@ -97,8 +97,16 @@ class NearestRegionTest(unittest.TestCase):
         torso = ('jacket', 'accent', 'pants')
         self.assertEqual(self.picked((38, 40, 48), torso, SHADE_INVARIANT_PARTS['torso']), ['pants'])
 
-    def test_only_the_torso_ranks_by_hue(self):
-        self.assertEqual(set(SHADE_INVARIANT_PARTS), {'torso'})
+    def test_the_jacket_hem_on_the_legs_is_painted_as_jacket(self):
+        legs = PART_REGIONS['legs']
+        weight = SHADE_INVARIANT_PARTS['legs']
+        self.assertEqual(self.picked((99, 138, 161), legs, weight), ['jacket'])
+        self.assertEqual(self.picked((45, 60, 72), legs, weight), ['jacket'])
+        self.assertEqual(self.picked((40, 42, 51), legs, weight), ['pants'])
+        self.assertEqual(self.picked((70, 76, 88), legs, weight), ['pants'])
+
+    def test_only_the_torso_and_legs_rank_by_hue(self):
+        self.assertEqual(set(SHADE_INVARIANT_PARTS), {'torso', 'legs'})
 
 
 class ApplyPaletteTest(unittest.TestCase):

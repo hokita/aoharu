@@ -23,7 +23,7 @@ PART_REGIONS = {
     'crown': ('hair', 'tips', 'jacket', 'accent', 'skin'),
     'torso': ('jacket', 'accent', 'pants'),
     'hands': ('gloves',),
-    'legs': ('pants', 'accent'),
+    'legs': ('pants', 'accent', 'jacket'),
     'feet': ('boots', 'pants'),
 }
 GUTTER_REGIONS = {'gloves'}
@@ -36,7 +36,7 @@ PAINTED_AS = {'crown_tips': 'hair'}
 GUTTER = 4
 FACE_CLOSE = 12
 MAX_DISTANCE = 60 / 255
-SHADE_INVARIANT_PARTS = {'torso': 0.08}
+SHADE_INVARIANT_PARTS = {'torso': 0.08, 'legs': 0.08}
 SHADE_RANGE = (0.5, 1.6)
 SHADE_RANGES = {'hair': (0.3, 2.5), 'gloves': (0.3, 2.5)}
 SAMPLES = 200
