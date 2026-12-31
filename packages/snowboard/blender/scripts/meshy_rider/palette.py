@@ -3,6 +3,7 @@ import pathlib
 
 import numpy as np
 
+from .surface import paint_roughness
 from .uv import base_colour_image, uv_islands, uv_mask
 
 PALETTE_FILE = pathlib.Path(__file__).resolve().parent.parent / 'palette.json'
@@ -216,5 +217,6 @@ def apply_palette(body, palette):
     image.pixels.foreach_set(pixels.ravel())
     image.update()
     image.pack()
+    paint_roughness(body, masks)
     regions = {name: sample_points(mask) for name, mask in masks.items() if name not in PAINTED_AS}
     return {'width': width, 'height': height, 'regions': {k: v for k, v in regions.items() if v}}
