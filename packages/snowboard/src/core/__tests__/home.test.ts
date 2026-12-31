@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { homeHref } from '../home.ts';
-import { HOME_PATH } from '../quit.ts';
+import { HOME_PATH, homeHref } from '../home.ts';
 
 const ORIGIN = 'https://aoharu-34d5b0.web.app';
 

@@ -1,4 +1,4 @@
-import { HOME_PATH } from './quit.ts';
+export const HOME_PATH = '/';
 
 function sameSiteUrl(referrer: string, origin: string): URL | null {
   if (!URL.canParse(referrer)) return null;

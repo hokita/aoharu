@@ -7,7 +7,7 @@ type Volume = { step: number; onStep: (step: number) => void };
 type Props = {
   onResume: () => void;
   onRestart: () => void;
-  onQuit: () => void;
+  onQuit: (href: string) => void;
   points: () => number;
   volume: Volume | null;
 };
@@ -19,8 +19,12 @@ export function PauseMenu({ onResume, onRestart, onQuit, points, volume }: Props
   useEffect(() => (asking ? stay : resume).current?.focus(), [asking]);
 
   const quit = (confirmed: boolean) => {
-    if (quitStep(points(), confirmed) === 'leave') onQuit();
-    else setAsking(true);
+    const step = quitStep(points(), confirmed, {
+      referrer: document.referrer,
+      origin: window.location.origin,
+    });
+    if (step === 'confirm') setAsking(true);
+    else onQuit(step.leaveTo);
   };
 
   if (asking)

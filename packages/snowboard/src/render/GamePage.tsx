@@ -14,7 +14,6 @@ import {
   watchesFrames,
   watchFrame,
 } from '../core/quality.ts';
-import { HOME_PATH } from '../core/quit.ts';
 import { replayInput } from '../core/replay.ts';
 import { clipFor, type Phase, startRun } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
@@ -119,7 +118,7 @@ export function GamePage() {
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
   const pause = useCallback(() => setPaused(true), []);
   const resume = useCallback(() => setPaused(false), []);
-  const quit = useCallback(() => window.location.assign(HOME_PATH), []);
+  const quit = useCallback((href: string) => window.location.assign(href), []);
   const restart = useCallback(() => {
     setPaused(false);
     setRestarts((count) => count + 1);

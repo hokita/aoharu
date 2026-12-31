@@ -1,7 +1,10 @@
-export const HOME_PATH = '/';
+import { homeHref } from './home.ts';
 
-export type QuitStep = 'leave' | 'confirm';
+export type Page = { referrer: string; origin: string };
 
-export function quitStep(points: number, confirmed: boolean): QuitStep {
-  return points > 0 && !confirmed ? 'confirm' : 'leave';
+export type QuitStep = 'confirm' | { leaveTo: string };
+
+export function quitStep(points: number, confirmed: boolean, page: Page): QuitStep {
+  if (points > 0 && !confirmed) return 'confirm';
+  return { leaveTo: homeHref(page.referrer, page.origin) };
 }
