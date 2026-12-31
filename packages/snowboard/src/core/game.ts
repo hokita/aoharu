@@ -68,6 +68,7 @@ import {
   takeOff,
 } from './spin.ts';
 import { centreX } from './terrain.ts';
+import { payInto } from './trickPay.ts';
 import { ridingOf } from './view.ts';
 
 export type Game = {
@@ -177,6 +178,7 @@ export function controlStep(
   const paid = pressDone ? pressedTrick(pressDone, judgeLanding(spin).switchStance) : null;
   const flip = flying ? flipInAir(game.flip, read.intent.flip, dt) : game.flip;
   const grab = flying && !hopping ? airGrab(game, flip, read.intent.grab, dt) : game.grab;
+  const pressPay = payInto(game.score, paid);
   const base = {
     ...game,
     input: read.state,
@@ -188,8 +190,8 @@ export function controlStep(
     grab,
     flip,
     press,
-    trick: paid ?? game.trick,
-    score: paid ? { ...game.score, chain: game.score.chain + paid.points } : game.score,
+    trick: pressPay.trick ?? game.trick,
+    score: pressPay.score,
   };
   if (game.respawn) {
     const velocity = { x: 0, y: 0, z: PUSH_OFF_SPEED };
@@ -328,12 +330,12 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
           event === 'sketchy-landing' ? 'sketchy' : 'clean',
         )
       : null;
-  const score = scoreStep(game.score, moment, dt);
+  const landedPay = payInto(scoreStep(game.score, moment, dt), trick);
   return outgrowHop({
     ...game,
     run,
-    score: trick ? { ...score, chain: score.chain + trick.points } : score,
-    trick: trick ?? fadeTrick(game.trick, dt),
+    score: landedPay.score,
+    trick: landedPay.trick ?? fadeTrick(game.trick, dt),
     spin: takeOffSpin(game, event, hop),
     grab: nextGrab(game, event, touchdown),
     flip: nextFlip(game, event, touchdown, observed.velocity.y),

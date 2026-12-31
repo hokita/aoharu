@@ -115,10 +115,17 @@ describe('grindStep', () => {
   });
 
   it('stays on to the end when the balance is pushed back', () => {
-    const slow = { ...(onBox(0.2) as Grind), speed: 5 };
+    const slow = { ...(onBox(0.2) as Grind), speed: 7 };
     const result = grindFor(slow, steerBack, 5);
     expect(result.slipped).toBe(false);
     expect(result.ended).toBe(true);
+  });
+
+  it('stalls before the end of the box when she gets on too slowly to slide its length', () => {
+    const crawling = { ...(onBox(0) as Grind), speed: 5 };
+    const result = grindFor(crawling, steerBack, 20);
+    expect(result.slipped).toBe(true);
+    expect(result.grind.along).toBeLessThan(RAILS.box.length);
   });
 
   it('ends at the far end of the feature', () => {

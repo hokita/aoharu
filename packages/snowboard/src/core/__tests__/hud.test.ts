@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { restingFlip } from '../flip.ts';
 import { restingGrab } from '../grab.ts';
-import { brakeLabel, scoreText, speedText, trickLine, trickText } from '../hud.ts';
+import {
+  brakeLabel,
+  scoreLine,
+  scoreText,
+  speedText,
+  trickLine,
+  trickName,
+  trickText,
+} from '../hud.ts';
 
 describe('speedText', () => {
   it('shows the speed in whole km/h', () => {
@@ -281,5 +289,34 @@ describe('brakeLabel', () => {
     expect(brakeLabel('riding')).toBe('BRAKE');
     expect(brakeLabel('grind')).toBe('BRAKE');
     expect(brakeLabel('ready')).toBe('BRAKE');
+  });
+});
+
+describe('trickName', () => {
+  const base = {
+    halfTurns: 2,
+    points: 900,
+    switchStance: false,
+    grab: 'indy' as const,
+    flip: null,
+    flips: 0,
+    grind: null,
+    press: null,
+    seconds: 1,
+    sketchy: false,
+  };
+
+  it('names the trick without its points, so the same trick matches across a chain', () => {
+    expect(trickName(base)).toBe('インディ 360');
+    expect(trickName({ ...base, points: 450, sketchy: true })).toBe('インディ 360');
+    expect(trickName({ ...base, switchStance: true })).toBe('スイッチ インディ 360');
+  });
+});
+
+describe('scoreLine', () => {
+  it('shows the multiplier next to the score while the chain has one', () => {
+    expect(scoreLine(1240, 1.5)).toBe('1,240 ×1.5');
+    expect(scoreLine(1240, 2.25)).toBe('1,240 ×2.25');
+    expect(scoreLine(1240, 1)).toBe('1,240');
   });
 });

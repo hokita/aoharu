@@ -10,14 +10,14 @@ import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { spottedRiding } from '../core/gaze.ts';
 import { riderClip } from '../core/grab.ts';
-import { scoreText, speedText, trickLine } from '../core/hud.ts';
+import { scoreLine, speedText, trickLine } from '../core/hud.ts';
 import { chargeOf } from '../core/input.ts';
 import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
 import type { Riding } from '../core/riderPose.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
 import { isTouchdown, type Phase } from '../core/run.ts';
-import { scoreTotal } from '../core/score.ts';
+import { comboMultiplier, scoreTotal } from '../core/score.ts';
 import { easeSkid, skidding, skidTarget } from '../core/skid.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
 import type { SprayStyle } from '../core/spray.ts';
@@ -211,7 +211,7 @@ export function GameScene({
     speed.current = groundSpeed(ride.velocity);
     showText(hud.current, speedText(speed.current));
     points.current = scoreTotal(state.current.score);
-    showText(score.current, scoreText(points.current));
+    showText(score.current, scoreLine(points.current, comboMultiplier(state.current.score)));
     const grindName = grinding
       ? { kind: grinding.rail.kind, slide: grinding.slide, press: grinding.press }
       : null;

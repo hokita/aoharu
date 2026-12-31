@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Game } from '../game.ts';
 import type { InputFrame } from '../input.ts';
 import { FALLEN_SECONDS } from '../run.ts';
-import { scoreTotal } from '../score.ts';
+import { comboMultiplier, scoreTotal } from '../score.ts';
 import { airborne, DEGREES, held, idle, play, started, step, untilDown } from './gameSteps.ts';
 
 function fast(game: Game): Game {
@@ -30,6 +30,19 @@ describe('spins', () => {
     expect(sketchy.run.phase).toBe('wobble');
     expect(sketchy.trick).toMatchObject({ halfTurns: 2, points: 400, sketchy: true });
     expect(play(sketchy, idle, 1).run.phase).toBe('riding');
+  });
+
+  it('pays and shows a second 360 in the same chain at half', () => {
+    const first = untilDown(airborne(-350));
+    const again = untilDown({ ...airborne(-350), score: first.score });
+    expect(again.trick).toMatchObject({ halfTurns: 2, points: 400 });
+    expect(again.score.chain - first.score.chain).toBeCloseTo(first.score.chain - 400, 6);
+  });
+
+  it('counts a different trick toward the chain multiplier', () => {
+    const first = untilDown(airborne(-350));
+    const other = untilDown({ ...airborne(-170), score: first.score });
+    expect(comboMultiplier(other.score)).toBe(1.25);
   });
 
   it('still lands clean 45° off', () => {

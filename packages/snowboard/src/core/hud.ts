@@ -56,18 +56,25 @@ function airParts({ flip, grab, halfTurns }: Trick): (string | null)[] {
   return [flip ? FLIP_NAMES[flip] : null, grabbed, spin];
 }
 
-export function trickText(trick: Trick | null): string {
-  if (!trick) return '';
+export function trickName(trick: Trick): string {
   const parts = [
-    trick.sketchy ? 'ギリギリ' : null,
     trick.switchStance ? 'スイッチ' : null,
     trick.press?.nollie ? 'ノーリー' : null,
     trick.press ? pressName(trick.press) : null,
     trick.grind ? grindName(trick.grind) : null,
     ...airParts(trick),
-    `+${scoreText(trick.points)}`,
   ];
   return parts.filter((part) => part !== null).join(' ');
+}
+
+export function trickText(trick: Trick | null): string {
+  if (!trick) return '';
+  const sketchy = trick.sketchy ? 'ギリギリ ' : '';
+  return `${sketchy}${trickName(trick)} +${scoreText(trick.points)}`;
+}
+
+export function scoreLine(points: number, multiplier: number): string {
+  return multiplier > 1 ? `${scoreText(points)} ×${multiplier}` : scoreText(points);
 }
 
 type Live = { grab: AirGrab; flip: Flip; grind: GrindName | null; press: PressEnd | null };

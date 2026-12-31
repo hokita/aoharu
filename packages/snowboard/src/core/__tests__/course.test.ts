@@ -125,8 +125,13 @@ describe('rails and boxes', () => {
     }
   });
 
+  it('runs the box 14 m and the rail 16 m', () => {
+    expect(RAILS.box.length).toBe(14);
+    expect(RAILS.rail.length).toBe(16);
+  });
+
   it('levels the rollers from before each one to past its end', () => {
-    for (const i of [3, 5]) {
+    for (let i = 3; i < 40; i += 2) {
       const [rail] = segmentItems(i).rails;
       if (!rail) throw new Error(`segment ${i} has no rail`);
       for (const along of [-4, 0, RAILS[rail.kind].length, RAILS[rail.kind].length + 4]) {
