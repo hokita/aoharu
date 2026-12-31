@@ -62,18 +62,65 @@ describe('grind trail', () => {
     expect(live(slide(onRail, 2, 0.5))).toBeLessThan(live(slide(onRail, 2)));
   });
 
-  it('starts each flake at an edge of the feature, below the board, and lets it fall', () => {
+  it('drops each flake off the board tail, just above the feature, to either side', () => {
     const spray = createSpray(50);
     const random = seeded();
     emitRide(spray, onRail, 0.2, random, full);
     const born = Array.from({ length: spray.next }, (_, i) => i);
+    expect(born.length).toBeGreaterThan(1);
     for (const i of born) {
-      expect(Math.abs(spray.position[i * 3] ?? 0)).toBeCloseTo(GRIND_TRAIL.edge, 1);
-      expect(spray.position[i * 3 + 1] ?? 1).toBeLessThan(onRail.position.y);
-      expect(spray.velocity[i * 3 + 1] ?? 1).toBeLessThanOrEqual(0);
+      expect(spray.position[i * 3 + 2] ?? 0).toBeCloseTo(-GRIND_TRAIL.tail, 5);
+      expect(spray.position[i * 3 + 1] ?? 0).toBeGreaterThan(onRail.position.y);
+      expect(Math.abs(spray.position[i * 3] ?? 1)).toBeLessThanOrEqual(GRIND_TRAIL.edge + 1e-6);
+      const side = Math.sign(spray.position[i * 3] ?? 0);
+      expect(Math.sign(spray.velocity[i * 3] ?? 0)).toBe(side);
     }
     const sides = born.map((i) => Math.sign(spray.position[i * 3] ?? 0));
     expect(new Set(sides).size).toBe(2);
+  });
+
+  it('keeps each flake trailing close behind her as she slides, not left behind the camera', () => {
+    const spray = createSpray(100);
+    const random = seeded();
+    let z = 0;
+    for (let t = 0; t < 1 - 1e-9; t += FRAME) {
+      emitRide(spray, { ...onRail, position: { ...onRail.position, z } }, FRAME, random, full);
+      stepSpray(spray, FRAME);
+      z += onRail.speed * FRAME;
+    }
+    const alive = [...spray.life.keys()].filter((i) => (spray.age[i] ?? 1) < (spray.life[i] ?? 0));
+    expect(alive.length).toBeGreaterThan(5);
+    for (const i of alive) {
+      const behind = z - GRIND_TRAIL.tail - (spray.position[i * 3 + 2] ?? 0);
+      expect(behind).toBeGreaterThan(-0.3);
+      expect(behind).toBeLessThan(2.5);
+    }
+  });
+
+  it('lets each flake fall back below where it was shed', () => {
+    const spray = createSpray(50);
+    emitRide(spray, onRail, 0.05, seeded(), full);
+    const born = spray.position[1] ?? 0;
+    for (let t = 0; t < 0.4; t += FRAME) stepSpray(spray, FRAME);
+    expect(spray.position[1] ?? 1).toBeLessThan(born);
+  });
+
+  it('makes flakes big enough to see from the chase camera', () => {
+    expect(GRIND_TRAIL.scale.min).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('shades grind flakes so they read against white snow, and leaves other spray white', () => {
+    const grind = createSpray(50);
+    emitRide(grind, onRail, 0.2, seeded(), full);
+    for (let i = 0; i < grind.next; i++) {
+      expect(grind.shade[i]).toBeCloseTo(GRIND_TRAIL.shade, 5);
+    }
+    expect(GRIND_TRAIL.shade).toBeGreaterThan(0.5);
+    expect(GRIND_TRAIL.shade).toBeLessThan(0.9);
+    const carve = createSpray(50);
+    emitRide(carve, { ...onRail, grinding: false, grounded: true, edge: 1 }, 0.2, seeded(), full);
+    expect(carve.next).toBeGreaterThan(0);
+    for (let i = 0; i < carve.next; i++) expect(carve.shade[i]).toBe(1);
   });
 
   it('throws no carve spray from a rail', () => {

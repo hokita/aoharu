@@ -23,6 +23,15 @@ describe('withSprayChunks', () => {
     );
   });
 
+  it('darkens each puff by its own shade', () => {
+    const shader = withSprayChunks(sources);
+    expect(shader.vertexShader).toContain('attribute float chunkShade;');
+    expect(shader.fragmentShader).toContain('varying float vChunkShade;');
+    expect(shader.fragmentShader.indexOf('diffuseColor.rgb *= vChunkShade;')).toBeGreaterThan(
+      shader.fragmentShader.indexOf('#include <alphamap_fragment>'),
+    );
+  });
+
   it('names its program so it never shares one with an unpatched material', () => {
     const material = sprayChunkMaterial(new MeshBasicMaterial());
     expect(material.customProgramCacheKey()).toBe('spray-chunks');

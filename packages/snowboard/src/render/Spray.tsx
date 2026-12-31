@@ -38,8 +38,10 @@ export function Spray({ feed, pool, style }: Props) {
     const atlas = chunkAtlas();
     const frames = new InstancedBufferAttribute(new Float32Array(pool), 1);
     const fades = new InstancedBufferAttribute(new Float32Array(pool), 1);
+    const shades = new InstancedBufferAttribute(new Float32Array(pool).fill(1), 1);
     geometry.setAttribute('chunkFrame', frames);
     geometry.setAttribute('chunkFade', fades);
+    geometry.setAttribute('chunkShade', shades);
     const material = sprayChunkMaterial(
       new MeshBasicMaterial({
         map: atlas,
@@ -48,7 +50,7 @@ export function Spray({ feed, pool, style }: Props) {
         depthWrite: false,
       }),
     );
-    return { geometry, material, atlas, frames, fades };
+    return { geometry, material, atlas, frames, fades, shades };
   }, [pool]);
   useEffect(
     () => () => {
@@ -95,10 +97,12 @@ export function Spray({ feed, pool, style }: Props) {
       target.setMatrixAt(i, matrix.compose(at, turn, size));
       parts.frames.setX(i, spray.frame[i] ?? 0);
       parts.fades.setX(i, puffOpacity(age, life));
+      parts.shades.setX(i, spray.shade[i] ?? 1);
     }
     target.instanceMatrix.needsUpdate = true;
     parts.frames.needsUpdate = true;
     parts.fades.needsUpdate = true;
+    parts.shades.needsUpdate = true;
   });
 
   return (

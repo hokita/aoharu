@@ -9,6 +9,7 @@ export type Spray = {
   spin: Float32Array;
   frame: Uint8Array;
   weight: Float32Array;
+  shade: Float32Array;
   next: number;
   owed: { carve: number; brake: number; grind: number };
   carved: number;
@@ -33,9 +34,10 @@ export const GRIND_TRAIL = {
   perSpeed: 2.5,
   maxAlive: 14,
   edge: 0.2,
-  drop: 0.25,
-  scale: { min: 0.3, spread: 0.2 },
+  tail: 0.6,
+  scale: { min: 0.55, spread: 0.25 },
   life: { min: 0.35, spread: 0.2 },
+  shade: 0.72,
 };
 
 const PUFFS_PER_EDGE_SPEED = 14;
@@ -58,7 +60,14 @@ const PLUME_EVERY = 4;
 const SPAWN_LIFT = 0.12;
 const DUST_WEIGHT = 0.05;
 
-type Puff = { at: Vec3; velocity: Vec3; scale: number; life: number; weight?: number };
+type Puff = {
+  at: Vec3;
+  velocity: Vec3;
+  scale: number;
+  life: number;
+  weight?: number;
+  shade?: number;
+};
 
 export function createSpray(size: number): Spray {
   return {
@@ -70,6 +79,7 @@ export function createSpray(size: number): Spray {
     spin: new Float32Array(size),
     frame: new Uint8Array(size),
     weight: new Float32Array(size).fill(1),
+    shade: new Float32Array(size).fill(1),
     next: 0,
     owed: { carve: 0, brake: 0, grind: 0 },
     carved: 0,
@@ -115,6 +125,7 @@ function spawn(spray: Spray, puff: Puff, random: () => number): void {
   spray.life[i] = puff.life;
   spray.scale[i] = puff.scale;
   spray.weight[i] = puff.weight ?? 1;
+  spray.shade[i] = puff.shade ?? 1;
   spray.spin[i] = (random() * 2 - 1) * MAX_SPIN;
   spray.frame[i] = Math.min(Math.floor(random() * CHUNK_FRAMES), CHUNK_FRAMES - 1);
 }
@@ -159,18 +170,25 @@ function carvePuff(input: RideInput, plume: boolean, random: () => number): Puff
 }
 
 function grindPuff(input: RideInput, side: number, random: () => number): Puff {
-  const across = { x: Math.cos(input.heading) * side, z: -Math.sin(input.heading) * side };
+  const travel = { x: Math.sin(input.heading), z: Math.cos(input.heading) };
+  const across = { x: travel.z * side, z: -travel.x * side };
   const { x, y, z } = input.position;
+  const reach = GRIND_TRAIL.edge * random();
   const shed = 0.3 + 0.4 * random();
   return {
     at: {
-      x: x + across.x * GRIND_TRAIL.edge,
-      y: y - GRIND_TRAIL.drop,
-      z: z + across.z * GRIND_TRAIL.edge,
+      x: x - travel.x * GRIND_TRAIL.tail + across.x * reach,
+      y,
+      z: z - travel.z * GRIND_TRAIL.tail + across.z * reach,
     },
-    velocity: { x: across.x * shed, y: -0.3 * random(), z: across.z * shed },
+    velocity: {
+      x: travel.x * input.speed + across.x * shed,
+      y: 0.3 * random(),
+      z: travel.z * input.speed + across.z * shed,
+    },
     scale: between(GRIND_TRAIL.scale, random),
     life: between(GRIND_TRAIL.life, random),
+    shade: GRIND_TRAIL.shade,
   };
 }
 

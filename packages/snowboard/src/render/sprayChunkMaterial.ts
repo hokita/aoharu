@@ -50,17 +50,20 @@ export function withSprayChunks({ vertexShader, fragmentShader }: Sources): Sour
     vertexShader: vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float chunkFrame;\nattribute float chunkFade;\nvarying float vChunkFade;',
+        '#include <common>\nattribute float chunkFrame;\nattribute float chunkFade;\nattribute float chunkShade;\nvarying float vChunkFade;\nvarying float vChunkShade;',
       )
       .replace(
         '#include <uv_vertex>',
-        '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vMapUv * 0.5 + vec2(mod(chunkFrame, 2.0), floor(chunkFrame / 2.0)) * 0.5;\n#endif\nvChunkFade = chunkFade;',
+        '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vMapUv * 0.5 + vec2(mod(chunkFrame, 2.0), floor(chunkFrame / 2.0)) * 0.5;\n#endif\nvChunkFade = chunkFade;\nvChunkShade = chunkShade;',
       ),
     fragmentShader: fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vChunkFade;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vChunkFade;\nvarying float vChunkShade;',
+      )
       .replace(
         '#include <alphamap_fragment>',
-        '#include <alphamap_fragment>\ndiffuseColor.a *= vChunkFade;',
+        '#include <alphamap_fragment>\ndiffuseColor.a *= vChunkFade;\ndiffuseColor.rgb *= vChunkShade;',
       ),
   };
 }
