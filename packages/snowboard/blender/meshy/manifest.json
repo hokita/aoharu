@@ -1113,6 +1113,54 @@
           "bytes": 15797248
         }
       ]
+    },
+    {
+      "step": "v2-hair",
+      "endpoint": "/multi-image-to-3d",
+      "taskId": "01a2ccaf-774e-7703-9e8e-78c1af6368c8",
+      "request": {
+        "ai_model": "meshy-7.5",
+        "texture_model": "meshy-7",
+        "texture_resolution": "2k",
+        "target_formats": [
+          "glb"
+        ],
+        "should_remesh": false,
+        "image_urls": [
+          {
+            "file": "crops/v2_hair_front.png",
+            "sha256": "56044e2dc612628cc3b595ce345a87707e8472c4026d0a463c3aa49839de2d18"
+          },
+          {
+            "file": "crops/v2_hair_three_quarter.png",
+            "sha256": "fec507057e87b0f3602bdba5d879a04e3e7f0b5e80e911177261563755d6165c"
+          },
+          {
+            "file": "crops/v2_hair_side.png",
+            "sha256": "8425c9770e533725299a984dd521de95e6a95470802f25f9fd694f1be628fe9d"
+          },
+          {
+            "file": "crops/v2_hair_back.png",
+            "sha256": "4687f9dfbdf8d0d1b62920f37768c00bb4cc648fd811027e338b9e4296bb1f42"
+          }
+        ],
+        "enable_pbr": true
+      },
+      "answer": null,
+      "status": "SUCCEEDED",
+      "consumedCredits": 30,
+      "balanceBefore": 779,
+      "balanceAfter": 749,
+      "finishedAt": "2026-12-31T15:21:51.120Z",
+      "retrieved": true,
+      "outputs": [
+        {
+          "source": "model_urls.glb",
+          "file": "raw/v2/hair.glb",
+          "sha256": "c0ac2ce63ecf5a9461c8e788bf33495b1cfb69da4e0b0aa10e220bee273405d0",
+          "bytes": 247809500
+        }
+      ]
     }
   ]
 }
