@@ -58,3 +58,9 @@ def cutout(pixels, padding):
     rgba = pixels[top:bottom, left:right, :4].copy()
     rgba[..., 3] = mask[top:bottom, left:right]
     return rgba
+
+
+def above(pixels, fraction):
+    kept = pixels.copy()
+    kept[int(len(pixels) * fraction):, :, :3] = border_colour(pixels)
+    return kept

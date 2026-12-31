@@ -17,6 +17,12 @@ const V2_GOAL_HEAD_CROPS = [
   'v2_face_side',
   'v2_face_back',
 ] as const;
+const V2_HAIR_CROPS = [
+  'v2_hair_front',
+  'v2_hair_three_quarter',
+  'v2_hair_side',
+  'v2_hair_back',
+] as const;
 const FACE_WEIGHTED_HEAD = 'raw/v2/head.uv.glb';
 
 const GENERATION = {
@@ -170,6 +176,8 @@ export function stepRequest(step: Step): StepRequest {
       return rawGeneration(V2_CHARACTER_CROPS, 'raw/v2/character.glb', { pose_mode: 'a-pose' });
     case 'v2-head':
       return rawGeneration(V2_FACE_CROPS, 'raw/v2/head.glb', {});
+    case 'v2-hair':
+      return rawGeneration(V2_HAIR_CROPS, 'raw/v2/hair.glb', {});
     case 'v2-rig-check':
       return rigCheckRequest('v2-character');
     case 'v2-remesh':

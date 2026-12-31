@@ -47,6 +47,31 @@ describe('the rider remake steps', () => {
     expect(written.has('raw/v2/head.glb')).toBe(true);
   });
 
+  it('makes a head from the four goal views cut above the collar, so no jacket comes with the hair', async () => {
+    const { meshy, created } = fakeMeshy(
+      { model_urls: { glb: 'https://assets.meshy.ai/h.glb' } },
+      30,
+    );
+    const { files, written } = memoryFiles();
+    const manifest = await runStep(
+      { kind: 'v2-hair' },
+      { meshy, files, manifest: emptyManifest(), now, log, save },
+    );
+    expect(created[0]?.path).toBe('/multi-image-to-3d');
+    expect(created[0]?.body).toMatchObject({
+      ai_model: 'meshy-7.5',
+      enable_pbr: true,
+      should_remesh: false,
+    });
+    expect(manifest.calls[0]?.request.image_urls).toEqual([
+      { file: 'crops/v2_hair_front.png', sha256: expect.any(String) },
+      { file: 'crops/v2_hair_three_quarter.png', sha256: expect.any(String) },
+      { file: 'crops/v2_hair_side.png', sha256: expect.any(String) },
+      { file: 'crops/v2_hair_back.png', sha256: expect.any(String) },
+    ]);
+    expect(written.has('raw/v2/hair.glb')).toBe(true);
+  });
+
   it('remeshes the remade character straight to the rider triangle budget, keeping its texture', async () => {
     const { meshy, created } = fakeMeshy(
       { model_urls: { glb: 'https://assets.meshy.ai/m.glb' } },

@@ -9,6 +9,7 @@ const SINGLE = [
   'rig',
   'v2-character',
   'v2-head',
+  'v2-hair',
   'v2-rig-check',
   'v2-rig',
   'v2-remesh',

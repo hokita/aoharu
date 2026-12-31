@@ -34,3 +34,12 @@ FACE_V2_VIEWS = {
     'v2_face_side': (0.5, 0.75, 0.0, 1.0),
     'v2_face_back': (0.75, 1.0, 0.0, 1.0),
 }
+
+HAIR_CUT = 0.71
+
+HAIR_V2_VIEWS = {
+    'v2_hair_front': FACE_V2_VIEWS['v2_face_front'],
+    'v2_hair_three_quarter': FACE_V2_VIEWS['v2_face_three_quarter'],
+    'v2_hair_side': FACE_V2_VIEWS['v2_face_side'],
+    'v2_hair_back': FACE_V2_VIEWS['v2_face_back'],
+}

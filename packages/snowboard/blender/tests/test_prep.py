@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 
 from sheet.images import load_pixels
-from sheet.prep import crop_view, cutout, foreground
-from sheet.views import FACE_V2_VIEWS, FACE_VIEWS, FULLBODY_SHEET, FULLBODY_VIEWS
+from sheet.prep import above, crop_view, cutout, foreground
+from sheet.views import FACE_V2_SHEET, FACE_V2_VIEWS, FACE_VIEWS, FULLBODY_SHEET, FULLBODY_VIEWS, HAIR_CUT, HAIR_V2_VIEWS
 
 GREY = (0.8, 0.81, 0.83)
 
@@ -92,3 +92,21 @@ class SheetV2ViewsTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertGreater(columns[0], 0)
                 self.assertLess(columns[-1], mask.shape[1] - 1)
+
+
+class HairViewsTest(unittest.TestCase):
+    def test_everything_below_the_cut_turns_to_background_and_leaves_the_cutout(self):
+        pixels = sheet()
+        kept = cutout(above(pixels, 0.5), 0)
+        self.assertEqual(kept.shape[0], 60 - 20)
+        self.assertTrue(np.allclose(above(pixels, 0.5)[60:, :, :3], GREY, atol=1e-3))
+
+    def test_the_hair_views_are_the_four_goal_heads_cut_above_the_collar(self):
+        self.assertEqual(list(HAIR_V2_VIEWS), ['v2_hair_front', 'v2_hair_three_quarter', 'v2_hair_side', 'v2_hair_back'])
+        goal = load_pixels(FACE_V2_SHEET)
+        collar = lambda rgb: int(((rgb[..., 0] - rgb[..., 2]) > 0.45).sum())
+        for name, box in HAIR_V2_VIEWS.items():
+            view = crop_view(goal, box)
+            with self.subTest(name):
+                self.assertGreater(collar(view[..., :3]), 500)
+                self.assertEqual(collar(above(view, HAIR_CUT)[..., :3]), 0)
