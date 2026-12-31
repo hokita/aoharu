@@ -9,6 +9,7 @@ from .retopo import world_tree
 
 COLOUR_SAMPLES = 1
 OCCLUSION_SAMPLES = 64
+OCCLUSION_REACH = 0.03
 SRGB_KINDS = {'DIFFUSE'}
 PAST_HIT = 1e-6
 LEAST_LIFT = 0.0002
@@ -151,10 +152,24 @@ def plain_surface(obj):
         bpy.data.materials.remove(plain)
 
 
+@contextmanager
+def occlusion_reach(reach):
+    scene = bpy.context.scene
+    worn = scene.world
+    world = bpy.data.worlds.new('occlusion_reach')
+    world.light_settings.distance = reach
+    scene.world = world
+    try:
+        yield
+    finally:
+        scene.world = worn
+        bpy.data.worlds.remove(world)
+
+
 def bake_occlusion(target, occluders, size, samples=OCCLUSION_SAMPLES):
     image = new_image(f'{target.name}_occlusion', 'AO', size)
     bpy.context.scene.render.bake.use_selected_to_active = False
-    with rendering_only([target, *occluders]), plain_surface(target):
+    with rendering_only([target, *occluders]), plain_surface(target), occlusion_reach(OCCLUSION_REACH):
         return bake(target, [target], 'AO', image, samples)
 
 

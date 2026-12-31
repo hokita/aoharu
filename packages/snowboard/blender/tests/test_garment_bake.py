@@ -6,7 +6,7 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.garment_bake import bake_from, bake_margin, bake_occlusion, free_space
+from meshy_rider.garment_bake import OCCLUSION_REACH, bake_from, bake_margin, bake_occlusion, free_space
 from meshy_rider.garment_uv import PACK_MARGIN
 from meshy_rider.palette import linear_to_srgb
 
@@ -160,6 +160,28 @@ class BakeOcclusion(unittest.TestCase):
         image = bake_occlusion(garment, [floor], SIZE, samples=16)
         self.assertGreater(float(pixels(image)[SIZE // 2, SIZE // 2, 0]), 0.9)
         self.assertIs(garment.data.materials[0], material)
+
+    def test_a_cover_farther_off_than_a_fold_leaves_it_open(self):
+        reset_scene()
+        garment = plane('garment', segments=4)
+        hood = plane('hood', z=OCCLUSION_REACH * 3, size=0.3)
+        image = bake_occlusion(garment, [hood], SIZE, samples=16)
+        self.assertGreater(float(pixels(image)[SIZE // 2, SIZE // 2, 0]), 0.9)
+
+    def test_a_scene_without_a_world_keeps_none(self):
+        reset_scene()
+        bpy.context.scene.world = None
+        bake_occlusion(plane('garment', segments=4), [], SIZE, samples=4)
+        self.assertIsNone(bpy.context.scene.world)
+
+    def test_the_scene_world_keeps_its_own_reach(self):
+        reset_scene()
+        world = bpy.data.worlds.new('sky')
+        world.light_settings.distance = 10.0
+        bpy.context.scene.world = world
+        bake_occlusion(plane('garment', segments=4), [], SIZE, samples=4)
+        self.assertIs(bpy.context.scene.world, world)
+        self.assertEqual(world.light_settings.distance, 10.0)
 
     def test_only_the_named_occluders_shade_it(self):
         reset_scene()
