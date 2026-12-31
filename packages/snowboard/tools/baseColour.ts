@@ -47,12 +47,17 @@ function isBasis(value: unknown): value is Basis {
 
 async function loadBasis(): Promise<Basis> {
   const holder: { exports: unknown } = { exports: {} };
-  const run = compileFunction(readFileSync(TRANSCODER, 'utf8'), ['module', 'exports', 'require', '__dirname'], {
-    filename: TRANSCODER,
-  });
+  const run = compileFunction(
+    readFileSync(TRANSCODER, 'utf8'),
+    ['module', 'exports', 'require', '__dirname'],
+    {
+      filename: TRANSCODER,
+    },
+  );
   run(holder, holder.exports, require, dirname(TRANSCODER));
   const factory = holder.exports;
-  if (typeof factory !== 'function') throw new Error(`${TRANSCODER} did not export the basis factory`);
+  if (typeof factory !== 'function')
+    throw new Error(`${TRANSCODER} did not export the basis factory`);
   const basis: unknown = await factory({ wasmBinary: readFileSync(TRANSCODER_WASM) });
   if (!isBasis(basis)) throw new Error(`${TRANSCODER} did not give a basis transcoder`);
   basis.initializeBasis();
@@ -62,10 +67,16 @@ async function loadBasis(): Promise<Basis> {
 function decodeKtx2(basis: Basis, name: string, bytes: Uint8Array): DecodedImage {
   const file = new basis.KTX2File(bytes);
   try {
-    if (!file.isValid() || !file.startTranscoding()) throw new Error(`${name} is not a readable KTX2 image`);
+    if (!file.isValid() || !file.startTranscoding())
+      throw new Error(`${name} is not a readable KTX2 image`);
     const data = new Uint8Array(file.getImageTranscodedSizeInBytes(0, 0, 0, RGBA32));
-    if (!file.transcodeImage(data, 0, 0, 0, RGBA32, 0, -1, -1)) throw new Error(`${name} did not transcode`);
-    return { width: file.getWidth(), height: file.getHeight(), data: new Uint8ClampedArray(data.buffer) };
+    if (!file.transcodeImage(data, 0, 0, 0, RGBA32, 0, -1, -1))
+      throw new Error(`${name} did not transcode`);
+    return {
+      width: file.getWidth(),
+      height: file.getHeight(),
+      data: new Uint8ClampedArray(data.buffer),
+    };
   } finally {
     file.close();
     file.delete();
@@ -80,7 +91,9 @@ export async function baseColourImages(document: Document): Promise<Record<strin
     const bytes = texture?.getImage();
     if (!texture || !bytes) continue;
     if (texture.getMimeType() !== KTX2)
-      throw new Error(`${material.getName()} base colour is ${texture.getMimeType()}, expected ${KTX2}`);
+      throw new Error(
+        `${material.getName()} base colour is ${texture.getMimeType()}, expected ${KTX2}`,
+      );
     images[material.getName()] = decodeKtx2(basis, material.getName(), bytes);
   }
   return images;

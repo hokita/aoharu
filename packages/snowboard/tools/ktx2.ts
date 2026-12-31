@@ -25,7 +25,18 @@ export function textureKinds(document: Document): Map<Texture, TextureKind> {
 export function basisuArgs(input: string, output: string, kind: TextureKind): string[] {
   const linear = kind === 'colour' ? [] : ['-linear'];
   const normal = kind === 'normal' ? ['-normal_map'] : [];
-  return ['-ktx2', '-mipmap', '-q', ETC1S_QUALITY[kind], ...linear, ...normal, '-file', input, '-output_file', output];
+  return [
+    '-ktx2',
+    '-mipmap',
+    '-q',
+    ETC1S_QUALITY[kind],
+    ...linear,
+    ...normal,
+    '-file',
+    input,
+    '-output_file',
+    output,
+  ];
 }
 
 export async function compressTextures(document: Document, encode: Encoder): Promise<void> {

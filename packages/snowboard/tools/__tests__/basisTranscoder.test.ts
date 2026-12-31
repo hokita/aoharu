@@ -14,7 +14,9 @@ describe('transcoderAssets', () => {
       `basis/${REVISION}/basis_transcoder.js`,
       `basis/${REVISION}/basis_transcoder.wasm`,
     ]);
-    const wasm = readFileSync(require.resolve('three/examples/jsm/libs/basis/basis_transcoder.wasm'));
+    const wasm = readFileSync(
+      require.resolve('three/examples/jsm/libs/basis/basis_transcoder.wasm'),
+    );
     expect(Buffer.compare(Buffer.from(assets[1]?.source ?? []), wasm)).toBe(0);
   });
 });

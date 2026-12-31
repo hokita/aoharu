@@ -10,7 +10,7 @@ export PYTHONDONTWRITEBYTECODE=1
 "${BLENDER:-blender}" --background --factory-startup --python-exit-code 1 \
   --python "$package_dir/blender/scripts/build_meshy.py" -- "$raw" "$out"
 mkdir -p "$models"
-node "$package_dir/tools/optimize.ts" "$out/rider.raw.glb" "$models/rider.glb" --ktx2
+node "$package_dir/tools/optimize.ts" "$out/rider.raw.glb" "$models/rider.glb" --ktx2 "${BASISU:-basisu}"
 node "$package_dir/tools/optimize.ts" "$out/board.raw.glb" "$models/board.glb"
 node "$package_dir/tools/writeLock.ts"
 node "$package_dir/tools/checkAssets.ts"

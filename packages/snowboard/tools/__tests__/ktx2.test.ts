@@ -6,7 +6,10 @@ import { basisuArgs, compressTextures, type TextureKind, textureKinds } from '..
 
 function garment(document: Document, name: string) {
   const texture = (suffix: string) =>
-    document.createTexture(`${name}_${suffix}`).setMimeType('image/png').setImage(new Uint8Array([1]));
+    document
+      .createTexture(`${name}_${suffix}`)
+      .setMimeType('image/png')
+      .setImage(new Uint8Array([1]));
   const base = texture('base');
   const normal = texture('normal');
   const orm = texture('orm');
@@ -33,7 +36,9 @@ describe('textureKinds', () => {
 describe('basisuArgs', () => {
   it('encodes colour as sRGB ETC1S with mipmaps', () => {
     const args = basisuArgs('in.png', 'out.ktx2', 'colour');
-    expect(args).toEqual(expect.arrayContaining(['-ktx2', '-mipmap', '-file', 'in.png', '-output_file', 'out.ktx2']));
+    expect(args).toEqual(
+      expect.arrayContaining(['-ktx2', '-mipmap', '-file', 'in.png', '-output_file', 'out.ktx2']),
+    );
     expect(args).not.toContain('-linear');
   });
 
@@ -48,7 +53,9 @@ describe('basisuArgs', () => {
   });
 
   it('keeps normals and packed data linear, and tunes normals for normal maps', () => {
-    expect(basisuArgs('n.png', 'n.ktx2', 'normal')).toEqual(expect.arrayContaining(['-linear', '-normal_map']));
+    expect(basisuArgs('n.png', 'n.ktx2', 'normal')).toEqual(
+      expect.arrayContaining(['-linear', '-normal_map']),
+    );
     const data = basisuArgs('d.png', 'd.ktx2', 'data');
     expect(data).toContain('-linear');
     expect(data).not.toContain('-normal_map');
@@ -65,10 +72,21 @@ describe('compressTextures', () => {
       return new Uint8Array([9, 9]);
     });
     const textures = document.getRoot().listTextures();
-    expect(textures.map((t) => t.getMimeType())).toEqual(['image/ktx2', 'image/ktx2', 'image/ktx2']);
-    expect(textures.map((t) => Array.from(t.getImage() ?? []))).toEqual([[9, 9], [9, 9], [9, 9]]);
+    expect(textures.map((t) => t.getMimeType())).toEqual([
+      'image/ktx2',
+      'image/ktx2',
+      'image/ktx2',
+    ]);
+    expect(textures.map((t) => Array.from(t.getImage() ?? []))).toEqual([
+      [9, 9],
+      [9, 9],
+      [9, 9],
+    ]);
     expect(seen.sort()).toEqual(['colour', 'data', 'normal']);
-    const extension = document.getRoot().listExtensionsUsed().find((e) => e.extensionName === KHRTextureBasisu.EXTENSION_NAME);
+    const extension = document
+      .getRoot()
+      .listExtensionsUsed()
+      .find((e) => e.extensionName === KHRTextureBasisu.EXTENSION_NAME);
     expect(extension?.isRequired()).toBe(true);
   });
 });

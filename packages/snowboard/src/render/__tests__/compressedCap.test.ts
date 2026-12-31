@@ -1,7 +1,7 @@
 import { CompressedTexture } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { capCompressed, type CompressedOriginals } from '../compressedCap.ts';
+import { type CompressedOriginals, capCompressed } from '../compressedCap.ts';
 
 const level = (side: number) => ({ data: new Uint8Array(side * side), width: side, height: side });
 

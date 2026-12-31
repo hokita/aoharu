@@ -11,20 +11,29 @@ const ETC1S_ERROR = 4;
 describe('baseColourImages', () => {
   it('decodes each garment base colour from KTX2, keyed by material', async () => {
     const document = new Document();
-    const texture = document.createTexture('jacket_base').setMimeType('image/ktx2').setImage(new Uint8Array(JACKET_KTX2));
+    const texture = document
+      .createTexture('jacket_base')
+      .setMimeType('image/ktx2')
+      .setImage(new Uint8Array(JACKET_KTX2));
     document.createMaterial('jacket').setBaseColorTexture(texture);
     const images = await baseColourImages(document);
     const jacket = images.jacket;
     expect(jacket?.width).toBe(8);
     expect(jacket?.height).toBe(8);
     const pixel = Array.from(jacket?.data.slice(0, 3) ?? []);
-    pixel.forEach((channel, i) => expect(Math.abs(channel - (JACKET[i] ?? 0))).toBeLessThanOrEqual(ETC1S_ERROR));
+    const error = Math.max(...pixel.map((channel, i) => Math.abs(channel - (JACKET[i] ?? 0))));
+    expect(error).toBeLessThanOrEqual(ETC1S_ERROR);
   });
 
   it('refuses a base colour that is not KTX2', async () => {
     const document = new Document();
-    const texture = document.createTexture('jacket_base').setMimeType('image/png').setImage(new Uint8Array([1]));
+    const texture = document
+      .createTexture('jacket_base')
+      .setMimeType('image/png')
+      .setImage(new Uint8Array([1]));
     document.createMaterial('jacket').setBaseColorTexture(texture);
-    await expect(baseColourImages(document)).rejects.toThrow('jacket base colour is image/png, expected image/ktx2');
+    await expect(baseColourImages(document)).rejects.toThrow(
+      'jacket base colour is image/png, expected image/ktx2',
+    );
   });
 });

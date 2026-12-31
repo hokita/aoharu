@@ -20,8 +20,25 @@ function image(width: number, height: number, rgb: number[]): DecodedImage {
 
 const samples: PaletteSamples = {
   regions: {
-    jacket: { material: 'jacket', width: 4, height: 2, points: [[0, 0], [1, 0], [2, 1]] },
-    boots: { material: 'boots', width: 2, height: 2, points: [[0, 1], [1, 1]] },
+    jacket: {
+      material: 'jacket',
+      width: 4,
+      height: 2,
+      points: [
+        [0, 0],
+        [1, 0],
+        [2, 1],
+      ],
+    },
+    boots: {
+      material: 'boots',
+      width: 2,
+      height: 2,
+      points: [
+        [0, 1],
+        [1, 1],
+      ],
+    },
   },
 };
 
@@ -49,9 +66,9 @@ describe('palette check', () => {
 
   it('fails a palette region left without samples', () => {
     const missing = { regions: { jacket: samples.regions.jacket } };
-    expect(paletteProblems(palette, missing as PaletteSamples, garments([0x71, 0x95, 0xac]))).toEqual([
-      'boots has no texture samples; run pnpm meshy:garments',
-    ]);
+    expect(
+      paletteProblems(palette, missing as PaletteSamples, garments([0x71, 0x95, 0xac])),
+    ).toEqual(['boots has no texture samples; run pnpm meshy:garments']);
   });
 
   it('fails when a garment texture is not the size the samples were taken on', () => {
@@ -63,14 +80,22 @@ describe('palette check', () => {
 
   it('fails when the rider has no texture for a sampled garment', () => {
     const images = { jacket: image(4, 2, [0x71, 0x95, 0xac]) };
-    expect(paletteProblems(palette, samples, images)).toEqual(['boots samples need a boots base colour texture']);
+    expect(paletteProblems(palette, samples, images)).toEqual([
+      'boots samples need a boots base colour texture',
+    ]);
   });
 
   it('parses the palette and the samples files and refuses malformed ones', () => {
     expect(parsePalette(JSON.stringify(palette))).toEqual(palette);
     expect(parseSamples(JSON.stringify(samples))).toEqual(samples);
     expect(() => parsePalette('{"regions":{"jacket":"blue"}}')).toThrow('palette');
-    expect(() => parseSamples('{"regions":{"jacket":{"material":"jacket","width":4,"height":2,"points":[[0]]}}}')).toThrow('samples');
-    expect(() => parseSamples('{"width":4,"height":2,"regions":{"jacket":[[0,0]]}}')).toThrow('samples');
+    expect(() =>
+      parseSamples(
+        '{"regions":{"jacket":{"material":"jacket","width":4,"height":2,"points":[[0]]}}}',
+      ),
+    ).toThrow('samples');
+    expect(() => parseSamples('{"width":4,"height":2,"regions":{"jacket":[[0,0]]}}')).toThrow(
+      'samples',
+    );
   });
 });

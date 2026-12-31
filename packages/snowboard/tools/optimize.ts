@@ -26,9 +26,9 @@ function mergeByMaterial(document: Document): void {
   }
 }
 
-const [input, output, textures] = process.argv.slice(2);
-if (!input || !output || (textures && textures !== '--ktx2')) {
-  console.error('usage: optimize.ts <raw.glb> <out.glb> [--ktx2]');
+const [input, output, flag, encoder] = process.argv.slice(2);
+if (!input || !output || (flag && (flag !== '--ktx2' || !encoder))) {
+  console.error('usage: optimize.ts <raw.glb> <out.glb> [--ktx2 <basisu command>]');
   process.exit(2);
 }
 
@@ -37,6 +37,6 @@ const document = await io.read(input);
 dropRestChannels(document);
 await document.transform(dedup(), palette({ min: 2 }));
 mergeByMaterial(document);
-if (textures) await compressTextures(document, basisuEncoder);
+if (encoder) await compressTextures(document, basisuEncoder(encoder));
 await document.transform(weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 await io.write(output, document);
