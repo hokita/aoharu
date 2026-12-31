@@ -3,6 +3,8 @@ import { dedup, joinPrimitives, meshopt, palette, prune, weld } from '@gltf-tran
 import { MeshoptEncoder } from 'meshoptimizer';
 
 import { gltfIO } from './assetFiles.ts';
+import { basisuEncoder } from './basisu.ts';
+import { compressTextures } from './ktx2.ts';
 import { dropRestChannels } from './restChannels.ts';
 
 function mergeByMaterial(document: Document): void {
@@ -24,9 +26,9 @@ function mergeByMaterial(document: Document): void {
   }
 }
 
-const [input, output] = process.argv.slice(2);
-if (!input || !output) {
-  console.error('usage: optimize.ts <raw.glb> <out.glb>');
+const [input, output, textures] = process.argv.slice(2);
+if (!input || !output || (textures && textures !== '--ktx2')) {
+  console.error('usage: optimize.ts <raw.glb> <out.glb> [--ktx2]');
   process.exit(2);
 }
 
@@ -35,5 +37,6 @@ const document = await io.read(input);
 dropRestChannels(document);
 await document.transform(dedup(), palette({ min: 2 }));
 mergeByMaterial(document);
+if (textures) await compressTextures(document, basisuEncoder);
 await document.transform(weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 await io.write(output, document);

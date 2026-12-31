@@ -68,10 +68,19 @@ class BakeOcclusion(unittest.TestCase):
     def test_a_covered_garment_is_darker_than_an_open_one(self):
         reset_scene()
         garment = plane('garment', segments=4)
-        plane('roof', z=0.02, size=0.3)
-        image = bake_occlusion(garment, SIZE, samples=16)
+        roof = plane('roof', z=0.02, size=0.3)
+        image = bake_occlusion(garment, [roof], SIZE, samples=16)
         values = pixels(image)[..., 0]
         self.assertLess(float(values[SIZE // 2, SIZE // 2]), float(values[1, 1]) - 0.2)
+
+    def test_only_the_named_occluders_shade_it(self):
+        reset_scene()
+        garment = plane('garment', segments=4)
+        shell = plane('shell', z=0.001, size=0.6)
+        image = bake_occlusion(garment, [], SIZE, samples=16)
+        values = pixels(image)[..., 0]
+        self.assertGreater(float(values[SIZE // 2, SIZE // 2]), 0.9)
+        self.assertFalse(shell.hide_render)
 
 
 if __name__ == '__main__':

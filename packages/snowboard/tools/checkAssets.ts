@@ -23,7 +23,7 @@ import {
   RIDER_GLB,
 } from './assetFiles.ts';
 import { type AssetLock, lockProblems, treeHash } from './assetLock.ts';
-import { baseColourImage } from './baseColour.ts';
+import { baseColourImages } from './baseColour.ts';
 import { documentStats } from './glbStats.ts';
 import { paletteProblems, parsePalette, parseSamples, regionMedians } from './paletteCheck.ts';
 
@@ -47,12 +47,12 @@ const io = await gltfIO();
 async function paletteCheck(document: Document): Promise<string[]> {
   const palette = parsePalette(readFileSync(PALETTE_FILE, 'utf8'));
   const samples = parseSamples(readFileSync(PALETTE_SAMPLES_FILE, 'utf8'));
-  const image = await baseColourImage(document);
-  for (const [name, rgb] of Object.entries(regionMedians(image, samples)))
+  const images = await baseColourImages(document);
+  for (const [name, rgb] of Object.entries(regionMedians(images, samples)))
     console.log(
       `${RIDER_GLB}: ${name} base colour median ${rgb.join(',')} for ${palette.regions[name]}`,
     );
-  return paletteProblems(palette, samples, image);
+  return paletteProblems(palette, samples, images);
 }
 
 async function check(

@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import bpy
 import numpy as np
 
@@ -65,10 +67,24 @@ def bake_from(source, target, kind, size, reach):
         settings.use_selected_to_active = False
 
 
-def bake_occlusion(target, size, samples=OCCLUSION_SAMPLES):
+@contextmanager
+def rendering_only(objects):
+    kept = {obj.name for obj in objects}
+    hidden = [obj for obj in bpy.context.scene.objects if obj.name not in kept and not obj.hide_render]
+    for obj in hidden:
+        obj.hide_render = True
+    try:
+        yield
+    finally:
+        for obj in hidden:
+            obj.hide_render = False
+
+
+def bake_occlusion(target, occluders, size, samples=OCCLUSION_SAMPLES):
     image = new_image(f'{target.name}_occlusion', 'AO', size)
     bpy.context.scene.render.bake.use_selected_to_active = False
-    return bake(target, [target], 'AO', image, samples)
+    with rendering_only([target, *occluders]):
+        return bake(target, [target], 'AO', image, samples)
 
 
 def channel(image, size):

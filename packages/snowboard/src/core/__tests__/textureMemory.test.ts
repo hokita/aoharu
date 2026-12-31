@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TIERS } from '../quality.ts';
-import { cappedSize, textureMegabytes } from '../textureMemory.ts';
+import { cappedSize, firstLevelWithin, textureMegabytes } from '../textureMemory.ts';
 
 const MB = 1024 * 1024;
 
@@ -28,6 +28,20 @@ describe('cappedSize', () => {
   it('leaves a texture that already fits alone', () => {
     expect(cappedSize({ width: 1024, height: 512 }, 1024)).toBeNull();
     expect(cappedSize({ width: 2048, height: 2048 }, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe('firstLevelWithin', () => {
+  const chain = [2048, 1024, 512, 256].map((side) => ({ width: side, height: side }));
+
+  it('skips the mip levels whose longer side is over the cap', () => {
+    expect(firstLevelWithin(chain, 1024)).toBe(1);
+    expect(firstLevelWithin(chain, 300)).toBe(3);
+  });
+
+  it('keeps the full chain when it fits, and the smallest level when nothing fits', () => {
+    expect(firstLevelWithin(chain, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(firstLevelWithin(chain, 64)).toBe(3);
   });
 });
 

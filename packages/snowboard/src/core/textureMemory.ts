@@ -27,3 +27,8 @@ export function cappedSize(size: Size, cap: number): Size | null {
   }
   return { width, height };
 }
+
+export function firstLevelWithin(levels: readonly Size[], cap: number): number {
+  const index = levels.findIndex(({ width, height }) => Math.max(width, height) <= cap);
+  return index === -1 ? Math.max(0, levels.length - 1) : index;
+}

@@ -1,8 +1,9 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, useState } from 'react';
-import type { Texture } from 'three';
+import { CompressedTexture, type Texture } from 'three';
 
 import { cappedSize } from '../core/textureMemory.ts';
+import { type CompressedOriginals, capCompressed } from './compressedCap.ts';
 import { imageSize, textureSet } from './sceneTextures.ts';
 
 const CHECK_SECONDS = 1;
@@ -55,12 +56,16 @@ function fit(texture: Texture, cap: number, originals: WeakMap<Texture, Drawable
 
 export function TextureCap({ cap }: { cap: number }) {
   const [originals] = useState(() => new WeakMap<Texture, Drawable>());
+  const [compressed] = useState<CompressedOriginals>(() => new WeakMap());
   const sinceCheck = useRef(CHECK_SECONDS);
   useFrame(({ scene }, delta) => {
     sinceCheck.current += delta;
     if (sinceCheck.current < CHECK_SECONDS) return;
     sinceCheck.current = 0;
-    for (const texture of textureSet(scene)) fit(texture, cap, originals);
+    for (const texture of textureSet(scene)) {
+      if (texture instanceof CompressedTexture) capCompressed(texture, cap, compressed);
+      else fit(texture, cap, originals);
+    }
   });
   return null;
 }

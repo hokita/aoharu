@@ -38,17 +38,13 @@ def fresh_material(part):
     return material
 
 
-def bake_garment(high, part):
+def bake_garment(high, part, parts):
     size = SPECS[part.name].texture
     orm_size = size // ORM_SHARE
     base = bake_from(high, part, 'DIFFUSE', size, DETAIL_REACH)
     normal = bake_from(high, part, 'NORMAL', size, DETAIL_REACH)
     roughness = bake_from(high, part, 'ROUGHNESS', orm_size, DETAIL_REACH)
-    high.hide_render = True
-    try:
-        occlusion = bake_occlusion(part, orm_size)
-    finally:
-        high.hide_render = False
+    occlusion = bake_occlusion(part, [other for other in parts if other is not part], orm_size)
     orm = pack_orm(f'{part.name}_orm', occlusion, roughness, orm_size)
     for image in (roughness, occlusion):
         bpy.data.images.remove(image)
@@ -85,7 +81,7 @@ def prepare_garments(rigged, mesh, original, out):
         else:
             unwrap_garment(part)
     for part in parts.values():
-        bake_garment(high, part)
+        bake_garment(high, part, list(parts.values()))
     moved = {'regions': garment_samples(body, parts, samples)}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)

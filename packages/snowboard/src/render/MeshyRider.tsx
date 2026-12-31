@@ -11,6 +11,7 @@ import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../c
 import { clipBlender } from './clipActions.ts';
 import { keepRiderDrawn } from './riderCulling.ts';
 import { applyRiderEnvironment, riderEnvironment } from './riderEnvironment.ts';
+import { withKtx2 } from './riderLoader.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
 import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
 
@@ -60,7 +61,8 @@ export function MeshyRider({
   spinRate,
   landingImpact,
 }: Props) {
-  const rider = useGLTF(RIDER_URL);
+  const renderer = useThree((three) => three.gl);
+  const rider = useGLTF(RIDER_URL, true, true, withKtx2(renderer));
   const board = useGLTF(BOARD_URL);
   const group = useRef<Object3D>(null);
   const roll = useRef<Object3D>(null);
@@ -71,7 +73,6 @@ export function MeshyRider({
   const [turner] = useState(upperBodyTurner);
   const [blender] = useState(clipBlender);
   const gaze = useRef(0);
-  const renderer = useThree((three) => three.gl);
 
   useEffect(() => {
     applyRiderRim(rider.scene);

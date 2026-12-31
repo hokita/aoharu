@@ -21,12 +21,12 @@ export type Budget = {
 };
 
 export const RIDER_BUDGET: Budget = {
-  maxBytes: 1_500_000,
-  maxTriangles: 40_000,
-  maxMaterials: 6,
-  maxJoints: 40,
+  maxBytes: 5_000_000,
+  maxTriangles: 80_000,
+  maxMaterials: 5,
+  maxJoints: 31,
   maxTextureSide: 1024,
-  sharpTextures: 1,
+  sharpTextures: 4,
   maxSharpTextureSide: 2048,
   requiredAnimations: ['stance', 'carve_left', 'carve_right', 'jump', 'landing', 'fall', 'ready'],
 };

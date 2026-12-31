@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { basisTranscoder } from './tools/basisTranscoder.ts';
 import { buildStamp, commitSha } from './tools/buildStamp.ts';
 import { modelVersions, publicModels } from './tools/modelVersions.ts';
 
@@ -13,7 +14,7 @@ const gitHead = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'ut
 
 export default defineConfig({
   base: '/snowboard/',
-  plugins: [react()],
+  plugins: [react(), basisTranscoder()],
   define: {
     __BUILD__: JSON.stringify(buildStamp(commitSha(process.env, gitHead), new Date())),
     __MODEL_VERSIONS__: JSON.stringify(modelVersions(publicModels(PUBLIC_DIR))),

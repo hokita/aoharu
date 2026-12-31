@@ -1,6 +1,7 @@
 export type Palette = { tolerance: number; regions: Record<string, string> };
 export type Point = [number, number];
-export type PaletteSamples = { width: number; height: number; regions: Record<string, Point[]> };
+export type RegionSamples = { material: string; width: number; height: number; points: Point[] };
+export type PaletteSamples = { regions: Record<string, RegionSamples> };
 export type DecodedImage = { width: number; height: number; data: Uint8ClampedArray };
 type Rgb = [number, number, number];
 
@@ -32,21 +33,39 @@ export function parsePalette(text: string): Palette {
   throw new Error('palette needs a numeric "tolerance" and "regions" of #RRGGBB colours');
 }
 
-export function parseSamples(text: string): PaletteSamples {
-  const value: unknown = JSON.parse(text);
+function parseRegion(value: unknown): RegionSamples | null {
   if (
     isRecord(value) &&
+    typeof value.material === 'string' &&
     Number.isInteger(value.width) &&
     Number.isInteger(value.height) &&
-    isRecord(value.regions) &&
-    Object.values(value.regions).every((points) => Array.isArray(points) && points.every(isPoint))
+    Array.isArray(value.points) &&
+    value.points.every(isPoint)
   ) {
-    const regions: Record<string, Point[]> = {};
-    for (const [name, points] of Object.entries(value.regions))
-      if (Array.isArray(points)) regions[name] = points.filter(isPoint);
-    return { width: Number(value.width), height: Number(value.height), regions };
+    return {
+      material: value.material,
+      width: Number(value.width),
+      height: Number(value.height),
+      points: value.points.filter(isPoint),
+    };
   }
-  throw new Error('palette samples need integer "width", "height" and "regions" of [x, y] texels');
+  return null;
+}
+
+export function parseSamples(text: string): PaletteSamples {
+  const value: unknown = JSON.parse(text);
+  if (isRecord(value) && isRecord(value.regions)) {
+    const regions: Record<string, RegionSamples> = {};
+    for (const [name, entry] of Object.entries(value.regions)) {
+      const region = parseRegion(entry);
+      if (!region) break;
+      regions[name] = region;
+    }
+    if (Object.keys(regions).length === Object.keys(value.regions).length) return { regions };
+  }
+  throw new Error(
+    'palette samples need "regions" of {material, width, height, points: [x, y] texels}',
+  );
 }
 
 function median(values: number[]): number {
@@ -57,12 +76,20 @@ function median(values: number[]): number {
     : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-export function regionMedians(image: DecodedImage, samples: PaletteSamples): Record<string, Rgb> {
+function medianColour(image: DecodedImage, points: Point[]): Rgb {
+  const channel = (c: number) =>
+    Math.round(median(points.map(([x, y]) => image.data[(y * image.width + x) * 4 + c] ?? 0)));
+  return [channel(0), channel(1), channel(2)];
+}
+
+export function regionMedians(
+  images: Record<string, DecodedImage>,
+  samples: PaletteSamples,
+): Record<string, Rgb> {
   const medians: Record<string, Rgb> = {};
-  for (const [name, points] of Object.entries(samples.regions)) {
-    const channel = (c: number) =>
-      Math.round(median(points.map(([x, y]) => image.data[(y * image.width + x) * 4 + c] ?? 0)));
-    medians[name] = [channel(0), channel(1), channel(2)];
+  for (const [name, { material, points }] of Object.entries(samples.regions)) {
+    const image = images[material];
+    if (image) medians[name] = medianColour(image, points);
   }
   return medians;
 }
@@ -79,24 +106,34 @@ function toHex(rgb: Rgb): string {
     .toUpperCase()}`;
 }
 
+function sizeProblem(name: string, region: RegionSamples, image: DecodedImage) {
+  if (image.width === region.width && image.height === region.height) return null;
+  return `${name} samples were taken on a ${region.width}x${region.height} ${region.material} texture but it is ${image.width}x${image.height}; run pnpm meshy:garments`;
+}
+
 export function paletteProblems(
   palette: Palette,
   samples: PaletteSamples,
-  image: DecodedImage,
+  images: Record<string, DecodedImage>,
 ): string[] {
-  if (image.width !== samples.width || image.height !== samples.height) {
-    return [
-      `base colour texture is ${image.width}x${image.height} but the samples were taken on ${samples.width}x${samples.height}; run pnpm meshy:build`,
-    ];
-  }
-  const medians = regionMedians(image, samples);
   const problems: string[] = [];
   for (const [name, code] of Object.entries(palette.regions)) {
-    const found = medians[name];
-    if (!found || (samples.regions[name] ?? []).length === 0) {
-      problems.push(`${name} has no texture samples; run pnpm meshy:build`);
+    const region = samples.regions[name];
+    if (!region || region.points.length === 0) {
+      problems.push(`${name} has no texture samples; run pnpm meshy:garments`);
       continue;
     }
+    const image = images[region.material];
+    if (!image) {
+      problems.push(`${name} samples need a ${region.material} base colour texture`);
+      continue;
+    }
+    const size = sizeProblem(name, region, image);
+    if (size) {
+      problems.push(size);
+      continue;
+    }
+    const found = medianColour(image, region.points);
     const target = toRgb(code);
     const drift = Math.max(...found.map((c, i) => Math.abs(c - (target[i] ?? 0))));
     if (drift > palette.tolerance)

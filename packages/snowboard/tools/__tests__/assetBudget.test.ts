@@ -28,42 +28,46 @@ describe('budgetProblems', () => {
   it('names each limit an asset breaks', () => {
     const heavy: AssetStats = {
       ...withinBudget,
-      bytes: 2_000_000,
-      triangles: 41_000,
-      materials: 9,
-      joints: 50,
+      bytes: 5_200_000,
+      triangles: 81_000,
+      materials: 6,
+      joints: 32,
       textures: [{ name: 'board', width: 4096, height: 512 }],
     };
     expect(budgetProblems(heavy, RIDER_BUDGET)).toEqual([
-      'size 2000000 bytes is over 1500000',
-      'triangles 41000 is over 40000',
-      'materials 9 is over 6',
-      'joints 50 is over 40',
+      'size 5200000 bytes is over 5000000',
+      'triangles 81000 is over 80000',
+      'materials 6 is over 5',
+      'joints 32 is over 31',
       'texture board is 4096x512, over 2048 on a side',
     ]);
   });
 
-  it('lets the rider keep one sharp 2048 texture for her face beside 1024 maps', () => {
+  const square = (name: string, side: number) => ({ name, width: side, height: side });
+
+  it('lets the head and jacket keep 2048 base colour and normal maps beside 1024 maps', () => {
     const sharp: AssetStats = {
       ...withinBudget,
       textures: [
-        { name: 'normal', width: 1024, height: 1024 },
-        { name: 'base', width: 2048, height: 2048 },
+        square('head_base', 2048),
+        square('head_normal', 2048),
+        square('jacket_base', 2048),
+        square('jacket_normal', 2048),
+        square('pants_base', 1024),
       ],
     };
     expect(budgetProblems(sharp, RIDER_BUDGET)).toEqual([]);
   });
 
-  it('holds every texture but the sharp one to 1024', () => {
-    const twoSharp: AssetStats = {
+  it('holds every texture past the four sharp ones to 1024', () => {
+    const fiveSharp: AssetStats = {
       ...withinBudget,
-      textures: [
-        { name: 'base', width: 2048, height: 2048 },
-        { name: 'normal', width: 2048, height: 2048 },
-      ],
+      textures: ['head_base', 'head_normal', 'jacket_base', 'jacket_normal', 'pants_base'].map(
+        (name) => square(name, 2048),
+      ),
     };
-    expect(budgetProblems(twoSharp, RIDER_BUDGET)).toEqual([
-      'texture normal is 2048x2048, over 1024 on a side',
+    expect(budgetProblems(fiveSharp, RIDER_BUDGET)).toEqual([
+      'texture pants_base is 2048x2048, over 1024 on a side',
     ]);
   });
 

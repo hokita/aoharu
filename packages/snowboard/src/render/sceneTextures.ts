@@ -1,4 +1,5 @@
 import {
+  CompressedTexture,
   Light,
   LightShadow,
   type Material,
@@ -50,6 +51,26 @@ export function textureSet(scene: Object3D): Set<Texture> {
   return found;
 }
 
+function topLevelBytes(texture: CompressedTexture): number | null {
+  const [top] = texture.mipmaps ?? [];
+  return top && 'data' in top ? top.data.byteLength : null;
+}
+
+function textureSize(texture: Texture): TextureSize | null {
+  const size = imageSize(texture.image);
+  if (!size) return null;
+  if (texture instanceof CompressedTexture) {
+    const bytes = topLevelBytes(texture);
+    if (bytes === null) return null;
+    return {
+      ...size,
+      bytesPerTexel: bytes / (size.width * size.height),
+      mipmaps: texture.mipmaps.length > 1,
+    };
+  }
+  return { ...size, bytesPerTexel: RGBA_BYTES, mipmaps: texture.generateMipmaps };
+}
+
 export function sceneTextures(scene: Object3D): TextureSize[] {
   const sizes: TextureSize[] = [];
   scene.traverse((object) => {
@@ -57,9 +78,8 @@ export function sceneTextures(scene: Object3D): TextureSize[] {
     if (shadow) sizes.push(shadow);
   });
   for (const texture of textureSet(scene)) {
-    const size = imageSize(texture.image);
-    if (!size) continue;
-    sizes.push({ ...size, bytesPerTexel: RGBA_BYTES, mipmaps: texture.generateMipmaps });
+    const size = textureSize(texture);
+    if (size) sizes.push(size);
   }
   return sizes;
 }
