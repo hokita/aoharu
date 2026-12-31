@@ -6,12 +6,13 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.garment_bake import bake_from, bake_margin, bake_occlusion
+from meshy_rider.garment_bake import bake_from, bake_margin, bake_occlusion, free_space
 from meshy_rider.garment_uv import PACK_MARGIN
 from meshy_rider.palette import linear_to_srgb
 
 SIZE = 32
 RED = (0.8, 0.1, 0.1, 1.0)
+BLUE = (0.1, 0.2, 0.8, 1.0)
 
 
 def plane(name, z=0.0, size=0.5, segments=1):
@@ -32,6 +33,28 @@ def coloured(obj, colour):
     material.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = colour
     obj.data.materials.append(material)
     return obj
+
+
+def torso_under_sleeve(gap, torso_z=0.0):
+    bm = bmesh.new()
+    bm.loops.layers.uv.new('UVMap')
+    torso = bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5, matrix=Matrix.Translation((0, 0, torso_z)), calc_uvs=True)
+    sleeve = bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5, matrix=Matrix.Translation((0, 0, torso_z + gap)), calc_uvs=True)
+    sleeve_faces = list({face for vert in sleeve['verts'] for face in vert.link_faces})
+    bmesh.ops.reverse_faces(bm, faces=sleeve_faces)
+    for face in sleeve_faces:
+        face.material_index = 1
+    mesh = bpy.data.meshes.new('source')
+    bm.to_mesh(mesh)
+    bm.free()
+    source = bpy.data.objects.new('source', mesh)
+    bpy.context.scene.collection.objects.link(source)
+    for name, colour in (('torso', BLUE), ('sleeve', RED)):
+        material = bpy.data.materials.new(name)
+        material.use_nodes = True
+        material.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = colour
+        mesh.materials.append(material)
+    return source
 
 
 def pixels(image):
@@ -63,6 +86,41 @@ class BakeFrom(unittest.TestCase):
         before = len(garment.data.materials[0].node_tree.nodes)
         bake_from(source, garment, 'ROUGHNESS', SIZE, reach=0.01)
         self.assertEqual(len(garment.data.materials[0].node_tree.nodes), before)
+
+
+    def test_a_sleeve_lying_closer_than_the_reach_does_not_paint_the_torso_under_it(self):
+        source = torso_under_sleeve(gap=0.004)
+        garment = plane('garment')
+        image = bake_from(source, garment, 'DIFFUSE', SIZE, reach=0.01)
+        centre = pixels(image)[SIZE // 2, SIZE // 2]
+        self.assertGreater(float(centre[2]), float(centre[0]))
+
+    def test_a_garment_just_inside_its_source_still_bakes_the_source(self):
+        source = torso_under_sleeve(gap=0.006, torso_z=0.002)
+        garment = plane('garment')
+        image = bake_from(source, garment, 'DIFFUSE', SIZE, reach=0.01)
+        centre = pixels(image)[SIZE // 2, SIZE // 2]
+        self.assertGreater(float(centre[2]), float(centre[0]))
+
+
+class FreeSpace(unittest.TestCase):
+    def setUp(self):
+        reset_scene()
+
+    def test_measures_up_to_the_first_surface_facing_back(self):
+        source = torso_under_sleeve(gap=0.004)
+        garment = plane('garment')
+        self.assertTrue(np.allclose(free_space(garment, source, reach=0.01), 0.004, atol=1e-5))
+
+    def test_looks_through_its_own_source_seen_from_behind(self):
+        source = torso_under_sleeve(gap=0.006, torso_z=0.002)
+        garment = plane('garment')
+        self.assertTrue(np.allclose(free_space(garment, source, reach=0.01), 0.008, atol=1e-5))
+
+    def test_open_space_stops_at_the_reach(self):
+        source = plane('source', z=0.002)
+        garment = plane('garment')
+        self.assertTrue(np.allclose(free_space(garment, source, reach=0.01), 0.01))
 
 
 class BakeMargin(unittest.TestCase):

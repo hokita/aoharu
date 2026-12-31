@@ -5,10 +5,13 @@ import bpy
 import numpy as np
 
 from .garment_uv import PACK_MARGIN
+from .retopo import world_tree
 
 COLOUR_SAMPLES = 1
 OCCLUSION_SAMPLES = 64
 SRGB_KINDS = {'DIFFUSE'}
+PAST_HIT = 1e-6
+LEAST_LIFT = 0.0002
 PASSES = {'DIFFUSE': {'pass_filter': {'COLOR'}}, 'NORMAL': {'normal_space': 'TANGENT'}}
 
 
@@ -62,16 +65,60 @@ def bake(target, objects, kind, image, samples, **settings):
     return image
 
 
+def first_surface_facing_back(tree, point, normal, reach):
+    travelled = 0.0
+    while travelled < reach:
+        hit, facing, _, distance = tree.ray_cast(point + normal * travelled, normal, reach - travelled)
+        if hit is None:
+            return reach
+        travelled += distance
+        if facing.dot(normal) < 0:
+            return travelled
+        travelled += PAST_HIT
+    return reach
+
+
+def free_space(target, source, reach):
+    tree = world_tree(source)
+    to_world = target.matrix_world
+    turn = to_world.to_3x3().inverted().transposed()
+    target.data.update()
+    return np.array([
+        first_surface_facing_back(tree, to_world @ vert.co, (turn @ vert.normal).normalized(), reach)
+        for vert in target.data.vertices
+    ])
+
+
+def bake_cage(target, source, reach):
+    lift = np.clip(free_space(target, source, reach) / 2, LEAST_LIFT, reach)
+    cage = bpy.data.objects.new(f'{target.name}_cage', target.data.copy())
+    cage.matrix_world = target.matrix_world
+    bpy.context.scene.collection.objects.link(cage)
+    to_world = target.matrix_world
+    to_local = to_world.inverted()
+    turn = to_world.to_3x3().inverted().transposed()
+    for vert, height in zip(cage.data.vertices, lift):
+        vert.co = to_local @ (to_world @ vert.co + (turn @ vert.normal).normalized() * height)
+    return cage
+
+
 def bake_from(source, target, kind, size, reach):
     image = new_image(f'{target.name}_{kind.lower()}', kind, size)
     settings = bpy.context.scene.render.bake
+    cage = bake_cage(target, source, reach)
     settings.use_selected_to_active = True
-    settings.cage_extrusion = reach
+    settings.use_cage = True
+    settings.cage_object = cage
     settings.max_ray_distance = reach * 2
     try:
         return bake(target, [source, target], kind, image, COLOUR_SAMPLES, **PASSES.get(kind, {}))
     finally:
         settings.use_selected_to_active = False
+        settings.use_cage = False
+        settings.cage_object = None
+        mesh = cage.data
+        bpy.data.objects.remove(cage)
+        bpy.data.meshes.remove(mesh)
 
 
 @contextmanager
