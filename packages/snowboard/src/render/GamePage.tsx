@@ -118,6 +118,7 @@ export function GamePage() {
   const bench = useBench(window.location.search, restart);
   const settings = passSettings(TIERS[tier], bench.pass?.off ?? null, window.devicePixelRatio);
   const scene = {
+    onHear: music.hear,
     input: bench.plan ? bench.input : replay === null ? input : replayDriven,
     clips,
     onClips: setClips,

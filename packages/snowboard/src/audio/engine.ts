@@ -1,6 +1,7 @@
 import { LAYERS, type Layer, type Phrase, stemKey, stemsOf } from './arrangement.ts';
 import { type Clock, type PhraseStart, schedule, startClock } from './clock.ts';
 import { type MixTargets, type MusicInput, mixTargets } from './reactions.ts';
+import { createSfx, type Sfx } from './sfx.ts';
 import type { StemStore } from './stemStore.ts';
 
 const TICK_MS = 100;
@@ -13,6 +14,7 @@ export type Music = {
   play: () => void;
   hold: () => void;
   setOutput: (gain: number) => void;
+  sfx: Sfx;
   dispose: () => void;
 };
 
@@ -39,6 +41,7 @@ function buildGraph(context: AudioContext) {
 export function createMusic(stems: StemStore, input: () => MusicInput): Music {
   const context = new AudioContext({ latencyHint: 'playback' });
   const graph = buildGraph(context);
+  const sfx = createSfx(context, graph.output, stems);
   let clock: Clock | null = null;
   let applied: MixTargets | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -96,6 +99,7 @@ export function createMusic(stems: StemStore, input: () => MusicInput): Music {
     setOutput: (gain) => {
       graph.output.gain.setTargetAtTime(gain, context.currentTime, LAYER_RAMP / 3);
     },
+    sfx,
     dispose: () => {
       if (timer !== null) clearInterval(timer);
       void context.close();

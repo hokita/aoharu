@@ -1,0 +1,55 @@
+import type { StemStore } from './stemStore.ts';
+import type { Cue } from './trickCues.ts';
+import { soundKey } from './trickSounds.ts';
+
+export const SFX_LEVEL = 0.5;
+const SCRAPE_RAMP = 0.05;
+
+export type Sfx = { play: (cue: Cue) => void; scrape: (rate: number | null) => void };
+
+export function createSfx(context: AudioContext, destination: AudioNode, stems: StemStore): Sfx {
+  const bus = context.createGain();
+  bus.gain.value = SFX_LEVEL;
+  bus.connect(destination);
+  let loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  const play = (cue: Cue) => {
+    const buffer = stems.buffer(context, soundKey(cue));
+    if (!buffer) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(bus);
+    source.start();
+  };
+
+  const stopScrape = (now: number) => {
+    if (!loop) return;
+    loop.gain.gain.setTargetAtTime(0, now, SCRAPE_RAMP);
+    loop.source.stop(now + SCRAPE_RAMP * 6);
+    loop = null;
+  };
+
+  const startScrape = (now: number, rate: number) => {
+    const buffer = stems.buffer(context, soundKey('scrape'));
+    if (!buffer) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.playbackRate.value = rate;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, now, SCRAPE_RAMP);
+    source.connect(gain).connect(bus);
+    source.start();
+    loop = { source, gain };
+  };
+
+  const scrape = (rate: number | null) => {
+    const now = context.currentTime;
+    if (rate === null) stopScrape(now);
+    else if (loop) loop.source.playbackRate.setTargetAtTime(rate, now, SCRAPE_RAMP);
+    else startScrape(now, rate);
+  };
+
+  return { play, scrape };
+}

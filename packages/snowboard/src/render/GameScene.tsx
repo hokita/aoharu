@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type Group, Mesh } from 'three';
+import type { TrickView } from '../audio/trickCues.ts';
 import { isLongAir } from '../core/airCamera.ts';
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
@@ -72,9 +73,11 @@ type Props = {
   sprayStyle: SprayStyle;
   trackSeconds: number;
   journal?: FrameJournal;
+  onHear?: (view: TrickView) => void;
 };
 
 export function GameScene({
+  onHear,
   input,
   clips,
   onClips,
@@ -211,6 +214,12 @@ export function GameScene({
       journal?.note(run.phase, performance.now());
     }
     speed.current = groundSpeed(ride.velocity);
+    onHear?.({
+      phase: run.phase,
+      grab: state.current.grab.kind,
+      grinding: state.current.grind !== null,
+      speed: speed.current,
+    });
     showText(hud.current, speedText(speed.current));
     points.current = scoreTotal(state.current.score);
     showText(score.current, scoreLine(points.current, comboMultiplier(state.current.score)));

@@ -1,9 +1,10 @@
 import { RENDER_ORDER, stemKey } from './arrangement.ts';
 import type { Stereo } from './dsp/buffer.ts';
+import { SOUND_KEYS } from './trickSounds.ts';
 
 export type StemMessage = Stereo & { key: string };
 
-const KEYS = new Set(RENDER_ORDER.map(stemKey));
+const KEYS = new Set([...RENDER_ORDER.map(stemKey), ...SOUND_KEYS]);
 
 export function parseStemMessage(data: unknown): StemMessage | null {
   if (typeof data !== 'object' || data === null) return null;

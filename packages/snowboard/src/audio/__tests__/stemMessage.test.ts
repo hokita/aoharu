@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseStemMessage } from '../stemMessage.ts';
+import { SOUND_KEYS } from '../trickSounds.ts';
 
 const samples = () => new Float32Array(4);
 
@@ -23,5 +24,12 @@ describe('parseStemMessage', () => {
     ).toBeNull();
     expect(parseStemMessage('kit:main')).toBeNull();
     expect(parseStemMessage(null)).toBeNull();
+  });
+
+  it('accepts the rendered trick sounds too', () => {
+    const left = samples();
+    const right = samples();
+    for (const key of SOUND_KEYS) expect(parseStemMessage({ key, left, right })?.key).toBe(key);
+    expect(parseStemMessage({ key: 'sound:boom', left, right })).toBeNull();
   });
 });

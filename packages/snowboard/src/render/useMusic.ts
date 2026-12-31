@@ -12,6 +12,7 @@ import {
   withVolumeStep,
 } from '../audio/settings.ts';
 import { startStemWorker } from '../audio/stemStore.ts';
+import { cuesBetween, scrapeRate, type TrickView } from '../audio/trickCues.ts';
 import type { Phase } from '../core/run.ts';
 
 function loadSettings(): MusicSettings {
@@ -36,6 +37,7 @@ export type MusicControls = {
   settings: MusicSettings;
   toggleMute: () => void;
   setVolumeStep: (step: number) => void;
+  hear: (view: TrickView) => void;
 };
 
 const GESTURES = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
@@ -90,5 +92,20 @@ export function useMusic({ enabled, phase, paused, speed }: Options): MusicContr
     [apply],
   );
 
-  return { settings, toggleMute, setVolumeStep };
+  const heard = useRef<TrickView | null>(null);
+  useEffect(() => {
+    if (!paused) return;
+    heard.current = null;
+    music.current?.sfx.scrape(null);
+  }, [paused]);
+  const hear = useCallback((view: TrickView) => {
+    const sfx = music.current?.sfx;
+    const previous = heard.current;
+    heard.current = view;
+    if (!sfx || !previous) return;
+    for (const cue of cuesBetween(previous, view)) sfx.play(cue);
+    sfx.scrape(scrapeRate(view));
+  }, []);
+
+  return { settings, toggleMute, setVolumeStep, hear };
 }
