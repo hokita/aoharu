@@ -2,6 +2,7 @@ import json
 import pathlib
 
 import numpy as np
+from mathutils.kdtree import KDTree
 
 from .surface import paint_roughness
 from .uv import base_colour_image, uv_islands, uv_mask
@@ -35,6 +36,7 @@ PAINTED_AS = {'crown_tips': 'hair'}
 GUTTER = 4
 FACE_CLOSE = 12
 MAX_DISTANCE = 60 / 255
+SHADE_INVARIANT_PARTS = {'torso': 0.08}
 SHADE_RANGE = (0.5, 1.6)
 SHADE_RANGES = {'hair': (0.3, 2.5), 'gloves': (0.3, 2.5)}
 SAMPLES = 200
@@ -86,6 +88,21 @@ def face_parts(body):
     return split_crown(parts)
 
 
+def transferred_parts(body, parts, covering):
+    owner = {face.index: part for part, faces in parts.items() for face in faces}
+    tree = KDTree(len(body.data.polygons))
+    for face in body.data.polygons:
+        tree.insert(body.matrix_world @ face.center, face.index)
+    tree.balance()
+    moved = {part: [] for part in parts}
+    for face in covering.data.polygons:
+        _, index, _ = tree.find(covering.matrix_world @ face.center)
+        part = owner.get(index)
+        if part is not None:
+            moved[part].append(face)
+    return moved
+
+
 def split_crown(parts):
     if not parts['head']:
         return parts
@@ -96,12 +113,26 @@ def split_crown(parts):
     return parts
 
 
-def nearest_region(colours, regions):
+def chromaticity(colours):
+    total = np.maximum(colours.sum(axis=-1, keepdims=True), 1e-6)
+    return colours / total, total[..., 0]
+
+
+def shade_distance(colours, targets, level_weight):
+    hue, level = chromaticity(colours)
+    target_hue, target_level = chromaticity(targets)
+    hue_gap = np.linalg.norm(hue[:, None, :] - target_hue[None], axis=2)
+    level_gap = np.abs(np.log(np.maximum(level[:, None], 1e-6) / target_level[None]))
+    return hue_gap + level_weight * level_gap
+
+
+def nearest_region(colours, regions, level_weight=None):
     names = list(regions) + list(KEEP)
     codes = [SOURCE_COLOURS[name] for name in regions] + list(KEEP.values())
     targets = np.stack([hex_to_srgb(code) for code in codes])
     distance = np.linalg.norm(colours[:, None, :] - targets[None], axis=2)
-    choice = distance.argmin(axis=1)
+    ranking = distance if level_weight is None else shade_distance(colours, targets, level_weight)
+    choice = ranking.argmin(axis=1)
     near = distance.min(axis=1) < MAX_DISTANCE
     return {name: (choice == index) & near for index, name in enumerate(names) if name in regions}
 
@@ -128,7 +159,7 @@ def region_masks(body, parts, srgb):
         if len(regions) == 1:
             picked = {regions[0]: np.ones(int(inside.sum()), bool)}
         else:
-            picked = nearest_region(srgb[inside], regions)
+            picked = nearest_region(srgb[inside], regions, SHADE_INVARIANT_PARTS.get(part))
         part_masks = {}
         for region, chosen in picked.items():
             mask = np.zeros(shape, bool)
@@ -189,15 +220,18 @@ def sample_points(mask):
     return [[int(x), int(height - 1 - y)] for x, y in zip(cols, rows)]
 
 
-def apply_palette(body, palette):
+def apply_palette(body, palette, covering=None):
     image = base_colour_image(body)
     width, height = image.size
     pixels = np.array(image.pixels[:], np.float32).reshape(height, width, 4)
     srgb = pixels[..., :3]
+    mesh = covering or body
     parts = face_parts(body)
-    masks, covered = region_masks(body, parts, srgb)
+    if covering:
+        parts = transferred_parts(body, parts, covering)
+    masks, covered = region_masks(mesh, parts, srgb)
     head_faces = [face for part in HEAD_PARTS for face in parts[part]]
-    head = uv_mask(body, head_faces, srgb.shape[:2]) if head_faces else np.zeros(srgb.shape[:2], bool)
+    head = uv_mask(mesh, head_faces, srgb.shape[:2]) if head_faces else np.zeros(srgb.shape[:2], bool)
     kept = face_features(masks.get('skin', np.zeros_like(head)), head)
     masks = {name: mask & ~kept for name, mask in masks.items()}
     linear = srgb_to_linear(srgb)

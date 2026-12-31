@@ -13,6 +13,7 @@ from meshy_rider.parts import (
     lift_above_hem,
     open_label,
     smooth_labels,
+    bake_sources,
     split_by_label,
 )
 
@@ -86,9 +87,25 @@ class LabelCleanup(unittest.TestCase):
         labels = np.array(['jacket'] * 12, object)
         labels[[0, 1, 2, 3, 4]] = 'gloves'
         labels[[8]] = 'gloves'
-        kept = keep_largest(labels, neighbours, 'gloves', keep=1)
+        centres = np.array([[i, 0.0, 0.0] for i in range(12)], float)
+        kept = keep_largest(labels, neighbours, centres, 'gloves', keep=1)
         self.assertEqual(list(kept[:5]), ['gloves'] * 5)
         self.assertEqual(kept[8], 'jacket')
+
+    def test_a_stray_island_is_relabelled_through_to_its_middle(self):
+        neighbours = chain(12)
+        labels = np.array(['jacket'] * 6 + ['gloves'] * 6, object)
+        labels[[0, 1, 2]] = 'gloves'
+        centres = np.array([[i, 0.0, 0.0] for i in range(12)], float)
+        kept = keep_largest(labels, neighbours, centres, 'gloves', keep=1)
+        self.assertEqual(list(kept[:6]), ['jacket'] * 6)
+
+    def test_a_loose_stray_piece_joins_the_garment_it_lies_on(self):
+        neighbours = chain(8) + [[9], [8]]
+        labels = np.array(['jacket'] * 4 + ['boots'] * 4 + ['jacket'] * 2, object)
+        centres = np.array([[0, 0, 1.0 - 0.1 * i] for i in range(8)] + [[0, 0, 0.2], [0, 0, 0.21]], float)
+        kept = keep_largest(labels, neighbours, centres, 'jacket', keep=1)
+        self.assertEqual(list(kept[8:]), ['boots', 'boots'])
 
     def test_pants_faces_above_the_jacket_hem_join_the_jacket(self):
         centres = np.array([[0.0, -0.1, z] for z in (0.80, 0.85, 0.95, 1.05, 1.10)])
@@ -120,19 +137,34 @@ class CleanLabels(unittest.TestCase):
         self.assertEqual(cleaned[5 * width + 14], 'pants')
 
 
+def grid_object():
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=4, y_segments=4, size=1, matrix=Matrix.Identity(4))
+    mesh = bpy.data.meshes.new('source')
+    bm.to_mesh(mesh)
+    bm.free()
+    source = bpy.data.objects.new('source', mesh)
+    bpy.context.scene.collection.objects.link(source)
+    return source
+
+
+TWO_GARMENTS = np.array(['jacket'] * 8 + ['pants'] * 8, object)
+
+
 class SplitByLabel(unittest.TestCase):
     def setUp(self):
         reset_scene()
 
+    def test_each_garment_bakes_from_its_own_faces_and_a_seam_ring(self):
+        sources = bake_sources(grid_object(), TWO_GARMENTS, grid(4, 4), rings=1)
+        self.assertEqual(sorted(sources), ['jacket', 'pants'])
+        self.assertEqual(sources['jacket'].name, 'jacket_source')
+        self.assertEqual(len(sources['jacket'].data.polygons), 12)
+        self.assertEqual(len(sources['pants'].data.polygons), 12)
+
     def test_each_garment_becomes_its_own_object_with_its_faces(self):
-        bm = bmesh.new()
-        bmesh.ops.create_grid(bm, x_segments=4, y_segments=4, size=1, matrix=Matrix.Identity(4))
-        mesh = bpy.data.meshes.new('source')
-        bm.to_mesh(mesh)
-        bm.free()
-        source = bpy.data.objects.new('source', mesh)
-        bpy.context.scene.collection.objects.link(source)
-        labels = np.array(['jacket'] * 8 + ['pants'] * 8, object)
+        source = grid_object()
+        labels = TWO_GARMENTS
         parts = split_by_label(source, labels)
         self.assertEqual(sorted(parts), ['jacket', 'pants'])
         self.assertEqual(len(parts['jacket'].data.polygons), 8)

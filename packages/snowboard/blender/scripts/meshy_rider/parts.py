@@ -1,6 +1,7 @@
 import bmesh
 import bpy
 import numpy as np
+from mathutils.kdtree import KDTree
 
 GARMENTS = ('head', 'jacket', 'gloves', 'pants', 'boots')
 PAINTED = {
@@ -127,11 +128,43 @@ def islands(labels, neighbours, garment):
     return sorted(found, key=len, reverse=True)
 
 
-def keep_largest(labels, neighbours, garment, keep):
+def nearest_other(labels, centres, garment, faces):
+    others = np.flatnonzero(labels != garment)
+    if len(others) == 0:
+        return garment
+    tree = KDTree(len(others))
+    for index in others:
+        tree.insert(centres[index], int(index))
+    tree.balance()
+    votes = {}
+    for face in faces:
+        _, index, _ = tree.find(centres[face])
+        votes[labels[index]] = votes.get(labels[index], 0) + 1
+    return max(votes, key=votes.get)
+
+
+def fill_from_border(labels, neighbours, garment, island):
+    left = list(island)
+    while left:
+        votes = [majority(labels, neighbours[i], exclude=garment) for i in left]
+        if not any(votes):
+            return left
+        for i, vote in zip(left, votes):
+            if vote:
+                labels[i] = vote
+        left = [i for i, vote in zip(left, votes) if not vote]
+    return []
+
+
+def keep_largest(labels, neighbours, centres, garment, keep):
     labels = labels.copy()
-    for island in islands(labels, neighbours, garment)[keep:]:
-        for i in island:
-            labels[i] = majority(labels, neighbours[i], exclude=garment) or 'jacket'
+    loose = [
+        left
+        for island in islands(labels, neighbours, garment)[keep:]
+        if (left := fill_from_border(labels, neighbours, garment, island))
+    ]
+    for faces in loose:
+        labels[faces] = nearest_other(labels, centres, garment, faces)
     return labels
 
 
@@ -161,24 +194,40 @@ def clean_labels(labels, neighbours, centres, spine, hips):
     for garment, steps in OPENINGS:
         labels = open_label(labels, neighbours, garment, steps)
     for garment in GARMENTS:
-        labels = keep_largest(labels, neighbours, garment, ISLANDS_KEPT.get(garment, 1))
+        labels = keep_largest(labels, neighbours, centres, garment, ISLANDS_KEPT.get(garment, 1))
     return labels
 
 
+def split_faces(source, keep, name):
+    bm = bmesh.new()
+    bm.from_mesh(source.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep[f.index]], context='FACES')
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    for material in source.data.materials:
+        mesh.materials.append(material)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.matrix_world = source.matrix_world.copy()
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
 def split_by_label(source, labels):
-    parts = {}
-    for garment in sorted(set(labels)):
-        bm = bmesh.new()
-        bm.from_mesh(source.data)
-        bm.faces.ensure_lookup_table()
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if labels[f.index] != garment], context='FACES')
-        mesh = bpy.data.meshes.new(garment)
-        bm.to_mesh(mesh)
-        bm.free()
-        for material in source.data.materials:
-            mesh.materials.append(material)
-        obj = bpy.data.objects.new(garment, mesh)
-        obj.matrix_world = source.matrix_world.copy()
-        bpy.context.scene.collection.objects.link(obj)
-        parts[garment] = obj
-    return parts
+    return {garment: split_faces(source, labels == garment, garment) for garment in sorted(set(labels))}
+
+
+def grown(keep, neighbours, rings):
+    keep = keep.copy()
+    for _ in range(rings):
+        ring = [face for face in np.flatnonzero(keep) for face in neighbours[face]]
+        keep[ring] = True
+    return keep
+
+
+def bake_sources(source, labels, neighbours, rings):
+    return {
+        garment: split_faces(source, grown(labels == garment, neighbours, rings), f'{garment}_source')
+        for garment in sorted(set(labels))
+    }

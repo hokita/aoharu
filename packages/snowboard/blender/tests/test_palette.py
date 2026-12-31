@@ -4,7 +4,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from meshy_rider.palette import LUMA, SOURCE_COLOURS, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, srgb_to_linear
+from meshy_rider.palette import LUMA, SOURCE_COLOURS, SHADE_INVARIANT_PARTS, apply_palette, hex_to_srgb, linear_to_srgb, load_palette, nearest_region, srgb_to_linear
 from common.scene import reset_scene
 
 SIZE = 64
@@ -83,6 +83,24 @@ def strand_spread(srgb):
     return np.percentile(luma, 95) / np.percentile(luma, 5)
 
 
+class NearestRegionTest(unittest.TestCase):
+    def picked(self, rgb, regions, level_weight=None):
+        chosen = nearest_region(np.array([rgb], np.float32) / 255, regions, level_weight)
+        return [name for name, mask in chosen.items() if mask[0]]
+
+    def test_on_the_torso_a_deeply_shaded_jacket_stays_jacket_rather_than_pants(self):
+        torso = ('jacket', 'accent', 'pants')
+        self.assertEqual(self.picked((45, 60, 72), torso, SHADE_INVARIANT_PARTS['torso']), ['jacket'])
+        self.assertEqual(self.picked((45, 60, 72), torso), ['pants'])
+
+    def test_on_the_torso_neutral_dark_straps_are_still_pants(self):
+        torso = ('jacket', 'accent', 'pants')
+        self.assertEqual(self.picked((38, 40, 48), torso, SHADE_INVARIANT_PARTS['torso']), ['pants'])
+
+    def test_only_the_torso_ranks_by_hue(self):
+        self.assertEqual(set(SHADE_INVARIANT_PARTS), {'torso'})
+
+
 class ApplyPaletteTest(unittest.TestCase):
     def test_the_palette_file_holds_the_users_colours(self):
         palette = load_palette()
@@ -96,6 +114,21 @@ class ApplyPaletteTest(unittest.TestCase):
         target = hex_to_srgb('#7195AC')
         self.assertTrue(np.allclose(np.median(jacket, axis=0), target, atol=1.5 / 255))
         self.assertGreater(jacket[:, 0].max() - jacket[:, 0].min(), 0.05)
+
+    def test_texels_only_the_detailed_mesh_covers_are_painted_too(self):
+        body, image = rider_mesh()
+        apply_palette(body, load_palette())
+        painted_everywhere = column(image, 0)[-SIZE // 8:]
+        body, image = rider_mesh()
+        detail = body.copy()
+        detail.data = body.data.copy()
+        detail.vertex_groups.clear()
+        bpy.context.scene.collection.objects.link(detail)
+        uv = body.data.uv_layers.active.data
+        for loop in body.data.polygons[0].loop_indices:
+            uv[loop].uv[1] = 0.25 + 0.5 * uv[loop].uv[1]
+        apply_palette(body, load_palette(), covering=detail)
+        self.assertTrue(np.allclose(column(image, 0)[-SIZE // 8:], painted_everywhere, atol=0.03))
 
     def test_the_sampled_interior_median_lands_on_the_palette_colour_when_edges_are_darker(self):
         body, image = rider_mesh()

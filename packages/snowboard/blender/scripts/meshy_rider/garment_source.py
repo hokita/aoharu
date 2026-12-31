@@ -5,12 +5,13 @@ from .garment_mesh import SPECS, shape_garment, wire_maps
 from .garment_palette import garment_samples
 from .palette import apply_palette, load_palette
 from .garment_uv import unwrap_garment, unwrap_head
-from .garments import face_samples, garment_regions, label_garments
-from .parts import split_by_label
+from .garments import face_neighbours, face_samples, garment_regions, label_garments
+from .parts import bake_sources, split_by_label
 from .skin import reskin
 from .source_mesh import DETAIL_REACH, import_mesh, merge_seams, register, swap_body
 
 FACE_SCALE = 2.2
+SEAM_RINGS = 2
 ORM_SHARE = 2
 HEAD = 'head'
 SKIN = 'skin'
@@ -38,12 +39,12 @@ def fresh_material(part):
     return material
 
 
-def bake_garment(high, part, parts):
+def bake_garment(source, part, parts):
     size = SPECS[part.name].texture
     orm_size = size // ORM_SHARE
-    base = bake_from(high, part, 'DIFFUSE', size, DETAIL_REACH)
-    normal = bake_from(high, part, 'NORMAL', size, DETAIL_REACH)
-    roughness = bake_from(high, part, 'ROUGHNESS', orm_size, DETAIL_REACH)
+    base = bake_from(source, part, 'DIFFUSE', size, DETAIL_REACH)
+    normal = bake_from(source, part, 'NORMAL', size, DETAIL_REACH)
+    roughness = bake_from(source, part, 'ROUGHNESS', orm_size, DETAIL_REACH)
     occlusion = bake_occlusion(part, [other for other in parts if other is not part], orm_size)
     orm = pack_orm(f'{part.name}_orm', occlusion, roughness, orm_size)
     for image in (roughness, occlusion):
@@ -71,8 +72,9 @@ def prepare_garments(rigged, mesh, original, out):
     merge_seams(high)
     masks, pixels = garment_regions(body)
     labels = label_garments(high, body, rig, masks, pixels)
-    samples = apply_palette(body, load_palette())
+    samples = apply_palette(body, load_palette(), covering=high)
     wear_paletted_texture(high, body)
+    sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
     parts = split_by_label(high, labels)
     for name, part in parts.items():
         shape_garment(part, SPECS[name])
@@ -80,8 +82,8 @@ def prepare_garments(rigged, mesh, original, out):
             unwrap_head(part, skin_faces(part, body, masks, pixels), FACE_SCALE)
         else:
             unwrap_garment(part)
-    for part in parts.values():
-        bake_garment(high, part, list(parts.values()))
+    for name, part in parts.items():
+        bake_garment(sources[name], part, list(parts.values()))
     moved = {'regions': garment_samples(body, parts, samples)}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)
