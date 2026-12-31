@@ -1,66 +1,66 @@
 {
   "rest front": {
-    "dark": 0.4941,
-    "boots": 0.0686,
-    "skin": 0.0237,
-    "jacket": 0.3481,
-    "accent": 0.0546,
-    "tips": 0.0109
+    "dark": 0.4838,
+    "jacket": 0.3594,
+    "boots": 0.0747,
+    "skin": 0.026,
+    "accent": 0.0535,
+    "tips": 0.0025
   },
   "rest back": {
-    "dark": 0.5026,
-    "skin": 0.0034,
-    "boots": 0.0328,
-    "tips": 0.0082,
-    "jacket": 0.394,
-    "accent": 0.059
+    "dark": 0.4995,
+    "skin": 0.0036,
+    "jacket": 0.3998,
+    "boots": 0.0342,
+    "tips": 0.0042,
+    "accent": 0.0587
   },
   "rest left": {
-    "dark": 0.4882,
-    "boots": 0.0692,
-    "jacket": 0.3207,
-    "skin": 0.021,
-    "tips": 0.0108,
-    "accent": 0.0902
+    "dark": 0.4792,
+    "boots": 0.0738,
+    "skin": 0.0235,
+    "jacket": 0.3279,
+    "tips": 0.0072,
+    "accent": 0.0883
   },
   "rest right": {
-    "dark": 0.4839,
-    "boots": 0.07,
-    "skin": 0.022,
-    "jacket": 0.3237,
-    "tips": 0.011,
-    "accent": 0.0893
+    "dark": 0.4755,
+    "skin": 0.0245,
+    "boots": 0.0743,
+    "jacket": 0.3315,
+    "tips": 0.0066,
+    "accent": 0.0875
   },
   "stance front": {
-    "dark": 0.4994,
-    "boots": 0.0817,
-    "skin": 0.0218,
-    "jacket": 0.3243,
-    "accent": 0.0612,
-    "tips": 0.0116
+    "dark": 0.4894,
+    "boots": 0.0867,
+    "skin": 0.0244,
+    "jacket": 0.3381,
+    "tips": 0.0015,
+    "accent": 0.0599
   },
   "stance back": {
-    "dark": 0.4716,
-    "jacket": 0.4151,
-    "skin": 0.0028,
-    "boots": 0.0606,
-    "tips": 0.0062,
-    "accent": 0.0437
+    "dark": 0.4683,
+    "skin": 0.003,
+    "jacket": 0.4207,
+    "boots": 0.0626,
+    "tips": 0.002,
+    "accent": 0.0434
   },
   "stance left": {
-    "dark": 0.5498,
-    "boots": 0.0699,
-    "jacket": 0.2916,
-    "skin": 0.0127,
-    "tips": 0.0057,
-    "accent": 0.0704
+    "dark": 0.5451,
+    "skin": 0.0133,
+    "boots": 0.0735,
+    "jacket": 0.2951,
+    "tips": 0.0032,
+    "accent": 0.0698
   },
   "stance right": {
-    "dark": 0.5237,
-    "tips": 0.0104,
-    "boots": 0.081,
-    "skin": 0.0167,
-    "jacket": 0.2845,
-    "accent": 0.0837
+    "dark": 0.5141,
+    "jacket": 0.2934,
+    "skin": 0.0197,
+    "boots": 0.0863,
+    "tips": 0.0046,
+    "accent": 0.0819
   }
 }

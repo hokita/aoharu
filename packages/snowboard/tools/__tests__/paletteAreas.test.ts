@@ -79,6 +79,10 @@ describe('nearestRegion', () => {
     expect(nearestRegion(ORANGE, PALETTE)).toBe('accent');
   });
 
+  it('keeps a jacket blue darkened by baked shading in the jacket region, not the hair tips', () => {
+    expect(nearestRegion([57, 89, 112], PALETTE)).toBe('jacket');
+  });
+
   it('keeps a shaded accent orange in the accent region', () => {
     expect(nearestRegion([150, 84, 34], PALETTE)).toBe('accent');
   });
