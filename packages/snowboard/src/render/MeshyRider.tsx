@@ -1,5 +1,5 @@
 import { useAnimations, useGLTF } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type AnimationAction, type Object3D, Vector3 } from 'three';
 
@@ -10,6 +10,7 @@ import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
 import { clipBlender } from './clipActions.ts';
 import { keepRiderDrawn } from './riderCulling.ts';
+import { applyRiderEnvironment, riderEnvironment } from './riderEnvironment.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
 import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
 
@@ -70,6 +71,7 @@ export function MeshyRider({
   const [turner] = useState(upperBodyTurner);
   const [blender] = useState(clipBlender);
   const gaze = useRef(0);
+  const renderer = useThree((three) => three.gl);
 
   useEffect(() => {
     applyRiderRim(rider.scene);
@@ -89,6 +91,12 @@ export function MeshyRider({
       },
     };
   }, [rider.scene]);
+
+  useEffect(() => {
+    const environment = riderEnvironment(renderer);
+    applyRiderEnvironment(rider.scene, environment.texture);
+    return () => environment.dispose();
+  }, [renderer, rider.scene]);
 
   useEffect(() => {
     const jump = actions.jump;

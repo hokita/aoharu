@@ -1,6 +1,6 @@
 import { Color, Material, Mesh, type Object3D } from 'three';
 
-export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.6, power: 3, fill: 0.3 };
+export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.45, power: 3, fill: 0.15 };
 
 const RIM_PROGRAM = 'rider-rim';
 const EMISSIVE_CHUNK = '#include <emissivemap_fragment>';
