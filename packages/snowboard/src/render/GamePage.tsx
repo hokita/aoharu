@@ -194,7 +194,7 @@ export function GamePage() {
               key={bench.index}
               pass={bench.pass}
               ready={physicsReadyAt !== null && bench.begun}
-              airborne={phase === 'air'}
+              phase={phase}
               rideSeconds={bench.input.rideSeconds}
               onDone={bench.passDone}
             />

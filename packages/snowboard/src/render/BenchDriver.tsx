@@ -9,10 +9,13 @@ import {
   type Growth,
   newestProgram,
   type PassResult,
+  type RouteEvent,
+  routeEvent,
   summarizePass,
 } from '../core/benchStats.ts';
 import { watchCollections } from '../core/gcCanary.ts';
 import { RUN_SETTLE_SECONDS } from '../core/hitchLog.ts';
+import type { Phase } from '../core/run.ts';
 import { trailVertices } from './Track.tsx';
 
 const SAMPLE_EVERY_SECONDS = 5;
@@ -30,7 +33,7 @@ type Measured = {
   nextSample: number;
   collections: number;
   full: number;
-  airs: number;
+  events: RouteEvent[];
   hidden: boolean;
   done: boolean;
 };
@@ -48,12 +51,12 @@ function growthNow(gl: WebGLRenderer, scene: Object3D): Growth {
 type Props = {
   pass: BenchPass;
   ready: boolean;
-  airborne: boolean;
+  phase: Phase;
   rideSeconds: () => number;
   onDone: (result: PassResult) => void;
 };
 
-export function BenchDriver({ pass, ready, airborne, rideSeconds, onDone }: Props) {
+export function BenchDriver({ pass, ready, phase, rideSeconds, onDone }: Props) {
   const measured = useRef<Measured>({
     startedAt: null,
     last: null,
@@ -65,17 +68,21 @@ export function BenchDriver({ pass, ready, airborne, rideSeconds, onDone }: Prop
     nextSample: 0,
     collections: 0,
     full: 0,
-    airs: 0,
+    events: [],
     hidden: false,
     done: false,
   });
 
-  const wasAirborne = useRef(airborne);
+  const previousPhase = useRef(phase);
 
   useEffect(() => {
-    if (airborne && !wasAirborne.current) measured.current.airs += 1;
-    wasAirborne.current = airborne;
-  }, [airborne]);
+    const kind = routeEvent(previousPhase.current, phase);
+    previousPhase.current = phase;
+    const state = measured.current;
+    if (kind === null || state.startedAt === null || state.done) return;
+    const at = (performance.now() - state.startedAt - state.hiddenMs) / 1000;
+    state.events.push({ at, kind });
+  }, [phase]);
 
   useEffect(() => {
     const settled = () => {
@@ -141,7 +148,7 @@ export function BenchDriver({ pass, ready, airborne, rideSeconds, onDone }: Prop
       growth: state.growth,
       collections: state.collections,
       full: state.full,
-      airs: state.airs,
+      events: state.events,
       hidden: state.hidden,
     });
   }, BEFORE_EVERY_OTHER_FRAME_CALLBACK);

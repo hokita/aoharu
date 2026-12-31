@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { benchInput, pilotFrame, pilotTarget } from '../benchRide.ts';
-import { kickersIn } from '../course.ts';
+import { kickersIn, railLocal, railsNear } from '../course.ts';
 import { startGame } from '../game.ts';
+import { RAILS } from '../railShape.ts';
 import type { Ride } from '../ride.ts';
 
 const ride = (x: number, z: number, heading = 0): Ride => ({
@@ -35,6 +36,28 @@ describe('benchInput', () => {
   });
 });
 
+const railsInFirstTwoKilometres = () => {
+  const found = new Map<number, ReturnType<typeof railsNear>[number]>();
+  for (let z = 0; z < 2000; z += 40) for (const rail of railsNear(z)) found.set(rail.z, rail);
+  return [...found.values()];
+};
+
+describe('pilotTarget near a box or rail', () => {
+  it('aims beside every box and rail whenever its aim point lies along one', () => {
+    const rails = railsInFirstTwoKilometres();
+    expect(rails.length).toBeGreaterThan(5);
+    for (const rail of rails) {
+      const { length, width } = RAILS[rail.kind];
+      for (let aimZ = rail.z; aimZ <= rail.z + length; aimZ += 1) {
+        const target = pilotTarget(aimZ - 10);
+        expect(Math.abs(railLocal(rail, target, aimZ).across)).toBeGreaterThanOrEqual(
+          width / 2 + 1,
+        );
+      }
+    }
+  });
+});
+
 describe('pilotTarget', () => {
   it('lines up with the next kicker ahead', () => {
     const kicker = firstKicker();
@@ -59,5 +82,10 @@ describe('pilotFrame', () => {
   it('runs straight when already headed for the target', () => {
     const kicker = firstKicker();
     expect(pilotFrame(ride(kicker.x, kicker.z - 20)).keys.size).toBe(0);
+  });
+
+  it('lets go of the keys in the air so the rider does not spin and lands straight', () => {
+    const kicker = firstKicker();
+    expect(pilotFrame({ ...ride(kicker.x - 6, kicker.z + 5), air: true }).keys.size).toBe(0);
   });
 });

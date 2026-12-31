@@ -1,3 +1,9 @@
+import type { Phase } from './run.ts';
+
+export type RouteEventKind = 'air' | 'fall' | 'respawn';
+
+export type RouteEvent = { at: number; kind: RouteEventKind };
+
 export type BenchFrame = { at: number; ms: number; compiled?: boolean };
 
 export type Growth = {
@@ -16,7 +22,7 @@ export type PassResult = {
   growth: Growth[];
   collections: number;
   full: number;
-  airs: number;
+  events: RouteEvent[];
   hidden: boolean;
 };
 
@@ -92,8 +98,8 @@ export function passHeadline({
   summary,
   collections,
   full,
-  airs,
-}: Pick<PassResult, 'summary' | 'collections' | 'full' | 'airs'>): string {
+  events,
+}: Pick<PassResult, 'summary' | 'collections' | 'full' | 'events'>): string {
   return [
     `>33 ${summary.over33.length}`,
     `>25 ${summary.over25.length}`,
@@ -101,7 +107,7 @@ export function passHeadline({
     `p99 ${summary.p99.toFixed(1)} ms`,
     `min ${summary.minFps} fps`,
     `gc ${collections}/${full}`,
-    `airs ${airs}`,
+    `airs ${events.filter((event) => event.kind === 'air').length}`,
     ...(summary.compiles > 0 ? [`new shaders ${summary.compiles}`] : []),
   ].join(' · ');
 }
@@ -117,4 +123,17 @@ export function newestProgram(programs: readonly { id: number }[]): number {
   let newest = 0;
   for (const program of programs) newest = Math.max(newest, program.id);
   return newest;
+}
+
+export function routeEvent(previous: Phase, next: Phase): RouteEventKind | null {
+  if (next === previous) return null;
+  if (next === 'air') return 'air';
+  if (next === 'fallen') return 'fall';
+  if (previous === 'fallen') return 'respawn';
+  return null;
+}
+
+export function routeLine(events: RouteEvent[]): string | null {
+  if (events.length === 0) return null;
+  return `${events.map((event) => `${event.kind} ${event.at.toFixed(1)}`).join(' · ')} s`;
 }

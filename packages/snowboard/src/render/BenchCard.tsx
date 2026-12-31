@@ -1,5 +1,11 @@
 import type { BenchPass } from '../core/benchPlan.ts';
-import { growthText, type PassResult, passHeadline, slowFrameLine } from '../core/benchStats.ts';
+import {
+  growthText,
+  type PassResult,
+  passHeadline,
+  routeLine,
+  slowFrameLine,
+} from '../core/benchStats.ts';
 import { buildLabel } from '../core/build.ts';
 import type { Tier } from '../core/quality.ts';
 
@@ -39,6 +45,7 @@ function FrameStrip({ strip }: { strip: number[] }) {
 
 function PassRow({ result }: { result: PassResult }) {
   const slow = slowFrameLine(result.summary.over33);
+  const route = routeLine(result.events);
   return (
     <div className="bench-pass">
       <p>
@@ -46,6 +53,7 @@ function PassRow({ result }: { result: PassResult }) {
         {result.hidden ? ' · screen was off' : ''}
       </p>
       {slow && <p>{slow}</p>}
+      {route && <p>{route}</p>}
       <FrameStrip strip={result.strip} />
       {result.baseline && <p>{growthText(result.growth)}</p>}
     </div>
