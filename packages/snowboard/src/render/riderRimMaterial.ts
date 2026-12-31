@@ -1,6 +1,6 @@
 import { Color, Material, Mesh, type Object3D } from 'three';
 
-export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.45, power: 3, fill: 0.15 };
+export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.6, power: 3, fill: 0.3 };
 
 const RIM_PROGRAM = 'rider-rim';
 const EMISSIVE_CHUNK = '#include <emissivemap_fragment>';
@@ -8,7 +8,11 @@ const COMMON_CHUNK = '#include <common>';
 
 const RIM = `${EMISSIVE_CHUNK}
 float riderFacing = saturate(dot(normalize(normal), normalize(vViewPosition)));
-totalEmissiveRadiance += diffuseColor.rgb * (riderRimColour * pow(1.0 - riderFacing, riderRimPower) + riderFill * riderFacing);`;
+float riderOcclusion = 1.0;
+#ifdef USE_AOMAP
+riderOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;
+#endif
+totalEmissiveRadiance += diffuseColor.rgb * (riderRimColour * pow(1.0 - riderFacing, riderRimPower) + riderFill * riderFacing * riderOcclusion);`;
 
 export function withRiderRim(fragmentShader: string): string {
   if (!fragmentShader.includes(EMISSIVE_CHUNK) || !fragmentShader.includes(COMMON_CHUNK))

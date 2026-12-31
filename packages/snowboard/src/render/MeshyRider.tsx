@@ -10,7 +10,6 @@ import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
 import { clipBlender } from './clipActions.ts';
 import { keepRiderDrawn } from './riderCulling.ts';
-import { applyRiderEnvironment, riderEnvironment } from './riderEnvironment.ts';
 import { withKtx2 } from './riderLoader.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
 import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
@@ -92,12 +91,6 @@ export function MeshyRider({
       },
     };
   }, [rider.scene]);
-
-  useEffect(() => {
-    const environment = riderEnvironment(renderer);
-    applyRiderEnvironment(rider.scene, environment.texture);
-    return () => environment.dispose();
-  }, [renderer, rider.scene]);
 
   useEffect(() => {
     const jump = actions.jump;

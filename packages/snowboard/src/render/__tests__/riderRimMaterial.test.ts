@@ -16,6 +16,12 @@ describe('withRiderRim', () => {
     expect(fragment).toContain('riderFill * riderFacing');
   });
 
+  it('darkens the fill in the garment folds when the rider has an occlusion map', () => {
+    const fragment = withRiderRim('#include <common>\n#include <emissivemap_fragment>');
+    expect(fragment).toMatch(/#ifdef USE_AOMAP\n.*texture2D\( aoMap, vAoMapUv \)\.r.*\n#endif/s);
+    expect(fragment).toContain('riderFill * riderFacing * riderOcclusion');
+  });
+
   it('refuses a shader without the chunks it patches', () => {
     expect(() => withRiderRim('void main() {}')).toThrow(/emissivemap_fragment/);
   });
@@ -45,10 +51,8 @@ describe('applyRiderRim', () => {
     expect(mesh.material).toBe(first);
   });
 
-  it('keeps a softer rim and fill now that the sky environment also lights the rider', () => {
-    expect(RIDER_RIM.strength).toBeGreaterThan(0.2);
-    expect(RIDER_RIM.strength).toBeLessThan(0.6);
-    expect(RIDER_RIM.fill).toBeGreaterThan(0);
-    expect(RIDER_RIM.fill).toBeLessThanOrEqual(0.2);
+  it('carries a strong rim for the backlit chase view, with a fill below the sun', () => {
+    expect(RIDER_RIM.strength).toBeCloseTo(0.6, 5);
+    expect(RIDER_RIM.fill).toBeCloseTo(0.3, 5);
   });
 });
