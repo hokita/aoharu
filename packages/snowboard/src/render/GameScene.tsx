@@ -39,6 +39,7 @@ import { MeshyRider } from './MeshyRider.tsx';
 import { Spray, type SprayFeed } from './Spray.tsx';
 import { withOwnShadowDepth } from './shadowDepth.ts';
 import { Track } from './Track.tsx';
+import { showTrick } from './trickFit.ts';
 
 function showText(element: HTMLElement | null, text: string) {
   if (element && element.textContent !== text) element.textContent = text;
@@ -202,7 +203,7 @@ export function GameScene({
     points.current = scoreTotal(state.current.score);
     showText(score.current, scoreText(points.current));
     const grindName = grinding ? { kind: grinding.rail.kind, slide: grinding.slide } : null;
-    showText(
+    showTrick(
       trick.current,
       trickLine(state.current.trick, {
         grab: state.current.grab,

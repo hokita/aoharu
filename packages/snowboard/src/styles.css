@@ -347,6 +347,13 @@ canvas {
   font-weight: 700;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
+  max-width: calc(100% - 24px);
+  white-space: nowrap;
+}
+
+.trick[data-small] {
+  font-size: 16px;
+  white-space: normal;
 }
 
 .trick:empty {
