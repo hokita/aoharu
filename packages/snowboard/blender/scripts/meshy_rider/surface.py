@@ -2,9 +2,9 @@ import numpy as np
 
 ROUGHNESS = {
     'skin': 0.55,
-    'hair': 0.45,
-    'tips': 0.45,
-    'crown_tips': 0.45,
+    'hair': 0.8,
+    'tips': 0.8,
+    'crown_tips': 0.8,
     'jacket': 0.6,
     'accent': 0.6,
     'pants': 0.8,
