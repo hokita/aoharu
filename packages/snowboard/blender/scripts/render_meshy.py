@@ -7,6 +7,7 @@ import bpy
 
 from meshy_rider.clips import import_glb
 from meshy_rider.render import compare_with_sheet, render_clip, render_rest_views
+from meshy_rider.seams import join_seams
 from common.pinned import require_pinned_blender
 
 CLIP_RESOLUTION = (480, 640)
@@ -15,6 +16,8 @@ require_pinned_blender()
 board_glb, directory = (pathlib.Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:][:2])
 directory.mkdir(parents=True, exist_ok=True)
 rig = next(obj for obj in bpy.data.objects if obj.type == 'ARMATURE')
+for part in [obj for obj in bpy.data.objects if obj.type == 'MESH' and obj.find_armature() is rig]:
+    join_seams(part)
 board = next(obj for obj in import_glb(board_glb) if obj.type == 'MESH')
 camera = render_rest_views(directory, rig, board)
 compare_with_sheet(directory)
