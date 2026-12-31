@@ -9,6 +9,7 @@ from .uv import base_colour_image
 
 FADE_START_ABOVE_MOUTH = 0.65
 FADE_FULL_BELOW_MOUTH = 0.23
+HAIR_ROUGHNESS_GAIN = 1.5
 BANDS = 24
 
 
@@ -25,11 +26,11 @@ def band_reference(luma, depth):
     return np.interp(depth, np.r_[0.0, centres, 1.0], np.r_[ends[0], medians, ends[1]])
 
 
-def fade_heights(landmarks=LANDMARKS):
+def fade_heights(landmarks=LANDMARKS, above_mouth=FADE_START_ABOVE_MOUTH, below_mouth=FADE_FULL_BELOW_MOUTH):
     eyes = (landmarks['right_eye'][2] + landmarks['left_eye'][2]) / 2
     mouth = landmarks['mouth'][2]
     span = eyes - mouth
-    return mouth + FADE_START_ABOVE_MOUTH * span, mouth - FADE_FULL_BELOW_MOUTH * span
+    return mouth + above_mouth * span, mouth - below_mouth * span
 
 
 def fade_blend(heights, fade):
@@ -67,7 +68,7 @@ def tone_hair(obj, faces, palette):
     heights = points[covered][:, 2]
     pixels[covered, :3] = linear_to_srgb(np.clip(hair_colours(linear, heights, hair, tips, fade_heights()), 0, 1))
     store(image, pixels)
-    clear_hair_occlusion(obj, faces)
+    matte_hair(obj, faces)
     rows, cols = np.nonzero(covered)
     return fade_samples(rows, cols, fade_blend(heights, fade_heights()), size)
 
@@ -78,10 +79,11 @@ def store(image, pixels):
     image.pack()
 
 
-def clear_hair_occlusion(obj, faces):
+def matte_hair(obj, faces):
     image = bpy.data.images[f'{obj.name}_orm']
     size = image.size[0]
     pixels = np.array(image.pixels[:], np.float32).reshape(size, size, 4)
     _, _, covered = texel_surface(obj, faces, size)
     pixels[covered, 0] = 1.0
+    pixels[covered, 1] = np.minimum(1.0, pixels[covered, 1] * HAIR_ROUGHNESS_GAIN)
     store(image, pixels)

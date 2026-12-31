@@ -1,6 +1,6 @@
 import { Color, Material, Mesh, type Object3D } from 'three';
 
-export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.6, power: 3, fill: 0.3, hairFill: 2.1 };
+export const RIDER_RIM = { colour: '#ffe2c4', strength: 0.6, power: 3, fill: 0.3, hairFill: 1.4 };
 export const HAIR_ATTRIBUTE = '_hair';
 
 const RIM_PROGRAM = 'rider-rim';
@@ -16,7 +16,7 @@ float riderOcclusion = 1.0;
 #ifdef USE_AOMAP
 riderOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;
 #endif
-totalEmissiveRadiance += diffuseColor.rgb * (riderRimColour * pow(1.0 - riderFacing, riderRimPower) + ${fill} * riderFacing * riderOcclusion);`;
+totalEmissiveRadiance += diffuseColor.rgb * (riderRimColour * pow(1.0 - riderFacing, riderRimPower) + ${fill} * riderOcclusion);`;
 }
 
 function requireChunks(shader: string, chunks: string[]): void {
@@ -27,7 +27,9 @@ function requireChunks(shader: string, chunks: string[]): void {
 export function withRiderRim(fragmentShader: string, hair = false): string {
   requireChunks(fragmentShader, [COMMON_CHUNK, EMISSIVE_CHUNK]);
   const hairDeclarations = hair ? '\nvarying float vRiderHair;\nuniform float riderHairFill;' : '';
-  const fill = hair ? 'mix(riderFill, riderHairFill, vRiderHair)' : 'riderFill';
+  const fill = hair
+    ? 'mix(riderFill * riderFacing, riderHairFill, vRiderHair)'
+    : 'riderFill * riderFacing';
   return fragmentShader
     .replace(
       COMMON_CHUNK,

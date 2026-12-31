@@ -41,12 +41,12 @@ describe('withRiderRim', () => {
     expect(() => withRiderRim('void main() {}')).toThrow(/emissivemap_fragment/);
   });
 
-  it('gives hair its own fill, chosen per pixel by the hair mask', () => {
+  it('gives hair its own fill, chosen per pixel by the hair mask and even from every view', () => {
     const fragment = withRiderRim(FRAGMENT, true);
     expect(fragment).toContain('varying float vRiderHair;');
     expect(fragment).toContain('uniform float riderHairFill;');
     expect(fragment).toContain(
-      'mix(riderFill, riderHairFill, vRiderHair) * riderFacing * riderOcclusion',
+      'mix(riderFill * riderFacing, riderHairFill, vRiderHair) * riderOcclusion',
     );
   });
 
@@ -119,6 +119,6 @@ describe('applyRiderRim', () => {
   });
 
   it('lifts the dark hair most in the backlit chase view with a hair fill far above the garment fill', () => {
-    expect(RIDER_RIM.hairFill).toBeCloseTo(2.1, 5);
+    expect(RIDER_RIM.hairFill).toBeCloseTo(1.4, 5);
   });
 });
