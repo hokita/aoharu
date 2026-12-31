@@ -9,6 +9,7 @@ import { easeGaze, gazeTarget, splitTurn, turnsUpperBody } from '../core/gaze.ts
 import { modelUrl } from '../core/modelUrl.ts';
 import { clipRoll, extraLean, levelFeet, placeLevelled, type Riding } from '../core/riderPose.ts';
 import { clipBlender } from './clipActions.ts';
+import { keepRiderDrawn } from './riderCulling.ts';
 import { applyRiderRim } from './riderRimMaterial.ts';
 import { type FaceMarkers, faceYaw, upperBodyTurner } from './upperBodyTurner.ts';
 
@@ -72,6 +73,7 @@ export function MeshyRider({
 
   useEffect(() => {
     applyRiderRim(rider.scene);
+    keepRiderDrawn(rider.scene);
     const head = findBone(rider.scene, 'Head');
     bones.current = {
       back: findBone(rider.scene, 'RightFoot'),
