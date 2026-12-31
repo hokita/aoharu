@@ -17,7 +17,7 @@ import {
 import { replayInput } from '../core/replay.ts';
 import { clipFor, type Phase, startRun } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
-import { createStepClock, type FrameSample } from '../core/stepClock.ts';
+import { createStepClock, type FrameSample, nextRunStart } from '../core/stepClock.ts';
 import { TITLE } from '../core/title.ts';
 import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
 import { FrameStats } from './FrameStats.tsx';
@@ -90,6 +90,7 @@ export function GamePage() {
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(() => startClips(clipFor(startRun())));
   const [phase, setPhase] = useState<Phase>('ready');
+  const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
   const settings = TIERS[tier];
   const music = useMusic({ enabled: replay === null, phase, paused, speed });
   const silent = isSilent(music.settings);
@@ -126,6 +127,13 @@ export function GamePage() {
     tierWatch.current = restartTierWatch(tierWatch.current);
     clock.restart();
   }, [clock]);
+
+  const countedRestarts = useRef(restarts);
+  useEffect(() => {
+    const restarted = countedRestarts.current !== restarts;
+    countedRestarts.current = restarts;
+    setRunStartedAt((previous) => nextRunStart({ previous, phase, restarted, now: seconds() }));
+  }, [phase, restarts]);
 
   useEffect(() => {
     if (replay !== null) return;
@@ -171,7 +179,14 @@ export function GamePage() {
           {replay === null && !pinnedTier && !paused && (
             <QualityWatch physicsReadyAt={physicsReadyAt} watch={tierWatch} onTier={setTier} />
           )}
-          {stats && <FrameStats onSample={setSample} clock={clock} />}
+          {stats && (
+            <FrameStats
+              onSample={setSample}
+              clock={clock}
+              run={{ startedAt: runStartedAt }}
+              paused={paused}
+            />
+          )}
         </Canvas>
         <Hud
           speed={hud}

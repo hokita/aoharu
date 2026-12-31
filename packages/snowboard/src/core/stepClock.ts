@@ -1,4 +1,5 @@
 import type { Tier } from './quality.ts';
+import type { Phase } from './run.ts';
 
 type StepTime = { mean: number; worst: number; runWorst: number };
 
@@ -8,7 +9,34 @@ export type FrameSample = {
   triangles: number;
   textureMegabytes: number;
   physics: StepTime | null;
+  run: { minFps: number | null } | null;
 };
+
+const RUN_SETTLE_SECONDS = 2;
+
+export function nextRunStart({
+  previous,
+  phase,
+  restarted,
+  now,
+}: {
+  previous: number | null;
+  phase: Phase;
+  restarted: boolean;
+  now: number;
+}): number | null {
+  if (phase === 'ready') return null;
+  return restarted ? now : (previous ?? now);
+}
+
+export function runFloor(
+  floor: number | null,
+  sample: { fps: number; startedAt: number },
+  runStartedAt: number | null,
+): number | null {
+  if (runStartedAt === null || sample.startedAt < runStartedAt + RUN_SETTLE_SECONDS) return floor;
+  return floor === null ? sample.fps : Math.min(floor, sample.fps);
+}
 
 export type StepClock = {
   record: (ms: number) => void;
@@ -49,12 +77,12 @@ export function statsLines(sample: FrameSample, tier: Tier): string[] {
   const triangles = `${(sample.triangles / 1000).toFixed(1)}k tris`;
   const frame = [`${sample.fps} fps`, `${sample.calls} draws`, triangles, tier].join(' · ');
   const textures = `textures ${sample.textureMegabytes.toFixed(1)} MB`;
-  const { physics } = sample;
-  if (!physics) return [frame, textures];
-  const { mean, worst, runWorst } = physics;
-  return [
-    frame,
-    textures,
-    `physics ${mean.toFixed(2)} ms · max ${worst.toFixed(2)} · run max ${runWorst.toFixed(2)}`,
-  ];
+  const { physics, run } = sample;
+  const runLine = run ? [`run min ${run.minFps ?? '–'} fps`] : [];
+  const physicsLine = physics
+    ? [
+        `physics ${physics.mean.toFixed(2)} ms · max ${physics.worst.toFixed(2)} · run max ${physics.runWorst.toFixed(2)}`,
+      ]
+    : [];
+  return [frame, ...runLine, textures, ...physicsLine];
 }

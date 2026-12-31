@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createStepClock, statsLines } from '../stepClock.ts';
+import { createStepClock, nextRunStart, runFloor, statsLines } from '../stepClock.ts';
 
 describe('createStepClock', () => {
   it('reports the mean and worst step time since the last take, then starts over', () => {
@@ -30,7 +30,7 @@ describe('createStepClock', () => {
 });
 
 describe('statsLines', () => {
-  const sample = { fps: 60, calls: 11, triangles: 52_040, textureMegabytes: 23.46 };
+  const sample = { fps: 60, calls: 11, triangles: 52_040, textureMegabytes: 23.46, run: null };
 
   it('puts the physics step time on its own line when the game is stepping physics', () => {
     const physics = { mean: 0.123, worst: 0.48, runWorst: 2.1 };
@@ -46,5 +46,57 @@ describe('statsLines', () => {
       '60 fps · 11 draws · 52.0k tris · low',
       'textures 23.5 MB',
     ]);
+  });
+});
+
+describe('statsLines with a run', () => {
+  const sample = { fps: 60, calls: 11, triangles: 52_040, textureMegabytes: 23.46, physics: null };
+
+  it('shows the lowest frame rate of the run under the frame line', () => {
+    expect(statsLines({ ...sample, run: { minFps: 57 } }, 'medium')).toEqual([
+      '60 fps · 11 draws · 52.0k tris · medium',
+      'run min 57 fps',
+      'textures 23.5 MB',
+    ]);
+  });
+
+  it('shows a dash until the run has a counted sample', () => {
+    expect(statsLines({ ...sample, run: { minFps: null } }, 'medium')[1]).toBe('run min – fps');
+  });
+});
+
+describe('runFloor', () => {
+  const at = (startedAt: number, fps: number) => ({ startedAt, fps });
+
+  it('counts nothing before the run starts', () => {
+    expect(runFloor(null, at(10, 20), null)).toBeNull();
+  });
+
+  it('ignores samples that begin in the first two seconds of the run', () => {
+    expect(runFloor(null, at(101.9, 20), 100)).toBeNull();
+    expect(runFloor(null, at(102, 58), 100)).toBe(58);
+  });
+
+  it('keeps the lowest counted sample', () => {
+    const floor = [at(103, 60), at(103.5, 54), at(104, 59)].reduce<number | null>(
+      (lowest, sample) => runFloor(lowest, sample, 100),
+      null,
+    );
+    expect(floor).toBe(54);
+  });
+});
+
+describe('nextRunStart', () => {
+  it('has no run while the rider waits at the start', () => {
+    expect(nextRunStart({ previous: 5, phase: 'ready', restarted: false, now: 9 })).toBeNull();
+  });
+
+  it('starts the run when the rider sets off and keeps that time afterwards', () => {
+    expect(nextRunStart({ previous: null, phase: 'riding', restarted: false, now: 9 })).toBe(9);
+    expect(nextRunStart({ previous: 9, phase: 'air', restarted: false, now: 12 })).toBe(9);
+  });
+
+  it('starts a new run on リセット even when the rider sets off again at once', () => {
+    expect(nextRunStart({ previous: 9, phase: 'riding', restarted: true, now: 20 })).toBe(20);
   });
 });
