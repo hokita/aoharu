@@ -15,6 +15,7 @@ import {
   blenderSources,
   gltfIO,
   LOCK_FILE,
+  PALETTE_AREAS_FILE,
   PALETTE_FILE,
   PALETTE_SAMPLES_FILE,
   PROPS_GLB,
@@ -25,6 +26,7 @@ import {
 import { type AssetLock, lockProblems, treeHash } from './assetLock.ts';
 import { baseColourImages } from './baseColour.ts';
 import { documentStats } from './glbStats.ts';
+import { areaProblems, parseAreaShares, riderAreaShares, VIEW_HEIGHT } from './paletteAreas.ts';
 import { paletteProblems, parsePalette, parseSamples, regionMedians } from './paletteCheck.ts';
 
 function parseLock(text: string): AssetLock {
@@ -52,7 +54,9 @@ async function paletteCheck(document: Document): Promise<string[]> {
     console.log(
       `${RIDER_GLB}: ${name} base colour median ${rgb.join(',')} for ${palette.regions[name]}`,
     );
-  return paletteProblems(palette, samples, images);
+  const shipped = parseAreaShares(readFileSync(PALETTE_AREAS_FILE, 'utf8'));
+  const areas = riderAreaShares(document, images, palette, VIEW_HEIGHT);
+  return [...paletteProblems(palette, samples, images), ...areaProblems(areas, shipped)];
 }
 
 async function check(

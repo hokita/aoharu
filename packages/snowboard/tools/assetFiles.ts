@@ -22,6 +22,7 @@ export const MESHY_DIR = join(BLENDER_DIR, 'meshy');
 export const MESHY_MANIFEST = join(MESHY_DIR, 'manifest.json');
 export const PALETTE_FILE = join(BLENDER_DIR, 'scripts', 'palette.json');
 export const PALETTE_SAMPLES_FILE = join(MESHY_DIR, 'palette.samples.json');
+export const PALETTE_AREAS_FILE = join(MESHY_DIR, 'palette.areas.json');
 
 function walk(dir: string, extensions: readonly string[]): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
