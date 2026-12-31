@@ -9,13 +9,36 @@ export function isAudible(state: AudioContextState): boolean {
   return state === 'running';
 }
 
-export type Sfx = { play: (cue: Cue) => void; scrape: (rate: number | null) => void };
+type Stoppable = { stop: () => void };
+
+export function voices<V extends Stoppable>() {
+  const playing = new Set<V>();
+  return {
+    add: (voice: V) => {
+      playing.add(voice);
+    },
+    ended: (voice: V) => {
+      playing.delete(voice);
+    },
+    stopAll: () => {
+      for (const voice of playing) voice.stop();
+      playing.clear();
+    },
+  };
+}
+
+export type Sfx = {
+  play: (cue: Cue) => void;
+  scrape: (rate: number | null) => void;
+  silence: () => void;
+};
 
 export function createSfx(context: AudioContext, destination: AudioNode, stems: StemStore): Sfx {
   const bus = context.createGain();
   bus.gain.value = SFX_LEVEL;
   bus.connect(destination);
   let loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  const shots = voices<AudioBufferSourceNode>();
 
   const play = (cue: Cue) => {
     if (!isAudible(context.state)) return;
@@ -24,6 +47,8 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(bus);
+    source.addEventListener('ended', () => shots.ended(source));
+    shots.add(source);
     source.start();
   };
 
@@ -56,5 +81,11 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
     else startScrape(now, rate);
   };
 
-  return { play, scrape };
+  const silence = () => {
+    shots.stopAll();
+    loop?.source.stop();
+    loop = null;
+  };
+
+  return { play, scrape, silence };
 }

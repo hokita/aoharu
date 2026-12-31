@@ -94,6 +94,7 @@ export function createMusic(stems: StemStore, input: () => MusicInput): Music {
       timer ??= setInterval(tick, TICK_MS);
     },
     hold: () => {
+      sfx.silence();
       void context.suspend();
     },
     setOutput: (gain) => {
