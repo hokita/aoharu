@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showTrick } from '../trickFit.ts';
+import { fitTrick, showTrick } from '../trickFit.ts';
 
 function line(room: number, perChar: { full: number; small: number }) {
   const attributes = new Set<string>();
@@ -45,6 +45,15 @@ describe('showTrick', () => {
     showTrick(element, 'インディ');
     element.toggleAttribute('data-small', true);
     showTrick(element, 'インディ');
+    expect(element.small()).toBe(true);
+  });
+
+  it('refits the same name when the line gets narrower', () => {
+    const element = line(600, { full: 20, small: 16 });
+    showTrick(element, 'ギリギリ スイッチ テールプレス 180 バター +199');
+    expect(element.small()).toBe(false);
+    element.clientWidth = 300;
+    fitTrick(element);
     expect(element.small()).toBe(true);
   });
 });

@@ -1,7 +1,8 @@
-import type { RefObject } from 'react';
+import { type RefObject, useEffect } from 'react';
 
 import { SHORT_TITLE, TITLE } from '../core/title.ts';
 import { Icon } from './icons.tsx';
+import { fitTrick } from './trickFit.ts';
 
 type MusicToggle = { silent: boolean; onToggle: () => void };
 
@@ -17,6 +18,12 @@ type Props = {
 };
 
 export function Hud({ speed, score, trick, balance, grinding, ready, onPause, music }: Props) {
+  useEffect(() => {
+    const refit = () => fitTrick(trick.current);
+    window.addEventListener('resize', refit);
+    return () => window.removeEventListener('resize', refit);
+  }, [trick]);
+
   return (
     <div className="hud">
       {ready ? (
