@@ -37,6 +37,16 @@ describe('basisuArgs', () => {
     expect(args).not.toContain('-linear');
   });
 
+  it('spends more ETC1S quality on colour, where the palette check measures, than on data', () => {
+    const quality = (kind: TextureKind) => {
+      const args = basisuArgs('i.png', 'o.ktx2', kind);
+      return Number(args[args.indexOf('-q') + 1]);
+    };
+    expect(quality('colour')).toBe(192);
+    expect(quality('normal')).toBe(128);
+    expect(quality('data')).toBe(128);
+  });
+
   it('keeps normals and packed data linear, and tunes normals for normal maps', () => {
     expect(basisuArgs('n.png', 'n.ktx2', 'normal')).toEqual(expect.arrayContaining(['-linear', '-normal_map']));
     const data = basisuArgs('d.png', 'd.ktx2', 'data');

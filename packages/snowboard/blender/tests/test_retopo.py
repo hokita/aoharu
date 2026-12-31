@@ -1,3 +1,4 @@
+import math
 import unittest
 
 import bmesh
@@ -6,7 +7,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from common.scene import reset_scene
-from meshy_rider.retopo import quad_retopo, relax_boundary
+from meshy_rider.retopo import quad_retopo, relax_boundary, snap_to_surface
 
 RADIUS = 0.2
 QUADS = 600
@@ -49,6 +50,48 @@ class QuadRetopo(unittest.TestCase):
         quad_retopo(obj, QUADS, smoothing=2)
         worst = max(abs((obj.matrix_world @ v.co).length - RADIUS) for v in obj.data.vertices)
         self.assertLess(worst, RADIUS * 0.03)
+
+
+def facing_plane(name, x, facing):
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=0.2)
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90 * facing), 4, 'Y'))
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(x, 0, 0))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+class SnapToSurface(unittest.TestCase):
+    def setUp(self):
+        reset_scene()
+
+    def merged(self, *objects):
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        return objects[0]
+
+    def test_a_vertex_snaps_to_the_surface_facing_its_way_across_a_narrow_gap(self):
+        torso_side = facing_plane('torso', 0.0, 1)
+        sleeve_inner = facing_plane('sleeve', 0.01, -1)
+        reference = self.merged(torso_side, sleeve_inner)
+        retopo = facing_plane('retopo', 0.007, 1)
+        snap_to_surface(retopo, reference, reach=0.03)
+        xs = [(retopo.matrix_world @ v.co).x for v in retopo.data.vertices]
+        self.assertTrue(all(abs(x) < 1e-4 for x in xs), xs)
+
+    def test_a_vertex_with_no_surface_facing_its_way_takes_the_nearest_one(self):
+        reference = facing_plane('torso', 0.0, -1)
+        retopo = facing_plane('retopo', 0.005, 1)
+        snap_to_surface(retopo, reference, reach=0.03)
+        xs = [(retopo.matrix_world @ v.co).x for v in retopo.data.vertices]
+        self.assertTrue(all(abs(x) < 1e-4 for x in xs), xs)
 
 
 class RelaxBoundary(unittest.TestCase):
