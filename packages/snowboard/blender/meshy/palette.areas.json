@@ -89,6 +89,42 @@
       "region": "accent",
       "share": 0.0562,
       "reason": "the shipped jacket's baked dark folds read as dark (8.8k against 5.8k dark px inside the jacket bands, same silhouette), so jacket and accent both cover more of the view; orange as a share of the jacket is unchanged (0.130 shipped, 0.131 now; the design sheet front reads 0.080); k38, 2026-12-31"
+    },
+    {
+      "view": "rest front",
+      "region": "tips",
+      "share": 0.0057,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "rest left",
+      "region": "tips",
+      "share": 0.0123,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "rest right",
+      "region": "tips",
+      "share": 0.012,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "stance front",
+      "region": "tips",
+      "share": 0.005,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "stance back",
+      "region": "tips",
+      "share": 0.0058,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "stance left",
+      "region": "tips",
+      "share": 0.0064,
+      "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
     }
   ]
 }
