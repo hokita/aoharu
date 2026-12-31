@@ -3,10 +3,11 @@ from typing import NamedTuple
 import bpy
 from io_scene_gltf2.blender.com.material_helpers import create_settings_group, get_gltf_node_name
 
-from .mesh import decimate
+from .mesh import decimate, decimate_keeping
 from .retopo import quad_retopo
 
 TRIANGLE_BUDGET = 80_000
+KEPT_SHARE = 0.2
 QUAD_SMOOTHING = 8
 EDGE_RELAX_STEPS = 6
 OUTPUT_GROUP = get_gltf_node_name()
@@ -31,7 +32,7 @@ class Spec(NamedTuple):
 
 
 SPECS = {
-    'head': Spec('decimate', 16_000, 2048),
+    'head': Spec('decimate', 20_000, 2048),
     'jacket': Spec('quads', 34_600, 2048),
     'pants': Spec('quads', 17_100, 1024),
     'gloves': Spec('decimate', 2_500, 512),
@@ -39,17 +40,20 @@ SPECS = {
 }
 
 
-def shape_garment(obj, spec):
+def shape_garment(obj, spec, kept=None):
     before = tuple(obj.dimensions)
-    reshape(obj, spec)
+    reshape(obj, spec, kept)
     check_extent(obj.name, before, tuple(obj.dimensions))
 
 
-def reshape(obj, spec):
+def reshape(obj, spec, kept):
     if spec.method == 'quads':
         quad_retopo(obj, spec.triangles // 2, QUAD_SMOOTHING, EDGE_RELAX_STEPS)
     else:
-        decimate(obj, spec.triangles)
+        if kept is None:
+            decimate(obj, spec.triangles)
+        else:
+            decimate_keeping(obj, spec.triangles, kept, KEPT_SHARE)
         for polygon in obj.data.polygons:
             polygon.use_smooth = True
 

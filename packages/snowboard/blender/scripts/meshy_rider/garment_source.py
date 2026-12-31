@@ -1,12 +1,16 @@
 import bpy
+import numpy as np
 
+from .face_region import face_normals, face_region, transferred_region
+from .face_tone import tone_face
 from .garment_bake import bake_from, bake_occlusion, pack_orm
 from .garment_mesh import SPECS, shape_garment, wire_maps
 from .garment_palette import garment_samples
 from .palette import apply_palette, load_palette
 from .garment_uv import unwrap_garment, unwrap_head
-from .garments import face_neighbours, face_samples, garment_regions, label_garments
+from .garments import face_centres, face_neighbours, face_samples, garment_regions, label_garments
 from .parts import bake_sources, split_by_label
+from .retopo import surface_copy
 from .skin import reskin
 from .source_mesh import DETAIL_REACH, import_mesh, merge_seams, register, swap_body
 
@@ -29,6 +33,22 @@ def weighted_body(rigged, mesh):
 def skin_faces(head, body, masks, pixels):
     regions, _ = face_samples(head, body, {SKIN: masks[SKIN]}, pixels)
     return {index for index, region in enumerate(regions) if region == SKIN}
+
+
+def head_region(head, body, masks, pixels):
+    skin = np.zeros(len(head.data.polygons), bool)
+    skin[list(skin_faces(head, body, masks, pixels))] = True
+    return face_region(skin, face_neighbours(head), face_centres(head), face_normals(head))
+
+
+def shape_head(head, body, masks, pixels):
+    high = surface_copy(head)
+    region = head_region(head, body, masks, pixels)
+    shape_garment(head, SPECS[HEAD], region)
+    face = set(np.flatnonzero(transferred_region(high, region, head)).tolist())
+    bpy.data.objects.remove(high)
+    unwrap_head(head, face, FACE_SCALE)
+    return face | skin_faces(head, body, masks, pixels)
 
 
 def fresh_material(part):
@@ -76,14 +96,16 @@ def prepare_garments(rigged, mesh, original, out):
     wear_paletted_texture(high, body)
     sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
     parts = split_by_label(high, labels)
+    toned = set()
     for name, part in parts.items():
-        shape_garment(part, SPECS[name])
         if name == HEAD:
-            unwrap_head(part, skin_faces(part, body, masks, pixels), FACE_SCALE)
+            toned = shape_head(part, body, masks, pixels)
         else:
+            shape_garment(part, SPECS[name])
             unwrap_garment(part)
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
+    tone_face(parts[HEAD], toned)
     moved = {'regions': garment_samples(body, parts, samples)}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)

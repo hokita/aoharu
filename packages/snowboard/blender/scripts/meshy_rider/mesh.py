@@ -34,15 +34,40 @@ def triangle_count(obj):
     return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 
 
-def decimate(obj, target=TRIANGLE_TARGET):
+def decimate(obj, target=TRIANGLE_TARGET, only=None):
     count = triangle_count(obj)
     if count <= target:
         return
     modifier = obj.modifiers.new('decimate', 'DECIMATE')
     modifier.ratio = target / count
     modifier.use_collapse_triangulate = True
+    if only is not None:
+        group = obj.vertex_groups.new(name='only')
+        group.add(sorted(only), 1.0, 'REPLACE')
+        modifier.vertex_group = group.name
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.modifier_apply(modifier=modifier.name)
+    if only is not None:
+        obj.vertex_groups.remove(obj.vertex_groups['only'])
+
+
+def marked_verts(obj, name):
+    index = obj.vertex_groups[name].index
+    return {v.index for v in obj.data.vertices if any(g.group == index and g.weight > 0.5 for g in v.groups)}
+
+
+def kept_triangles(obj, verts):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons if all(v in verts for v in p.vertices))
+
+
+def decimate_keeping(obj, target, kept, share):
+    mark = obj.vertex_groups.new(name='kept')
+    mark.add(sorted({v for p in obj.data.polygons if kept[p.index] for v in p.vertices}), 1.0, 'REPLACE')
+    held = marked_verts(obj, 'kept')
+    hair_target = round(target * (1 - share))
+    decimate(obj, hair_target + kept_triangles(obj, held), set(range(len(obj.data.vertices))) - held)
+    decimate(obj, target, marked_verts(obj, 'kept'))
+    obj.vertex_groups.remove(obj.vertex_groups['kept'])
 
 
 def shrink_textures(limit=TEXTURE_LIMIT, sharp=None, soft=None):

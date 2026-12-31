@@ -4,10 +4,11 @@ from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.garment_mesh import SPECS, TRIANGLE_BUDGET, GarmentCollapsed, Spec, check_extent, shape_garment, wire_maps
+from meshy_rider.garment_mesh import KEPT_SHARE, SPECS, TRIANGLE_BUDGET, GarmentCollapsed, Spec, check_extent, shape_garment, wire_maps
 from meshy_rider.mesh import triangle_count
 
 SIZE = 16
@@ -25,6 +26,10 @@ def sphere(name, segments=96):
     return obj
 
 
+def cap_triangles(obj):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons if p.center.z < -0.1)
+
+
 class Specs(unittest.TestCase):
     def test_the_five_garments_fit_the_triangle_budget(self):
         self.assertEqual(sorted(SPECS), ['boots', 'gloves', 'head', 'jacket', 'pants'])
@@ -40,6 +45,14 @@ class ShapeGarment(unittest.TestCase):
         shape_garment(obj, Spec('decimate', 2000, SIZE))
         self.assertLessEqual(triangle_count(obj), 2000)
         self.assertGreater(triangle_count(obj), 1500)
+
+    def test_kept_faces_get_their_share_of_the_triangles(self):
+        obj = sphere('head')
+        kept = np.array([p.center.z < -0.1 for p in obj.data.polygons])
+        shape_garment(obj, Spec('decimate', 2000, SIZE), kept)
+        self.assertLessEqual(triangle_count(obj), 2000)
+        self.assertGreater(triangle_count(obj), 1500)
+        self.assertAlmostEqual(cap_triangles(obj) / triangle_count(obj), KEPT_SHARE, delta=0.06)
 
     def test_quad_garments_land_near_their_triangle_target(self):
         obj = sphere('jacket')
