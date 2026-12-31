@@ -56,6 +56,7 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
     if (!loop) return;
     loop.gain.gain.setTargetAtTime(0, now, SCRAPE_RAMP);
     loop.source.stop(now + SCRAPE_RAMP * 6);
+    shots.add(loop.source);
     loop = null;
   };
 
@@ -70,6 +71,7 @@ export function createSfx(context: AudioContext, destination: AudioNode, stems: 
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, now, SCRAPE_RAMP);
     source.connect(gain).connect(bus);
+    source.addEventListener('ended', () => shots.ended(source));
     source.start();
     loop = { source, gain };
   };
