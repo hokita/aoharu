@@ -125,6 +125,24 @@
       "region": "tips",
       "share": 0.0064,
       "reason": "hair ends on faces the garment labels put on the head were painted jacket blue (#7195AC) and now take the tips colour, so tips covers more and jacket less: rest front tips 884 to 1512 px (head 867 to 1477) and jacket 97615 to 96836, rest left tips 1376 to 2006 (head 1355 to 1985) at 1024 px views; the hood keeps its jacket blue; the blue tips read closer to face-goal.jpg; k51, 2026-12-31"
+    },
+    {
+      "view": "rest back",
+      "region": "tips",
+      "share": 0.0069,
+      "reason": "hair tips move from cyan to the slate of face-goal.jpg and fullbody-sheet.jpg (palette tips #367C9A to #2F5F78), so the nearest-colour count reads more of the jacket's shaded folds as tips; the jacket texels are unchanged and the drop in jacket share matches the rise; k53, 2026-12-31"
+    },
+    {
+      "view": "stance right",
+      "region": "tips",
+      "share": 0.0073,
+      "reason": "hair tips move from cyan to the slate of face-goal.jpg and fullbody-sheet.jpg (palette tips #367C9A to #2F5F78), so the nearest-colour count reads more of the jacket's shaded folds as tips; the jacket texels are unchanged and the drop in jacket share matches the rise; k53, 2026-12-31"
+    },
+    {
+      "view": "stance front",
+      "region": "boots",
+      "share": 0.0819,
+      "reason": "hair moves from near black to the charcoal of the design sheets (palette hair #25272D to #34353B), so the nearest-colour count reads some shaded boot texels as dark; the boot texels are unchanged; k53, 2026-12-31"
     }
   ]
 }
