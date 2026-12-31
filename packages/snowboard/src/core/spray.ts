@@ -10,7 +10,7 @@ export type Spray = {
   frame: Uint8Array;
   weight: Float32Array;
   next: number;
-  owed: { carve: number; brake: number };
+  owed: { carve: number; brake: number; grind: number };
   carved: number;
 };
 
@@ -21,6 +21,7 @@ export type RideInput = {
   edge: number;
   grounded: boolean;
   skid: boolean;
+  grinding: boolean;
 };
 
 export type SprayStyle = { share: number; plume: boolean };
@@ -28,6 +29,14 @@ export type SprayStyle = { share: number; plume: boolean };
 export const LANDING_PUFFS = { min: 12, max: 60, perImpact: 8, reduced: 6, dust: 3 };
 export const CHUNK_FRAMES = 4;
 export const PLUME_SPEED = 40 / 3.6;
+export const GRIND_TRAIL = {
+  perSpeed: 2.5,
+  maxAlive: 14,
+  edge: 0.2,
+  drop: 0.25,
+  scale: { min: 0.3, spread: 0.2 },
+  life: { min: 0.35, spread: 0.2 },
+};
 
 const PUFFS_PER_EDGE_SPEED = 14;
 const MIN_SPRAY_SPEED = 3;
@@ -62,7 +71,7 @@ export function createSpray(size: number): Spray {
     frame: new Uint8Array(size),
     weight: new Float32Array(size).fill(1),
     next: 0,
-    owed: { carve: 0, brake: 0 },
+    owed: { carve: 0, brake: 0, grind: 0 },
     carved: 0,
   };
 }
@@ -85,6 +94,15 @@ export function brakeRate({
   return BRAKE_PUFFS_PER_SPEED * (speed - MIN_BRAKE_SPEED);
 }
 
+export function grindRate({ speed, grinding }: Pick<RideInput, 'speed' | 'grinding'>): number {
+  if (!grinding) return 0;
+  const { perSpeed, maxAlive, life } = GRIND_TRAIL;
+  return Math.min(
+    perSpeed * Math.max(speed - MIN_SPRAY_SPEED, 0),
+    maxAlive / (life.min + life.spread),
+  );
+}
+
 const between = (range: { min: number; spread: number }, random: () => number) =>
   range.min + range.spread * random();
 
@@ -101,7 +119,7 @@ function spawn(spray: Spray, puff: Puff, random: () => number): void {
   spray.frame[i] = Math.min(Math.floor(random() * CHUNK_FRAMES), CHUNK_FRAMES - 1);
 }
 
-function due(spray: Spray, kind: 'carve' | 'brake', rate: number, dt: number): number {
+function due(spray: Spray, kind: keyof Spray['owed'], rate: number, dt: number): number {
   const owed = spray.owed[kind] + rate * dt;
   spray.owed[kind] = owed - Math.floor(owed);
   return Math.min(Math.floor(owed), spray.life.length);
@@ -140,6 +158,22 @@ function carvePuff(input: RideInput, plume: boolean, random: () => number): Puff
   };
 }
 
+function grindPuff(input: RideInput, side: number, random: () => number): Puff {
+  const across = { x: Math.cos(input.heading) * side, z: -Math.sin(input.heading) * side };
+  const { x, y, z } = input.position;
+  const shed = 0.3 + 0.4 * random();
+  return {
+    at: {
+      x: x + across.x * GRIND_TRAIL.edge,
+      y: y - GRIND_TRAIL.drop,
+      z: z + across.z * GRIND_TRAIL.edge,
+    },
+    velocity: { x: across.x * shed, y: -0.3 * random(), z: across.z * shed },
+    scale: between(GRIND_TRAIL.scale, random),
+    life: between(GRIND_TRAIL.life, random),
+  };
+}
+
 function brakePuff(input: RideInput, random: () => number): Puff {
   const angle = input.heading + (random() * 2 - 1) * BRAKE_FAN;
   const fan = { x: Math.sin(angle), z: Math.cos(angle) };
@@ -173,6 +207,10 @@ export function emitRide(
     spawn(spray, carvePuff(input, plume, random), random);
   }
   for (let n = 0; n < brakes; n++) spawn(spray, brakePuff(input, random), random);
+  const flakes = due(spray, 'grind', grindRate(input) * style.share, dt);
+  for (let n = 0; n < flakes; n++) {
+    spawn(spray, grindPuff(input, spray.next % 2 === 0 ? 1 : -1, random), random);
+  }
 }
 
 export function emitLanding(

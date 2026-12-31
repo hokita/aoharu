@@ -133,6 +133,7 @@ export function GameScene({
     edge: 0,
     grounded: false,
     skid: false,
+    grinding: false,
     segment: 0,
     landing: null,
   });
@@ -199,6 +200,7 @@ export function GameScene({
     feed.edge = carve.current;
     feed.grounded = !shown.air;
     feed.skid = state.current.intent.skid;
+    feed.grinding = state.current.grind !== null;
     feed.segment = state.current.respawns;
     if (isTouchdown(run.phase) && !isTouchdown(phase)) feed.landing = state.current.landingImpact;
     const clip = riderClip(run, state.current.grab, pressEnd, skids);

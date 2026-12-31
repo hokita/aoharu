@@ -36,6 +36,7 @@ function ride(overrides: Partial<RideInput>): RideInput {
     edge: 0,
     grounded: true,
     skid: false,
+    grinding: false,
     ...overrides,
   };
 }
