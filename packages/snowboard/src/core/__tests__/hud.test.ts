@@ -313,6 +313,28 @@ describe('trickName', () => {
   });
 });
 
+describe('flip count in the name', () => {
+  const flipped = {
+    halfTurns: 0,
+    points: 2000,
+    switchStance: false,
+    grab: null,
+    flip: 'back' as const,
+    flips: 2,
+    grind: null,
+    press: null,
+    seconds: 1,
+    sketchy: false,
+  };
+
+  it('names a double or triple flip, so it is not taken for a repeat of a single', () => {
+    expect(trickName(flipped)).toBe('ダブル バックフリップ');
+    expect(trickName({ ...flipped, flips: 3 })).toBe('トリプル バックフリップ');
+    expect(trickName({ ...flipped, flips: 1 })).toBe('バックフリップ');
+    expect(trickName({ ...flipped, flip: 'front', halfTurns: 4 })).toBe('ダブル コーク 720');
+  });
+});
+
 describe('scoreLine', () => {
   it('shows the multiplier next to the score while the chain has one', () => {
     expect(scoreLine(1240, 1.5)).toBe('1,240 ×1.5');

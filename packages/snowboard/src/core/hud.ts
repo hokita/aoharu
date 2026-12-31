@@ -49,11 +49,19 @@ function grindName({ kind, slide, press }: GrindName): string {
   return `${RAIL_NAMES[kind]} ${stance}`;
 }
 
-function airParts({ flip, grab, halfTurns }: Trick): (string | null)[] {
+const FLIP_COUNT_NAMES: Partial<Record<number, string>> = {
+  2: 'ダブル',
+  3: 'トリプル',
+  4: 'クアッド',
+};
+
+function airParts({ flip, flips, grab, halfTurns }: Trick): (string | null)[] {
   const spin = halfTurns > 0 ? String(halfTurns * DEGREES_PER_HALF_TURN) : null;
   const grabbed = grab ? GRAB_NAMES[grab] : null;
-  if (flip && spin) return [CORK_NAMES[flip], spin, grabbed];
-  return [flip ? FLIP_NAMES[flip] : null, grabbed, spin];
+  if (!flip) return [grabbed, spin];
+  const count = FLIP_COUNT_NAMES[flips] ?? null;
+  if (spin) return [count, CORK_NAMES[flip], spin, grabbed];
+  return [count, FLIP_NAMES[flip], grabbed, spin];
 }
 
 export function trickName(trick: Trick): string {
