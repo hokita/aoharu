@@ -1,3 +1,4 @@
+import { aimedAtHips, airPull, pulledBack, pullShown } from './airCamera.ts';
 import { wrapAngle } from './angle.ts';
 import { groundHeight } from './course.ts';
 import { clearOfCrowns, isClear, type PineSpot } from './crowns.ts';
@@ -33,11 +34,13 @@ export type Rig = {
   fov: number;
   shake: number;
   shakeSeconds: number;
+  airPull: number;
 };
 
 export type RigInput = {
   ride: Ride;
   landed: boolean;
+  longAir: boolean;
   reduceMotion: boolean;
   pines: PineSpot[];
   fov: number;
@@ -88,6 +91,7 @@ function rigAt(ride: Ride, heading: number, pines: PineSpot[], baseFov: number):
     fov,
     shake: 0,
     shakeSeconds: 0,
+    airPull: 0,
   };
 }
 
@@ -125,10 +129,14 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
     y: approach(was.y, goal.y, ease(HEIGHT_RATE, dt)),
     z: approach(was.z, goal.z, follow),
   };
-  const eye = dodged(free, ride.position, pines);
+  const airPulled = airPull(rig.airPull, input.longAir && !input.reduceMotion, dt);
+  const shown = pullShown(airPulled);
+  const boom = pulledBack(free, heading, shown);
+  const eye = dodged(boom, ride.position, pines);
   const eased = approachVec(carried(rig.view), eye, ease(DODGE_RATE, dt));
   const view = isClear(eased, ride.position, pines) ? eased : eye;
-  const target = lookTarget(view, ride.position, boomScale(view, free, ride.position) * dolly);
+  const chase = lookTarget(view, ride.position, boomScale(view, boom, ride.position) * dolly);
+  const target = aimedAtHips(chase, ride.position, shown);
 
   const landing = input.landed && !input.reduceMotion;
   const shake = landing ? 1 : rig.shake * Math.exp(-SHAKE_DECAY * dt);
@@ -147,5 +155,6 @@ export function followRig(rig: Rig, input: RigInput, dt: number): Rig {
     fov,
     shake,
     shakeSeconds,
+    airPull: airPulled,
   };
 }

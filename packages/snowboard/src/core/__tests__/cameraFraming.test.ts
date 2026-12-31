@@ -21,6 +21,7 @@ const straight = (z: number, speed: number): Ride => ({
 const input = (ride: Ride): RigInput => ({
   ride,
   landed: false,
+  longAir: false,
   reduceMotion: false,
   pines: [],
   fov: BASE,

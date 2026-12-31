@@ -1,5 +1,6 @@
 import { type Camera, PerspectiveCamera } from 'three';
 
+import { longAirAfter } from '../core/airCamera.ts';
 import { followRig, type Rig, startRig } from '../core/camera.ts';
 import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
 import type { PineSpot } from '../core/crowns.ts';
@@ -16,6 +17,7 @@ export type ChaseFollower = (camera: Camera, ride: Ride, phase: Phase, dt: numbe
 export function chaseFollower(): ChaseFollower {
   let rig: Rig | null = null;
   let lastPhase: Phase | null = null;
+  let longAir = false;
   let pineSegment: number | null = null;
   let pines: PineSpot[] = [];
   let sinceStart = Number.POSITIVE_INFINITY;
@@ -27,11 +29,12 @@ export function chaseFollower(): ChaseFollower {
       pines = pinesAround(ride.position.z);
     }
     const landed = isTouchdown(phase) && !(lastPhase && isTouchdown(lastPhase));
+    longAir = longAirAfter(longAir, lastPhase, phase, ride);
     lastPhase = phase;
     const lens = camera instanceof PerspectiveCamera ? camera : null;
     const fov = verticalFov(lens ? lens.aspect : 1);
     rig = rig
-      ? followRig(rig, { ride, landed, reduceMotion: reducedMotion(), pines, fov }, dt)
+      ? followRig(rig, { ride, landed, longAir, reduceMotion: reducedMotion(), pines, fov }, dt)
       : startRig(ride, pines, fov);
     if (lens && lens.fov !== rig.fov) {
       lens.fov = rig.fov;

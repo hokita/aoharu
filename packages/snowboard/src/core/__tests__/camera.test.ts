@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { AIR_CAMERA } from '../airCamera.ts';
 import { followRig, type RigInput, startRig } from '../camera.ts';
 import { groundHeight, KICKER, pinesAround, segmentItems } from '../course.ts';
 import { crownFade, MIN_BOOM, PINE_CLEARANCE } from '../crowns.ts';
@@ -12,7 +13,13 @@ function ride(x: number, y: number, z: number, vx = 0, vz = 12): Ride {
   return { position: { x, y, z }, velocity: { x: vx, y: 0, z: vz }, heading: 0, air: false };
 }
 
-const calm: Omit<RigInput, 'ride'> = { landed: false, reduceMotion: false, pines: [], fov: 55 };
+const calm: Omit<RigInput, 'ride'> = {
+  landed: false,
+  longAir: false,
+  reduceMotion: false,
+  pines: [],
+  fov: 55,
+};
 
 function riderAngle(rig: { position: Vec3; target: Vec3 }, rider: Vec3): number {
   const look = {
@@ -287,5 +294,46 @@ describe('crownFade', () => {
     const edge = crownFade({ x: PINE_CLEARANCE + 0.3, z: -1.5, scale: 1 }, eye, rider);
     expect(edge).toBeGreaterThan(0.2);
     expect(edge).toBeLessThan(1);
+  });
+});
+
+describe('long air pull-back', () => {
+  const flying = ride(0, 0, 0);
+  const plain = settle({ ...calm, ride: flying }, 2);
+  const pulled = (over: Partial<RigInput>, seconds: number) => {
+    let rig = plain;
+    for (let t = 0; t < seconds - 1e-9; t += FRAME) {
+      rig = followRig(rig, { ...calm, ride: flying, longAir: true, ...over }, FRAME);
+    }
+    return rig;
+  };
+
+  it('backs the boom off 1.2 m and lifts it 0.6 m, most of it within a quarter second', () => {
+    const quarter = pulled({}, AIR_CAMERA.inSeconds);
+    expect(plain.position.z - quarter.position.z).toBeGreaterThan(0.8 * AIR_CAMERA.back);
+    const out = pulled({}, 0.4);
+    expect(plain.position.z - out.position.z).toBeCloseTo(AIR_CAMERA.back, 1);
+    expect(out.position.y - plain.position.y).toBeCloseTo(AIR_CAMERA.up, 1);
+  });
+
+  it('aims at her hips while pulled out', () => {
+    const out = pulled({}, 0.5);
+    expect(out.target.y).toBeCloseTo(flying.position.y + AIR_CAMERA.hipHeight, 1);
+    expect(out.target.z).toBeCloseTo(flying.position.z, 1);
+  });
+
+  it('settles back to the plain chase 0.4 s after she lands', () => {
+    let rig = pulled({}, 0.5);
+    for (let t = 0; t < AIR_CAMERA.outSeconds + 0.1; t += FRAME) {
+      rig = followRig(rig, { ...calm, ride: flying }, FRAME);
+    }
+    expect(rig.position.z).toBeCloseTo(plain.position.z, 1);
+    expect(rig.position.y).toBeCloseTo(plain.position.y, 1);
+  });
+
+  it('stays put under reduced motion', () => {
+    const still = pulled({ reduceMotion: true }, 0.5);
+    expect(still.position.z).toBeCloseTo(plain.position.z, 3);
+    expect(still.target.y).toBeCloseTo(plain.target.y, 3);
   });
 });
