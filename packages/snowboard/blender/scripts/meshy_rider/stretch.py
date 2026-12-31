@@ -133,14 +133,40 @@ def joint_shares(rig, meshes, joints=JOINTS, poses=POSES):
     return {name: dict(zip(SHARES, (float(v) for v in total / len(poses)))) for name, total in totals.items()}
 
 
+def allowed(baseline, name, share):
+    for entry in baseline['accepted']:
+        if entry['joint'] == name and entry['share'] == share:
+            return entry['value'], 'the accepted', f"; accepted because {entry['reason']}"
+    return baseline['shipped'][name][share], 'the shipped rider', ''
+
+
 def regressions(current, baseline, tolerance):
     found = []
     for name, shares in current.items():
-        if name not in baseline:
+        if name not in baseline['shipped']:
             found.append(f'{name} has no baseline')
             continue
         for share in SHARES:
-            now, before = shares[share], baseline[name][share]
-            if now > before + tolerance:
-                found.append(f'{name} {share} {now:.1f}% of the area, the baseline {before:.1f}% (allowed +{tolerance:.1f} points)')
+            now = shares[share]
+            limit, label, reason = allowed(baseline, name, share)
+            if now > limit + tolerance:
+                found.append(f'{name} {share} {now:.1f}% of the area, {label} {limit:.1f}% (allowed +{tolerance:.1f} points){reason}')
     return found
+
+
+def is_shares(value):
+    return isinstance(value, dict) and all(isinstance(value.get(share), (int, float)) for share in SHARES)
+
+
+def is_accepted(entry, shipped):
+    return (isinstance(entry, dict) and entry.get('joint') in shipped and entry.get('share') in SHARES
+            and isinstance(entry.get('value'), (int, float)) and isinstance(entry.get('reason'), str) and entry['reason'].strip() != '')
+
+
+def parse_baseline(value):
+    shipped = value.get('shipped') if isinstance(value, dict) else None
+    accepted = value.get('accepted') if isinstance(value, dict) else None
+    if (isinstance(shipped, dict) and all(is_shares(shares) for shares in shipped.values())
+            and isinstance(accepted, list) and all(is_accepted(entry, shipped) for entry in accepted)):
+        return {'shipped': shipped, 'accepted': accepted}
+    raise ValueError('the stretch baseline needs shipped shares per joint and accepted differences with reasons')

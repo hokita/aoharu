@@ -7,7 +7,7 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.stretch import Joint, area_shares, joint_shares, principal_stretches, regressions
+from meshy_rider.stretch import Joint, area_shares, joint_shares, parse_baseline, principal_stretches, regressions
 
 TRIANGLE = np.array([[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]])
 
@@ -42,18 +42,53 @@ class AreaShares(unittest.TestCase):
 
 
 class Regressions(unittest.TestCase):
-    BASELINE = {'hip.L': {'stretched': 12.9, 'squashed': 7.5}, 'knee.L': {'stretched': 2.1, 'squashed': 5.7}}
+    SHIPPED = {'hip.L': {'stretched': 12.9, 'squashed': 7.5}, 'knee.L': {'stretched': 2.1, 'squashed': 5.7}}
+    BASELINE = {'shipped': SHIPPED, 'accepted': []}
 
     def test_names_each_share_worse_than_the_baseline_past_the_tolerance(self):
         current = {'hip.L': {'stretched': 13.6, 'squashed': 6.9}, 'knee.L': {'stretched': 1.9, 'squashed': 5.9}}
-        self.assertEqual(regressions(current, self.BASELINE, tolerance=0.1), ['hip.L stretched 13.6% of the area, the baseline 12.9% (allowed +0.1 points)', 'knee.L squashed 5.9% of the area, the baseline 5.7% (allowed +0.1 points)'])
+        self.assertEqual(regressions(current, self.BASELINE, tolerance=0.1), ['hip.L stretched 13.6% of the area, the shipped rider 12.9% (allowed +0.1 points)', 'knee.L squashed 5.9% of the area, the shipped rider 5.7% (allowed +0.1 points)'])
 
     def test_within_the_tolerance_is_no_regression(self):
         current = {'hip.L': {'stretched': 13.6, 'squashed': 6.9}, 'knee.L': {'stretched': 1.9, 'squashed': 5.9}}
         self.assertEqual(regressions(current, self.BASELINE, tolerance=1.0), [])
 
     def test_a_joint_the_baseline_lacks_is_a_regression(self):
-        self.assertEqual(regressions({'neck': {'stretched': 0.0, 'squashed': 0.0}}, {}, tolerance=0.0), ['neck has no baseline'])
+        self.assertEqual(regressions({'neck': {'stretched': 0.0, 'squashed': 0.0}}, {'shipped': {}, 'accepted': []}, tolerance=0.0), ['neck has no baseline'])
+
+    def test_an_accepted_share_up_to_its_value_is_no_regression(self):
+        baseline = {'shipped': self.SHIPPED, 'accepted': [{'joint': 'hip.L', 'share': 'stretched', 'value': 13.6, 'reason': 'hidden'}]}
+        current = {'hip.L': {'stretched': 13.6, 'squashed': 6.9}, 'knee.L': {'stretched': 1.9, 'squashed': 5.7}}
+        self.assertEqual(regressions(current, baseline, tolerance=0.0), [])
+
+    def test_an_accepted_share_past_its_value_names_the_reason(self):
+        baseline = {'shipped': self.SHIPPED, 'accepted': [{'joint': 'hip.L', 'share': 'stretched', 'value': 13.6, 'reason': 'hidden'}]}
+        current = {'hip.L': {'stretched': 14.0, 'squashed': 6.9}, 'knee.L': {'stretched': 1.9, 'squashed': 5.7}}
+        self.assertEqual(regressions(current, baseline, tolerance=0.0), ['hip.L stretched 14.0% of the area, the accepted 13.6% (allowed +0.0 points); accepted because hidden'])
+
+
+class ParseBaseline(unittest.TestCase):
+    SHARES = {'stretched': 1.0, 'squashed': 2.0}
+
+    def test_reads_shipped_shares_and_accepted_entries(self):
+        value = {'shipped': {'neck': self.SHARES}, 'accepted': [{'joint': 'neck', 'share': 'stretched', 'value': 1.5, 'reason': 'hidden'}]}
+        self.assertEqual(parse_baseline(value), value)
+
+    def test_an_accepted_entry_without_a_reason_is_refused(self):
+        with self.assertRaises(ValueError):
+            parse_baseline({'shipped': {'neck': self.SHARES}, 'accepted': [{'joint': 'neck', 'share': 'stretched', 'value': 1.5, 'reason': ''}]})
+
+    def test_an_accepted_entry_for_a_joint_not_in_the_shipped_shares_is_refused(self):
+        with self.assertRaises(ValueError):
+            parse_baseline({'shipped': {'neck': self.SHARES}, 'accepted': [{'joint': 'elbow.R', 'share': 'squashed', 'value': 9.0, 'reason': 'hidden'}]})
+
+    def test_an_accepted_entry_for_an_unknown_share_is_refused(self):
+        with self.assertRaises(ValueError):
+            parse_baseline({'shipped': {'neck': self.SHARES}, 'accepted': [{'joint': 'neck', 'share': 'twisted', 'value': 1.5, 'reason': 'hidden'}]})
+
+    def test_a_plain_map_of_shares_is_refused(self):
+        with self.assertRaises(ValueError):
+            parse_baseline({'neck': self.SHARES})
 
 
 BONES = {

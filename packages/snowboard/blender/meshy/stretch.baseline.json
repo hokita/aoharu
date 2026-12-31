@@ -1,0 +1,62 @@
+{
+ "shipped": {
+  "shoulder.L": {
+   "stretched": 13.164149614551757,
+   "squashed": 25.774963996713574
+  },
+  "shoulder.R": {
+   "stretched": 21.50800178674689,
+   "squashed": 21.64478045008456
+  },
+  "elbow.L": {
+   "stretched": 24.77549688282185,
+   "squashed": 14.187614919023163
+  },
+  "elbow.R": {
+   "stretched": 5.71277607086786,
+   "squashed": 8.090400867303774
+  },
+  "hip.L": {
+   "stretched": 12.896456775161635,
+   "squashed": 7.544357388971934
+  },
+  "hip.R": {
+   "stretched": 11.60488556253381,
+   "squashed": 5.167805330949202
+  },
+  "knee.L": {
+   "stretched": 2.0946726313707007,
+   "squashed": 5.650812622948059
+  },
+  "knee.R": {
+   "stretched": 3.088662677625627,
+   "squashed": 10.723256985364706
+  },
+  "ankle.L": {
+   "stretched": 10.86300291519038,
+   "squashed": 12.247213659342483
+  },
+  "ankle.R": {
+   "stretched": 7.765813210594629,
+   "squashed": 9.381086106807134
+  },
+  "neck": {
+   "stretched": 2.141575796901918,
+   "squashed": 15.169661103062248
+  }
+ },
+ "accepted": [
+  {
+   "joint": "neck",
+   "share": "stretched",
+   "value": 3.01,
+   "reason": "the excess is 10 head-garment triangles on the lower edge under the chin, whose collar-matched weights swap left/right shoulder 1-3 cm apart; the jacket alone is 1.95, under the shipped 2.14; ray-cast visibility from 48 level-and-above directions leaves 0.17 of the head 1.05 points seen (collar, chin and hair cover it); game viewer close-ups at landing and fall match the shipped rider; k52, 2026-12-31"
+  },
+  {
+   "joint": "elbow.R",
+   "share": "squashed",
+   "value": 8.31,
+   "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31"
+  }
+ ]
+}
