@@ -6,6 +6,7 @@ import {
   alongStance,
   type Grind,
   grindPlace,
+  grindPressStep,
   grindStep,
   grindVelocity,
   slipVelocity,
@@ -14,11 +15,14 @@ import {
 import type { Intent } from './input.ts';
 import { popSpeed } from './ride.ts';
 import { stepRun } from './run.ts';
-import { fadeTrick, takeOff } from './spin.ts';
+import { fadeTrick, type Spin, takeOff } from './spin.ts';
+
+export function mayGrind(game: Game): boolean {
+  return game.run.phase === 'air' && isUpright(game) && !game.grinded?.sketchy;
+}
 
 export function snapFromAir(game: Game, observed: Observed): Grind | null {
-  if (game.run.phase !== 'air' || observed.grounded || !isUpright(game)) return null;
-  if (game.grinded?.sketchy) return null;
+  if (observed.grounded || !mayGrind(game)) return null;
   return snapOn(
     railsNear(observed.position.z),
     observed.position,
@@ -55,7 +59,13 @@ export function grindControl(
   const stepped = grindStep(grind, intent.edge, dt);
   const ollie = intent.jump !== null;
   const slipped = stepped.slipped && !ollie && !stepped.ended;
-  const next = { ...stepped.grind, leaving: ollie || stepped.ended || slipped, slipped };
+  const pressed = grindPressStep(stepped.grind, intent.press, dt);
+  const next = {
+    ...pressed,
+    leaving: ollie || stepped.ended || slipped,
+    slipped,
+    ollied: ollie,
+  };
   const along = slipped ? slipVelocity(next) : grindVelocity(next);
   const velocity = ollie ? { ...along, y: popSpeed(intent.jump ?? 0) } : along;
   const place = next.leaving ? null : grindPlace(next);
@@ -67,6 +77,11 @@ export function grindControl(
     },
     command: { velocity, place, hold: !next.leaving },
   };
+}
+
+function exitSpin(game: Game, grind: Grind): Spin {
+  const spin = takeOff(game.spin, game.intent.edge);
+  return grind.ollied ? { ...spin, armed: true } : spin;
 }
 
 export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: number): Game {
@@ -84,8 +99,9 @@ export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: n
       slide: grind.slide,
       seconds: grind.seconds,
       sketchy: grind.slipped,
+      press: grind.pressed,
     },
-    spin: takeOff(game.spin, game.intent.edge),
+    spin: exitSpin(game, grind),
     grab: takeOffGrab(game.intent.grab),
     flip: takeOffFlip(observed.velocity.y),
     ride: { ...ride, air: true },

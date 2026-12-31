@@ -1,4 +1,4 @@
 {
   "box": { "length": 10, "width": 0.4, "top": 0.3, "snap": 0.35, "base": 0.34 },
-  "rail": { "length": 12, "width": 0.06, "top": 0.5, "snap": 0.2, "post": 0.06 }
+  "rail": { "length": 12, "width": 0.06, "top": 0.5, "snap": 0.3, "post": 0.06 }
 }

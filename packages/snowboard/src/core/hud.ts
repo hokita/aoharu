@@ -39,10 +39,11 @@ function pressName(press: NonNullable<Trick['press']>): string | null {
 
 const RAIL_NAMES: Record<RailKind, string> = { box: 'ボックス', rail: 'レール' };
 
-type GrindName = { kind: RailKind; slide: boolean };
+type GrindName = { kind: RailKind; slide: boolean; press: PressEnd | null };
 
-function grindName({ kind, slide }: GrindName): string {
-  return `${RAIL_NAMES[kind]} ${slide ? 'ボードスライド' : '50-50'}`;
+function grindName({ kind, slide, press }: GrindName): string {
+  const stance = press ? PRESS_NAMES[press] : slide ? 'ボードスライド' : '50-50';
+  return `${RAIL_NAMES[kind]} ${stance}`;
 }
 
 export function trickText(trick: Trick | null): string {

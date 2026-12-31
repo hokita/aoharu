@@ -176,11 +176,17 @@ describe('landedTrick', () => {
   });
 
   it('pays a grind on the landing after it, added to what came after it in the air', () => {
-    const grinded = { kind: 'box' as const, slide: true, seconds: 0.8, sketchy: false };
+    const grinded = {
+      kind: 'box' as const,
+      slide: true,
+      seconds: 0.8,
+      sketchy: false,
+      press: null,
+    };
     expect(
       landedTrick(clean(0), restingGrab(), NO_FLIP, { ...NOTHING, grind: grinded }, 'clean'),
     ).toMatchObject({
-      grind: { kind: 'box', slide: true },
+      grind: { kind: 'box', slide: true, press: null },
       points: grindPoints(grinded),
     });
     expect(

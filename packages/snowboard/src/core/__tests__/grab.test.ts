@@ -118,6 +118,11 @@ describe('riderClip', () => {
     expect(riderClip(run('landed'), restingGrab(), 'tail', false)).toBe('landing');
   });
 
+  it('shows the press clip while she presses on a rail or box', () => {
+    expect(riderClip(run('grind'), restingGrab(), 'nose', false)).toBe('press_nose');
+    expect(riderClip(run('grind'), restingGrab(), null, false)).toBe('grind');
+  });
+
   it('shows the brake clip while she skids on the snow', () => {
     expect(riderClip(run('riding'), restingGrab(), null, true)).toBe('brake');
   });

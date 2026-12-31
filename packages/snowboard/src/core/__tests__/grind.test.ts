@@ -6,6 +6,7 @@ import {
   type Grind,
   grindPlace,
   grindPoints,
+  grindPressStep,
   grindStep,
   grindVelocity,
   snapOn,
@@ -85,7 +86,7 @@ describe('snapOn', () => {
 
   it('snaps onto a rail at its own yaw and narrower width', () => {
     expect(snapOn([rail], over(rail, 0.15, 2, 0), falling(0.1), 0)?.rail).toBe(rail);
-    expect(snapOn([rail], over(rail, 0.25, 2, 0), falling(0.1), 0)).toBeNull();
+    expect(snapOn([rail], over(rail, 0.33, 2, 0), falling(0.1), 0)).toBeNull();
   });
 
   it('starts the balance off to the side she landed on', () => {
@@ -156,11 +157,51 @@ describe('grindPlace and grindVelocity', () => {
 
 describe('grindPoints', () => {
   it('pays a base and a rate for the time on it, more on a rail and in a boardslide', () => {
-    const box50 = { kind: 'box' as const, slide: false, seconds: 1 };
+    const box50 = { kind: 'box' as const, slide: false, seconds: 1, press: null };
     expect(grindPoints(box50)).toBe(GRIND.points.box.base + GRIND.points.box.perSecond);
     expect(grindPoints({ ...box50, kind: 'rail' })).toBeGreaterThan(grindPoints(box50));
     expect(grindPoints({ ...box50, slide: true })).toBe(
       Math.round(grindPoints(box50) * GRIND.slideBonus),
     );
+  });
+});
+
+describe('rail snap width', () => {
+  it('catches her up to 0.3 m off the rail line', () => {
+    expect(RAILS.rail.snap).toBeCloseTo(0.3, 5);
+    expect(snapOn([rail], over(rail, 0.28, 1, 0.05), falling(rail.yaw), 0)).not.toBeNull();
+    expect(snapOn([rail], over(rail, 0.33, 1, 0.05), falling(rail.yaw), 0)).toBeNull();
+  });
+});
+
+describe('grindPressStep', () => {
+  const nose = { nose: true, tail: false, deliberate: true };
+  const drifting = { nose: true, tail: false, deliberate: false };
+  const none = { nose: false, tail: false, deliberate: false };
+  const start = () => onBox() as Grind;
+  const pressFor = (grind: Grind, input: typeof nose, seconds: number) => {
+    let current = grind;
+    for (let t = 0; t < seconds; t += STEP) current = grindPressStep(current, input, STEP);
+    return current;
+  };
+
+  it('starts a press on a deliberate push, never on a drifting one', () => {
+    expect(pressFor(start(), nose, 0.1).press).toBe('nose');
+    expect(pressFor(start(), drifting, 0.1).press).toBeNull();
+  });
+
+  it('counts the press once it has been held for its minimum, and keeps it after letting go', () => {
+    expect(pressFor(start(), nose, GRIND.pressSeconds - 0.05).pressed).toBeNull();
+    const held = pressFor(start(), nose, GRIND.pressSeconds + 0.02);
+    expect(held.pressed).toBe('nose');
+    expect(pressFor(held, none, 0.2)).toMatchObject({ press: null, pressed: 'nose' });
+  });
+
+  it('pays a counted press 1.3 times', () => {
+    const plain = grindPoints({ kind: 'box', slide: false, seconds: 1, press: null });
+    expect(grindPoints({ kind: 'box', slide: false, seconds: 1, press: 'tail' })).toBe(
+      Math.round(plain * GRIND.pressBonus),
+    );
+    expect(GRIND.pressBonus).toBeCloseTo(1.3, 5);
   });
 });

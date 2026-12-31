@@ -164,7 +164,8 @@ export function GameScene({
     rider.current?.rotation.set(0, shown.heading, 0);
     flipPivot.current?.rotation.set(shownFlip(state.previous, state.current, next.alpha), 0, 0);
     body.current?.rotation.set(0, riderYaw(shownYaw), 0);
-    pitch.current = easePress(pitch.current, state.current.press.end, delta);
+    const pressEnd = grinding?.press ?? state.current.press.end;
+    pitch.current = easePress(pitch.current, pressEnd, delta);
     const pivot = pressPivot(pitch.current);
     press.current?.position.set(pivot, 0, 0);
     press.current?.rotation.set(0, 0, pitch.current);
@@ -191,7 +192,7 @@ export function GameScene({
     feed.skid = state.current.intent.skid;
     feed.segment = state.current.respawns;
     if (isTouchdown(run.phase) && !isTouchdown(phase)) feed.landing = state.current.landingImpact;
-    const clip = riderClip(run, state.current.grab, state.current.press.end, skids);
+    const clip = riderClip(run, state.current.grab, pressEnd, skids);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
     if (run.phase !== notedPhase.current) {
@@ -202,7 +203,9 @@ export function GameScene({
     showText(hud.current, speedText(speed.current));
     points.current = scoreTotal(state.current.score);
     showText(score.current, scoreText(points.current));
-    const grindName = grinding ? { kind: grinding.rail.kind, slide: grinding.slide } : null;
+    const grindName = grinding
+      ? { kind: grinding.rail.kind, slide: grinding.slide, press: grinding.press }
+      : null;
     showTrick(
       trick.current,
       trickLine(state.current.trick, {

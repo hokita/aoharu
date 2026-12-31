@@ -63,7 +63,7 @@ export type Trick = Omit<Landing, 'off'> & {
   grab: GrabKind | null;
   flip: FlipDirection | null;
   flips: number;
-  grind: { kind: RailKind; slide: boolean } | null;
+  grind: { kind: RailKind; slide: boolean; press: PressEnd | null } | null;
   press: { end: PressEnd | null; halfTurns: number; nollie: boolean } | null;
   points: number;
   seconds: number;
@@ -121,7 +121,7 @@ export function landedTrick(
     grab: grabbed > 0 ? airGrab.kind : null,
     flip: flipped > 0 ? flip.direction : null,
     flips: flipped > 0 ? flip.turns : 0,
-    grind: grinded ? { kind: grinded.kind, slide: grinded.slide } : null,
+    grind: grinded ? { kind: grinded.kind, slide: grinded.slide, press: grinded.press } : null,
     press: pressName(carried.press),
     points: Math.round(
       (trickPoints(halfTurns) + grabbed + flipped + ground) *

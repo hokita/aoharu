@@ -77,7 +77,7 @@ export function riderClip(
   press: PressEnd | null,
   skids: boolean,
 ): ClipName {
-  if (run.phase === 'riding' && press) return PRESS_CLIPS[press];
+  if ((run.phase === 'riding' || run.phase === 'grind') && press) return PRESS_CLIPS[press];
   if (run.phase === 'riding' && skids) return 'brake';
   return (run.phase === 'air' && grabClip(grab)) || clipFor(run);
 }

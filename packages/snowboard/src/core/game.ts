@@ -4,6 +4,7 @@ import {
   groundHeight,
   kickerHeight,
   PISTE_HALF_WIDTH,
+  railsNear,
 } from './course.ts';
 import {
   expectedAirSeconds,
@@ -13,7 +14,7 @@ import {
   restingFlip,
   takeOffFlip,
 } from './flip.ts';
-import { grindControl, grindObserve, snapFromAir, snapped } from './gameGrind.ts';
+import { grindControl, grindObserve, mayGrind, snapFromAir, snapped } from './gameGrind.ts';
 import {
   type AirGrab,
   type GrabInput,
@@ -42,6 +43,7 @@ import {
   restingPress,
 } from './press.ts';
 import { isHopping, outgrowHop, popSpin } from './pressHop.ts';
+import { railAssist } from './railAssist.ts';
 import {
   contactEvent,
   groundSpeed,
@@ -212,13 +214,17 @@ export function controlStep(
   const motion = { velocity: ride.velocity, grounded: !ride.air };
   const steering = buttering ? { ...read.intent, edge: 0 } : read.intent;
   const board = steer(ride.heading, steering, motion, dt);
+  const velocity =
+    flying && mayGrind(base)
+      ? railAssist(railsNear(ride.position.z), ride.position, board.velocity)
+      : board.velocity;
   return {
     game: {
       ...base,
       jumped: motion.grounded && read.intent.jump !== null,
-      ride: { ...ride, heading: board.heading, velocity: board.velocity },
+      ride: { ...ride, heading: board.heading, velocity },
     },
-    command: { velocity: board.velocity, place: null, hold: false },
+    command: { velocity, place: null, hold: false },
   };
 }
 

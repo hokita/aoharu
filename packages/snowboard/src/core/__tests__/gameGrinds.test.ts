@@ -94,3 +94,24 @@ describe('grinds', () => {
     expect(step(aboveBox(0, 45), idle).game.run.phase).not.toBe('grind');
   });
 });
+
+describe('tricks on the feature', () => {
+  const keyed =
+    (...codes: string[]) =>
+    (game: Game): InputFrame => ({ ...balancing(game), keys: new Set(codes) });
+
+  it('presses the nose on the box and pays it under the press name', () => {
+    const off = grindOut(step(aboveBox(), idle).game, keyed('ArrowUp'));
+    expect(off.grinded).toMatchObject({ kind: 'box', press: 'nose' });
+    const landed = untilDown(off);
+    expect(landed.trick).toMatchObject({ grind: { kind: 'box', press: 'nose' } });
+  });
+
+  it('spins out of an ollie off the feature while a direction is held', () => {
+    const charged = play(step(aboveBox(), idle).game, held('Space'), 0.15);
+    const off = step(charged, held('ArrowRight')).game;
+    expect(off.run.phase).toBe('air');
+    const spinning = play(off, held('ArrowRight'), 0.15);
+    expect(Math.abs(spinning.spin.rate)).toBeGreaterThan(2);
+  });
+});

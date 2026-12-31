@@ -1,4 +1,5 @@
 import { featurePoint, type Rail, railLocal, rollerHeight } from './course.ts';
+import { type PressEnd, type PressInput, wanted } from './press.ts';
 import { RAILS, type RailKind } from './railShape.ts';
 import type { Vec3 } from './ride.ts';
 
@@ -25,6 +26,8 @@ export const GRIND = {
     rail: { base: 150, perSecond: 300 },
   } satisfies Record<RailKind, { base: number; perSecond: number }>,
   slideBonus: 1.5,
+  pressSeconds: 0.3,
+  pressBonus: 1.3,
 };
 
 export type Grind = {
@@ -37,9 +40,19 @@ export type Grind = {
   turn: number;
   leaving: boolean;
   slipped: boolean;
+  ollied: boolean;
+  press: PressEnd | null;
+  pressSeconds: number;
+  pressed: PressEnd | null;
 };
 
-export type GrindTrick = { kind: RailKind; slide: boolean; seconds: number; sketchy: boolean };
+export type GrindTrick = {
+  kind: RailKind;
+  slide: boolean;
+  seconds: number;
+  sketchy: boolean;
+  press: PressEnd | null;
+};
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -77,6 +90,10 @@ function snapOnto(
     turn: wrap(spinAngle - alongStance(spinAngle)),
     leaving: false,
     slipped: false,
+    ollied: false,
+    press: null,
+    pressSeconds: 0,
+    pressed: null,
   };
 }
 
@@ -114,6 +131,16 @@ export function grindStep(
   return { grind: next, slipped: Math.abs(balance) >= 1 || stalled, ended };
 }
 
+export function grindPressStep(grind: Grind, input: PressInput, dt: number): Grind {
+  const end = wanted(input);
+  const keeps = end !== null && end === grind.press;
+  if (!keeps && (end === null || !input.deliberate))
+    return { ...grind, press: null, pressSeconds: 0 };
+  const pressSeconds = keeps ? grind.pressSeconds + dt : dt;
+  const counted = pressSeconds >= GRIND.pressSeconds - 1e-9;
+  return { ...grind, press: end, pressSeconds, pressed: counted ? end : grind.pressed };
+}
+
 export function grindPlace(grind: Grind): Vec3 {
   const { x, z } = featurePoint(grind.rail, 0, grind.along);
   return { x, y: rollerHeight(z) + RAILS[grind.rail.kind].top, z };
@@ -137,6 +164,7 @@ export function slipVelocity(grind: Grind): Vec3 {
 
 export function grindPoints(trick: Omit<GrindTrick, 'sketchy'>): number {
   const { base, perSecond } = GRIND.points[trick.kind];
-  const points = base + perSecond * trick.seconds;
-  return Math.round(trick.slide ? points * GRIND.slideBonus : points);
+  const slide = trick.slide ? GRIND.slideBonus : 1;
+  const press = trick.press ? GRIND.pressBonus : 1;
+  return Math.round((base + perSecond * trick.seconds) * slide * press);
 }

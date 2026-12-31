@@ -133,12 +133,15 @@ describe('trickText', () => {
       seconds: 1,
       sketchy: false,
     };
-    expect(trickText({ ...trick, grind: { kind: 'box', slide: false } })).toBe(
+    expect(trickText({ ...trick, grind: { kind: 'box', slide: false, press: null } })).toBe(
       'ボックス 50-50 360 +900',
     );
-    expect(trickText({ ...trick, halfTurns: 0, grind: { kind: 'rail', slide: true } })).toBe(
-      'レール ボードスライド +900',
-    );
+    expect(
+      trickText({ ...trick, halfTurns: 0, grind: { kind: 'rail', slide: true, press: null } }),
+    ).toBe('レール ボードスライド +900');
+    expect(
+      trickText({ ...trick, halfTurns: 0, grind: { kind: 'box', slide: false, press: 'tail' } }),
+    ).toBe('ボックス テールプレス +900');
   });
 
   it('shows a grab without a spin as the grab and its points', () => {
@@ -207,10 +210,12 @@ describe('trickLine', () => {
   });
 
   it('names the grind while she is on it', () => {
-    const grinding = { kind: 'rail' as const, slide: false };
-    expect(
-      trickLine(null, { grab: restingGrab(), flip: restingFlip(), grind: grinding, press: null }),
-    ).toBe('レール 50-50');
+    const grinding = { kind: 'rail' as const, slide: false, press: null };
+    const live = { grab: restingGrab(), flip: restingFlip(), press: null };
+    expect(trickLine(null, { ...live, grind: grinding })).toBe('レール 50-50');
+    expect(trickLine(null, { ...live, grind: { ...grinding, press: 'nose' } })).toBe(
+      'レール ノーズプレス',
+    );
   });
 
   it('shows nothing once the grab is let go before the landing pays it', () => {

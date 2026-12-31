@@ -26,7 +26,7 @@ export function restingPress(): Press {
   return { end: null, seconds: 0, startAngle: 0 };
 }
 
-function wanted(input: PressInput): PressEnd | null {
+export function wanted(input: PressInput): PressEnd | null {
   if (input.nose === input.tail) return null;
   return input.nose ? 'nose' : 'tail';
 }
