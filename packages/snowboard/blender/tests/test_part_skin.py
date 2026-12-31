@@ -5,7 +5,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from common.scene import reset_scene
-from meshy_rider.part_skin import kept_sleeve_share, match_seams, skin_parts, sleeve_share
+from meshy_rider.part_skin import CUFF_FADE, follow_boots, kept_sleeve_share, match_seams, skin_parts, sleeve_share
 
 ARM = [(Vector((0.17, 0, 1.3)), Vector((0.45, 0, 1.3)))]
 CORE = [(Vector((0, 0, 1.0)), Vector((0, 0, 1.4)))]
@@ -86,6 +86,8 @@ RIG = {
     'mixamorig:LeftForeArm': ('mixamorig:LeftArm', (0.45, 0, 1.3), (0.7, 0, 1.3)),
     'mixamorig:LeftUpLeg': ('mixamorig:Hips', (0.1, 0, 0.9), (0.1, 0, 0.5)),
     'mixamorig:LeftLeg': ('mixamorig:LeftUpLeg', (0.1, 0, 0.5), (0.1, 0, 0.1)),
+    'mixamorig:LeftFoot': ('mixamorig:LeftLeg', (0.1, 0, 0.1), (0.1, -0.1, 0.02)),
+    'mixamorig:LeftToeBase': ('mixamorig:LeftFoot', (0.1, -0.1, 0.02), (0.1, -0.18, 0.02)),
     'headfront': ('mixamorig:Head', (0, -0.1, 1.45), (0, -0.15, 1.45)),
 }
 
@@ -120,6 +122,48 @@ def tube(name, centre, radius, low, high, axis='Z'):
     return obj
 
 
+def leg_strip(name, low, high, weights):
+    obj = strip(name, low, high, weights)
+    obj.location.x = 0.1
+    bpy.context.view_layer.update()
+    obj.data.transform(obj.matrix_world)
+    obj.matrix_world = Matrix.Identity(4)
+    return obj
+
+
+def lowest_at_or_above(obj, height):
+    return min((v for v in obj.data.vertices if v.co.z >= height - 1e-6), key=lambda v: v.co.z).index
+
+
+class FollowBoots(unittest.TestCase):
+    BOOT_TOP = 0.2
+
+    def setUp(self):
+        reset_scene()
+        self.rig = rig()
+        self.boots = leg_strip('boots', 0.02, self.BOOT_TOP, {'mixamorig:LeftFoot': 1.0})
+        self.pants = leg_strip('pants', 0.12, 0.5, {'mixamorig:LeftLeg': 1.0})
+        follow_boots(self.rig, self.pants, self.boots)
+
+    def test_the_cuff_over_the_boot_moves_with_the_boot(self):
+        cuff = lowest_at_or_above(self.pants, 0.12)
+        self.assertEqual(weights_of(self.pants, cuff), {'mixamorig:LeftFoot': 1.0})
+
+    def test_the_leg_above_the_boot_keeps_its_own_weights(self):
+        leg = lowest_at_or_above(self.pants, self.BOOT_TOP + CUFF_FADE)
+        self.assertEqual(weights_of(self.pants, leg), {'mixamorig:LeftLeg': 1.0})
+
+    def test_the_cuff_hands_over_to_the_leg_just_above_the_boot_top(self):
+        between = lowest_at_or_above(self.pants, self.BOOT_TOP + CUFF_FADE * 0.3)
+        weights = weights_of(self.pants, between)
+        self.assertGreater(weights['mixamorig:LeftFoot'], 0.0)
+        self.assertGreater(weights['mixamorig:LeftLeg'], 0.0)
+
+    def test_the_boots_keep_their_weights(self):
+        for vert in self.boots.data.vertices:
+            self.assertEqual(weights_of(self.boots, vert.index), {'mixamorig:LeftFoot': 1.0})
+
+
 class SkinParts(unittest.TestCase):
     def setUp(self):
         reset_scene()
@@ -140,6 +184,19 @@ class SkinParts(unittest.TestCase):
     def test_every_part_follows_the_rig(self):
         for part in self.parts.values():
             self.assertIs(part.find_armature(), self.rig)
+
+    def test_the_boots_take_nothing_from_the_pants_over_them(self):
+        reset_scene()
+        self.rig = rig()
+        alone = tube('boots', (0.1, 0, 0), 0.06, 0.02, 0.2)
+        skin_parts(self.rig, {'boots': alone})
+        own = [weights_of(alone, v.index) for v in alone.data.vertices]
+        reset_scene()
+        self.rig = rig()
+        boots = tube('boots', (0.1, 0, 0), 0.06, 0.02, 0.2)
+        pants = tube('pants', (0.1, 0, 0), 0.07, 0.12, 0.5)
+        skin_parts(self.rig, {'pants': pants, 'boots': boots})
+        self.assertEqual([weights_of(boots, v.index) for v in boots.data.vertices], own)
 
     def test_tip_bones_and_markers_move_nothing(self):
         for part in self.parts.values():

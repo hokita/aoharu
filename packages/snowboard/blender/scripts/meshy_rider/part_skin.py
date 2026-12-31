@@ -19,9 +19,12 @@ SEAM_GAP = 0.02
 MIN_WEIGHT = 0.01
 SLEEVE_BLEND = 0.06
 SEAM_REACH = 0.03
+CUFF_FADE = 0.04
 TORSO_PART = 'jacket'
 BOOTS_PART = 'boots'
-OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',), 'boots': ('pants',)}
+PANTS_PART = 'pants'
+LEG_SIDES = ('Left', 'Right')
+OUTER = {'head': ('jacket',), 'pants': ('jacket',), 'gloves': ('jacket',)}
 
 
 def segment_distance(point, segment):
@@ -111,6 +114,52 @@ def match_seams(inner, outers, reach):
     return matched
 
 
+def shins(rig):
+    world = rig.matrix_world
+    found = {}
+    for side in LEG_SIDES:
+        bone = next((b for b in rig.data.bones if b.name.endswith(f'{side}Leg') and not b.name.endswith('UpLeg')), None)
+        if bone:
+            ankle = world @ bone.tail_local
+            found[side] = (ankle, (world @ bone.head_local - ankle).normalized())
+    return found
+
+
+def nearest_shin(point, legs):
+    def off_axis(side):
+        ankle, up = legs[side]
+        offset = point - ankle
+        return (offset - up * offset.dot(up)).length
+    return min(legs, key=off_axis)
+
+
+def height_on_shin(point, shin):
+    ankle, up = shin
+    return (point - ankle).dot(up)
+
+
+def follow_boots(rig, pants, boots):
+    legs = shins(rig)
+    if not legs:
+        return
+    boot_points = [boots.matrix_world @ v.co for v in boots.data.vertices]
+    tree = kd_tree(boot_points)
+    tops = {}
+    for point in boot_points:
+        side = nearest_shin(point, legs)
+        tops[side] = max(tops.get(side, float('-inf')), height_on_shin(point, legs[side]))
+    for vert in pants.data.vertices:
+        point = pants.matrix_world @ vert.co
+        side = nearest_shin(point, legs)
+        if side not in tops:
+            continue
+        share = 1 - smoothstep((height_on_shin(point, legs[side]) - tops[side]) / CUFF_FADE)
+        if share <= 0:
+            continue
+        boot_index = tree.find(point)[1]
+        set_weights(pants, vert.index, mix(vertex_weights(boots, boot_index), vertex_weights(pants, vert.index), share))
+
+
 def heat_skin(rig, part):
     proxy = merged_proxy(part)
     try:
@@ -164,6 +213,8 @@ def skin_parts(rig, parts, blend=SLEEVE_BLEND, reach=SEAM_REACH):
         if name == BOOTS_PART:
             rigid_boots(rig, part)
         tidy(part)
+    if PANTS_PART in parts and BOOTS_PART in parts:
+        follow_boots(rig, parts[PANTS_PART], parts[BOOTS_PART])
     for inner, outers in OUTER.items():
         present = [parts[o] for o in outers if o in parts]
         if inner in parts and present:
