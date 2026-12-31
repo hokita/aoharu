@@ -88,15 +88,34 @@ def scale_islands(obj, chosen, factor):
     bmesh.update_edit_mesh(obj.data)
 
 
+def largest_piece(bm, chosen):
+    unseen = set(chosen)
+    largest = set()
+    faces = {face.index: face for face in bm.faces}
+    while unseen:
+        piece = {unseen.pop()}
+        stack = list(piece)
+        while stack:
+            for edge in faces[stack.pop()].edges:
+                for other in edge.link_faces:
+                    if other.index in unseen:
+                        unseen.discard(other.index)
+                        piece.add(other.index)
+                        stack.append(other.index)
+        largest = max(largest, piece, key=len)
+    return largest
+
+
 def unwrap_head(obj, skin, face_scale):
     edit(obj)
     bm = bmesh.from_edit_mesh(obj.data)
     for edge in bm.edges:
         edge.seam = len({face.index in skin for face in edge.link_faces}) > 1
+    face = largest_piece(bm, skin)
     bmesh.update_edit_mesh(obj.data)
-    select_faces(obj, lambda face: face.index not in skin)
+    select_faces(obj, lambda polygon: polygon.index not in face)
     smart_project(HAIR_ANGLE_LIMIT)
-    select_faces(obj, lambda face: face.index in skin)
+    select_faces(obj, lambda polygon: polygon.index in face)
     bpy.ops.uv.unwrap(method='CONFORMAL', margin=0.0)
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()

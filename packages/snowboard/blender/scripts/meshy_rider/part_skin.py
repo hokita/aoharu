@@ -5,7 +5,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform, intersect_point_line
 from mathutils.kdtree import KDTree
 
-from .head_skin import rigid_head
+from .head_skin import below_head_joint, rigid_head
 from .head_swap import face_colours, skin_by_colour
 from .skin import (
     TorsoBand,
@@ -225,6 +225,10 @@ def skin_vertices(part):
     return {v for polygon in part.data.polygons if skin[polygon.index] for v in polygon.vertices}
 
 
+def neck_skin(rig, part):
+    return below_head_joint(rig, part, skin_vertices(part))
+
+
 def heat_skin(rig, part):
     proxy = merged_proxy(part)
     try:
@@ -286,7 +290,7 @@ def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     for inner, outers in OUTER.items():
         present = [parts[o] for o in outers if o in parts]
         if inner in parts and present:
-            match_seams(parts[inner], present, reach, skin_vertices(parts[inner]) if inner == HEAD_PART else None)
+            match_seams(parts[inner], present, reach, neck_skin(rig, parts[inner]) if inner == HEAD_PART else None)
     if body is not None:
         for outer, inner in LAYERS:
             if outer in parts and inner in parts:

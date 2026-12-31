@@ -1,3 +1,5 @@
+import json
+import pathlib
 import unittest
 
 import bmesh
@@ -8,6 +10,8 @@ from common.scene import reset_scene
 from meshy_rider.garment_uv import unwrap_garment, unwrap_head
 
 FACE_SCALE = 2.0
+TEMPLE_STRAND = pathlib.Path(__file__).parent / 'fixtures' / 'temple_strand.json'
+COLLAPSED_SHARE = 0.01
 
 
 def sphere(name, z=0.0):
@@ -29,6 +33,23 @@ def uv_area(obj, faces):
         points = [uv[i].uv for i in polygon.loop_indices]
         total += sum(abs((points[k] - points[0]).cross(points[k + 1] - points[0])) / 2 for k in range(1, len(points) - 1))
     return total
+
+
+def with_temple_strand(obj):
+    strand = json.loads(TEMPLE_STRAND.read_text())
+    first = len(obj.data.polygons)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    verts = [bm.verts.new(point) for point in strand['vertices']]
+    for face in strand['faces']:
+        bm.faces.new([verts[i] for i in face])
+    bm.to_mesh(obj.data)
+    bm.free()
+    return range(first, len(obj.data.polygons))
+
+
+def densities(obj):
+    return [uv_area(obj, [p.index]) / p.area for p in obj.data.polygons]
 
 
 def inside_unit_square(obj):
@@ -72,6 +93,15 @@ class UnwrapHead(unittest.TestCase):
         unwrap_head(obj, set(), FACE_SCALE)
         self.assertTrue(inside_unit_square(obj))
         self.assertGreater(uv_area(obj, range(len(obj.data.polygons))), 0.25)
+
+
+    def test_a_loose_strand_in_the_face_set_keeps_its_texels(self):
+        reset_scene()
+        obj = sphere('head', z=1.5)
+        skin = set(range(len(obj.data.polygons))) | set(with_temple_strand(obj))
+        unwrap_head(obj, skin, FACE_SCALE)
+        found = sorted(densities(obj))
+        self.assertGreater(found[0], found[len(found) // 2] * COLLAPSED_SHARE)
 
 
 if __name__ == '__main__':

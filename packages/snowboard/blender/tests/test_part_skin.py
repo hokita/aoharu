@@ -2,6 +2,7 @@ import unittest
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 from common.scene import reset_scene
@@ -11,6 +12,8 @@ ARM = [(Vector((0.17, 0, 1.3)), Vector((0.45, 0, 1.3)))]
 CORE = [(Vector((0, 0, 1.0)), Vector((0, 0, 1.4)))]
 BLEND = 0.06
 REACH = 0.03
+SKIN = (1.0, 0.71, 0.62)
+HEAD_JOINT = 1.38
 
 
 def strip(name, low, high, weights):
@@ -173,6 +176,21 @@ class FollowBoots(unittest.TestCase):
             self.assertEqual(weights_of(self.boots, vert.index), {'mixamorig:LeftFoot': 1.0})
 
 
+def painted(obj, colour):
+    obj.data.uv_layers.new(name='UVMap')
+    image = bpy.data.images.new(obj.name, 4, 4)
+    pixels = np.ones((4, 4, 4), np.float32)
+    pixels[..., :3] = colour
+    image.pixels.foreach_set(pixels.ravel())
+    material = bpy.data.materials.new(obj.name)
+    material.use_nodes = True
+    texture = material.node_tree.nodes.new('ShaderNodeTexImage')
+    texture.image = image
+    material.node_tree.links.new(texture.outputs['Color'], material.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    obj.data.materials.append(material)
+    return obj
+
+
 def assert_weights_close(case, found, wanted):
     for name in found.keys() | wanted.keys():
         case.assertAlmostEqual(found.get(name, 0.0), wanted.get(name, 0.0), delta=2 * MIN_WEIGHT, msg=name)
@@ -290,6 +308,20 @@ class SkinParts(unittest.TestCase):
         skin_parts(self.rig, {'jacket': jacket, 'pants': pants}, body=body)
         hem = min(jacket.data.vertices, key=lambda v: v.co.z)
         assert_weights_close(self, weights_of(jacket, hem.index), surface_weights(pants)(jacket.matrix_world @ hem.co))
+
+    def test_the_head_above_its_joint_takes_nothing_from_a_hood_around_it(self):
+        reset_scene()
+        self.rig = rig()
+        alone = painted(tube('head', (0, 0, 0), 0.1, 1.3, 1.45), SKIN)
+        skin_parts(self.rig, {'head': alone})
+        own = [weights_of(alone, v.index) for v in alone.data.vertices]
+        reset_scene()
+        self.rig = rig()
+        head = painted(tube('head', (0, 0, 0), 0.1, 1.3, 1.45), SKIN)
+        hood = tube('jacket', (0, 0, 0), 0.11, 1.0, 1.46)
+        skin_parts(self.rig, {'head': head, 'jacket': hood})
+        above = [v.index for v in head.data.vertices if v.co.z > HEAD_JOINT]
+        self.assertEqual([weights_of(head, i) for i in above], [own[i] for i in above])
 
     def test_tip_bones_and_markers_move_nothing(self):
         for part in self.parts.values():

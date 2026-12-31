@@ -9,6 +9,11 @@ def joint_height(rig, bone):
     return (rig.matrix_world @ bone.head_local).z
 
 
+def below_head_joint(rig, part, vertices):
+    top = joint_height(rig, bone_ending(rig, 'Head'))
+    return {i for i in vertices if (part.matrix_world @ part.data.vertices[i].co).z < top}
+
+
 def head_share(heights, neck_base, head_base):
     t = np.clip((heights - neck_base) / (head_base - neck_base), 0.0, 1.0)
     return t * t * (3 - 2 * t)
