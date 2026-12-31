@@ -93,6 +93,15 @@ class NearestRegionTest(unittest.TestCase):
         self.assertEqual(self.picked((45, 60, 72), torso, SHADE_INVARIANT_PARTS['torso']), ['jacket'])
         self.assertEqual(self.picked((45, 60, 72), torso), ['pants'])
 
+    def test_on_the_torso_deeply_shaded_orange_and_blue_are_still_painted(self):
+        torso = ('jacket', 'accent', 'pants')
+        weight = SHADE_INVARIANT_PARTS['torso']
+        self.assertEqual(self.picked((90, 48, 24), torso, weight), ['accent'])
+        self.assertEqual(self.picked((60, 84, 98), torso, weight), ['jacket'])
+
+    def test_on_the_torso_skin_coloured_texels_stay_unpainted(self):
+        self.assertEqual(self.picked((232, 194, 172), ('jacket', 'accent', 'pants'), SHADE_INVARIANT_PARTS['torso']), [])
+
     def test_on_the_torso_neutral_dark_straps_are_still_pants(self):
         torso = ('jacket', 'accent', 'pants')
         self.assertEqual(self.picked((38, 40, 48), torso, SHADE_INVARIANT_PARTS['torso']), ['pants'])

@@ -36,6 +36,7 @@ PAINTED_AS = {'crown_tips': 'hair'}
 GUTTER = 4
 FACE_CLOSE = 12
 MAX_DISTANCE = 60 / 255
+MAX_SHADE_DISTANCE = 0.14
 SHADE_INVARIANT_PARTS = {'torso': 0.08, 'legs': 0.08}
 SHADE_RANGE = (0.5, 1.6)
 SHADE_RANGES = {'hair': (0.3, 2.5), 'gloves': (0.3, 2.5)}
@@ -131,9 +132,13 @@ def nearest_region(colours, regions, level_weight=None):
     codes = [SOURCE_COLOURS[name] for name in regions] + list(KEEP.values())
     targets = np.stack([hex_to_srgb(code) for code in codes])
     distance = np.linalg.norm(colours[:, None, :] - targets[None], axis=2)
-    ranking = distance if level_weight is None else shade_distance(colours, targets, level_weight)
-    choice = ranking.argmin(axis=1)
-    near = distance.min(axis=1) < MAX_DISTANCE
+    if level_weight is None:
+        choice = distance.argmin(axis=1)
+        near = distance.min(axis=1) < MAX_DISTANCE
+    else:
+        shaded = shade_distance(colours, targets, level_weight)
+        choice = shaded.argmin(axis=1)
+        near = shaded.min(axis=1) < MAX_SHADE_DISTANCE
     return {name: (choice == index) & near for index, name in enumerate(names) if name in regions}
 
 
