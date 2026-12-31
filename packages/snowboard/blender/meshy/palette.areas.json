@@ -191,6 +191,18 @@
       "region": "accent",
       "share": 0.087,
       "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+    },
+    {
+      "view": "rest front",
+      "region": "boots",
+      "share": 0.0696,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01"
+    },
+    {
+      "view": "rest right",
+      "region": "boots",
+      "share": 0.0705,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61), so jacket texels ETC1S had blended into boots-like colours no longer count as boots; on top of the face and hair colour rounds (k51, k53), which had already moved this view's boots share to 7.11% (rest front) and 7.17% (rest right), the two together cross the tolerance; boots_diffuse is byte-identical between the face-only and the merged builds (md5 557f6579b7) and the triangle count is the same (73,812), so only the jacket map moved the share; 2027-01-01"
     }
   ]
 }
