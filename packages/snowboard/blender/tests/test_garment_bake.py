@@ -35,6 +35,17 @@ def coloured(obj, colour):
     return obj
 
 
+def facing_down(obj):
+    material = bpy.data.materials.new(f'{obj.name}_worn')
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    tilt = nodes.new('ShaderNodeNormalMap')
+    tilt.inputs['Color'].default_value = (0.5, 0.5, 0.0, 1.0)
+    material.node_tree.links.new(tilt.outputs['Normal'], nodes['Principled BSDF'].inputs['Normal'])
+    obj.data.materials.append(material)
+    return obj
+
+
 def torso_under_sleeve(gap, torso_z=0.0):
     bm = bmesh.new()
     bm.loops.layers.uv.new('UVMap')
@@ -140,6 +151,15 @@ class BakeOcclusion(unittest.TestCase):
         image = bake_occlusion(garment, [roof], SIZE, samples=16)
         values = pixels(image)[..., 0]
         self.assertLess(float(values[SIZE // 2, SIZE // 2]), float(values[1, 1]) - 0.2)
+
+    def test_rays_leave_the_surface_by_its_shape_not_by_a_normal_map_it_still_wears(self):
+        reset_scene()
+        garment = facing_down(plane('garment', segments=4))
+        floor = plane('floor', z=-0.02, size=0.8)
+        material = garment.data.materials[0]
+        image = bake_occlusion(garment, [floor], SIZE, samples=16)
+        self.assertGreater(float(pixels(image)[SIZE // 2, SIZE // 2, 0]), 0.9)
+        self.assertIs(garment.data.materials[0], material)
 
     def test_only_the_named_occluders_shade_it(self):
         reset_scene()

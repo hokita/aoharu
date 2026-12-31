@@ -134,10 +134,27 @@ def rendering_only(objects):
             obj.hide_render = False
 
 
+@contextmanager
+def plain_surface(obj):
+    worn = list(obj.data.materials)
+    plain = bpy.data.materials.new(f'{obj.name}_plain')
+    plain.use_nodes = True
+    obj.data.materials.clear()
+    for _ in worn or [plain]:
+        obj.data.materials.append(plain)
+    try:
+        yield
+    finally:
+        obj.data.materials.clear()
+        for material in worn:
+            obj.data.materials.append(material)
+        bpy.data.materials.remove(plain)
+
+
 def bake_occlusion(target, occluders, size, samples=OCCLUSION_SAMPLES):
     image = new_image(f'{target.name}_occlusion', 'AO', size)
     bpy.context.scene.render.bake.use_selected_to_active = False
-    with rendering_only([target, *occluders]):
+    with rendering_only([target, *occluders]), plain_surface(target):
         return bake(target, [target], 'AO', image, samples)
 
 
