@@ -14,6 +14,7 @@
     "meshy:prep": "bash tools/prepMeshy.sh",
     "meshy:step": "node tools/meshyStep.ts",
     "meshy:build": "bash tools/buildMeshy.sh",
+    "meshy:render": "bash tools/renderMeshy.sh",
     "meshy:source": "node tools/stripClips.ts",
     "meshy:mesh": "bash tools/meshySourceMesh.sh",
     "meshy:garments": "bash tools/meshyGarments.sh",
