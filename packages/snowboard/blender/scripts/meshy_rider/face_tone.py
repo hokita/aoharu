@@ -19,8 +19,7 @@ GOAL_LIGHT = (0.22, 0.35)
 SOURCE_LIP_RED = (0.15, 0.165)
 LIP_RED = (0.13, 0.17)
 WARMTH = np.array([0.009, 0.027])
-CHROMA_GAIN = 1.8
-LIGHTNESS_GAIN = 0.91
+CHROMA_GAIN = 1.6
 TO_YCC = np.array([[0.299, 0.587, 0.114], [-0.1687, -0.3313, 0.5], [0.5, -0.4187, -0.0813]])
 TO_RGB = np.linalg.inv(TO_YCC)
 
@@ -42,9 +41,7 @@ def toned(source, goal, goal_weight):
     chroma = (s[:, 1:] + WARMTH) * (1 - weight[:, None]) + g[:, 1:] * weight[:, None]
     lip = smoothstep(LIP_RED, chroma[:, 1])
     gain = CHROMA_GAIN + (1 - CHROMA_GAIN) * lip
-    lightness = LIGHTNESS_GAIN + (1 - LIGHTNESS_GAIN) * lip
     out = s.copy()
-    out[:, 0] = s[:, 0] * (1 + (lightness - 1) * skin)
     out[:, 1:] = s[:, 1:] + (chroma * gain[:, None] - s[:, 1:]) * skin[:, None]
     return np.clip(out @ TO_RGB.T, 0.0, 1.0).astype(np.float32)
 

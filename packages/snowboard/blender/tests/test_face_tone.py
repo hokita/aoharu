@@ -36,12 +36,12 @@ class Toned(unittest.TestCase):
 
     def test_skin_under_the_goal_blush_turns_redder_than_under_plain_skin(self):
         plain, blush = self.tone([SKIN, SKIN], [GOAL_SKIN, GOAL_BLUSH], [1.0, 1.0])
-        self.assertGreater(ycc(rows(blush))[0, 2], ycc(rows(plain))[0, 2] + 0.01)
+        self.assertGreater(ycc(rows(blush))[0, 2], ycc(rows(plain))[0, 2] + 0.005)
 
-    def test_skin_keeps_its_own_lightness_pattern(self):
-        darker = tuple(c * 0.9 for c in SKIN)
-        light, dark = self.tone([SKIN, darker], [GOAL_SKIN, GOAL_SKIN], [1.0, 1.0])
-        self.assertGreater(ycc(rows(light))[0, 0], ycc(rows(dark))[0, 0])
+    def test_skin_keeps_its_own_lightness(self):
+        light, dark = tuple(c * 0.85 for c in SKIN), tuple(c * 0.75 for c in SKIN)
+        toned_rows = self.tone([light, dark], [GOAL_SKIN, GOAL_SKIN], [1.0, 1.0])
+        np.testing.assert_allclose(ycc(toned_rows)[:, 0], ycc(rows(light, dark))[:, 0], atol=1e-3)
 
 
 class GoalAffine(unittest.TestCase):
