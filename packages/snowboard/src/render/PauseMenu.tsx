@@ -1,13 +1,42 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { VOLUME_STEPS } from '../audio/settings.ts';
+import { quitStep } from '../core/quit.ts';
 
 type Volume = { step: number; onStep: (step: number) => void };
-type Props = { onResume: () => void; onRestart: () => void; volume: Volume | null };
+type Props = {
+  onResume: () => void;
+  onRestart: () => void;
+  onQuit: () => void;
+  points: () => number;
+  volume: Volume | null;
+};
 
-export function PauseMenu({ onResume, onRestart, volume }: Props) {
+export function PauseMenu({ onResume, onRestart, onQuit, points, volume }: Props) {
+  const [asking, setAsking] = useState(false);
   const resume = useRef<HTMLButtonElement>(null);
-  useEffect(() => resume.current?.focus(), []);
+  const stay = useRef<HTMLButtonElement>(null);
+  useEffect(() => (asking ? stay : resume).current?.focus(), [asking]);
+
+  const quit = (confirmed: boolean) => {
+    if (quitStep(points(), confirmed) === 'leave') onQuit();
+    else setAsking(true);
+  };
+
+  if (asking)
+    return (
+      <div className="menu" role="alertdialog" aria-modal="true" aria-labelledby="menu-title">
+        <div className="menu-panel">
+          <h2 id="menu-title">スコアは保存されません</h2>
+          <button type="button" ref={stay} onClick={() => setAsking(false)}>
+            つづける
+          </button>
+          <button type="button" className="secondary" onClick={() => quit(true)}>
+            やめてホームへ
+          </button>
+        </div>
+      </div>
+    );
 
   return (
     <div className="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
@@ -18,6 +47,9 @@ export function PauseMenu({ onResume, onRestart, volume }: Props) {
         </button>
         <button type="button" className="secondary" onClick={onRestart}>
           やり直す
+        </button>
+        <button type="button" className="secondary" onClick={() => quit(false)}>
+          やめる
         </button>
         {volume && (
           <label className="volume">

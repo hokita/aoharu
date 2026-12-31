@@ -14,6 +14,7 @@ import {
   watchesFrames,
   watchFrame,
 } from '../core/quality.ts';
+import { HOME_PATH } from '../core/quit.ts';
 import { replayInput } from '../core/replay.ts';
 import { clipFor, type Phase, startRun } from '../core/run.ts';
 import { SKY } from '../core/sky.ts';
@@ -71,6 +72,7 @@ export function GamePage() {
   const hud = useRef<HTMLSpanElement>(null);
   const speed = useRef(0);
   const score = useRef<HTMLParagraphElement>(null);
+  const points = useRef(0);
   const trick = useRef<HTMLParagraphElement>(null);
   const balance = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
@@ -101,6 +103,7 @@ export function GamePage() {
     hud,
     speed,
     score,
+    points,
     trick,
     balance,
     restarts,
@@ -116,6 +119,7 @@ export function GamePage() {
   const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
   const pause = useCallback(() => setPaused(true), []);
   const resume = useCallback(() => setPaused(false), []);
+  const quit = useCallback(() => window.location.assign(HOME_PATH), []);
   const restart = useCallback(() => {
     setPaused(false);
     setRestarts((count) => count + 1);
@@ -185,6 +189,8 @@ export function GamePage() {
           <PauseMenu
             onResume={resume}
             onRestart={restart}
+            onQuit={quit}
+            points={() => points.current}
             volume={{
               step: silent ? 0 : Math.round(music.settings.volume * VOLUME_STEPS),
               onStep: music.setVolumeStep,

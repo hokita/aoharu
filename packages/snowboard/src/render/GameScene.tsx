@@ -54,6 +54,7 @@ type Props = {
   hud: RefObject<HTMLSpanElement | null>;
   speed: RefObject<number>;
   score: RefObject<HTMLParagraphElement | null>;
+  points: RefObject<number>;
   trick: RefObject<HTMLParagraphElement | null>;
   balance: RefObject<HTMLDivElement | null>;
   restarts: number;
@@ -75,6 +76,7 @@ export function GameScene({
   hud,
   speed,
   score,
+  points,
   trick,
   balance,
   restarts,
@@ -180,7 +182,8 @@ export function GameScene({
     if (run.phase !== phase) onPhase(run.phase);
     speed.current = groundSpeed(ride.velocity);
     showText(hud.current, speedText(speed.current));
-    showText(score.current, scoreText(scoreTotal(state.current.score)));
+    points.current = scoreTotal(state.current.score);
+    showText(score.current, scoreText(points.current));
     const grindName = grinding ? { kind: grinding.rail.kind, slide: grinding.slide } : null;
     showText(
       trick.current,
