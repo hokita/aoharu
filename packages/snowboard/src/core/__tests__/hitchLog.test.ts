@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { type FrameCost, frameCost, hitchLines, keepWorst } from '../hitchLog.ts';
+import {
+  COLLECTED,
+  type FrameCost,
+  frameCost,
+  type HitchLog,
+  hitchLines,
+  recordFrame,
+} from '../hitchLog.ts';
 
 const frame = {
   start: 14_200,
@@ -35,30 +42,45 @@ describe('frameCost', () => {
   });
 });
 
-describe('keepWorst', () => {
-  const cost = (at: number, total: number): FrameCost => ({
+describe('recordFrame', () => {
+  const cost = (at: number, total: number, notes: string[] = []): FrameCost => ({
     at,
     total,
     physics: 0,
     script: 0,
     render: 0,
     wait: total,
-    notes: [],
+    notes,
   });
+  const empty: HitchLog = { worst: [], collections: 0 };
 
   it('keeps the three longest frames of the run, longest first', () => {
-    const worst = [20, 50, 17, 33, 40].reduce<FrameCost[]>(
-      (kept, total, i) => keepWorst(kept, cost(i, total)),
-      [],
+    const log = [20, 50, 17, 33, 40].reduce(
+      (kept, total, i) => recordFrame(kept, cost(i, total)),
+      empty,
     );
-    expect(worst.map((f) => f.total)).toEqual([50, 40, 33]);
+    expect(log.worst.map((f) => f.total)).toEqual([50, 40, 33]);
+  });
+
+  it('counts the frames in which a garbage collection finished', () => {
+    const log = [[COLLECTED], [], [COLLECTED, 'segment']].reduce(
+      (kept, notes, i) => recordFrame(kept, cost(i, 16, notes)),
+      empty,
+    );
+    expect(log.collections).toBe(2);
+  });
+
+  it('builds nothing new for an ordinary frame', () => {
+    const log = [20, 50, 33].reduce((kept, total, i) => recordFrame(kept, cost(i, total)), empty);
+    expect(recordFrame(log, cost(9, 17))).toBe(log);
   });
 });
 
 describe('hitchLines', () => {
   it('names when each hitch happened, how long it took, where the time went and what happened then', () => {
     const cost = frameCost(frame, 2);
-    expect(cost && hitchLines([cost])).toEqual([
+    expect(cost && hitchLines({ worst: [cost], collections: 0 })).toEqual([
+      'gc 0',
       '#1 12.2 s · 51 ms · segment, landed',
       '#1 phys 4.0 · js 2.0 · draw 6.0 · wait 39.0',
     ]);
@@ -66,12 +88,16 @@ describe('hitchLines', () => {
 
   it('numbers the hitches, so two alike still read as two lines', () => {
     const cost = frameCost(frame, 2);
-    const lines = cost ? hitchLines([cost, cost]) : [];
-    expect(new Set(lines).size).toBe(4);
-    expect(lines[2]).toBe('#2 12.2 s · 51 ms · segment, landed');
+    const lines = cost ? hitchLines({ worst: [cost, cost], collections: 0 }) : [];
+    expect(new Set(lines).size).toBe(5);
+    expect(lines[3]).toBe('#2 12.2 s · 51 ms · segment, landed');
   });
 
   it('says so while the run has no counted frame yet', () => {
-    expect(hitchLines([])).toEqual(['hitches –']);
+    expect(hitchLines({ worst: [], collections: 0 })).toEqual(['gc 0', 'hitches –']);
+  });
+
+  it('starts with how many garbage collections the run has seen', () => {
+    expect(hitchLines({ worst: [], collections: 15 })[0]).toBe('gc 15');
   });
 });

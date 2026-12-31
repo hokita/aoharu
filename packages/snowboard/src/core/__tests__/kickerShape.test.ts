@@ -4,6 +4,7 @@ import {
   bankRun,
   KICKER,
   KICKER_HALF_FOOTPRINT,
+  kickerRows,
   kickerSurface,
   rampHeight,
 } from '../kickerShape.ts';
@@ -20,6 +21,15 @@ describe('rampHeight', () => {
 });
 
 describe('kickerSurface', () => {
+  it('passes through every point of the kicker mesh rows it rides on', () => {
+    const rows = kickerRows().slice(0, -1);
+    for (const row of rows) {
+      for (const [across, height, along] of row.slice(1, -1)) {
+        expect(kickerSurface(across, along)).toBeCloseTo(height, 9);
+      }
+    }
+  });
+
   it('is the ramp across the whole top', () => {
     for (const across of [0, halfTop * 0.5, -halfTop]) {
       expect(kickerSurface(across, middle)).toBeCloseTo(rampHeight(middle));

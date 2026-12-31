@@ -206,10 +206,9 @@ function netSection(from: number): NetSection {
   };
 }
 
-function kickersNear(z: number): Turned[] {
-  const segment = Math.floor(z / SEGMENT_LENGTH);
-  return [segment - 1, segment, segment + 1].flatMap(kickers);
-}
+const NEAR_SPAN = 3;
+
+const firstNearSegment = (z: number) => Math.floor(z / SEGMENT_LENGTH) - 1;
 
 export function railsNear(z: number): Rail[] {
   const segment = Math.floor(z / SEGMENT_LENGTH);
@@ -234,11 +233,6 @@ export function besideRails(x: number, z: number, clearance: number): Spot {
   return spot;
 }
 
-function railFlatsNear(z: number): Span[] {
-  const segment = Math.floor(z / SEGMENT_LENGTH);
-  return [segment - 1, segment, segment + 1].flatMap((index) => placedRail(index)?.flat ?? []);
-}
-
 function flatSpan(z: number, { from, to }: Span): number {
   const outside = Math.max(from - z, z - to, 0) / FLAT_EASE;
   const t = Math.min(outside, 1);
@@ -246,8 +240,16 @@ function flatSpan(z: number, { from, to }: Span): number {
 }
 
 function flatness(z: number): number {
-  const spans = [...railFlatsNear(z), ...kickersNear(z).map(kickerFlat)];
-  return 1 - spans.reduce((rolling, span) => rolling * (1 - flatSpan(z, span)), 1);
+  const first = firstNearSegment(z);
+  let rolling = 1;
+  for (let index = first; index < first + NEAR_SPAN; index++) {
+    const flat = placedRail(index)?.flat;
+    if (flat) rolling *= 1 - flatSpan(z, flat);
+  }
+  for (let index = first; index < first + NEAR_SPAN; index++) {
+    for (const kicker of kickers(index)) rolling *= 1 - flatSpan(z, kickerFlat(kicker));
+  }
+  return 1 - rolling;
 }
 
 export function rollerHeight(z: number): number {
@@ -255,13 +257,15 @@ export function rollerHeight(z: number): number {
 }
 
 export function kickerHeight(x: number, z: number): number {
-  return Math.max(
-    0,
-    ...kickersNear(z).map((kicker) => {
+  const first = firstNearSegment(z);
+  let highest = 0;
+  for (let index = first; index < first + NEAR_SPAN; index++) {
+    for (const kicker of kickers(index)) {
       const { across, along } = featureLocal(kicker, x, z);
-      return kickerSurface(across, along);
-    }),
-  );
+      highest = Math.max(highest, kickerSurface(across, along));
+    }
+  }
+  return highest;
 }
 
 export function groundHeight(x: number, z: number): number {

@@ -1,4 +1,4 @@
-import { type FrameCost, hitchLines, RUN_SETTLE_SECONDS } from './hitchLog.ts';
+import { type HitchLog, hitchLines, RUN_SETTLE_SECONDS } from './hitchLog.ts';
 import type { Tier } from './quality.ts';
 import type { Phase } from './run.ts';
 
@@ -11,7 +11,7 @@ export type FrameSample = {
   textureMegabytes: number;
   physics: StepTime | null;
   run: { minFps: number | null } | null;
-  hitches: FrameCost[] | null;
+  hitches: HitchLog | null;
 };
 
 export function nextRunStart({

@@ -134,11 +134,12 @@ describe('statsLines with the hitch log', () => {
         textureMegabytes: 23.46,
         physics: null,
         run: { minFps: 47 },
-        hitches: [hitch],
+        hitches: { worst: [hitch], collections: 4 },
       },
       'medium',
     );
-    expect(lines.slice(-2)).toEqual([
+    expect(lines.slice(-3)).toEqual([
+      'gc 4',
       '#1 12.2 s · 51 ms · segment',
       '#1 phys 4.0 · js 2.0 · draw 6.0 · wait 39.0',
     ]);

@@ -49,14 +49,14 @@ function crossSection(row: number): KickerPoint[] {
   return [...bank, ...middle, ...left].map(([x, y]) => [x, y, along]);
 }
 
-function heightAcross(section: [number, number][], across: number): number {
-  for (let k = 0; k < section.length - 1; k++) {
-    const [x0, y0] = section[k] ?? [0, 0];
-    const [x1, y1] = section[k + 1] ?? [0, 0];
-    if (across <= x0 && across >= x1 && x0 > x1)
-      return y0 + ((y1 - y0) * (across - x0)) / (x1 - x0);
-  }
-  return 0;
+const ROWS: KickerPoint[][] = Array.from({ length: shape.runSteps + 1 }, (_, row) =>
+  crossSection(row),
+);
+
+function blend(near: KickerPoint[], far: KickerPoint[], k: number, axis: 0 | 1, t: number) {
+  const value = near[k]?.[axis] ?? 0;
+  const target = far[k]?.[axis] ?? value;
+  return value + (target - value) * t;
 }
 
 export function kickerSurface(across: number, along: number): number {
@@ -64,15 +64,21 @@ export function kickerSurface(across: number, along: number): number {
   const row = (along / KICKER.length) * shape.runSteps;
   const first = Math.floor(row);
   const t = row - first;
-  const near = crossSection(first);
-  const far = crossSection(first + 1);
-  const section = near.map(([x, y], k): [number, number] => {
-    const [fx, fy] = far[k] ?? [x, y];
-    return [x + (fx - x) * t, y + (fy - y) * t];
-  });
-  return heightAcross(section, across);
+  const near = ROWS[first] ?? [];
+  const far = ROWS[first + 1] ?? [];
+  let x0 = blend(near, far, 0, 0, t);
+  let y0 = blend(near, far, 0, 1, t);
+  for (let k = 1; k < near.length; k++) {
+    const x1 = blend(near, far, k, 0, t);
+    const y1 = blend(near, far, k, 1, t);
+    if (across <= x0 && across >= x1 && x0 > x1)
+      return y0 + ((y1 - y0) * (across - x0)) / (x1 - x0);
+    x0 = x1;
+    y0 = y1;
+  }
+  return 0;
 }
 
 export function kickerRows(): KickerPoint[][] {
-  return Array.from({ length: shape.runSteps + 1 }, (_, row) => crossSection(row));
+  return ROWS.map((row) => row.map(([x, y, z]): KickerPoint => [x, y, z]));
 }

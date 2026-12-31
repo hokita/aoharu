@@ -4,14 +4,17 @@ import type { WebGLRenderer } from 'three';
 
 import { SEGMENT_LENGTH } from '../core/course.ts';
 import type { FrameJournal } from '../core/frameJournal.ts';
-import { type FrameCost, frameCost, keepWorst } from '../core/hitchLog.ts';
+import { watchCollections } from '../core/gcCanary.ts';
+import { COLLECTED, frameCost, type HitchLog, recordFrame } from '../core/hitchLog.ts';
 import { toSlope } from '../core/slope.ts';
 
 const BEFORE_EVERY_OTHER_FRAME_CALLBACK = -1;
 
 type OpenFrame = { start: number; renderStart: number | null; renderEnd: number | null };
-type Kept = { run: number | null; frames: FrameCost[] };
+type Kept = { run: number | null; log: HitchLog };
 type Seen = { programs: number; textures: number; geometries: number; segment: number | null };
+
+const EMPTY_LOG: HitchLog = { worst: [], collections: 0 };
 
 function noteFirstUse(gl: WebGLRenderer, seen: Seen, note: (label: string) => void): void {
   const programs = gl.info.programs?.length ?? 0;
@@ -29,7 +32,7 @@ export function useHitchLog(
   runStartedAt: number | null,
   paused: boolean,
 ): RefObject<Kept> {
-  const kept = useRef<Kept>({ run: null, frames: [] });
+  const kept = useRef<Kept>({ run: null, log: EMPTY_LOG });
   const open = useRef<OpenFrame | null>(null);
   const seen = useRef<Seen>({ programs: 0, textures: 0, geometries: 0, segment: null });
   const scene = useThree((state) => state.scene);
@@ -52,6 +55,11 @@ export function useHitchLog(
       scene.onAfterRender = after;
     };
   }, [scene]);
+
+  useEffect(() => {
+    if (!journal) return;
+    return watchCollections(() => journal.note(COLLECTED, performance.now()));
+  }, [journal]);
 
   useEffect(() => {
     if (!paused) open.current = null;
@@ -83,8 +91,11 @@ export function useHitchLog(
     if (previous) {
       const { physics, notes } = journal.between(previous.start, start);
       const cost = frameCost({ ...previous, next: start, physics, notes }, runStartedAt);
-      const frames = kept.current.run === runStartedAt ? kept.current.frames : [];
-      kept.current = { run: runStartedAt, frames: cost ? keepWorst(frames, cost) : frames };
+      const log = kept.current.run === runStartedAt ? kept.current.log : EMPTY_LOG;
+      const next = cost ? recordFrame(log, cost) : log;
+      if (next !== kept.current.log || kept.current.run !== runStartedAt) {
+        kept.current = { run: runStartedAt, log: next };
+      }
     }
     open.current = { start, renderStart: null, renderEnd: null };
   }, BEFORE_EVERY_OTHER_FRAME_CALLBACK);

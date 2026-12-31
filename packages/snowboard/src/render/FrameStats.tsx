@@ -62,7 +62,7 @@ export function FrameStats({
       textureMegabytes: textureMegabytes(sceneTextures(scene)),
       physics: clock?.take() ?? null,
       run: run ? { minFps: floor.current.fps } : null,
-      hitches: journal ? hitches.current.frames : null,
+      hitches: journal ? hitches.current.log : null,
     });
     window.current = { frames: 0, startedAt: now };
   });
