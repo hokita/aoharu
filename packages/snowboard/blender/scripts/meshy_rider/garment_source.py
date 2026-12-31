@@ -105,7 +105,7 @@ def prepare_garments(rigged, mesh, original, out):
             unwrap_garment(part)
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
-    tone_face(parts[HEAD], toned)
+    tone_face(parts[HEAD], toned, sources[HEAD])
     moved = {'regions': garment_samples(body, parts, samples)}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)

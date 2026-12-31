@@ -4,6 +4,7 @@ import bpy
 import numpy as np
 
 from .face_region import FRONT, LANDMARKS
+from .face_transfer import nearest_colours
 from .uv import base_colour_image
 
 GOAL_SHEET = pathlib.Path(__file__).resolve().parents[2] / 'reference' / 'face-sheet-v2.jpg'
@@ -122,7 +123,7 @@ def goal_samples(goal, affine, points):
     return goal[rows, cols], inside
 
 
-def tone_face(obj, faces, goal_path=GOAL_SHEET):
+def tone_face(obj, faces, source, goal_path=GOAL_SHEET):
     image = base_colour_image(obj)
     size = image.size[0]
     pixels = np.array(image.pixels[:], np.float32).reshape(size, size, 4)
@@ -131,7 +132,7 @@ def tone_face(obj, faces, goal_path=GOAL_SHEET):
     affine = goal_affine([LANDMARKS[name] for name in GOAL_LANDMARKS], list(GOAL_LANDMARKS.values()))
     samples, inside = goal_samples(goal, affine, points[covered])
     weight = smoothstep(FACING, normals[covered] @ FRONT) * inside
-    pixels[covered, :3] = toned(pixels[covered, :3], samples, weight)
+    pixels[covered, :3] = toned(nearest_colours(source, points[covered]), samples, weight)
     image.pixels.foreach_set(pixels.ravel())
     image.update()
     image.pack()
