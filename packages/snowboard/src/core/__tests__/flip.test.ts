@@ -45,6 +45,10 @@ describe('takeOffFlip', () => {
 });
 
 describe('flipInAir', () => {
+  it('still picks a direction pressed a quarter second after take-off', () => {
+    expect(fly(fly(takeOffFlip(KICKER_POP), NONE, 0.25), BACK, 0.3).direction).toBe('back');
+  });
+
   it('picks the direction pressed inside the window and tucks while it is held', () => {
     const flip = fly(takeOffFlip(KICKER_POP), BACK, 0.5);
     expect(flip.direction).toBe('back');

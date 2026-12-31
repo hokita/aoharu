@@ -31,15 +31,15 @@ const falling = (yaw: number, speed = SPEED) => ({
 
 function grindFor(grind: Grind, edge: (g: Grind) => number, seconds: number) {
   let current = grind;
-  let fell = false;
+  let slipped = false;
   let ended = false;
-  for (let t = 0; t < seconds && !fell && !ended; t += STEP) {
+  for (let t = 0; t < seconds && !slipped && !ended; t += STEP) {
     const next = grindStep(current, edge(current), STEP);
     current = next.grind;
-    fell = next.fell;
+    slipped = next.slipped;
     ended = next.ended;
   }
-  return { grind: current, fell, ended };
+  return { grind: current, slipped, ended, seconds: current.seconds };
 }
 
 const steerBack = (g: Grind) => Math.max(-1, Math.min(1, -3 * g.balance));
@@ -73,6 +73,12 @@ describe('snapOn', () => {
     expect(top).toBeGreaterThan(0);
   });
 
+  it('snaps on coming in up to 35° off the line, with the board up to 40° off', () => {
+    expect(snapOn([box], over(box, 0, 1, 0.05), falling(32 * DEGREES), 0)).not.toBeNull();
+    expect(onBox(0, 38 * DEGREES)?.slide).toBe(false);
+    expect(onBox(0, 52 * DEGREES)?.slide).toBe(true);
+  });
+
   it('misses when travelling across the line', () => {
     expect(snapOn([box], over(box, 0, 1, 0.05), falling(40 * DEGREES), 0)).toBeNull();
   });
@@ -100,15 +106,17 @@ describe('grindStep', () => {
     expect(grind.speed).toBeCloseTo(SPEED - 0.3 * GRIND.friction, 1);
   });
 
-  it('tips over and falls when nobody balances her', () => {
+  it('slips off when nobody balances her, later than the 0.47 s it used to take', () => {
     const slow = { ...(onBox(0.2) as Grind), speed: 4 };
-    expect(grindFor(slow, () => 0, 5).fell).toBe(true);
+    const left = grindFor(slow, () => 0, 5);
+    expect(left.slipped).toBe(true);
+    expect(left.seconds).toBeGreaterThan(0.6);
   });
 
   it('stays on to the end when the balance is pushed back', () => {
     const slow = { ...(onBox(0.2) as Grind), speed: 5 };
     const result = grindFor(slow, steerBack, 5);
-    expect(result.fell).toBe(false);
+    expect(result.slipped).toBe(false);
     expect(result.ended).toBe(true);
   });
 
@@ -124,10 +132,10 @@ describe('grindStep', () => {
     expect(grindFor(level, () => -1, 0.1).grind.balance).toBeLessThan(0);
   });
 
-  it('drops her off the feature when she stalls before its end, so she cannot snap straight back on', () => {
+  it('slips her off the feature when she stalls before its end', () => {
     const slow = { ...start(), speed: 0.6 };
     const stalled = grindFor(slow, steerBack, 2);
-    expect(stalled.fell).toBe(true);
+    expect(stalled.slipped).toBe(true);
     expect(stalled.ended).toBe(false);
   });
 });

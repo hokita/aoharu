@@ -89,10 +89,13 @@ describe('grabs', () => {
     expect(scoreTotal(grabbed.score) - scoreTotal(plain.score)).toBe(grabbed.trick?.points);
   });
 
-  it('pays nothing for a grab still held at touchdown, and she rides on', () => {
+  it('pays half for a grab still held at touchdown, and she rides on', () => {
     const landed = holdUntilDown(highAir(), held('Space'));
     expect(landed.run.phase).toBe('landed');
-    expect(landed.trick).toBeNull();
+    const released = untilDown(play(highAir(), held('Space'), 0.4));
+    expect(landed.trick?.grab).toBe('indy');
+    expect(landed.trick?.points).toBeGreaterThan(0);
+    expect(landed.trick?.points ?? 0).toBeLessThan(released.trick?.points ?? 0);
   });
 
   it('never turns a press made in the air into an ollie after the landing', () => {

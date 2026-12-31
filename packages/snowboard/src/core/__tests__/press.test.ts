@@ -23,10 +23,22 @@ function hold(press: Press, input: typeof nose, seconds: number, speed = FAST) {
 }
 
 describe('pressStep', () => {
-  it('starts a nose or tail press on the snow at push-off speed or faster', () => {
+  it('starts a nose or tail press on the snow at its minimum speed or faster', () => {
     expect(hold(restingPress(), nose, 0.1).end).toBe('nose');
     expect(hold(restingPress(), { nose: false, tail: true }, 0.1).end).toBe('tail');
     expect(hold(restingPress(), nose, 0.1, PRESS.minSpeed - 0.5).end).toBeNull();
+  });
+
+  it('starts below push-off speed, from 3 m/s', () => {
+    expect(hold(restingPress(), nose, 0.1, 3.2).end).toBe('nose');
+    expect(hold(restingPress(), nose, 0.1, 2.8).end).toBeNull();
+  });
+
+  it('pays a press held for 0.45 s', () => {
+    const press = hold(restingPress(), nose, 0.45);
+    expect(
+      pressPoints({ end: 'nose', seconds: press.seconds, halfTurns: 0, nollie: false }),
+    ).toBeGreaterThan(0);
   });
 
   it('does not start in the air', () => {

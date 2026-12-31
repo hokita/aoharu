@@ -234,6 +234,23 @@ describe('the rider on the Rapier course', () => {
     expect(trick).toMatchObject({ grind: { kind: 'box' } });
   });
 
+  it('slips off a box when pushed off balance, clears its side and lands sketchy', () => {
+    for (const [speed, push] of [
+      [5, 1],
+      [7, -1],
+      [9, 1],
+    ] as const) {
+      const start = { ...featurePoint(box, 0, -4), y: 0 };
+      const { phases } = ride(setup(start, box.yaw, speed), 3, (game) => {
+        if (game.grind) return { ...idle, stick: push };
+        return game.run.time < 0.25 ? { ...idle, keys: new Set(['Space']) } : idle;
+      });
+      expect(phases).toContain('grind');
+      expect(phases).toContain('wobble');
+      expect(phases).not.toContain('fallen');
+    }
+  });
+
   it('falls when riding into the side of a box on the snow', () => {
     const start = { ...featurePoint(box, -1.5, 2), y: 0 };
     const { phases } = ride(setup(start, box.yaw + Math.PI / 2, 6), 1);

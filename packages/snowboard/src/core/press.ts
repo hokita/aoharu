@@ -1,12 +1,11 @@
-import { PUSH_OFF_SPEED } from './ride.ts';
 import { trickPoints } from './spinPoints.ts';
 
 const DEGREES = Math.PI / 180;
 const HALF_TURN = Math.PI;
 
 export const PRESS = {
-  minSpeed: PUSH_OFF_SPEED,
-  minSeconds: 0.5,
+  minSpeed: 3,
+  minSeconds: 0.4,
   base: 100,
   perSecond: 150,
   butterRate: 300 * DEGREES,

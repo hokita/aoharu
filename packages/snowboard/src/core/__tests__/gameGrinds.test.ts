@@ -61,10 +61,21 @@ describe('grinds', () => {
     expect(scoreTotal(landed.score)).toBeGreaterThan(scoreTotal(plain.score));
   });
 
-  it('falls off when nobody keeps her balanced', () => {
-    const fallen = grindOut(step(aboveBox(0.3), idle).game, () => idle);
-    expect(fallen.run.phase).toBe('fallen');
-    expect(fallen.grind).toBeNull();
+  it('slips off when nobody keeps her balanced, lands sketchy and keeps half the grind', () => {
+    const slipped = grindOut(step(aboveBox(0.3), idle).game, () => idle);
+    expect(slipped.run.phase).toBe('air');
+    expect(slipped.grind).toBeNull();
+    const landed = untilDown(slipped);
+    expect(landed.run.phase).toBe('wobble');
+    expect(landed.trick).toMatchObject({ grind: { kind: 'box' }, sketchy: true });
+  });
+
+  it('does not snap straight back onto the feature after slipping off', () => {
+    let current = grindOut(step(aboveBox(0.3), idle).game, () => idle);
+    for (let i = 0; i < 120 && current.run.phase === 'air'; i++) {
+      current = step(current, idle).game;
+      expect(current.run.phase).not.toBe('grind');
+    }
   });
 
   it('ollies off early when jump is pressed and let go on the box', () => {

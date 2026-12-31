@@ -257,6 +257,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
       ? worstOf([
           spinQuality(landing.off, groundSpeed(observed.velocity)),
           flipQuality(flipLanding.off),
+          game.grinded?.sketchy ? 'sketchy' : 'clean',
         ])
       : 'clean';
   const contact = {

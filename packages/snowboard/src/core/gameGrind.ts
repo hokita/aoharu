@@ -2,7 +2,15 @@ import { railsNear } from './course.ts';
 import { restingFlip, takeOffFlip } from './flip.ts';
 import type { Command, Game, Observed } from './game.ts';
 import { restingGrab, takeOffGrab } from './grab.ts';
-import { alongStance, type Grind, grindPlace, grindStep, grindVelocity, snapOn } from './grind.ts';
+import {
+  alongStance,
+  type Grind,
+  grindPlace,
+  grindStep,
+  grindVelocity,
+  slipVelocity,
+  snapOn,
+} from './grind.ts';
 import type { Intent } from './input.ts';
 import { popSpeed } from './ride.ts';
 import { stepRun } from './run.ts';
@@ -10,6 +18,7 @@ import { fadeTrick, takeOff } from './spin.ts';
 
 export function snapFromAir(game: Game, observed: Observed): Grind | null {
   if (game.run.phase !== 'air' || observed.grounded || !isUpright(game)) return null;
+  if (game.grinded?.sketchy) return null;
   return snapOn(
     railsNear(observed.position.z),
     observed.position,
@@ -45,8 +54,9 @@ export function grindControl(
 ): { game: Game; command: Command } {
   const stepped = grindStep(grind, intent.edge, dt);
   const ollie = intent.jump !== null;
-  const next = { ...stepped.grind, leaving: ollie || stepped.ended, fell: stepped.fell };
-  const along = grindVelocity(next);
+  const slipped = stepped.slipped && !ollie && !stepped.ended;
+  const next = { ...stepped.grind, leaving: ollie || stepped.ended || slipped, slipped };
+  const along = slipped ? slipVelocity(next) : grindVelocity(next);
   const velocity = ollie ? { ...along, y: popSpeed(intent.jump ?? 0) } : along;
   const place = next.leaving ? null : grindPlace(next);
   return {
@@ -60,7 +70,7 @@ export function grindControl(
 }
 
 export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: number): Game {
-  const event = grind.fell || observed.hit ? 'crash' : grind.leaving ? 'takeoff' : null;
+  const event = observed.hit ? 'crash' : grind.leaving ? 'takeoff' : null;
   const run = stepRun(game.run, event, dt);
   const ride = { ...game.ride, position: observed.position, velocity: observed.velocity };
   const base = { ...game, run, ride, trick: fadeTrick(game.trick, dt) };
@@ -69,7 +79,12 @@ export function grindObserve(game: Game, grind: Grind, observed: Observed, dt: n
   return {
     ...base,
     grind: null,
-    grinded: { kind: grind.rail.kind, slide: grind.slide, seconds: grind.seconds },
+    grinded: {
+      kind: grind.rail.kind,
+      slide: grind.slide,
+      seconds: grind.seconds,
+      sketchy: grind.slipped,
+    },
     spin: takeOff(game.spin, game.intent.edge),
     grab: takeOffGrab(game.intent.grab),
     flip: takeOffFlip(observed.velocity.y),

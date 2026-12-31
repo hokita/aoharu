@@ -82,8 +82,14 @@ describe('grabPoints', () => {
     expect(grabPoints(grab)).toBe(0);
   });
 
-  it('pays nothing for a grab still held at touchdown', () => {
-    expect(grabPoints(holdFor(1, 'indy'))).toBe(0);
+  it('pays half for a grab still held at touchdown', () => {
+    const released = grabInAir(holdFor(1, 'indy'), press(null), STEP);
+    expect(grabPoints(holdFor(1, 'indy'))).toBe(Math.round(grabPoints(released) / 2));
+  });
+
+  it('pays a grab held for a fifth of a second', () => {
+    const grab = grabInAir(holdFor(0.22, 'indy'), press(null), STEP);
+    expect(grabPoints(grab)).toBeGreaterThan(0);
   });
 
   it('pays nothing without a grab', () => {

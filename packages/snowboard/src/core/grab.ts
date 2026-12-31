@@ -16,7 +16,8 @@ export type AirGrab = {
 export const GRAB = {
   points: { indy: 150, melon: 150, nose: 200, tail: 200 } satisfies Record<GrabKind, number>,
   perSecond: 400,
-  minSeconds: 0.25,
+  minSeconds: 0.2,
+  heldAtTouchdownPay: 0.5,
 };
 
 const BUTTON: Record<GrabKind, 'jump' | 'brake'> = {
@@ -59,8 +60,9 @@ export function grabInAir(grab: AirGrab, input: GrabInput, dt: number): AirGrab 
 }
 
 export function grabPoints(grab: AirGrab): number {
-  if (!grab.kind || grab.holding || grab.seconds < GRAB.minSeconds) return 0;
-  return Math.round(GRAB.points[grab.kind] + GRAB.perSecond * grab.seconds);
+  if (!grab.kind || grab.seconds < GRAB.minSeconds) return 0;
+  const full = GRAB.points[grab.kind] + GRAB.perSecond * grab.seconds;
+  return Math.round(grab.holding ? full * GRAB.heldAtTouchdownPay : full);
 }
 
 export function grabClip(grab: AirGrab): ClipName | null {

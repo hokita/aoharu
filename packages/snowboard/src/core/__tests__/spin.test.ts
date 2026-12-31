@@ -132,13 +132,13 @@ describe('landedTrick', () => {
     });
   });
 
-  it('drops a grab still held at touchdown and keeps the spin', () => {
+  it('pays half for a grab still held at touchdown, alone or with a spin', () => {
     const held = { ...released('tail', 1), holding: true };
     expect(landedTrick(clean(1), held, NO_FLIP, NOTHING, 'clean')).toMatchObject({
-      grab: null,
-      points: trickPoints(1),
+      grab: 'tail',
+      points: trickPoints(1) + grabPoints(held),
     });
-    expect(landedTrick(clean(0), held, NO_FLIP, NOTHING, 'clean')).toBeNull();
+    expect(landedTrick(clean(0), held, NO_FLIP, NOTHING, 'clean')?.grab).toBe('tail');
   });
 
   it('pays nothing for a fall', () => {
@@ -176,7 +176,7 @@ describe('landedTrick', () => {
   });
 
   it('pays a grind on the landing after it, added to what came after it in the air', () => {
-    const grinded = { kind: 'box' as const, slide: true, seconds: 0.8 };
+    const grinded = { kind: 'box' as const, slide: true, seconds: 0.8, sketchy: false };
     expect(
       landedTrick(clean(0), restingGrab(), NO_FLIP, { ...NOTHING, grind: grinded }, 'clean'),
     ).toMatchObject({

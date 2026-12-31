@@ -9,15 +9,17 @@ const QUARTER_TURN = Math.PI / 2;
 export const GRIND = {
   friction: 1,
   minSpeed: 0.5,
-  lineTolerance: 25 * DEGREES,
-  stanceTolerance: 30 * DEGREES,
+  lineTolerance: 35 * DEGREES,
+  stanceTolerance: 40 * DEGREES,
   below: 0.15,
   above: 0.3,
   entryShare: 0.6,
-  tip: 2.5,
-  wobble: 0.5,
+  tip: 1.6,
+  wobble: 0.35,
   wobbleRate: 2.3,
-  control: 3.5,
+  control: 4.5,
+  slipSpeed: 1.8,
+  slipHop: 1.8,
   points: {
     box: { base: 100, perSecond: 200 },
     rail: { base: 150, perSecond: 300 },
@@ -34,10 +36,10 @@ export type Grind = {
   slide: boolean;
   turn: number;
   leaving: boolean;
-  fell: boolean;
+  slipped: boolean;
 };
 
-export type GrindTrick = { kind: RailKind; slide: boolean; seconds: number };
+export type GrindTrick = { kind: RailKind; slide: boolean; seconds: number; sketchy: boolean };
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -74,7 +76,7 @@ function snapOnto(
     slide,
     turn: wrap(spinAngle - alongStance(spinAngle)),
     leaving: false,
-    fell: false,
+    slipped: false,
   };
 }
 
@@ -99,7 +101,7 @@ export function grindStep(
   grind: Grind,
   edge: number,
   dt: number,
-): { grind: Grind; fell: boolean; ended: boolean } {
+): { grind: Grind; slipped: boolean; ended: boolean } {
   const speed = Math.max(0, grind.speed - GRIND.friction * dt);
   const along = grind.along + speed * dt;
   const wobble =
@@ -109,7 +111,7 @@ export function grindStep(
   const next = { ...grind, speed, along, balance, seconds: grind.seconds + dt };
   const ended = along >= RAILS[grind.rail.kind].length;
   const stalled = !ended && speed <= GRIND.minSpeed;
-  return { grind: next, fell: Math.abs(balance) >= 1 || stalled, ended };
+  return { grind: next, slipped: Math.abs(balance) >= 1 || stalled, ended };
 }
 
 export function grindPlace(grind: Grind): Vec3 {
@@ -122,7 +124,18 @@ export function grindVelocity(grind: Grind): Vec3 {
   return { x: Math.sin(yaw) * grind.speed, y: 0, z: Math.cos(yaw) * grind.speed };
 }
 
-export function grindPoints(trick: GrindTrick): number {
+export function slipVelocity(grind: Grind): Vec3 {
+  const { yaw } = grind.rail;
+  const away = (grind.balance < 0 ? -1 : 1) * GRIND.slipSpeed;
+  const along = grindVelocity(grind);
+  return {
+    x: along.x + Math.cos(yaw) * away,
+    y: GRIND.slipHop,
+    z: along.z - Math.sin(yaw) * away,
+  };
+}
+
+export function grindPoints(trick: Omit<GrindTrick, 'sketchy'>): number {
   const { base, perSecond } = GRIND.points[trick.kind];
   const points = base + perSecond * trick.seconds;
   return Math.round(trick.slide ? points * GRIND.slideBonus : points);

@@ -7,7 +7,7 @@ export const FLIP = {
   rate: 420 * DEGREES,
   openSeconds: 0.15,
   settleSeconds: 0.2,
-  windowSeconds: 0.2,
+  windowSeconds: 0.3,
   minAirSeconds: 0.8,
   points: 1000,
 };
