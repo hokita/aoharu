@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type Group, Mesh } from 'three';
 import type { TrickView } from '../audio/trickCues.ts';
 import { isLongAir } from '../core/airCamera.ts';
+import type { RiderLook } from '../core/benchPlan.ts';
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
 import { corkTilt, easeCork } from '../core/flip.ts';
@@ -39,6 +40,7 @@ import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
 import { corkRotation } from './corkRotation.ts';
 import { MeshyRider } from './MeshyRider.tsx';
+import { applyRiderLook, type RiderOriginals } from './riderLook.ts';
 import { Spray, type SprayFeed } from './Spray.tsx';
 import { withOwnShadowDepth } from './shadowDepth.ts';
 import { Track } from './Track.tsx';
@@ -70,6 +72,7 @@ type Props = {
   blobShadow: boolean;
   glints: boolean;
   sprayPool: number;
+  riderLook: RiderLook;
   sprayStyle: SprayStyle;
   trackSeconds: number;
   journal?: FrameJournal;
@@ -95,6 +98,7 @@ export function GameScene({
   blobShadow,
   glints,
   sprayPool,
+  riderLook,
   sprayStyle,
   trackSeconds,
   journal,
@@ -129,6 +133,10 @@ export function GameScene({
       withOwnShadowDepth(node);
     });
   }, []);
+  const riderOriginals = useRef<RiderOriginals>(new Map());
+  useEffect(() => {
+    if (rider.current) applyRiderLook(rider.current, riderLook, riderOriginals.current);
+  }, [riderLook]);
   const spray = useRef<SprayFeed & TrackInput>({
     position: { x: 0, y: 0, z: 0 },
     heading: 0,

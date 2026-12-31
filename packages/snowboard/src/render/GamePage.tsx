@@ -135,6 +135,7 @@ export function GamePage() {
     blobShadow: !settings.shadows,
     glints: settings.glints,
     sprayPool: settings.sprayPool,
+    riderLook: settings.rider,
     sprayStyle: { share: settings.sprayShare, plume: settings.plume },
     trackSeconds: settings.trackSeconds,
     journal,

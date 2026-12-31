@@ -23,6 +23,9 @@ describe('benchPlan', () => {
       'no fog',
       'no sun flare',
       'pixel ratio ×⅔',
+      'no rider shadow',
+      'no rider normal/AO maps',
+      'no rider (bound)',
       'baseline again',
     ]);
     expect(new Set(plan.map((pass) => pass.seconds))).toEqual(new Set([30]));
@@ -33,15 +36,19 @@ describe('passSettings', () => {
   const medium = TIERS.medium;
 
   it('keeps the tier as it is for a baseline pass', () => {
-    expect(passSettings(medium, null, 3)).toEqual({ ...medium, fog: true });
+    expect(passSettings(medium, null, 3)).toEqual({ ...medium, fog: true, rider: 'full' });
   });
 
   it('switches off only the pass feature', () => {
-    expect(passSettings(medium, 'shadows', 3)).toEqual({ ...medium, shadows: false, fog: true });
-    expect(passSettings(medium, 'trail', 3)).toEqual({ ...medium, trackSeconds: 0, fog: true });
-    expect(passSettings(medium, 'spray', 3)).toEqual({ ...medium, sprayPool: 0, fog: true });
-    expect(passSettings(medium, 'fog', 3)).toEqual({ ...medium, fog: false });
-    expect(passSettings(medium, 'flare', 3)).toEqual({ ...medium, flare: false, fog: true });
+    const baseline = { ...medium, fog: true, rider: 'full' };
+    expect(passSettings(medium, 'shadows', 3)).toEqual({ ...baseline, shadows: false });
+    expect(passSettings(medium, 'trail', 3)).toEqual({ ...baseline, trackSeconds: 0 });
+    expect(passSettings(medium, 'spray', 3)).toEqual({ ...baseline, sprayPool: 0 });
+    expect(passSettings(medium, 'fog', 3)).toEqual({ ...baseline, fog: false });
+    expect(passSettings(medium, 'flare', 3)).toEqual({ ...baseline, flare: false });
+    expect(passSettings(medium, 'riderShadow', 3)).toEqual({ ...baseline, rider: 'noShadow' });
+    expect(passSettings(medium, 'riderMaps', 3)).toEqual({ ...baseline, rider: 'noMaps' });
+    expect(passSettings(medium, 'rider', 3)).toEqual({ ...baseline, rider: 'hidden' });
   });
 
   it('draws two thirds of the pixels per side for the pixel ratio pass', () => {
