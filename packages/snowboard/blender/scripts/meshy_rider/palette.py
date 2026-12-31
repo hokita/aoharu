@@ -25,12 +25,14 @@ PART_REGIONS = {
     'hands': ('gloves',),
     'legs': ('pants', 'accent', 'jacket'),
     'feet': ('boots', 'pants'),
+    'face': ('hair', 'tips', 'skin'),
 }
 GUTTER_REGIONS = {'gloves'}
 MATERIALS = {'gloves': ('skin', 'pants')}
 KEPT_REGIONS = {'skin'}
 TIPS_TOP = 0.47
-HEAD_PARTS = ('head', 'crown')
+HEAD_PARTS = ('head', 'crown', 'face')
+OWN_FACES = ('crown',)
 RELABEL = {'crown': {'tips': 'crown_tips'}}
 PAINTED_AS = {'crown_tips': 'hair'}
 GUTTER = 4
@@ -225,7 +227,14 @@ def sample_points(mask):
     return [[int(x), int(height - 1 - y)] for x, y in zip(cols, rows)]
 
 
-def apply_palette(body, palette, covering=None):
+def with_labelled_face(parts, labelled_head):
+    labelled = {int(index) for index in labelled_head}
+    moved = {part: [face for face in faces if part in OWN_FACES or face.index not in labelled] for part, faces in parts.items()}
+    moved['face'] = [face for part, faces in parts.items() if part not in OWN_FACES for face in faces if face.index in labelled]
+    return moved
+
+
+def apply_palette(body, palette, covering=None, labelled_head=None):
     image = base_colour_image(body)
     width, height = image.size
     pixels = np.array(image.pixels[:], np.float32).reshape(height, width, 4)
@@ -234,6 +243,8 @@ def apply_palette(body, palette, covering=None):
     parts = face_parts(body)
     if covering:
         parts = transferred_parts(body, parts, covering)
+    if labelled_head is not None:
+        parts = with_labelled_face(parts, labelled_head)
     masks, covered = region_masks(mesh, parts, srgb)
     head_faces = [face for part in HEAD_PARTS for face in parts[part]]
     head = uv_mask(mesh, head_faces, srgb.shape[:2]) if head_faces else np.zeros(srgb.shape[:2], bool)

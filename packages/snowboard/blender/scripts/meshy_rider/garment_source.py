@@ -92,7 +92,7 @@ def prepare_garments(rigged, mesh, original, out):
     merge_seams(high)
     masks, pixels = garment_regions(body)
     labels = label_garments(high, body, rig, masks, pixels)
-    samples = apply_palette(body, load_palette(), covering=high)
+    samples = apply_palette(body, load_palette(), covering=high, labelled_head=np.flatnonzero(labels == HEAD))
     wear_paletted_texture(high, body)
     sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
     parts = split_by_label(high, labels)

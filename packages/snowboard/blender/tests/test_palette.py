@@ -13,6 +13,7 @@ DRIFTED_JACKET = (0x66 / 255, 0x8C / 255, 0xA3 / 255, 1.0)
 SKIN = (0.91, 0.76, 0.67, 1.0)
 IRIS = (0.24, 0.21, 0.21)
 LIPS = (0.80, 0.47, 0.33)
+BRIGHT_LIPS = (0.91, 0.39, 0.35)
 HAIR = (0x1E / 255, 0x1F / 255, 0x24 / 255, 1.0)
 QUADS = (
     ('mixamorig:Spine', DRIFTED_JACKET),
@@ -211,6 +212,41 @@ class ApplyPaletteTest(unittest.TestCase):
         after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
         for name, (rows, cols, _) in features.items():
             self.assertTrue(np.allclose(after[rows, cols], before[rows, cols], atol=1 / 255), name)
+
+    def lips_on_a_torso_face(self, labelled_head):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        torso = np.array_split(np.arange(SIZE), len(QUADS))[0]
+        pixels[:, torso, :3] = SKIN[:3]
+        pixels[42:44, torso[5:10], :3] = LIPS
+        image.pixels.foreach_set(pixels.ravel())
+        apply_palette(body, load_palette(), labelled_head=labelled_head)
+        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        return after[42:44, torso[5:10], :3]
+
+    def test_lips_on_a_face_the_garment_labels_put_on_the_head_keep_meshy_colours(self):
+        self.assertTrue(np.allclose(self.lips_on_a_torso_face(labelled_head=[0, 2]), LIPS, atol=1 / 255))
+
+    def test_lips_on_a_torso_face_the_garment_labels_leave_off_the_head_are_painted(self):
+        self.assertFalse(np.allclose(self.lips_on_a_torso_face(labelled_head=[2]), LIPS, atol=1 / 255))
+
+    def lips_no_face_skin_encloses(self, labelled_head):
+        body, image = rider_mesh()
+        pixels = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        quads = np.array_split(np.arange(SIZE), len(QUADS))
+        pixels[:, quads[1], :3] = HAIR[:3]
+        pixels[:, quads[2], :3] = HAIR[:3]
+        pixels[20:44, quads[2][4:12], :3] = BRIGHT_LIPS
+        image.pixels.foreach_set(pixels.ravel())
+        apply_palette(body, load_palette(), labelled_head=labelled_head)
+        after = np.array(image.pixels[:], np.float32).reshape(SIZE, SIZE, 4)
+        return after[20:44, quads[2][4:12], :3]
+
+    def test_lips_the_face_skin_cannot_enclose_keep_meshy_colours_on_a_labelled_head(self):
+        self.assertTrue(np.allclose(self.lips_no_face_skin_encloses(labelled_head=[2]), BRIGHT_LIPS, atol=1 / 255))
+
+    def test_lips_the_face_skin_cannot_enclose_are_painted_without_head_labels(self):
+        self.assertFalse(np.allclose(self.lips_no_face_skin_encloses(labelled_head=None), BRIGHT_LIPS, atol=1 / 255))
 
     def test_blue_tips_high_on_the_head_are_painted_as_hair(self):
         body, image = rider_mesh()
