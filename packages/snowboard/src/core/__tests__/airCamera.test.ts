@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIR_CAMERA, airPull, isLongAir, longAirAfter, pullShown } from '../airCamera.ts';
-import { featurePoint, KICKER, segmentItems } from '../course.ts';
-import type { Ride } from '../ride.ts';
+import { AIR_CAMERA, airPull, isLongAir, pullShown } from '../airCamera.ts';
 
 const FRAME = 1 / 60;
 
@@ -12,13 +10,19 @@ function hold(pull: number, wanted: boolean, seconds: number): number {
 }
 
 describe('isLongAir', () => {
-  it('counts a kicker pop as long air', () => {
-    expect(isLongAir(5.7, KICKER.height)).toBe(true);
+  it('counts a take-off that promised 0.8 s or more, while she is in the air', () => {
+    expect(isLongAir('air', 1.3)).toBe(true);
+    expect(isLongAir('air', AIR_CAMERA.minAirSeconds)).toBe(true);
   });
 
   it('leaves a full ollie on the flat and a roller hop alone', () => {
-    expect(isLongAir(Math.sqrt(2 * 9.81 * 0.7), 0)).toBe(false);
-    expect(isLongAir(1.5, 0)).toBe(false);
+    expect(isLongAir('air', (2 * Math.sqrt(2 * 9.81 * 0.7)) / 9.81)).toBe(false);
+    expect(isLongAir('air', 0.3)).toBe(false);
+  });
+
+  it('is off once she is down or on a rail', () => {
+    expect(isLongAir('landed', 1.3)).toBe(false);
+    expect(isLongAir('grind', 1.3)).toBe(false);
   });
 });
 
@@ -42,31 +46,5 @@ describe('airPull', () => {
     expect(pullShown(1)).toBe(1);
     expect(pullShown(0.5)).toBeCloseTo(0.5, 6);
     expect(pullShown(0.1)).toBeLessThan(0.1);
-  });
-});
-
-describe('longAirAfter', () => {
-  const lip = segmentItems(6).kickers[0] ?? { x: 0, z: 0, yaw: 0 };
-  const top = featurePoint(lip, 0, KICKER.length - 0.05);
-  const at = (vy: number): Ride => ({
-    position: { x: top.x, y: KICKER.height, z: top.z },
-    velocity: { x: 0, y: vy, z: 12 },
-    heading: 0,
-    air: true,
-  });
-
-  it('decides at the take-off from the rise and the kicker under her', () => {
-    expect(longAirAfter(false, 'riding', 'air', at(5.7))).toBe(true);
-    expect(longAirAfter(false, 'riding', 'air', at(0.5))).toBe(false);
-  });
-
-  it('keeps the decision through the air even as she starts to fall', () => {
-    expect(longAirAfter(true, 'air', 'air', at(-6))).toBe(true);
-    expect(longAirAfter(false, 'air', 'air', at(8))).toBe(false);
-  });
-
-  it('drops it once she is down or grinding', () => {
-    expect(longAirAfter(true, 'air', 'landed', at(0))).toBe(false);
-    expect(longAirAfter(true, 'air', 'grind', at(0))).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type Group, Mesh } from 'three';
-
+import { isLongAir } from '../core/airCamera.ts';
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
 import { corkTilt, easeCork } from '../core/flip.ts';
@@ -182,9 +182,9 @@ export function GameScene({
     const rise = groundHeight(x, z + SLOPE_PROBE) - groundHeight(x, z - SLOPE_PROBE);
     blob.current?.position.set(x, groundHeight(x, z) + BLOB_LIFT, z);
     blob.current?.rotation.set(-Math.PI / 2 - Math.atan2(rise, 2 * SLOPE_PROBE), 0, facing);
-    follow(camera, shown, state.current.run.phase, delta);
+    const { run, intent, ride, expectedAir } = state.current;
+    follow(camera, shown, run.phase, isLongAir(run.phase, expectedAir), delta);
 
-    const { run, intent, ride } = state.current;
     carve.current = easeCarve(carve.current, intent.edge, delta);
     poseLean.current = riderLocal(lean.current, shownYaw);
     poseCarve.current = riderLocal(carve.current, shownYaw);

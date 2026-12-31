@@ -79,6 +79,7 @@ export type Game = {
   jumped: boolean;
   respawn: Vec3 | null;
   score: Score;
+  expectedAir: number;
   respawns: number;
   landingImpact: number;
   spin: Spin;
@@ -118,6 +119,7 @@ export function startGame(): Game {
     jumped: false,
     respawn: null,
     score: startScore(),
+    expectedAir: 0,
     respawns: 0,
     landingImpact: 0,
     spin: startSpin(),
@@ -244,6 +246,17 @@ function nextGrab(game: Game, event: RunEvent | null, touchdown: boolean): AirGr
   return touchdown ? restingGrab() : game.grab;
 }
 
+function nextExpectedAir(
+  game: Game,
+  event: RunEvent | null,
+  touchdown: boolean,
+  rise: number,
+): number {
+  const { x, z } = game.ride.position;
+  if (event === 'takeoff') return expectedAirSeconds(rise, kickerHeight(x, z));
+  return touchdown ? 0 : game.expectedAir;
+}
+
 function nextFlip(game: Game, event: RunEvent | null, touchdown: boolean, rise: number): Flip {
   const { x, z } = game.ride.position;
   if (event === 'takeoff') return takeOffFlip(rise, kickerHeight(x, z));
@@ -339,6 +352,7 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     spin: takeOffSpin(game, event, hop),
     grab: nextGrab(game, event, touchdown),
     flip: nextFlip(game, event, touchdown, observed.velocity.y),
+    expectedAir: nextExpectedAir(game, event, touchdown, observed.velocity.y),
     grinded: touchdown || event === 'crash' ? null : game.grinded,
     press: nextPress(game, event, hop),
     pressed: nextPressed(game, event, touchdown, hop),

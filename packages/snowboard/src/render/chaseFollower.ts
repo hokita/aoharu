@@ -1,6 +1,5 @@
 import { type Camera, PerspectiveCamera } from 'three';
 
-import { longAirAfter } from '../core/airCamera.ts';
 import { followRig, type Rig, startRig } from '../core/camera.ts';
 import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
 import type { PineSpot } from '../core/crowns.ts';
@@ -12,24 +11,28 @@ import { verticalFov } from '../core/view.ts';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export type ChaseFollower = (camera: Camera, ride: Ride, phase: Phase, dt: number) => void;
+export type ChaseFollower = (
+  camera: Camera,
+  ride: Ride,
+  phase: Phase,
+  longAir: boolean,
+  dt: number,
+) => void;
 
 export function chaseFollower(): ChaseFollower {
   let rig: Rig | null = null;
   let lastPhase: Phase | null = null;
-  let longAir = false;
   let pineSegment: number | null = null;
   let pines: PineSpot[] = [];
   let sinceStart = Number.POSITIVE_INFINITY;
 
-  return (camera, ride, phase, dt) => {
+  return (camera, ride, phase, longAir, dt) => {
     const segment = Math.floor(ride.position.z / SEGMENT_LENGTH);
     if (segment !== pineSegment) {
       pineSegment = segment;
       pines = pinesAround(ride.position.z);
     }
     const landed = isTouchdown(phase) && !(lastPhase && isTouchdown(lastPhase));
-    longAir = longAirAfter(longAir, lastPhase, phase, ride);
     lastPhase = phase;
     const lens = camera instanceof PerspectiveCamera ? camera : null;
     const fov = verticalFov(lens ? lens.aspect : 1);

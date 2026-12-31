@@ -1,6 +1,4 @@
-import { kickerHeight } from './course.ts';
-import { expectedAirSeconds } from './flip.ts';
-import type { Ride, Vec3 } from './ride.ts';
+import type { Vec3 } from './ride.ts';
 import type { Phase } from './run.ts';
 
 export const AIR_CAMERA = {
@@ -12,15 +10,8 @@ export const AIR_CAMERA = {
   hipHeight: 0.9,
 };
 
-export function isLongAir(rise: number, height: number): boolean {
-  return expectedAirSeconds(rise, height) >= AIR_CAMERA.minAirSeconds;
-}
-
-export function longAirAfter(was: boolean, last: Phase | null, phase: Phase, ride: Ride): boolean {
-  if (phase !== 'air') return false;
-  if (last === 'air') return was;
-  const { x, z } = ride.position;
-  return isLongAir(ride.velocity.y, kickerHeight(x, z));
+export function isLongAir(phase: Phase, expectedAir: number): boolean {
+  return phase === 'air' && expectedAir >= AIR_CAMERA.minAirSeconds;
 }
 
 export function airPull(pull: number, wanted: boolean, dt: number): number {
