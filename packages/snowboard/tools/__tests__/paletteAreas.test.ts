@@ -2,11 +2,12 @@ import { Document } from '@gltf-transform/core';
 import { describe, expect, it } from 'vitest';
 
 import {
+  type AreaBaseline,
   type AreaShares,
   areaProblems,
   areaShares,
   nearestRegion,
-  parseAreaShares,
+  parseAreaBaseline,
   poseAtFirstKey,
   riderAreaShares,
   riderTriangles,
@@ -276,13 +277,14 @@ describe('areaProblems', () => {
     front: { jacket: 0.5, accent: 0.2, tips: 0.02 },
     back: { jacket: 1 },
   };
+  const baseline: AreaBaseline = { shipped, accepted: [] };
 
   it('accepts colours within five percent of the shipped share', () => {
     const current: AreaShares = {
       front: { jacket: 0.52, accent: 0.19, tips: 0.0182 },
       back: { jacket: 1 },
     };
-    expect(areaProblems(current, shipped)).toEqual([]);
+    expect(areaProblems(current, baseline)).toEqual([]);
   });
 
   it('names a colour that shrank past the tolerance', () => {
@@ -290,7 +292,7 @@ describe('areaProblems', () => {
       front: { jacket: 0.5, accent: 0.18, tips: 0.02 },
       back: { jacket: 1 },
     };
-    expect(areaProblems(current, shipped)).toEqual([
+    expect(areaProblems(current, baseline)).toEqual([
       'front: accent covers 18.0% of the rider, the shipped rider 20.0% (allowed ±1.0 points)',
     ]);
   });
@@ -300,35 +302,74 @@ describe('areaProblems', () => {
       front: { jacket: 0.5, accent: 0.2, tips: 0.017 },
       back: { jacket: 1 },
     };
-    expect(areaProblems(current, shipped)).toEqual([
+    expect(areaProblems(current, baseline)).toEqual([
       'front: tips covers 1.7% of the rider, the shipped rider 2.0% (allowed ±0.2 points)',
     ]);
   });
 
   it('names a view the current rider lacks', () => {
     const current: AreaShares = { front: { jacket: 0.5, accent: 0.2, tips: 0.02 } };
-    expect(areaProblems(current, shipped)).toEqual([
+    expect(areaProblems(current, baseline)).toEqual([
       'back: jacket covers 0.0% of the rider, the shipped rider 100.0% (allowed ±5.0 points)',
     ]);
   });
 
   it('names a colour that disappeared', () => {
     const current: AreaShares = { front: { jacket: 0.8, tips: 0.02 }, back: { jacket: 1 } };
-    expect(areaProblems(current, shipped)).toContain(
+    expect(areaProblems(current, baseline)).toContain(
       'front: accent covers 0.0% of the rider, the shipped rider 20.0% (allowed ±1.0 points)',
     );
   });
 });
 
-describe('parseAreaShares', () => {
-  it('reads colour shares for both sides', () => {
-    const text = JSON.stringify({ front: { jacket: 0.8 }, back: { jacket: 1 } });
-    expect(parseAreaShares(text).back?.jacket).toBe(1);
+describe('accepted differences', () => {
+  const accepted: AreaBaseline = {
+    shipped: { front: { jacket: 0.5, accent: 0.2 } },
+    accepted: [{ view: 'front', region: 'accent', share: 0.25, reason: 'shading read as dark' }],
+  };
+
+  it('measures an accepted colour against its accepted share, not the shipped one', () => {
+    expect(areaProblems({ front: { jacket: 0.5, accent: 0.25 } }, accepted)).toEqual([]);
   });
 
-  it('rejects a view that is not colour shares', () => {
-    expect(() => parseAreaShares(JSON.stringify({ front: { jacket: 'most' } }))).toThrow(
-      'palette areas need views of colour shares',
+  it('names the accepted share and its reason when the colour moves away from it', () => {
+    expect(areaProblems({ front: { jacket: 0.5, accent: 0.2 } }, accepted)).toEqual([
+      'front: accent covers 20.0% of the rider, the accepted 25.0% (allowed ±1.3 points; accepted because shading read as dark)',
+    ]);
+  });
+});
+
+describe('parseAreaBaseline', () => {
+  const text = (accepted: unknown[]) =>
+    JSON.stringify({ shipped: { front: { accent: 0.2 } }, accepted });
+
+  it('reads the shipped shares and the accepted differences', () => {
+    const entry = { view: 'front', region: 'accent', share: 0.25, reason: 'shading read as dark' };
+    expect(parseAreaBaseline(text([entry]))).toEqual({
+      shipped: { front: { accent: 0.2 } },
+      accepted: [entry],
+    });
+  });
+
+  it('rejects a shipped view that is not colour shares', () => {
+    const shipped = JSON.stringify({ shipped: { front: { jacket: 'most' } }, accepted: [] });
+    expect(() => parseAreaBaseline(shipped)).toThrow(
+      'palette areas need shipped views of colour shares and accepted differences with reasons',
+    );
+  });
+
+  it('rejects an accepted difference without a reason', () => {
+    expect(() =>
+      parseAreaBaseline(text([{ view: 'front', region: 'accent', share: 0.25 }])),
+    ).toThrow(
+      'palette areas need shipped views of colour shares and accepted differences with reasons',
+    );
+  });
+
+  it('rejects an accepted difference for a colour the shipped rider does not measure', () => {
+    const entry = { view: 'back', region: 'accent', share: 0.25, reason: 'shading read as dark' };
+    expect(() => parseAreaBaseline(text([entry]))).toThrow(
+      'palette areas need shipped views of colour shares and accepted differences with reasons',
     );
   });
 });

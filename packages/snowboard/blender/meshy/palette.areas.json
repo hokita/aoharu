@@ -1,66 +1,94 @@
 {
-  "rest front": {
-    "dark": 0.4838,
-    "jacket": 0.3594,
-    "boots": 0.0747,
-    "skin": 0.026,
-    "accent": 0.0535,
-    "tips": 0.0025
+  "shipped": {
+    "rest front": {
+      "dark": 0.4838,
+      "jacket": 0.3594,
+      "boots": 0.0747,
+      "skin": 0.026,
+      "accent": 0.0535,
+      "tips": 0.0025
+    },
+    "rest back": {
+      "dark": 0.4995,
+      "skin": 0.0036,
+      "jacket": 0.3998,
+      "boots": 0.0342,
+      "tips": 0.0042,
+      "accent": 0.0587
+    },
+    "rest left": {
+      "dark": 0.4792,
+      "boots": 0.0738,
+      "skin": 0.0235,
+      "jacket": 0.3279,
+      "tips": 0.0072,
+      "accent": 0.0883
+    },
+    "rest right": {
+      "dark": 0.4755,
+      "skin": 0.0245,
+      "boots": 0.0743,
+      "jacket": 0.3315,
+      "tips": 0.0066,
+      "accent": 0.0875
+    },
+    "stance front": {
+      "dark": 0.4894,
+      "boots": 0.0867,
+      "skin": 0.0244,
+      "jacket": 0.3381,
+      "tips": 0.0015,
+      "accent": 0.0599
+    },
+    "stance back": {
+      "dark": 0.4683,
+      "skin": 0.003,
+      "jacket": 0.4207,
+      "boots": 0.0626,
+      "tips": 0.002,
+      "accent": 0.0434
+    },
+    "stance left": {
+      "dark": 0.5451,
+      "skin": 0.0133,
+      "boots": 0.0735,
+      "jacket": 0.2951,
+      "tips": 0.0032,
+      "accent": 0.0698
+    },
+    "stance right": {
+      "dark": 0.5141,
+      "jacket": 0.2934,
+      "skin": 0.0197,
+      "boots": 0.0863,
+      "tips": 0.0046,
+      "accent": 0.0819
+    }
   },
-  "rest back": {
-    "dark": 0.4995,
-    "skin": 0.0036,
-    "jacket": 0.3998,
-    "boots": 0.0342,
-    "tips": 0.0042,
-    "accent": 0.0587
-  },
-  "rest left": {
-    "dark": 0.4792,
-    "boots": 0.0738,
-    "skin": 0.0235,
-    "jacket": 0.3279,
-    "tips": 0.0072,
-    "accent": 0.0883
-  },
-  "rest right": {
-    "dark": 0.4755,
-    "skin": 0.0245,
-    "boots": 0.0743,
-    "jacket": 0.3315,
-    "tips": 0.0066,
-    "accent": 0.0875
-  },
-  "stance front": {
-    "dark": 0.4894,
-    "boots": 0.0867,
-    "skin": 0.0244,
-    "jacket": 0.3381,
-    "tips": 0.0015,
-    "accent": 0.0599
-  },
-  "stance back": {
-    "dark": 0.4683,
-    "skin": 0.003,
-    "jacket": 0.4207,
-    "boots": 0.0626,
-    "tips": 0.002,
-    "accent": 0.0434
-  },
-  "stance left": {
-    "dark": 0.5451,
-    "skin": 0.0133,
-    "boots": 0.0735,
-    "jacket": 0.2951,
-    "tips": 0.0032,
-    "accent": 0.0698
-  },
-  "stance right": {
-    "dark": 0.5141,
-    "jacket": 0.2934,
-    "skin": 0.0197,
-    "boots": 0.0863,
-    "tips": 0.0046,
-    "accent": 0.0819
-  }
+  "accepted": [
+    {
+      "view": "rest left",
+      "region": "skin",
+      "share": 0.021,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31"
+    },
+    {
+      "view": "rest right",
+      "region": "skin",
+      "share": 0.02,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31"
+    },
+    {
+      "view": "stance right",
+      "region": "skin",
+      "share": 0.0158,
+      "reason": "the shipped base colour has shading baked in: its shaded orange panels (median 145,92,62) and orange-to-blue edge blends read as skin; face skin is the same or more (rest left 1818 to 1909 px, rest right 1885 to 1969, stance right 1876 to 2043 at 1024 px views); k38, 2026-12-31"
+    },
+    {
+      "view": "rest front",
+      "region": "accent",
+      "share": 0.0562,
+      "reason": "the shipped jacket's baked dark folds read as dark (8.8k against 5.8k dark px inside the jacket bands, same silhouette), so jacket and accent both cover more of the view; orange as a share of the jacket is unchanged (0.130 shipped, 0.131 now; the design sheet front reads 0.080); k38, 2026-12-31"
+    }
+  ]
 }

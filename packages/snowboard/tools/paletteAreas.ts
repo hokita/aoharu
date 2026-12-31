@@ -9,6 +9,8 @@ type Vec2 = [number, number];
 type Side = 'front' | 'back' | 'left' | 'right';
 type Triangle = { material: string; corners: Vec3[]; uvs: Vec2[] };
 export type AreaShares = Record<string, Record<string, number>>;
+type Accepted = { view: string; region: string; share: number; reason: string };
+export type AreaBaseline = { shipped: AreaShares; accepted: Accepted[] };
 
 const SAME_DARK: Record<string, string> = { hair: 'dark', pants: 'dark', gloves: 'dark' };
 const SIDES: Side[] = ['front', 'back', 'left', 'right'];
@@ -322,15 +324,29 @@ function percent(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
-export function areaProblems(current: AreaShares, shipped: AreaShares): string[] {
+function reference(baseline: AreaBaseline, view: string, region: string, share: number) {
+  const accepted = baseline.accepted.find(
+    (entry) => entry.view === view && entry.region === region,
+  );
+  return accepted
+    ? {
+        share: accepted.share,
+        label: 'the accepted',
+        reason: `; accepted because ${accepted.reason}`,
+      }
+    : { share, label: 'the shipped rider', reason: '' };
+}
+
+export function areaProblems(current: AreaShares, baseline: AreaBaseline): string[] {
   const problems: string[] = [];
-  for (const [side, shares] of Object.entries(shipped)) {
-    for (const [name, share] of Object.entries(shares)) {
-      const now = current[side]?.[name] ?? 0;
+  for (const [view, shares] of Object.entries(baseline.shipped)) {
+    for (const [region, shipped] of Object.entries(shares)) {
+      const { share, label, reason } = reference(baseline, view, region, shipped);
+      const now = current[view]?.[region] ?? 0;
       const allowed = Math.max(share * SHARE_TOLERANCE, LEAST_ALLOWED);
       if (Math.abs(now - share) <= allowed + 1e-9) continue;
       problems.push(
-        `${side}: ${name} covers ${percent(now)} of the rider, the shipped rider ${percent(share)} (allowed ±${(allowed * 100).toFixed(1)} points)`,
+        `${view}: ${region} covers ${percent(now)} of the rider, ${label} ${percent(share)} (allowed ±${(allowed * 100).toFixed(1)} points${reason})`,
       );
     }
   }
@@ -345,12 +361,33 @@ function isShares(value: unknown): value is Record<string, number> {
   return isRecord(value) && Object.values(value).every((share) => typeof share === 'number');
 }
 
-export function parseAreaShares(text: string): AreaShares {
+function isAccepted(value: unknown): value is Accepted {
+  return (
+    isRecord(value) &&
+    typeof value.view === 'string' &&
+    typeof value.region === 'string' &&
+    typeof value.share === 'number' &&
+    typeof value.reason === 'string' &&
+    value.reason.length > 0
+  );
+}
+
+export function parseAreaBaseline(text: string): AreaBaseline {
   const value: unknown = JSON.parse(text);
-  if (isRecord(value) && Object.values(value).every(isShares)) {
-    const shares: AreaShares = {};
-    for (const [view, entry] of Object.entries(value)) if (isShares(entry)) shares[view] = entry;
-    return shares;
+  if (isRecord(value) && isRecord(value.shipped) && Array.isArray(value.accepted)) {
+    const shipped: AreaShares = {};
+    for (const [view, entry] of Object.entries(value.shipped))
+      if (isShares(entry)) shipped[view] = entry;
+    const accepted = value.accepted
+      .filter(isAccepted)
+      .filter(({ view, region }) => shipped[view]?.[region] !== undefined);
+    if (
+      Object.keys(shipped).length === Object.keys(value.shipped).length &&
+      accepted.length === value.accepted.length
+    )
+      return { shipped, accepted };
   }
-  throw new Error('palette areas need views of colour shares');
+  throw new Error(
+    'palette areas need shipped views of colour shares and accepted differences with reasons',
+  );
 }
