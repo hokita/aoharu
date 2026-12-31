@@ -1,3 +1,4 @@
+import math
 import pathlib
 import shutil
 import tempfile
@@ -16,7 +17,6 @@ from meshy_rider.build import (
 )
 from meshy_rider.garment_mesh import wire_maps
 from meshy_rider.mesh import triangle_count
-from meshy_rider.seams import SEAM_ANGLE
 from meshy_rider.skin import MARKER_BONES
 from meshy_rider.feet import foot_positions, foot_spread
 from meshy_rider.fixture import build_rig
@@ -24,6 +24,8 @@ from common.export import export_glb
 from common.scene import reset_scene
 from test_clips import PIN_TOLERANCE, fixture_files, glb_json
 from test_lean import feet_middle, point, roll_over_heel, sample
+
+SEAM_ANGLE = math.radians(120)
 
 
 GARMENT_BONES = {
