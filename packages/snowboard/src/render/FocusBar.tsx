@@ -1,4 +1,5 @@
 import type { FocusPart } from '../core/inspect.ts';
+import { Icon } from './icons.tsx';
 
 const LABELS: Record<FocusPart, string> = { body: '全身', face: '顔', hands: '手', boots: '足' };
 
@@ -8,11 +9,15 @@ type Props = {
   onFocus: (part: FocusPart) => void;
   sheet: boolean;
   onSheet: () => void;
+  menu: string;
 };
 
-export function FocusBar({ parts, active, onFocus, sheet, onSheet }: Props) {
+export function FocusBar({ parts, active, onFocus, sheet, onSheet, menu }: Props) {
   return (
     <div className="topbar">
+      <a className="home" href={menu} aria-label="メニューにもどる">
+        <Icon name="left" />
+      </a>
       {parts.length > 0 && (
         <div className="focus" role="toolbar" aria-label="見る場所">
           {parts.map((part) => (

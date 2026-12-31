@@ -4,6 +4,7 @@ import { type ComponentRef, Suspense, useCallback, useMemo, useRef, useState } f
 
 import { type ClipName, clipFinished, requestClip, startClips } from '../core/clips.ts';
 import { cameraDistance } from '../core/framing.ts';
+import { homeHref } from '../core/home.ts';
 import { autoRotates, type FocusPart, focusChoices, ORBIT } from '../core/inspect.ts';
 import { initialTier, lowerTier, TIERS, type Tier } from '../core/quality.ts';
 import type { FrameSample } from '../core/stepClock.ts';
@@ -35,6 +36,7 @@ export function ViewerPage() {
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(startClips);
   const [touched, setTouched] = useState(false);
+  const [menuHref] = useState(() => homeHref(document.referrer, window.location.origin));
   const [sheet, setSheet] = useState(false);
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const [focus, setFocus] = useState<FocusRequest>({ part: 'body', asked: 0 });
@@ -110,16 +112,19 @@ export function ViewerPage() {
             <PerformanceMonitor onDecline={() => setTier(lowerTier)} />
             <FrameStats onSample={setSample} />
           </Canvas>
-          <Stats sample={sample} tier={tier} />
           <BuildLabel />
           <ClipBar active={clips.clip} onPick={pick} />
-          <FocusBar
-            parts={focusChoices({ ready })}
-            active={focus.part}
-            onFocus={focusOn}
-            sheet={sheet}
-            onSheet={() => setSheet((shown) => !shown)}
-          />
+          <div className="viewer-top">
+            <FocusBar
+              parts={focusChoices({ ready })}
+              active={focus.part}
+              onFocus={focusOn}
+              sheet={sheet}
+              onSheet={() => setSheet((shown) => !shown)}
+              menu={menuHref}
+            />
+            <Stats sample={sample} tier={tier} />
+          </div>
           <Loading />
         </div>
       </div>
