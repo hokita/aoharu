@@ -1,5 +1,5 @@
 import type { FlipInput } from './flip.ts';
-import type { GrabInput, GrabKind } from './grab.ts';
+import type { GrabInput, ScreenSide } from './grab.ts';
 import type { PressInput } from './press.ts';
 
 export type Intent = {
@@ -60,18 +60,28 @@ export function stickEdge(stick: number): number {
   return past <= 0 ? 0 : Math.sign(stick) * past ** STICK_CURVE;
 }
 
-function requestedKind(frame: InputFrame, jump: boolean, brake: boolean): GrabKind | null {
-  const lift = frame.lift ?? 0;
-  if (!jump) return brake ? 'melon' : null;
-  if (anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD) return 'nose';
-  if (anyHeld(frame.keys, SKID) || lift < -LIFT_THRESHOLD) return 'tail';
-  return 'indy';
+const GRAB_SIDE_STICK = 0.5;
+
+function grabButton(frame: InputFrame): boolean {
+  return frame.brakeHeld || anyHeld(frame.keys, TAIL_PRESS);
+}
+
+function sideOf(frame: InputFrame): ScreenSide | null {
+  const stick = frame.stick ?? 0;
+  if (anyHeld(frame.keys, LEFT) || stick < -GRAB_SIDE_STICK) return 'left';
+  if (anyHeld(frame.keys, RIGHT) || stick > GRAB_SIDE_STICK) return 'right';
+  return null;
 }
 
 function grabInput(frame: InputFrame): GrabInput {
-  const jump = frame.jumpHeld || anyHeld(frame.keys, CROUCH);
-  const brake = frame.brakeHeld || anyHeld(frame.keys, SKID);
-  return { request: requestedKind(frame, jump, brake), jump, brake };
+  const lift = frame.lift ?? 0;
+  return {
+    jump: frame.jumpHeld || anyHeld(frame.keys, CROUCH),
+    grab: grabButton(frame),
+    up: anyHeld(frame.keys, UP) || lift > LIFT_THRESHOLD,
+    down: anyHeld(frame.keys, SKID) || lift < -LIFT_THRESHOLD,
+    side: sideOf(frame),
+  };
 }
 
 const FLIP_LIFT = 0.35;
@@ -81,6 +91,7 @@ function flipInput(frame: InputFrame): FlipInput {
   return {
     front: anyHeld(frame.keys, UP) || lift > FLIP_LIFT,
     back: anyHeld(frame.keys, SKID) || lift < -FLIP_LIFT,
+    grabbing: grabButton(frame),
   };
 }
 

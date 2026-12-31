@@ -109,6 +109,7 @@ const NO_FLIP: FlipLanding = { off: 0, direction: null, turns: 0 };
 describe('landedTrick', () => {
   const released = (kind: GrabKind, seconds: number): AirGrab => ({
     kind,
+    button: 'jump',
     seconds,
     holding: false,
     blocked: false,

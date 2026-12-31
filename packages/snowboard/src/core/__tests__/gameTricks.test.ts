@@ -105,8 +105,9 @@ describe('grabs', () => {
   });
 
   it('starts no grab from a brake held through the take-off', () => {
-    const charged = play(started(), together('Space', 'ArrowDown'), 0.6);
-    const flying = play(step(charged, held('ArrowDown')).game, held('ArrowDown'), 0.1);
+    const braking = { ...idle, brakeHeld: true };
+    const charged = play(started(), { ...braking, jumpHeld: true }, 0.6);
+    const flying = play(step(charged, braking).game, braking, 0.1);
     expect(flying.run.phase).toBe('air');
     expect(flying.grab.kind).toBeNull();
   });
@@ -165,6 +166,19 @@ describe('flips', () => {
     const flying = play(launch(3.7), held('ArrowUp'), 0.3);
     expect(flying.run.phase).toBe('air');
     expect(flying.flip.direction).toBeNull();
+  });
+
+  it('takes Shift and down just after the lip as a tail grab, not a back flip', () => {
+    const lifted = play(launch(KICKER_RISE), idle, 0.05);
+    const flying = play(lifted, together('ShiftLeft', 'ArrowDown'), 0.2);
+    expect(flying.flip.direction).toBeNull();
+    expect(flying.grab).toMatchObject({ kind: 'tail', holding: true });
+  });
+
+  it('grabs a melon on Shift and left riding regular', () => {
+    const lifted = play(launch(KICKER_RISE), idle, 0.05);
+    const flying = play(lifted, together('ShiftLeft', 'ArrowLeft'), 0.2);
+    expect(flying.grab).toMatchObject({ kind: 'melon', holding: true });
   });
 
   it('turns a down press just after the lip into a back flip, not a melon', () => {

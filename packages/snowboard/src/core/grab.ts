@@ -1,13 +1,24 @@
 import type { ClipName } from './clips.ts';
 import type { PressEnd } from './press.ts';
+import type { Riding } from './riderPose.ts';
 import { clipFor, type Run } from './run.ts';
 
 export type GrabKind = 'indy' | 'melon' | 'nose' | 'tail';
 
-export type GrabInput = { request: GrabKind | null; jump: boolean; brake: boolean };
+type GrabButton = 'jump' | 'grab';
+export type ScreenSide = 'left' | 'right';
+
+export type GrabInput = {
+  jump: boolean;
+  grab: boolean;
+  up: boolean;
+  down: boolean;
+  side: ScreenSide | null;
+};
 
 export type AirGrab = {
   kind: GrabKind | null;
+  button: GrabButton | null;
   seconds: number;
   holding: boolean;
   blocked: boolean;
@@ -20,12 +31,7 @@ export const GRAB = {
   heldAtTouchdownPay: 0.5,
 };
 
-const BUTTON: Record<GrabKind, 'jump' | 'brake'> = {
-  indy: 'jump',
-  melon: 'brake',
-  nose: 'jump',
-  tail: 'jump',
-};
+const HEEL_SIDE: Record<Riding, ScreenSide> = { regular: 'left', switch: 'right' };
 
 const CLIP: Record<GrabKind, ClipName> = {
   indy: 'grab_indy',
@@ -35,26 +41,39 @@ const CLIP: Record<GrabKind, ClipName> = {
 };
 
 export function restingGrab(): AirGrab {
-  return { kind: null, seconds: 0, holding: false, blocked: false };
+  return { kind: null, button: null, seconds: 0, holding: false, blocked: false };
 }
 
-const anyHeld = (input: GrabInput) => input.jump || input.brake;
+const anyHeld = (input: GrabInput) => input.jump || input.grab;
 
 export function restingGrabInput(): GrabInput {
-  return { request: null, jump: false, brake: false };
+  return { jump: false, grab: false, up: false, down: false, side: null };
+}
+
+function kindFor(button: GrabButton, input: GrabInput, riding: Riding): GrabKind {
+  if (input.up) return 'nose';
+  if (input.down) return 'tail';
+  return button === 'grab' && input.side === HEEL_SIDE[riding] ? 'melon' : 'indy';
+}
+
+function pressedButton(input: GrabInput): GrabButton | null {
+  if (input.grab) return 'grab';
+  return input.jump ? 'jump' : null;
 }
 
 export function takeOffGrab(input: GrabInput): AirGrab {
   return { ...restingGrab(), blocked: anyHeld(input) };
 }
 
-export function grabInAir(grab: AirGrab, input: GrabInput, dt: number): AirGrab {
+export function grabInAir(grab: AirGrab, input: GrabInput, dt: number, riding: Riding): AirGrab {
   if (grab.blocked) return { ...grab, blocked: anyHeld(input) };
   if (grab.kind === null) {
-    return input.request ? { ...grab, kind: input.request, holding: true } : grab;
+    const button = pressedButton(input);
+    if (button === null) return grab;
+    return { ...grab, kind: kindFor(button, input, riding), button, holding: true };
   }
   if (!grab.holding) return grab;
-  return input[BUTTON[grab.kind]]
+  return grab.button && input[grab.button]
     ? { ...grab, seconds: grab.seconds + dt }
     : { ...grab, holding: false };
 }

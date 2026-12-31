@@ -14,7 +14,7 @@ export const FLIP = {
 
 export type FlipDirection = 'front' | 'back';
 
-export type FlipInput = { front: boolean; back: boolean };
+export type FlipInput = { front: boolean; back: boolean; grabbing: boolean };
 
 export type Flip = { direction: FlipDirection | null; angle: number; rate: number; window: number };
 
@@ -40,6 +40,7 @@ export function takeOffFlip(rise: number, height = 0): Flip {
 }
 
 function picked(input: FlipInput): FlipDirection | null {
+  if (input.grabbing) return null;
   if (input.front) return 'front';
   return input.back ? 'back' : null;
 }

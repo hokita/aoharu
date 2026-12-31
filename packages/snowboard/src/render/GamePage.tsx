@@ -204,7 +204,7 @@ export function GamePage() {
         />
         <BuildLabel />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
-        <TouchControls input={input} charge={charge} />
+        <TouchControls input={input} charge={charge} phase={phase} />
         {phase === 'ready' && !paused && <ReadyHint touch={coarsePointer()} />}
         {paused && (
           <PauseMenu

@@ -1,6 +1,8 @@
 import { type PointerEvent, type ReactNode, type RefObject, useRef } from 'react';
 
+import { brakeLabel } from '../core/hud.ts';
 import { joystickReading } from '../core/input.ts';
+import type { Phase } from '../core/run.ts';
 import { Icon } from './icons.tsx';
 import type { InputSource } from './useInputFrame.ts';
 
@@ -99,16 +101,18 @@ function ChargeRing() {
 export function TouchControls({
   input,
   charge,
+  phase,
 }: {
   input: InputSource;
   charge: RefObject<HTMLButtonElement | null>;
+  phase: Phase;
 }) {
   return (
     <div className="touch" aria-hidden="true">
       <Joystick input={input} />
       <HoldButton
         className="brake"
-        label="BRAKE"
+        label={brakeLabel(phase)}
         onHold={(held) => {
           input.touch.brakeHeld = held;
         }}

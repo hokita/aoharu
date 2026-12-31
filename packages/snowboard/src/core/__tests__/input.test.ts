@@ -124,40 +124,35 @@ describe('swallowCrouch', () => {
   });
 });
 
-describe('grab request', () => {
+describe('grab input', () => {
   const grabOf = (over: Partial<InputFrame>) =>
-    readInput(restingInput(), frame(over), STEP).intent.grab.request;
+    readInput(restingInput(), frame(over), STEP).intent.grab;
 
-  it('asks for an indy with the jump button alone', () => {
-    expect(grabOf({ keys: new Set(['Space']) })).toBe('indy');
-    expect(grabOf({ jumpHeld: true, lift: 0.2 })).toBe('indy');
+  it('reads Space or JUMP as the jump button and Shift or BRAKE as the grab button', () => {
+    expect(grabOf({ keys: new Set(['Space']) })).toMatchObject({ jump: true, grab: false });
+    expect(grabOf({ jumpHeld: true })).toMatchObject({ jump: true, grab: false });
+    expect(grabOf({ keys: new Set(['ShiftLeft']) })).toMatchObject({ jump: false, grab: true });
+    expect(grabOf({ brakeHeld: true })).toMatchObject({ jump: false, grab: true });
   });
 
-  it('asks for a nose grab with the jump button and up', () => {
-    expect(grabOf({ keys: new Set(['Space', 'ArrowUp']) })).toBe('nose');
-    expect(grabOf({ keys: new Set(['Space', 'KeyW']) })).toBe('nose');
-    expect(grabOf({ jumpHeld: true, lift: 0.8 })).toBe('nose');
+  it('never grabs on down alone, so down stays the back flip', () => {
+    expect(grabOf({ keys: new Set(['ArrowDown']) })).toMatchObject({ jump: false, grab: false });
+    expect(grabOf({ keys: new Set(['KeyS']) })).toMatchObject({ jump: false, grab: false });
   });
 
-  it('asks for a tail grab with the jump button and down', () => {
-    expect(grabOf({ keys: new Set(['Space', 'ArrowDown']) })).toBe('tail');
-    expect(grabOf({ jumpHeld: true, lift: -0.8 })).toBe('tail');
-  });
-
-  it('asks for a melon with the brake alone', () => {
-    expect(grabOf({ keys: new Set(['ArrowDown']) })).toBe('melon');
-    expect(grabOf({ keys: new Set(['KeyS']) })).toBe('melon');
-    expect(grabOf({ brakeHeld: true })).toBe('melon');
-  });
-
-  it('reports each grab button held, whatever grab is asked for', () => {
-    expect(
-      readInput(restingInput(), frame({ keys: new Set(['Space', 'ArrowDown']) }), STEP).intent.grab,
-    ).toEqual({ request: 'tail', jump: true, brake: true });
-  });
-
-  it('asks for nothing when no grab button is down', () => {
-    expect(grabOf({ keys: new Set(['ArrowUp', 'ArrowLeft']) })).toBeNull();
+  it('reads the direction from the arrows or the stick', () => {
+    expect(grabOf({ keys: new Set(['ShiftLeft', 'ArrowUp']) })).toMatchObject({ up: true });
+    expect(grabOf({ keys: new Set(['Space', 'ArrowDown']) })).toMatchObject({ down: true });
+    expect(grabOf({ keys: new Set(['ShiftLeft', 'ArrowLeft']) })).toMatchObject({ side: 'left' });
+    expect(grabOf({ keys: new Set(['ShiftLeft', 'KeyD']) })).toMatchObject({ side: 'right' });
+    expect(grabOf({ brakeHeld: true, lift: 0.8 })).toMatchObject({ up: true, down: false });
+    expect(grabOf({ brakeHeld: true, lift: -0.8 })).toMatchObject({ down: true });
+    expect(grabOf({ brakeHeld: true, stick: -0.7 })).toMatchObject({ side: 'left' });
+    expect(grabOf({ brakeHeld: true, stick: 0.3, lift: 0.2 })).toMatchObject({
+      up: false,
+      down: false,
+      side: null,
+    });
   });
 });
 
@@ -166,15 +161,25 @@ describe('flip input', () => {
     readInput(restingInput(), frame(over), STEP).intent.flip;
 
   it('reads up and down on the keyboard as front and back', () => {
-    expect(flipOf({ keys: new Set(['ArrowUp']) })).toEqual({ front: true, back: false });
-    expect(flipOf({ keys: new Set(['KeyS']) })).toEqual({ front: false, back: true });
-    expect(flipOf({})).toEqual({ front: false, back: false });
+    expect(flipOf({ keys: new Set(['ArrowUp']) })).toEqual({
+      front: true,
+      back: false,
+      grabbing: false,
+    });
+    expect(flipOf({ keys: new Set(['KeyS']) })).toEqual({
+      front: false,
+      back: true,
+      grabbing: false,
+    });
+    expect(flipOf({})).toEqual({ front: false, back: false, grabbing: false });
+    expect(flipOf({ keys: new Set(['ShiftLeft', 'ArrowDown']) })).toMatchObject({ grabbing: true });
+    expect(flipOf({ brakeHeld: true })).toMatchObject({ grabbing: true });
   });
 
   it('takes a shorter stick push than a grab does, so a diagonal push still flips', () => {
-    expect(flipOf({ lift: 0.4 })).toEqual({ front: true, back: false });
-    expect(flipOf({ lift: -0.4 })).toEqual({ front: false, back: true });
-    expect(flipOf({ lift: 0.2 })).toEqual({ front: false, back: false });
+    expect(flipOf({ lift: 0.4 })).toMatchObject({ front: true, back: false });
+    expect(flipOf({ lift: -0.4 })).toMatchObject({ front: false, back: true });
+    expect(flipOf({ lift: 0.2 })).toMatchObject({ front: false, back: false });
   });
 });
 

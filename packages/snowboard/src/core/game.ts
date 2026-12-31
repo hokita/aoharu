@@ -68,6 +68,7 @@ import {
   takeOff,
 } from './spin.ts';
 import { centreX } from './terrain.ts';
+import { ridingOf } from './view.ts';
 
 export type Game = {
   input: InputState;
@@ -108,7 +109,7 @@ export function startGame(): Game {
       jump: null,
       skid: false,
       grab: restingGrabInput(),
-      flip: { front: false, back: false },
+      flip: { front: false, back: false, grabbing: false },
       press: { nose: false, tail: false, deliberate: false },
     },
     run: startRun(),
@@ -137,7 +138,7 @@ export function restartGame(): Game {
 function airGrab(game: Game, flip: Flip, input: GrabInput, dt: number): AirGrab {
   const committed = game.flip.direction === null && flip.direction !== null;
   if (committed && game.grab.kind === null) return { ...game.grab, blocked: true };
-  return grabInAir(game.grab, input, dt);
+  return grabInAir(game.grab, input, dt, ridingOf(game.spin.angle));
 }
 
 export function controlStep(

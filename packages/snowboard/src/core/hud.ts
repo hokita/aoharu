@@ -2,6 +2,7 @@ import type { Flip, FlipDirection } from './flip.ts';
 import type { AirGrab, GrabKind } from './grab.ts';
 import type { PressEnd } from './press.ts';
 import type { RailKind } from './railShape.ts';
+import type { Phase } from './run.ts';
 import type { Trick } from './spin.ts';
 
 const KMH_PER_MS = 3.6;
@@ -73,4 +74,8 @@ export function trickLine(trick: Trick | null, { grab, flip, grind, press }: Liv
     grab.kind && grab.holding ? GRAB_NAMES[grab.kind] : null,
   ];
   return parts.filter((part) => part !== null).join(' ');
+}
+
+export function brakeLabel(phase: Phase): string {
+  return phase === 'air' ? 'GRAB' : 'BRAKE';
 }

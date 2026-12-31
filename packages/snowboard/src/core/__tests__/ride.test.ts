@@ -21,7 +21,7 @@ const intent = (over: Partial<Intent> = {}): Intent => ({
   jump: null,
   skid: false,
   grab: restingGrabInput(),
-  flip: { front: false, back: false },
+  flip: { front: false, back: false, grabbing: false },
   press: { nose: false, tail: false, deliberate: false },
   ...over,
 });

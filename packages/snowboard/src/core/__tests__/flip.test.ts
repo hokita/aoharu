@@ -13,9 +13,9 @@ import { LANDING } from '../landing.ts';
 
 const STEP = 1 / 60;
 const DEGREES = Math.PI / 180;
-const NONE: FlipInput = { front: false, back: false };
-const FRONT: FlipInput = { front: true, back: false };
-const BACK: FlipInput = { front: false, back: true };
+const NONE: FlipInput = { front: false, back: false, grabbing: false };
+const FRONT: FlipInput = { front: true, back: false, grabbing: false };
+const BACK: FlipInput = { front: false, back: true, grabbing: false };
 const KICKER_POP = 6;
 const OLLIE_POP = 3.7;
 const SLOW_KICKER_POP = 3.3;
@@ -58,6 +58,18 @@ describe('flipInAir', () => {
 
   it('counts a direction already held when leaving the lip', () => {
     expect(flipInAir(takeOffFlip(KICKER_POP), FRONT, STEP).direction).toBe('front');
+  });
+
+  it('picks no flip while the grab button is down, so up and down choose the grab', () => {
+    const grabbing = fly(takeOffFlip(KICKER_POP), { ...BACK, grabbing: true }, 0.1);
+    expect(grabbing.direction).toBeNull();
+  });
+
+  it('keeps turning a flip already picked when the grab button joins', () => {
+    const flipping = fly(takeOffFlip(KICKER_POP), FRONT, 0.2);
+    const joined = fly(flipping, { ...FRONT, grabbing: true }, 0.1);
+    expect(joined.direction).toBe('front');
+    expect(Math.abs(joined.rate)).toBeCloseTo(FLIP.rate, 1);
   });
 
   it('ignores a press after the window has closed', () => {

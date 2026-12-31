@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { restingFlip } from '../flip.ts';
 import { restingGrab } from '../grab.ts';
-import { scoreText, speedText, trickLine, trickText } from '../hud.ts';
+import { brakeLabel, scoreText, speedText, trickLine, trickText } from '../hud.ts';
 
 describe('speedText', () => {
   it('shows the speed in whole km/h', () => {
@@ -191,7 +191,13 @@ describe('press names', () => {
 });
 
 describe('trickLine', () => {
-  const grab = { kind: 'nose' as const, seconds: 0.3, holding: true, blocked: false };
+  const grab = {
+    kind: 'nose' as const,
+    button: 'jump' as const,
+    seconds: 0.3,
+    holding: true,
+    blocked: false,
+  };
 
   it('names the grab while she holds it', () => {
     expect(trickLine(null, { grab: grab, flip: restingFlip(), grind: null, press: null })).toBe(
@@ -250,5 +256,14 @@ describe('trickLine', () => {
     expect(
       trickLine(trick, { grab: restingGrab(), flip: restingFlip(), grind: null, press: null }),
     ).toBe('ノーズ +320');
+  });
+});
+
+describe('brakeLabel', () => {
+  it('names the brake button GRAB only while she is in the air', () => {
+    expect(brakeLabel('air')).toBe('GRAB');
+    expect(brakeLabel('riding')).toBe('BRAKE');
+    expect(brakeLabel('grind')).toBe('BRAKE');
+    expect(brakeLabel('ready')).toBe('BRAKE');
   });
 });
