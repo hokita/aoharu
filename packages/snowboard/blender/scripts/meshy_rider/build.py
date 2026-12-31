@@ -13,6 +13,7 @@ from .press import PRESSES, press_clip
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .palette import apply_palette, load_palette
 from .surface import roughness_image
+from .wobble import wobble_clip
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
 from .seams import smooth_seams
@@ -54,6 +55,7 @@ def build_rider(raw):
     for name, lean in PRESSES.items():
         press_clip(rig, bpy.data.actions[STANCE], name, lean, width)
     brake_clip(rig, bpy.data.actions[STANCE], width)
+    wobble_clip(rig, bpy.data.actions[STANCE], width)
     rest = rest_feet(rig)
     for track in rig.animation_data.nla_tracks:
         flatten_feet(rig, bpy.data.actions[track.name], rest)

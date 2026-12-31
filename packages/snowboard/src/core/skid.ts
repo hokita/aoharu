@@ -5,7 +5,7 @@ const DEGREES = Math.PI / 180;
 
 export const SKID = { angle: 75 * DEGREES, easeSeconds: 0.08 };
 
-const SKIDS_IN: ReadonlySet<Run['phase']> = new Set(['riding', 'landed']);
+const SKIDS_IN: ReadonlySet<Run['phase']> = new Set(['riding', 'landed', 'wobble']);
 
 export function skidding(brake: boolean, run: Run, air: boolean): boolean {
   return brake && !air && SKIDS_IN.has(run.phase);

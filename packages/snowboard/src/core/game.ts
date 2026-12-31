@@ -24,6 +24,7 @@ import {
   restingInput,
   swallowCrouch,
 } from './input.ts';
+import { flipQuality, spinQuality, worstOf } from './landing.ts';
 import {
   butterSpin,
   type Press,
@@ -251,10 +252,20 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
   const touchdown = isMoving(game.run) && game.ride.air && observed.grounded;
   const landing = touchdown ? judgeLanding(game.spin) : null;
   const flipLanding = touchdown ? judgeFlip(game.flip) : null;
-  const sideways =
-    (landing !== null && !landing.clean) || (flipLanding !== null && !flipLanding.clean);
-  const contact = { grounded: observed.grounded, hit: observed.hit || astray || sideways };
+  const trickQuality =
+    landing && flipLanding
+      ? worstOf([
+          spinQuality(landing.off, groundSpeed(observed.velocity)),
+          flipQuality(flipLanding.off),
+        ])
+      : 'clean';
+  const contact = {
+    grounded: observed.grounded,
+    hit: observed.hit || astray || trickQuality === 'fall',
+    sketchy: trickQuality === 'sketchy',
+  };
   const event = isMoving(game.run) ? contactEvent(before, contact) : null;
+  const landedOn = event === 'clean-landing' || event === 'sketchy-landing';
   const run = stepRun(game.run, event, dt);
   const getsUp = game.run.phase === 'fallen' && run.phase === 'riding';
   const moment = {
@@ -265,8 +276,14 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
     speed: groundSpeed(observed.velocity),
   };
   const trick =
-    event === 'clean-landing' && landing && flipLanding
-      ? landedTrick(landing, game.grab, flipLanding, { grind: game.grinded, press: game.pressed })
+    landedOn && landing && flipLanding
+      ? landedTrick(
+          landing,
+          game.grab,
+          flipLanding,
+          { grind: game.grinded, press: game.pressed },
+          event === 'sketchy-landing' ? 'sketchy' : 'clean',
+        )
       : null;
   const score = scoreStep(game.score, moment, dt);
   return {
@@ -287,6 +304,6 @@ export function observeStep(game: Game, observed: Observed, dt: number): Game {
       air: !observed.grounded,
     },
     respawn: getsUp ? respawnAt(observed.position) : game.respawn,
-    landingImpact: event === 'clean-landing' ? -before.impact : game.landingImpact,
+    landingImpact: landedOn ? -before.impact : game.landingImpact,
   };
 }

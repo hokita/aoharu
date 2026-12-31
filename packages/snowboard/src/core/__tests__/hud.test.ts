@@ -20,6 +20,23 @@ describe('scoreText', () => {
 });
 
 describe('trickText', () => {
+  it('marks a sketchy landing before the trick name', () => {
+    expect(
+      trickText({
+        halfTurns: 2,
+        points: 400,
+        switchStance: false,
+        grab: null,
+        flip: null,
+        flips: 0,
+        grind: null,
+        press: null,
+        seconds: 1,
+        sketchy: true,
+      }),
+    ).toBe('ギリギリ 360 +400');
+  });
+
   it('names the rotation and the points, and says when she lands switch', () => {
     expect(
       trickText({
@@ -32,6 +49,7 @@ describe('trickText', () => {
         grind: null,
         press: null,
         seconds: 1,
+        sketchy: false,
       }),
     ).toBe('360 +800');
     expect(
@@ -45,6 +63,7 @@ describe('trickText', () => {
         grind: null,
         press: null,
         seconds: 1,
+        sketchy: false,
       }),
     ).toBe('スイッチ 180 +300');
   });
@@ -63,6 +82,7 @@ describe('trickText', () => {
       grind: null,
       press: null,
       seconds: 1,
+      sketchy: false,
     };
     expect(trickText({ ...trick, grab: 'indy' })).toBe('インディ 360 +1,050');
     expect(trickText({ ...trick, switchStance: true, grab: 'melon' })).toBe(
@@ -82,6 +102,7 @@ describe('trickText', () => {
         grind: null,
         press: null,
         seconds: 1,
+        sketchy: false,
       }),
     ).toBe('バックフリップ インディ +1,350');
     expect(
@@ -95,6 +116,7 @@ describe('trickText', () => {
         grind: null,
         press: null,
         seconds: 1,
+        sketchy: false,
       }),
     ).toBe('フロントフリップ 360 +1,800');
   });
@@ -109,6 +131,7 @@ describe('trickText', () => {
       flips: 0,
       press: null,
       seconds: 1,
+      sketchy: false,
     };
     expect(trickText({ ...trick, grind: { kind: 'box', slide: false } })).toBe(
       'ボックス 50-50 360 +900',
@@ -130,6 +153,7 @@ describe('trickText', () => {
         grind: null,
         press: null,
         seconds: 1,
+        sketchy: false,
       }),
     ).toBe('テール +350');
   });
@@ -145,6 +169,7 @@ describe('press names', () => {
     flips: 0,
     grind: null,
     seconds: 1,
+    sketchy: false,
   };
 
   it('names a press with its butter turns', () => {
@@ -215,6 +240,7 @@ describe('trickLine', () => {
       grind: null,
       press: null,
       seconds: 1,
+      sketchy: false,
     };
     expect(
       trickLine(trick, { grab: restingGrab(), flip: restingFlip(), grind: null, press: null }),

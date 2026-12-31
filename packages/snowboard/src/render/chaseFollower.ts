@@ -5,7 +5,7 @@ import { pinesAround, SEGMENT_LENGTH } from '../core/course.ts';
 import type { PineSpot } from '../core/crowns.ts';
 import { introView, swingLevel, swingView } from '../core/intro.ts';
 import type { Ride } from '../core/ride.ts';
-import type { Phase } from '../core/run.ts';
+import { isTouchdown, type Phase } from '../core/run.ts';
 import { toWorld } from '../core/slope.ts';
 import { verticalFov } from '../core/view.ts';
 
@@ -26,7 +26,7 @@ export function chaseFollower(): ChaseFollower {
       pineSegment = segment;
       pines = pinesAround(ride.position.z);
     }
-    const landed = phase === 'landed' && lastPhase !== 'landed';
+    const landed = isTouchdown(phase) && !(lastPhase && isTouchdown(lastPhase));
     lastPhase = phase;
     const lens = camera instanceof PerspectiveCamera ? camera : null;
     const fov = verticalFov(lens ? lens.aspect : 1);

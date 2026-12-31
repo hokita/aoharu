@@ -9,7 +9,6 @@ export const FLIP = {
   settleSeconds: 0.2,
   windowSeconds: 0.2,
   minAirSeconds: 0.8,
-  landTolerance: 35 * DEGREES,
   points: 1000,
 };
 
@@ -19,7 +18,7 @@ export type FlipInput = { front: boolean; back: boolean };
 
 export type Flip = { direction: FlipDirection | null; angle: number; rate: number; window: number };
 
-export type FlipLanding = { clean: boolean; direction: FlipDirection | null; turns: number };
+export type FlipLanding = { off: number; direction: FlipDirection | null; turns: number };
 
 const SIGN: Record<FlipDirection, number> = { front: 1, back: -1 };
 
@@ -71,12 +70,12 @@ function turn(flip: Flip, input: FlipInput, dt: number): Flip {
 export function judgeFlip(flip: Flip): FlipLanding {
   const turns = Math.round(flip.angle / FULL_TURN);
   return {
-    clean: Math.abs(flip.angle - turns * FULL_TURN) <= FLIP.landTolerance,
+    off: Math.abs(flip.angle - turns * FULL_TURN),
     direction: flip.direction,
     turns: Math.abs(turns),
   };
 }
 
 export function flipPoints(landing: FlipLanding): number {
-  return landing.clean ? FLIP.points * landing.turns : 0;
+  return FLIP.points * landing.turns;
 }

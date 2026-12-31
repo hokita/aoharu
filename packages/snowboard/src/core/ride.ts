@@ -1,4 +1,5 @@
 import type { Intent } from './input.ts';
+import { impactQuality, worstOf } from './landing.ts';
 import type { RunEvent } from './run.ts';
 import { SLOPE_RADIANS } from './slope.ts';
 
@@ -8,7 +9,7 @@ export type Ride = { position: Vec3; velocity: Vec3; heading: number; air: boole
 
 export type Motion = { velocity: Vec3; grounded: boolean };
 
-export type Contact = { grounded: boolean; hit: boolean };
+export type Contact = { grounded: boolean; hit: boolean; sketchy: boolean };
 
 export type Before = { wasGrounded: boolean; impact: number; jumped: boolean };
 
@@ -25,7 +26,6 @@ const TURN_FADE_SPEED = 30;
 const SNOW_FRICTION = 0.04;
 const CARVE_DRAG = 0.08;
 const BRAKE_DECEL = 6;
-const HARD_LANDING_SPEED = 11;
 const FRICTION_PULL = -SNOW_FRICTION * SLOPE_GRAVITY.y;
 const AIR_DRAG = (SLOPE_GRAVITY.z - FRICTION_PULL) / TOP_SPEED ** 2;
 export const OLLIE_HEIGHT = { tap: 0.25, full: 0.7 };
@@ -78,7 +78,9 @@ export function contactEvent(before: Before, contact: Contact): RunEvent | null 
   if (before.jumped) return 'takeoff';
   if (before.wasGrounded && !contact.grounded) return 'takeoff';
   if (!before.wasGrounded && contact.grounded) {
-    return before.impact < -HARD_LANDING_SPEED ? 'crash' : 'clean-landing';
+    const quality = worstOf([impactQuality(-before.impact), contact.sketchy ? 'sketchy' : 'clean']);
+    if (quality === 'fall') return 'crash';
+    return quality === 'sketchy' ? 'sketchy-landing' : 'clean-landing';
   }
   return null;
 }

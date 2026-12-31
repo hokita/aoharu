@@ -14,7 +14,7 @@ import { STEP_SECONDS } from '../core/loop.ts';
 import { groundSpeed, type Vec3 } from '../core/ride.ts';
 import type { Riding } from '../core/riderPose.ts';
 import { easeLean, turnLean } from '../core/riderPose.ts';
-import type { Phase } from '../core/run.ts';
+import { isTouchdown, type Phase } from '../core/run.ts';
 import { scoreTotal } from '../core/score.ts';
 import { easeSkid, skidding, skidTarget } from '../core/skid.ts';
 import { SLOPE_RADIANS } from '../core/slope.ts';
@@ -182,7 +182,7 @@ export function GameScene({
     feed.grounded = !shown.air;
     feed.skid = state.current.intent.skid;
     feed.segment = state.current.respawns;
-    if (run.phase === 'landed' && phase !== 'landed') feed.landing = state.current.landingImpact;
+    if (isTouchdown(run.phase) && !isTouchdown(phase)) feed.landing = state.current.landingImpact;
     const clip = riderClip(run, state.current.grab, state.current.press.end, skids);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);

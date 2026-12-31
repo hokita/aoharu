@@ -35,6 +35,10 @@ describe('skidding', () => {
     expect(skidding(true, riding, false)).toBe(true);
   });
 
+  it('skids while wobbling out of a sketchy landing', () => {
+    expect(skidding(true, { ...riding, phase: 'wobble' }, false)).toBe(true);
+  });
+
   it('does not skid in the air, before the start or after a fall', () => {
     expect(skidding(true, riding, true)).toBe(false);
     expect(skidding(true, startRun(), false)).toBe(false);

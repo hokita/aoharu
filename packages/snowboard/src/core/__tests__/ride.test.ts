@@ -127,8 +127,8 @@ describe('steer', () => {
 });
 
 describe('contactEvent', () => {
-  const ground = { grounded: true, hit: false };
-  const air = { grounded: false, hit: false };
+  const ground = { grounded: true, hit: false, sketchy: false };
+  const air = { grounded: false, hit: false, sketchy: false };
   const rolling = { wasGrounded: true, impact: 0, jumped: false };
   const flying = { wasGrounded: false, impact: -6, jumped: false };
 
@@ -138,10 +138,15 @@ describe('contactEvent', () => {
     expect(contactEvent(rolling, ground)).toBeNull();
   });
 
-  it('lands clean from an ordinary drop and crashes from a hard one', () => {
+  it('lands clean from an ordinary drop, sketchy from a hard one, and crashes only past 15 m/s', () => {
     expect(contactEvent(flying, ground)).toBe('clean-landing');
-    expect(contactEvent({ ...flying, impact: -14 }, ground)).toBe('crash');
+    expect(contactEvent({ ...flying, impact: -14 }, ground)).toBe('sketchy-landing');
+    expect(contactEvent({ ...flying, impact: -16 }, ground)).toBe('crash');
     expect(contactEvent(flying, air)).toBeNull();
+  });
+
+  it('lands sketchy when the trick came down sketchy', () => {
+    expect(contactEvent(flying, { ...ground, sketchy: true })).toBe('sketchy-landing');
   });
 
   it('crashes on hitting a pine, pole or the netting, whatever else happened', () => {

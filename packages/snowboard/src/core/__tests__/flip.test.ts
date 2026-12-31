@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   FLIP,
   type Flip,
@@ -10,6 +9,7 @@ import {
   restingFlip,
   takeOffFlip,
 } from '../flip.ts';
+import { LANDING } from '../landing.ts';
 
 const STEP = 1 / 60;
 const DEGREES = Math.PI / 180;
@@ -85,7 +85,7 @@ describe('flipInAir', () => {
 
   it('comes round to upright within the landing tolerance soon after an early release', () => {
     const early = fly(tuckUntil(BACK, 150), NONE, 0.55);
-    expect(Math.abs(early.angle + 2 * Math.PI)).toBeLessThan(FLIP.landTolerance);
+    expect(Math.abs(early.angle + 2 * Math.PI)).toBeLessThan(LANDING.flipClean);
   });
 
   it('turns at full rate again on a new press', () => {
@@ -95,7 +95,7 @@ describe('flipInAir', () => {
 
   it('keeps turning past upright while held', () => {
     expect(fly(tuckUntil(FRONT, 360), FRONT, 0.2).angle).toBeGreaterThan(
-      2 * Math.PI + FLIP.landTolerance,
+      2 * Math.PI + LANDING.flipClean,
     );
   });
 
@@ -111,27 +111,21 @@ describe('judgeFlip', () => {
     angle,
   });
 
-  it('is clean near upright and counts whole turns', () => {
-    expect(judgeFlip(at(-2 * Math.PI + 20 * DEGREES))).toEqual({
-      clean: true,
-      direction: 'back',
-      turns: 1,
-    });
+  it('counts whole turns and measures how far from upright it lands', () => {
+    const landing = judgeFlip(at(-2 * Math.PI + 20 * DEGREES));
+    expect(landing).toMatchObject({ direction: 'back', turns: 1 });
+    expect(landing.off / DEGREES).toBeCloseTo(20, 5);
+    expect(judgeFlip(at(-2 * Math.PI - 60 * DEGREES)).off / DEGREES).toBeCloseTo(60, 5);
   });
 
-  it('is a fall when short of or past upright by more than the tolerance', () => {
-    expect(judgeFlip(at(-2 * Math.PI + 60 * DEGREES)).clean).toBe(false);
-    expect(judgeFlip(at(-2 * Math.PI - 60 * DEGREES)).clean).toBe(false);
-  });
-
-  it('is clean with no turns when no flip was started', () => {
-    expect(judgeFlip(restingFlip())).toEqual({ clean: true, direction: null, turns: 0 });
+  it('is upright with no turns when no flip was started', () => {
+    expect(judgeFlip(restingFlip())).toEqual({ off: 0, direction: null, turns: 0 });
   });
 });
 
 describe('flipPoints', () => {
   it('pays for each whole flip', () => {
-    expect(flipPoints({ clean: true, direction: 'front', turns: 1 })).toBe(FLIP.points);
-    expect(flipPoints({ clean: true, direction: 'back', turns: 0 })).toBe(0);
+    expect(flipPoints({ off: 0, direction: 'front', turns: 1 })).toBe(FLIP.points);
+    expect(flipPoints({ off: 0, direction: 'back', turns: 0 })).toBe(0);
   });
 });

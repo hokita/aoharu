@@ -6,6 +6,10 @@ import { FALLEN_SECONDS } from '../run.ts';
 import { scoreTotal } from '../score.ts';
 import { airborne, DEGREES, held, idle, play, started, step, untilDown } from './gameSteps.ts';
 
+function fast(game: Game): Game {
+  return { ...game, ride: { ...game.ride, velocity: { ...game.ride.velocity, z: 10 } } };
+}
+
 describe('spins', () => {
   it('spins the rider in the air without turning where she travels', () => {
     const jumping = play(step(play(started(), held('Space'), 0.6), idle).game, idle, 0.05);
@@ -17,8 +21,19 @@ describe('spins', () => {
     expect(spun.ride.velocity.x).toBe(jumping.ride.velocity.x);
   });
 
-  it('falls when she lands sideways', () => {
-    expect(untilDown(airborne(90)).run.phase).toBe('fallen');
+  it('falls when she lands sideways at speed', () => {
+    expect(untilDown(fast(airborne(88))).run.phase).toBe('fallen');
+  });
+
+  it('wobbles and rides on when she lands a spin well off line at an easy speed', () => {
+    const sketchy = untilDown(airborne(-290));
+    expect(sketchy.run.phase).toBe('wobble');
+    expect(sketchy.trick).toMatchObject({ halfTurns: 2, points: 400, sketchy: true });
+    expect(play(sketchy, idle, 1).run.phase).toBe('riding');
+  });
+
+  it('still lands clean 45° off', () => {
+    expect(untilDown(airborne(-315)).run.phase).toBe('landed');
   });
 
   it('lands a 360 clean, scores it and names it on the HUD', () => {
@@ -45,7 +60,7 @@ describe('spins', () => {
   });
 
   it('puts the rider back facing forward after a fall', () => {
-    const fallen = untilDown(airborne(90));
+    const fallen = untilDown(fast(airborne(88)));
     const back = play(fallen, idle, FALLEN_SECONDS + 0.2);
     expect(back.spin.angle).toBe(0);
   });

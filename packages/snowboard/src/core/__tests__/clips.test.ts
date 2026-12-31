@@ -33,7 +33,7 @@ describe('clip switching', () => {
     expect(startClips('ready').clip).toBe('ready');
   });
 
-  it('has the rider clips in button order: the ready pose, the grabs, the grind, the presses, then the brake', () => {
+  it('has the rider clips in button order: the ready pose, the grabs, the grind, the presses, the brake, then the wobble', () => {
     expect(CLIPS).toEqual([
       'stance',
       'carve_left',
@@ -50,6 +50,7 @@ describe('clip switching', () => {
       'press_nose',
       'press_tail',
       'brake',
+      'wobble',
     ]);
   });
 
@@ -88,7 +89,7 @@ describe('clip switching', () => {
     expect(clipFinished(carving, 'jump')).toBe(carving);
   });
 
-  it('loops the stance, carves, held grabs, the grind, the presses and the brake, holds the jump and fall, and plays the landing once', () => {
+  it('loops the stance, carves, held grabs, the grind, the presses, the brake and the wobble, holds the jump and fall, and plays the landing once', () => {
     expect(CLIPS.map((clip) => playback(clip))).toEqual([
       'loop',
       'loop',
@@ -96,6 +97,7 @@ describe('clip switching', () => {
       'once-hold',
       'once',
       'once-hold',
+      'loop',
       'loop',
       'loop',
       'loop',

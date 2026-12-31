@@ -1,4 +1,5 @@
-import type { Phase } from './run.ts';
+import { LANDING } from './landing.ts';
+import { isTouchdown, type Phase } from './run.ts';
 
 export type Score = { banked: number; chain: number };
 
@@ -19,8 +20,9 @@ const carving = (m: Moment) => !m.skid && Math.abs(m.edge) >= SCORE.minCarveEdge
 
 function earned(m: Moment, dt: number): number {
   if (m.from === 'air' && m.to === 'landed') return SCORE.cleanLanding;
+  if (m.from === 'air' && m.to === 'wobble') return SCORE.cleanLanding * LANDING.sketchyPay;
   if (m.to === 'air') return SCORE.perAirSecond * dt;
-  if ((m.to === 'riding' || m.to === 'landed') && carving(m)) {
+  if ((m.to === 'riding' || isTouchdown(m.to)) && carving(m)) {
     return SCORE.perCarvedMetre * m.speed * dt;
   }
   return 0;

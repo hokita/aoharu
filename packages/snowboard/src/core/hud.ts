@@ -48,6 +48,7 @@ function grindName({ kind, slide }: GrindName): string {
 export function trickText(trick: Trick | null): string {
   if (!trick) return '';
   const parts = [
+    trick.sketchy ? 'ギリギリ' : null,
     trick.switchStance ? 'スイッチ' : null,
     trick.press?.nollie ? 'ノーリー' : null,
     trick.press ? pressName(trick.press) : null,

@@ -45,6 +45,12 @@ describe('scoreStep', () => {
     expect(scoreTotal(landed)).toBe(SCORE.cleanLanding);
   });
 
+  it('pays half the landing bonus for a sketchy landing, and keeps the chain', () => {
+    const before = { banked: 0, chain: 500 };
+    const wobbled = scoreStep(before, moment({ from: 'air', to: 'wobble' }), STEP);
+    expect(wobbled.chain).toBe(500 + SCORE.cleanLanding / 2);
+  });
+
   it('loses the unbroken chain on a fall', () => {
     const flown = run(startScore(), 1, { from: 'air', to: 'air' });
     const fell = scoreStep(flown, moment({ from: 'air', to: 'fallen' }), STEP);

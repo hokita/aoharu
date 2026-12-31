@@ -4,7 +4,7 @@ from mathutils import Matrix
 TRIANGLE_TARGET = 18_000
 TEXTURE_LIMIT = 1024
 SHARP_LIMIT = 2048
-SOFT_LIMIT = 512
+SOFT_LIMIT = 256
 
 
 def import_meshes(path):

@@ -5,9 +5,11 @@ import {
   FALL_PENALTY_SECONDS,
   FALLEN_SECONDS,
   isMoving,
+  isTouchdown,
   LANDED_SECONDS,
   startRun,
   stepRun,
+  WOBBLE_SECONDS,
 } from '../run.ts';
 
 const STEP = 1 / 60;
@@ -81,5 +83,34 @@ describe('clipFor', () => {
 
   it('stands her in the ready pose until the start', () => {
     expect(clipFor(startRun())).toBe('ready');
+  });
+});
+
+describe('a sketchy landing', () => {
+  const inAir = () => stepRun(stepRun(startRun(), 'start', 0), 'takeoff', 0);
+
+  it('wobbles, then rides on with no time penalty', () => {
+    const wobbling = stepRun(inAir(), 'sketchy-landing', 0);
+    expect(wobbling.phase).toBe('wobble');
+    expect(isMoving(wobbling)).toBe(true);
+    expect(isTouchdown(wobbling.phase)).toBe(true);
+    const after = stepRun(wobbling, null, WOBBLE_SECONDS);
+    expect(after.phase).toBe('riding');
+    expect(after.time).toBeCloseTo(WOBBLE_SECONDS, 5);
+  });
+
+  it('can jump again or crash while wobbling', () => {
+    const wobbling = stepRun(inAir(), 'sketchy-landing', 0);
+    expect(stepRun(wobbling, 'takeoff', 0).phase).toBe('air');
+    expect(stepRun(wobbling, 'crash', 0).phase).toBe('fallen');
+  });
+
+  it('shows the wobble clip', () => {
+    expect(clipFor(stepRun(inAir(), 'sketchy-landing', 0))).toBe('wobble');
+  });
+
+  it('counts a clean landing as a touchdown too, but not riding', () => {
+    expect(isTouchdown('landed')).toBe(true);
+    expect(isTouchdown('riding')).toBe(false);
   });
 });

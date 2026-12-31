@@ -1,6 +1,7 @@
 import { type FlipDirection, type FlipLanding, flipPoints } from './flip.ts';
 import { type AirGrab, type GrabKind, grabPoints } from './grab.ts';
 import { type GrindTrick, grindPoints } from './grind.ts';
+import { LANDING, type LandingQuality } from './landing.ts';
 import { PRESS, type PressEnd, type PressTrick, pressPoints } from './press.ts';
 import type { RailKind } from './railShape.ts';
 import { trickPoints } from './spinPoints.ts';
@@ -14,12 +15,11 @@ export const SPIN = {
   easeSeconds: 0.12,
   settleSeconds: 0.12,
   armBelow: 0.2,
-  landTolerance: 40 * DEGREES,
 };
 
 export type Spin = { angle: number; rate: number; armed: boolean; takeoff: number };
 
-export type Landing = { clean: boolean; halfTurns: number; switchStance: boolean };
+export type Landing = { off: number; halfTurns: number; switchStance: boolean };
 
 const ease = (seconds: number, dt: number) => 1 - Math.exp(-dt / seconds);
 const nearestStance = (angle: number) => Math.round(angle / HALF_TURN) * HALF_TURN;
@@ -44,7 +44,7 @@ export function judgeLanding(spin: Spin): Landing {
   const stance = nearestStance(spin.angle);
   const halfTurnsFacing = Math.round(stance / HALF_TURN);
   return {
-    clean: Math.abs(spin.angle - stance) <= SPIN.landTolerance,
+    off: Math.abs(spin.angle - stance),
     halfTurns: Math.round(Math.abs(stance - spin.takeoff) / HALF_TURN),
     switchStance: Math.abs(halfTurnsFacing % 2) === 1,
   };
@@ -59,7 +59,7 @@ export function settleOnSnow(spin: Spin, dt: number): Spin {
 
 const TRICK_SECONDS = 1.6;
 
-export type Trick = Omit<Landing, 'clean'> & {
+export type Trick = Omit<Landing, 'off'> & {
   grab: GrabKind | null;
   flip: FlipDirection | null;
   flips: number;
@@ -67,6 +67,7 @@ export type Trick = Omit<Landing, 'clean'> & {
   press: { end: PressEnd | null; halfTurns: number; nollie: boolean } | null;
   points: number;
   seconds: number;
+  sketchy: boolean;
 };
 
 export type Carried = { grind: GrindTrick | null; press: PressTrick | null };
@@ -95,6 +96,7 @@ export function pressedTrick(press: PressTrick, switchStance: boolean): Trick | 
     press: pressName(press),
     points,
     seconds: TRICK_SECONDS,
+    sketchy: false,
   };
 }
 
@@ -103,14 +105,16 @@ export function landedTrick(
   airGrab: AirGrab,
   flip: FlipLanding,
   carried: Carried,
+  quality: LandingQuality,
 ): Trick | null {
-  const { clean, halfTurns, switchStance } = landing;
+  const { halfTurns, switchStance } = landing;
   const grinded = carried.grind;
   const grabbed = grabPoints(airGrab);
   const flipped = flipPoints(flip);
   const ground =
     (grinded ? grindPoints(grinded) : 0) + (carried.press ? pressPoints(carried.press) : 0);
-  if (!clean || (halfTurns === 0 && grabbed === 0 && flipped === 0 && ground === 0)) return null;
+  if (quality === 'fall' || (halfTurns === 0 && grabbed === 0 && flipped === 0 && ground === 0))
+    return null;
   return {
     halfTurns,
     switchStance,
@@ -119,8 +123,12 @@ export function landedTrick(
     flips: flipped > 0 ? flip.turns : 0,
     grind: grinded ? { kind: grinded.kind, slide: grinded.slide } : null,
     press: pressName(carried.press),
-    points: trickPoints(halfTurns) + grabbed + flipped + ground,
+    points: Math.round(
+      (trickPoints(halfTurns) + grabbed + flipped + ground) *
+        (quality === 'sketchy' ? LANDING.sketchyPay : 1),
+    ),
     seconds: TRICK_SECONDS,
+    sketchy: quality === 'sketchy',
   };
 }
 
