@@ -49,13 +49,13 @@
   {
    "joint": "neck",
    "share": "stretched",
-   "value": 3.01,
+   "value": 3.07,
    "reason": "the excess is 10 head-garment triangles on the lower edge under the chin, whose collar-matched weights swap left/right shoulder 1-3 cm apart; the jacket alone is 1.95, under the shipped 2.14; ray-cast visibility from 48 level-and-above directions leaves 0.17 of the head 1.05 points seen (collar, chin and hair cover it); game viewer close-ups at landing and fall match the shipped rider; k52, 2026-12-31"
   },
   {
    "joint": "elbow.R",
    "share": "squashed",
-   "value": 8.31,
+   "value": 8.38,
    "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31"
   }
  ]
