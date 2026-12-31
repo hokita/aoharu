@@ -8,6 +8,7 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
+from dome import open_dome
 from meshy_rider.garment_mesh import KEPT_SHARE, SPECS, TRIANGLE_BUDGET, GarmentCollapsed, Spec, check_extent, normal_size, shape_garment, wire_maps
 from meshy_rider.mesh import triangle_count
 
@@ -55,7 +56,7 @@ class ShapeGarment(unittest.TestCase):
         self.assertAlmostEqual(cap_triangles(obj) / triangle_count(obj), KEPT_SHARE, delta=0.06)
 
     def test_quad_garments_land_near_their_triangle_target(self):
-        obj = sphere('jacket')
+        obj = open_dome('jacket', 0.2, 0.15)
         shape_garment(obj, Spec('quads', 1600, SIZE))
         self.assertTrue(all(len(p.vertices) == 4 for p in obj.data.polygons))
         self.assertGreater(triangle_count(obj), 1600 * 0.6)

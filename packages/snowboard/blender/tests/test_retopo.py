@@ -7,13 +7,14 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from common.scene import reset_scene
+from dome import open_dome
 from meshy_rider.retopo import quad_retopo, relax_boundary, snap_to_surface
 
 RADIUS = 0.2
 QUADS = 600
 
 
-def open_sphere(name, segments=64):
+def open_sphere(name, segments):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=segments // 2, radius=RADIUS, matrix=Matrix.Identity(4))
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > RADIUS * 0.6], context='FACES')
@@ -38,15 +39,25 @@ class QuadRetopo(unittest.TestCase):
         reset_scene()
 
     def test_turns_a_dense_open_surface_into_quads_near_the_target_count(self):
-        obj = open_sphere('cloth')
+        obj = open_dome('cloth', RADIUS, RADIUS * 0.6)
         quad_retopo(obj, QUADS, smoothing=2)
         sides = [len(p.vertices) for p in obj.data.polygons]
         self.assertTrue(all(n == 4 for n in sides))
         self.assertGreater(len(sides), QUADS * 0.6)
         self.assertLess(len(sides), QUADS * 1.4)
 
+    def test_the_same_surface_remeshes_the_same_way_twice(self):
+        results = []
+        for _ in range(3):
+            reset_scene()
+            obj = open_dome('cloth', RADIUS, RADIUS * 0.6)
+            quad_retopo(obj, QUADS, smoothing=2)
+            results.append([tuple(v.co) for v in obj.data.vertices])
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
+
     def test_keeps_the_result_on_the_original_surface(self):
-        obj = open_sphere('cloth')
+        obj = open_dome('cloth', RADIUS, RADIUS * 0.6)
         quad_retopo(obj, QUADS, smoothing=2)
         worst = max(abs((obj.matrix_world @ v.co).length - RADIUS) for v in obj.data.vertices)
         self.assertLess(worst, RADIUS * 0.03)
