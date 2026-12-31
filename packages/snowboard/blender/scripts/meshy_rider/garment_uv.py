@@ -5,7 +5,7 @@ import bpy
 
 ANGLE_LIMIT = math.radians(60)
 HAIR_ANGLE_LIMIT = math.radians(66)
-PACK_MARGIN = 0.003
+PACK_MARGIN = 0.006
 UV_MATCH = 1e-6
 
 

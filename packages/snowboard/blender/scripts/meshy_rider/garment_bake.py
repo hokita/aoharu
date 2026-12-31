@@ -1,9 +1,11 @@
+import math
 from contextlib import contextmanager
 
 import bpy
 import numpy as np
 
-BAKE_MARGIN = 3
+from .garment_uv import PACK_MARGIN
+
 COLOUR_SAMPLES = 1
 OCCLUSION_SAMPLES = 64
 SRGB_KINDS = {'DIFFUSE'}
@@ -32,12 +34,17 @@ def select(objects, active):
     bpy.context.view_layer.objects.active = active
 
 
+def bake_margin(size):
+    return math.ceil(PACK_MARGIN * size / 2) + 1
+
+
 def bake(target, objects, kind, image, samples, **settings):
     scene = bpy.context.scene
     engine = scene.render.engine
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = samples
-    scene.render.bake.margin = BAKE_MARGIN
+    margin = bake_margin(image.size[0])
+    scene.render.bake.margin = margin
     nodes = []
     for material in ensure_material(target):
         node = material.node_tree.nodes.new('ShaderNodeTexImage')
@@ -46,7 +53,7 @@ def bake(target, objects, kind, image, samples, **settings):
         nodes.append((material, node))
     select(objects, target)
     try:
-        bpy.ops.object.bake(type=kind, margin=BAKE_MARGIN, **settings)
+        bpy.ops.object.bake(type=kind, margin=margin, **settings)
     finally:
         scene.render.engine = engine
         for material, node in nodes:

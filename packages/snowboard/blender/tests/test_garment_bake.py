@@ -6,7 +6,8 @@ import numpy as np
 from mathutils import Matrix
 
 from common.scene import reset_scene
-from meshy_rider.garment_bake import bake_from, bake_occlusion
+from meshy_rider.garment_bake import bake_from, bake_margin, bake_occlusion
+from meshy_rider.garment_uv import PACK_MARGIN
 from meshy_rider.palette import linear_to_srgb
 
 SIZE = 32
@@ -62,6 +63,15 @@ class BakeFrom(unittest.TestCase):
         before = len(garment.data.materials[0].node_tree.nodes)
         bake_from(source, garment, 'ROUGHNESS', SIZE, reach=0.01)
         self.assertEqual(len(garment.data.materials[0].node_tree.nodes), before)
+
+
+class BakeMargin(unittest.TestCase):
+    def test_the_margin_fills_half_the_gap_between_packed_islands(self):
+        for size in (512, 1024, 2048):
+            self.assertGreaterEqual(2 * bake_margin(size), PACK_MARGIN * size)
+
+    def test_the_gap_keeps_islands_apart_through_three_mip_levels(self):
+        self.assertGreaterEqual(PACK_MARGIN * 2048, 2 ** 3)
 
 
 class BakeOcclusion(unittest.TestCase):
