@@ -22,7 +22,7 @@ type Props = SceneProps & { onReady: () => void; clock: StepClock };
 
 const GRAVITY: [number, number, number] = [SLOPE_GRAVITY.x, SLOPE_GRAVITY.y, SLOPE_GRAVITY.z];
 
-function PhysicsScene({ onReady, clock, ...props }: Props) {
+function PhysicsScene({ onReady, clock, journal, ...props }: Props) {
   const { world, rapier } = useRapier();
   const [step, setStep] = useState<Stepper | null>(null);
 
@@ -33,24 +33,31 @@ function PhysicsScene({ onReady, clock, ...props }: Props) {
     const rider = createRider(rapier, world, start);
     const { first, last } = segmentWindow(start.z);
     course.show(first, last);
+    let shownFirst = first;
     applyCommand(rider, { velocity: { x: 0, y: 0, z: 0 }, place: null, hold: true });
     world.step();
     setStep(() => (game: Game, frame: InputFrame, pressed: boolean) => {
       const before = performance.now();
       const shown = courseWindow(game);
       course.show(shown.first, shown.last, shown.budget);
+      if (shown.first !== shownFirst) {
+        shownFirst = shown.first;
+        journal?.note('segment', before);
+      }
       const control = controlStep(game, frame, pressed, STEP_SECONDS);
       applyCommand(rider, control.command);
       world.step();
       const observed = observe(rapier, world, rider, course.obstacles);
-      clock.record(performance.now() - before);
+      const after = performance.now();
+      clock.record(after - before);
+      journal?.physics(after - before, before);
       return observeStep(control.game, observed, STEP_SECONDS);
     });
     onReady();
     return () => setStep(null);
-  }, [world, rapier, onReady, clock]);
+  }, [world, rapier, onReady, clock, journal]);
 
-  return <GameScene {...props} step={step} />;
+  return <GameScene {...props} journal={journal} step={step} />;
 }
 
 export default function PhysicsGame(props: Props) {

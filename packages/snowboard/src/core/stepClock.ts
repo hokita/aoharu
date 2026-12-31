@@ -1,3 +1,4 @@
+import { type FrameCost, hitchLines, RUN_SETTLE_SECONDS } from './hitchLog.ts';
 import type { Tier } from './quality.ts';
 import type { Phase } from './run.ts';
 
@@ -10,9 +11,8 @@ export type FrameSample = {
   textureMegabytes: number;
   physics: StepTime | null;
   run: { minFps: number | null } | null;
+  hitches: FrameCost[] | null;
 };
-
-const RUN_SETTLE_SECONDS = 2;
 
 export function nextRunStart({
   previous,
@@ -84,5 +84,6 @@ export function statsLines(sample: FrameSample, tier: Tier): string[] {
         `physics ${physics.mean.toFixed(2)} ms · max ${physics.worst.toFixed(2)} · run max ${physics.runWorst.toFixed(2)}`,
       ]
     : [];
-  return [frame, ...runLine, textures, ...physicsLine];
+  const hitchLog = sample.hitches ? hitchLines(sample.hitches) : [];
+  return [frame, ...runLine, textures, ...physicsLine, ...hitchLog];
 }

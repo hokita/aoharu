@@ -30,7 +30,14 @@ describe('createStepClock', () => {
 });
 
 describe('statsLines', () => {
-  const sample = { fps: 60, calls: 11, triangles: 52_040, textureMegabytes: 23.46, run: null };
+  const sample = {
+    fps: 60,
+    calls: 11,
+    triangles: 52_040,
+    textureMegabytes: 23.46,
+    run: null,
+    hitches: null,
+  };
 
   it('puts the physics step time on its own line when the game is stepping physics', () => {
     const physics = { mean: 0.123, worst: 0.48, runWorst: 2.1 };
@@ -50,7 +57,14 @@ describe('statsLines', () => {
 });
 
 describe('statsLines with a run', () => {
-  const sample = { fps: 60, calls: 11, triangles: 52_040, textureMegabytes: 23.46, physics: null };
+  const sample = {
+    fps: 60,
+    calls: 11,
+    triangles: 52_040,
+    textureMegabytes: 23.46,
+    physics: null,
+    hitches: null,
+  };
 
   it('shows the lowest frame rate of the run under the frame line', () => {
     expect(statsLines({ ...sample, run: { minFps: 57 } }, 'medium')).toEqual([
@@ -98,5 +112,35 @@ describe('nextRunStart', () => {
 
   it('starts a new run on リセット even when the rider sets off again at once', () => {
     expect(nextRunStart({ previous: 9, phase: 'riding', restarted: true, now: 20 })).toBe(20);
+  });
+});
+
+describe('statsLines with the hitch log', () => {
+  it('ends the panel with the worst frames of the run', () => {
+    const hitch = {
+      at: 12.2,
+      total: 51,
+      physics: 4,
+      script: 2,
+      render: 6,
+      wait: 39,
+      notes: ['segment'],
+    };
+    const lines = statsLines(
+      {
+        fps: 60,
+        calls: 11,
+        triangles: 52_040,
+        textureMegabytes: 23.46,
+        physics: null,
+        run: { minFps: 47 },
+        hitches: [hitch],
+      },
+      'medium',
+    );
+    expect(lines.slice(-2)).toEqual([
+      '#1 12.2 s · 51 ms · segment',
+      '#1 phys 4.0 · js 2.0 · draw 6.0 · wait 39.0',
+    ]);
   });
 });

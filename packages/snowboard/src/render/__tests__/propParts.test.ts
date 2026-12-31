@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -58,6 +59,20 @@ describe('propParts', () => {
     expect(post?.material).toBe(solid);
     expect(netting?.material).toMatchObject({ transparent: true, alphaTest: 0.5 });
     expect(blended.alphaTest).toBe(0);
+  });
+
+  it('draws cut-out netting in one pass, so three does not flip its side and rebuild its program twice a frame', () => {
+    const root = new Group();
+    const net = new Group();
+    net.name = 'net';
+    net.add(
+      new Mesh(new BoxGeometry(), new MeshBasicMaterial({ transparent: true, side: DoubleSide })),
+    );
+    root.add(net);
+
+    const [netting] = propParts(root, 'net');
+
+    expect(netting?.material).toMatchObject({ side: DoubleSide, forceSinglePass: true });
   });
 
   it('names the missing node', () => {

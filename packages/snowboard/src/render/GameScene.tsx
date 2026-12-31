@@ -4,6 +4,7 @@ import { type Group, Mesh } from 'three';
 
 import { type ClipState, easeCarve, jumpTimeScale, requestClip } from '../core/clips.ts';
 import { groundHeight } from '../core/course.ts';
+import type { FrameJournal } from '../core/frameJournal.ts';
 import { restartGame, startGame } from '../core/game.ts';
 import { type LoopInput, type Stepper, startLoop, stepLoop } from '../core/gameLoop.ts';
 import { spottedRiding } from '../core/gaze.ts';
@@ -36,6 +37,7 @@ import { Course } from './Course.tsx';
 import { chaseFollower } from './chaseFollower.ts';
 import { MeshyRider } from './MeshyRider.tsx';
 import { Spray, type SprayFeed } from './Spray.tsx';
+import { withOwnShadowDepth } from './shadowDepth.ts';
 import { Track } from './Track.tsx';
 
 function showText(element: HTMLElement | null, text: string) {
@@ -66,6 +68,7 @@ type Props = {
   sprayPool: number;
   sprayStyle: SprayStyle;
   trackSeconds: number;
+  journal?: FrameJournal;
 };
 
 export function GameScene({
@@ -88,6 +91,7 @@ export function GameScene({
   sprayPool,
   sprayStyle,
   trackSeconds,
+  journal,
 }: Props) {
   const rider = useRef<Group>(null);
   const flipPivot = useRef<Group>(null);
@@ -109,10 +113,13 @@ export function GameScene({
   const landingImpact = useRef(0);
   const [follow] = useState(chaseFollower);
   const shownRider = useRef<Vec3>({ x: 0, y: 0, z: 0 });
+  const notedPhase = useRef(phase);
 
   useEffect(() => {
     rider.current?.traverse((node) => {
-      if (node instanceof Mesh) node.castShadow = true;
+      if (!(node instanceof Mesh)) return;
+      node.castShadow = true;
+      withOwnShadowDepth(node);
     });
   }, []);
   const spray = useRef<SprayFeed & TrackInput>({
@@ -186,6 +193,10 @@ export function GameScene({
     const clip = riderClip(run, state.current.grab, state.current.press.end, skids);
     if (clip !== clips.clip) onClips(requestClip(clips, clip));
     if (run.phase !== phase) onPhase(run.phase);
+    if (run.phase !== notedPhase.current) {
+      notedPhase.current = run.phase;
+      journal?.note(run.phase, performance.now());
+    }
     speed.current = groundSpeed(ride.velocity);
     showText(hud.current, speedText(speed.current));
     points.current = scoreTotal(state.current.score);

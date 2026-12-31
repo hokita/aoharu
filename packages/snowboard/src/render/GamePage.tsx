@@ -3,6 +3,7 @@ import { lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useStat
 
 import { isSilent, VOLUME_STEPS } from '../audio/settings.ts';
 import { startClips } from '../core/clips.ts';
+import { createFrameJournal } from '../core/frameJournal.ts';
 import { menuKey } from '../core/menuKeys.ts';
 import {
   initialTier,
@@ -90,6 +91,7 @@ export function GamePage() {
   const [sample, setSample] = useState<FrameSample | null>(null);
   const [clips, setClips] = useState(() => startClips(clipFor(startRun())));
   const [phase, setPhase] = useState<Phase>('ready');
+  const [journal] = useState(() => (stats ? createFrameJournal() : undefined));
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
   const settings = TIERS[tier];
   const music = useMusic({ enabled: replay === null, phase, paused, speed });
@@ -114,6 +116,7 @@ export function GamePage() {
     sprayPool: settings.sprayPool,
     sprayStyle: { share: settings.sprayShare, plume: settings.plume },
     trackSeconds: settings.trackSeconds,
+    journal,
   };
   const [clock] = useState(createStepClock);
   const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
@@ -185,6 +188,7 @@ export function GamePage() {
               clock={clock}
               run={{ startedAt: runStartedAt }}
               paused={paused}
+              journal={journal}
             />
           )}
         </Canvas>

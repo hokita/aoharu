@@ -9,6 +9,7 @@ function withCutHoles(material: Material): Material {
   if (!material.transparent || material.alphaTest > 0) return material;
   const cut = material.clone();
   cut.alphaTest = HOLE_ALPHA;
+  cut.forceSinglePass = true;
   return cut;
 }
 

@@ -1,9 +1,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 
+import type { FrameJournal } from '../core/frameJournal.ts';
 import { type FrameSample, runFloor, type StepClock } from '../core/stepClock.ts';
 import { textureMegabytes } from '../core/textureMemory.ts';
 import { sceneTextures } from './sceneTextures.ts';
+import { useHitchLog } from './useHitchLog.ts';
 
 const SAMPLE_SECONDS = 0.5;
 
@@ -14,15 +16,18 @@ export function FrameStats({
   clock,
   run,
   paused = false,
+  journal,
 }: {
   onSample: (sample: FrameSample) => void;
   clock?: StepClock;
   run?: { startedAt: number | null };
   paused?: boolean;
+  journal?: FrameJournal;
 }) {
   const window = useRef(freshWindow());
   const floor = useRef<{ run: number | null; fps: number | null }>({ run: null, fps: null });
   const runStartedAt = run?.startedAt ?? null;
+  const hitches = useHitchLog(journal, runStartedAt, paused);
 
   useEffect(() => {
     if (!paused) window.current = freshWindow();
@@ -57,6 +62,7 @@ export function FrameStats({
       textureMegabytes: textureMegabytes(sceneTextures(scene)),
       physics: clock?.take() ?? null,
       run: run ? { minFps: floor.current.fps } : null,
+      hitches: journal ? hitches.current.frames : null,
     });
     window.current = { frames: 0, startedAt: now };
   });
