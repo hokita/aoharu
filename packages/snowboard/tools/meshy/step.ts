@@ -11,7 +11,7 @@ import {
   unretrievedCall,
   withoutSignatures,
 } from './manifest.ts';
-import { budgetOf, capProblem, type Step, stepCost } from './plan.ts';
+import { budgetOf, capProblem, MAX_TRIES, type Step, stepCost } from './plan.ts';
 import { stepName, stepRequest } from './requests.ts';
 
 export type StepFiles = {
@@ -79,6 +79,13 @@ export async function runStep(step: Step, deps: StepDeps): Promise<Manifest> {
     deps.log(`${stepName(step)}: retrieving the outputs of paid task ${pending.taskId}`);
     return retrieve(pending, await meshy.waitFor(pending.taskId), step, deps, manifest);
   }
+
+  const tries = MAX_TRIES[stepName(step)];
+  const done = manifest.calls.filter((c) => c.step === stepName(step) && c.status === 'SUCCEEDED');
+  if (tries !== undefined && done.length >= tries)
+    throw new CapError(
+      `${stepName(step)} may run ${tries} time(s); it already ran as ${done.map((c) => c.taskId).join(', ')}`,
+    );
 
   const budget = budgetOf(stepName(step));
   const spent = spentCredits(manifest, budget);

@@ -10,6 +10,7 @@ const FACE_CROPS = ['face_front', 'face_three_quarter', 'face_side'] as const;
 const CANONICAL_FACE_CROPS = ['face_front', 'face_side'] as const;
 const V2_CHARACTER_CROPS = ['v2_front', 'v2_side', 'v2_back'] as const;
 const V2_FACE_CROPS = ['v2_face_front', 'v2_face_side', 'v2_face_back'] as const;
+const V2_CHARACTER_AND_FACE_CROPS = [...V2_CHARACTER_CROPS, 'v2_face_front'] as const;
 
 const GENERATION = {
   ai_model: 'meshy-7.5',
@@ -31,6 +32,23 @@ export type StepRequest = {
 
 export function stepName(step: Step): string {
   return 'clip' in step ? `${step.kind}:${step.clip}` : step.kind;
+}
+
+function retextureRequest(crops: readonly string[], file: string): StepRequest {
+  return {
+    endpoint: '/retexture',
+    crops,
+    body: ({ images, taskId }) => ({
+      input_task_id: taskId('v2-character'),
+      multiview_image_urls: images,
+      texture_model: GENERATION.texture_model,
+      uv_mode: 'preserve',
+      enable_pbr: true,
+      texture_resolution: '4k',
+      target_formats: GENERATION.target_formats,
+    }),
+    downloads: [{ source: 'model_urls.glb', file }],
+  };
 }
 
 function rigRequest(character: string, file: string): StepRequest {
@@ -155,20 +173,9 @@ export function stepRequest(step: Step): StepRequest {
         downloads: [{ source: 'model_urls.glb', file: 'raw/v2/character.remeshed.glb' }],
       };
     case 'v2-retexture':
-      return {
-        endpoint: '/retexture',
-        crops: V2_CHARACTER_CROPS,
-        body: ({ images, taskId }) => ({
-          input_task_id: taskId('v2-character'),
-          multiview_image_urls: images,
-          texture_model: GENERATION.texture_model,
-          uv_mode: 'preserve',
-          enable_pbr: true,
-          texture_resolution: '4k',
-          target_formats: GENERATION.target_formats,
-        }),
-        downloads: [{ source: 'model_urls.glb', file: 'raw/v2/character.retexture.glb' }],
-      };
+      return retextureRequest(V2_CHARACTER_CROPS, 'raw/v2/character.retexture.glb');
+    case 'v2-retexture-face':
+      return retextureRequest(V2_CHARACTER_AND_FACE_CROPS, 'raw/v2/character.retexture-face.glb');
     case 'v2-rig':
       return rigRequest('v2-remesh', 'raw/v2/character.rigged.glb');
     case 'v2-animate':

@@ -2,8 +2,12 @@ export type Budget = 'build' | 'head' | 'remake' | 'texture';
 
 export const BUDGETS: Record<Budget, number> = { build: 200, head: 60, remake: 150, texture: 30 };
 
+const TEXTURE_STEPS = new Set(['v2-retexture', 'v2-retexture-face']);
+
+export const MAX_TRIES: Partial<Record<string, number>> = { 'v2-retexture-face': 1 };
+
 export function budgetOf(stepName: string): Budget {
-  if (stepName === 'v2-retexture') return 'texture';
+  if (TEXTURE_STEPS.has(stepName)) return 'texture';
   if (stepName.startsWith('v2-')) return 'remake';
   return stepName === 'head' || stepName === 'head-2' ? 'head' : 'build';
 }
@@ -27,6 +31,7 @@ export type Step =
   | { kind: 'v2-rig' }
   | { kind: 'v2-remesh' }
   | { kind: 'v2-retexture' }
+  | { kind: 'v2-retexture-face' }
   | { kind: 'v2-animate'; clip: Clip };
 
 const PRICES: Record<Step['kind'], number> = {
@@ -44,6 +49,7 @@ const PRICES: Record<Step['kind'], number> = {
   'v2-rig': 5,
   'v2-remesh': 5,
   'v2-retexture': 10,
+  'v2-retexture-face': 10,
   'v2-animate': 3,
 };
 
