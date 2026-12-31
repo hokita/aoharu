@@ -6,6 +6,7 @@ import {
   restartTierWatch,
   startTierWatch,
   TIERS,
+  type Tier,
   type TierWatch,
   WARM_UP_SECONDS,
   watchesFrames,
@@ -100,6 +101,14 @@ function play(watch: TierWatch, fps: number, seconds: number): TierWatch {
   return state;
 }
 
+function ride(watch: TierWatch, fpsOn: Record<Tier, number>, seconds: number): TierWatch {
+  let state = watch;
+  for (let t = 0; t < seconds; t += 1 / fpsOn[state.tier]) {
+    state = watchFrame(state, 1 / fpsOn[state.tier]);
+  }
+  return state;
+}
+
 describe('watchFrame', () => {
   it('keeps the tier through a half-second stall', () => {
     let watch = play(startTierWatch('medium'), 60, 3);
@@ -122,10 +131,25 @@ describe('watchFrame', () => {
   it('drops one tier after two seconds under 55 fps, and stops at low', () => {
     const start = startTierWatch('high');
     expect(play(start, 40, 1.6).tier).toBe('high');
-    const dropped = play(start, 40, 2.1);
-    expect(dropped.tier).toBe('medium');
-    expect(play(dropped, 40, 2.1).tier).toBe('low');
-    expect(play(dropped, 40, 6).tier).toBe('low');
+    expect(play(start, 40, 2.1).tier).toBe('medium');
+    expect(ride(start, { high: 40, medium: 46, low: 52 }, 30).tier).toBe('low');
+  });
+
+  it('undoes a drop that does not raise the frame rate, as on a display capped at 30 Hz', () => {
+    const capped = { high: 30, medium: 30, low: 30 };
+    const dropped = ride(startTierWatch('medium'), capped, 2.5);
+    expect(dropped.tier).toBe('low');
+    expect(ride(dropped, capped, 30).tier).toBe('medium');
+  });
+
+  it('tries the lowest tier before deciding the rendering is not the limit', () => {
+    expect(ride(startTierWatch('high'), { high: 40, medium: 42, low: 60 }, 30).tier).toBe('low');
+    expect(ride(startTierWatch('high'), { high: 30, medium: 30, low: 30 }, 30).tier).toBe('high');
+  });
+
+  it('keeps a drop that raises the frame rate, as on a slow GPU', () => {
+    expect(ride(startTierWatch('medium'), { high: 30, medium: 40, low: 60 }, 30).tier).toBe('low');
+    expect(ride(startTierWatch('medium'), { high: 50, medium: 54, low: 59 }, 30).tier).toBe('low');
   });
 
   it('starts the count again when the frame rate sits between the two thresholds', () => {

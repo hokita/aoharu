@@ -83,12 +83,18 @@ const LOW_FPS = 55;
 const HIGH_FPS = 58;
 const DROP_AFTER_SECONDS = 2;
 const RAISE_AFTER_SECONDS = 10;
+const TRIAL_SECONDS = 2;
+const DROP_GAIN = 1.1;
+
+type DropTrial = { from: Tier; fps: number; frames: number; seconds: number };
 
 export type TierWatch = {
   tier: Tier;
   ceiling: Tier;
   raised: boolean;
   stalled: boolean;
+  trial: DropTrial | null;
+  capped: boolean;
   frames: number;
   seconds: number;
   below: number;
@@ -101,6 +107,8 @@ export function startTierWatch(tier: Tier): TierWatch {
     ceiling: tier,
     raised: false,
     stalled: false,
+    trial: null,
+    capped: false,
     frames: 0,
     seconds: 0,
     below: 0,
@@ -118,7 +126,11 @@ function judgeWindow(watch: TierWatch): TierWatch {
   const fps = watch.frames / watch.seconds;
   const below = fps < LOW_FPS ? watch.below + watch.seconds : 0;
   const above = fps > HIGH_FPS ? watch.above + watch.seconds : 0;
-  if (below >= DROP_AFTER_SECONDS) return { ...watch, ...counted, tier: lowerTier(watch.tier) };
+  const mayDrop = !watch.capped && watch.trial === null && watch.tier !== 'low';
+  if (below >= DROP_AFTER_SECONDS && mayDrop) {
+    const trial = { from: watch.tier, fps, frames: 0, seconds: 0 };
+    return { ...watch, ...counted, tier: lowerTier(watch.tier), trial };
+  }
   const canRaise = !watch.raised && watch.tier !== watch.ceiling;
   if (above >= RAISE_AFTER_SECONDS && canRaise) {
     return { ...watch, ...counted, tier: STEP_UP[watch.tier], raised: true };
@@ -126,14 +138,30 @@ function judgeWindow(watch: TierWatch): TierWatch {
   return { ...watch, frames: 0, seconds: 0, below, above };
 }
 
+function judgeTrial(watch: TierWatch, trial: DropTrial): TierWatch {
+  if (trial.seconds < TRIAL_SECONDS) return { ...watch, trial };
+  const fps = trial.frames / trial.seconds;
+  const helped = fps > HIGH_FPS || fps >= trial.fps * DROP_GAIN;
+  const settled = { ...watch, trial: null, below: 0 };
+  if (helped) return settled;
+  if (watch.tier !== 'low') {
+    return { ...settled, tier: lowerTier(watch.tier), trial: { ...trial, frames: 0, seconds: 0 } };
+  }
+  return { ...settled, tier: trial.from, capped: true };
+}
+
+function countTrial(watch: TierWatch, delta: number): TierWatch {
+  if (watch.trial === null) return watch;
+  const { trial } = watch;
+  return judgeTrial(watch, { ...trial, frames: trial.frames + 1, seconds: trial.seconds + delta });
+}
+
 export function watchFrame(watch: TierWatch, delta: number): TierWatch {
   const long = delta > STALL_FRAME_SECONDS;
   if (long && !watch.stalled) return { ...watch, stalled: true };
-  const next = {
-    ...watch,
-    stalled: long,
-    frames: watch.frames + 1,
-    seconds: watch.seconds + delta,
-  };
+  const next = countTrial(
+    { ...watch, stalled: long, frames: watch.frames + 1, seconds: watch.seconds + delta },
+    delta,
+  );
   return next.seconds >= WINDOW_SECONDS ? judgeWindow(next) : next;
 }
