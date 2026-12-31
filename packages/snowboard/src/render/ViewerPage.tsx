@@ -13,7 +13,7 @@ import { FocusBar } from './FocusBar.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
 import { MeshyRider } from './MeshyRider.tsx';
-import { Loading, Stats } from './Overlay.tsx';
+import { BuildLabel, Loading, Stats } from './Overlay.tsx';
 import { SLOPE_RADIANS, Slope } from './Slope.tsx';
 
 const SKY = '#bcd6ea';
@@ -111,6 +111,7 @@ export function ViewerPage() {
             <FrameStats onSample={setSample} />
           </Canvas>
           <Stats sample={sample} tier={tier} />
+          <BuildLabel />
           <ClipBar active={clips.clip} onPick={pick} />
           <FocusBar
             parts={focusChoices({ ready })}

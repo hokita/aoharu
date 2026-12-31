@@ -1,5 +1,6 @@
 import { useProgress } from '@react-three/drei';
 
+import { buildLabel } from '../core/build.ts';
 import type { Tier } from '../core/quality.ts';
 import { type FrameSample, statsLines } from '../core/stepClock.ts';
 
@@ -30,4 +31,8 @@ export function Stats({
       ))}
     </p>
   );
+}
+
+export function BuildLabel() {
+  return <p className="build">{buildLabel(__BUILD__)}</p>;
 }

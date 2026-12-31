@@ -24,7 +24,7 @@ import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { Hud } from './Hud.tsx';
 import { LoadFailed } from './LoadFailed.tsx';
-import { Loading, Stats } from './Overlay.tsx';
+import { BuildLabel, Loading, Stats } from './Overlay.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
 import { ReadyHint } from './ReadyHint.tsx';
 import { ReplayDriver } from './ReplayDriver.tsx';
@@ -182,6 +182,7 @@ export function GamePage() {
           onPause={replay === null ? pause : null}
           music={replay === null ? { silent, onToggle: toggleMute } : null}
         />
+        <BuildLabel />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} />
         {phase === 'ready' && !paused && <ReadyHint touch={coarsePointer()} />}

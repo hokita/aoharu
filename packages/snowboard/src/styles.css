@@ -64,6 +64,17 @@ canvas {
   pointer-events: none;
 }
 
+.build {
+  position: absolute;
+  bottom: 4px;
+  left: max(12px, env(safe-area-inset-left));
+  margin: 0;
+  color: #3f4a58;
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
 .stats span {
   display: block;
 }
@@ -144,7 +155,7 @@ canvas {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  padding: 0 12px max(24px, env(safe-area-inset-bottom));
 }
 
 .clips button {
