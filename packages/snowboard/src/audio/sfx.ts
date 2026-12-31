@@ -2,7 +2,7 @@ import type { StemStore } from './stemStore.ts';
 import type { Cue } from './trickCues.ts';
 import { soundKey } from './trickSounds.ts';
 
-export const SFX_LEVEL = 0.5;
+const SFX_LEVEL = 0.5;
 const SCRAPE_RAMP = 0.05;
 
 export type Sfx = { play: (cue: Cue) => void; scrape: (rate: number | null) => void };
