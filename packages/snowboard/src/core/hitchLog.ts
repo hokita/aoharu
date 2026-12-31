@@ -1,6 +1,8 @@
 export const RUN_SETTLE_SECONDS = 2;
 const HITCHES_KEPT = 3;
 export const COLLECTED = 'gc';
+export const FULL_COLLECTED = 'full gc';
+const COLLECTION_REPORT_LATE_MS = 120;
 
 export type FrameTimes = {
   start: number;
@@ -12,6 +14,8 @@ export type FrameTimes = {
 };
 
 export type FrameCost = {
+  start: number;
+  end: number;
   at: number;
   total: number;
   physics: number;
@@ -31,6 +35,8 @@ export function frameCost(frame: FrameTimes, runStartedAt: number | null): Frame
   const script = drew ? Math.max(0, (frame.renderStart ?? 0) - frame.start - frame.physics) : 0;
   const render = drew ? (frame.renderEnd ?? 0) - (frame.renderStart ?? 0) : 0;
   return {
+    start: frame.start,
+    end: frame.next,
     at: tenths(startSeconds - runStartedAt),
     total,
     physics: frame.physics,
@@ -41,7 +47,7 @@ export function frameCost(frame: FrameTimes, runStartedAt: number | null): Frame
   };
 }
 
-export type HitchLog = { worst: FrameCost[]; collections: number };
+export type HitchLog = { worst: FrameCost[]; collections: number; full: number };
 
 function keepWorst(worst: FrameCost[], frame: FrameCost): FrameCost[] {
   const shortest = worst.at(HITCHES_KEPT - 1);
@@ -51,13 +57,34 @@ function keepWorst(worst: FrameCost[], frame: FrameCost): FrameCost[] {
 
 export function recordFrame(log: HitchLog, frame: FrameCost): HitchLog {
   const worst = keepWorst(log.worst, frame);
-  const collected = frame.notes.includes(COLLECTED);
-  if (worst === log.worst && !collected) return log;
-  return { worst, collections: log.collections + (collected ? 1 : 0) };
+  return worst === log.worst ? log : { ...log, worst };
 }
 
-export function hitchLines({ worst, collections }: HitchLog): string[] {
-  const count = `gc ${collections}`;
+export type CollectionKind = 'any' | 'full';
+
+function tagged(frame: FrameCost, label: string, at: number): FrameCost {
+  const around = at >= frame.start && at <= frame.end + COLLECTION_REPORT_LATE_MS;
+  if (!around || frame.notes.includes(label)) return frame;
+  return { ...frame, notes: [...frame.notes, label] };
+}
+
+export function noteCollection(
+  log: HitchLog,
+  kind: CollectionKind,
+  at: number,
+  runStartedAt: number | null,
+): HitchLog {
+  if (runStartedAt === null || at / 1000 < runStartedAt + RUN_SETTLE_SECONDS) return log;
+  const label = kind === 'full' ? FULL_COLLECTED : COLLECTED;
+  return {
+    worst: log.worst.map((frame) => tagged(frame, label, at)),
+    collections: log.collections + (kind === 'any' ? 1 : 0),
+    full: log.full + (kind === 'full' ? 1 : 0),
+  };
+}
+
+export function hitchLines({ worst, collections, full }: HitchLog): string[] {
+  const count = `gc ${collections} · full ${full} (iOS unverified)`;
   if (worst.length === 0) return [count, 'hitches –'];
   return [
     count,

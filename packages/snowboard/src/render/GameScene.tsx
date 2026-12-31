@@ -251,8 +251,8 @@ export function GameScene({
         </group>
       </group>
       {blobShadow && <BlobShadow ref={blob} />}
-      <Track feed={spray} seconds={trackSeconds} />
-      <Spray key={sprayPool} feed={spray} pool={sprayPool} style={sprayStyle} />
+      {trackSeconds > 0 && <Track key={restarts} feed={spray} seconds={trackSeconds} />}
+      {sprayPool > 0 && <Spray key={sprayPool} feed={spray} pool={sprayPool} style={sprayStyle} />}
       <Course glints={glints} rider={shownRider} />
     </group>
   );

@@ -5,7 +5,15 @@ import type { WebGLRenderer } from 'three';
 import { SEGMENT_LENGTH } from '../core/course.ts';
 import type { FrameJournal } from '../core/frameJournal.ts';
 import { watchCollections } from '../core/gcCanary.ts';
-import { COLLECTED, frameCost, type HitchLog, recordFrame } from '../core/hitchLog.ts';
+import {
+  COLLECTED,
+  type CollectionKind,
+  FULL_COLLECTED,
+  frameCost,
+  type HitchLog,
+  noteCollection,
+  recordFrame,
+} from '../core/hitchLog.ts';
 import { toSlope } from '../core/slope.ts';
 
 const BEFORE_EVERY_OTHER_FRAME_CALLBACK = -1;
@@ -14,7 +22,7 @@ type OpenFrame = { start: number; renderStart: number | null; renderEnd: number 
 type Kept = { run: number | null; log: HitchLog };
 type Seen = { programs: number; textures: number; geometries: number; segment: number | null };
 
-const EMPTY_LOG: HitchLog = { worst: [], collections: 0 };
+const EMPTY_LOG: HitchLog = { worst: [], collections: 0, full: 0 };
 
 function noteFirstUse(gl: WebGLRenderer, seen: Seen, note: (label: string) => void): void {
   const programs = gl.info.programs?.length ?? 0;
@@ -56,9 +64,22 @@ export function useHitchLog(
     };
   }, [scene]);
 
+  const run = useRef(runStartedAt);
+  run.current = runStartedAt;
+  const counting = useRef(!paused);
+  counting.current = !paused;
+
   useEffect(() => {
     if (!journal) return;
-    return watchCollections(() => journal.note(COLLECTED, performance.now()));
+    const collected = (kind: CollectionKind) => {
+      if (!counting.current || document.hidden) return;
+      const at = performance.now();
+      journal.note(kind === 'full' ? FULL_COLLECTED : COLLECTED, at);
+      const current = kept.current.run === run.current ? kept.current.log : EMPTY_LOG;
+      const log = noteCollection(current, kind, at, run.current);
+      kept.current = { run: run.current, log };
+    };
+    return watchCollections({ any: () => collected('any'), full: () => collected('full') });
   }, [journal]);
 
   useEffect(() => {

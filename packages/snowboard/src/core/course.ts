@@ -172,6 +172,10 @@ const placedRail = byIndex(SEGMENTS_KEPT, (index: number): PlacedRail | null => 
   return { rail, flat: { from: before, to: after - end < 2 * FLAT_EASE ? after : end } };
 });
 
+export function kickersIn(index: number): readonly Spot[] {
+  return kickers(index);
+}
+
 function rails(index: number): Rail[] {
   const placed = placedRail(index);
   return placed ? [placed.rail] : [];

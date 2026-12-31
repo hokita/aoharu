@@ -4,7 +4,7 @@ import { advance } from './loop.ts';
 
 export type Stepper = (game: Game, frame: InputFrame, start: boolean) => Game;
 
-export type LoopInput = { frame: () => InputFrame; takeStart: () => boolean };
+export type LoopInput = { frame: (game: Game) => InputFrame; takeStart: () => boolean };
 
 export type LoopState = { carry: number; previous: Game; current: Game };
 
@@ -22,7 +22,7 @@ export function stepLoop(
   let { previous, current } = state;
   for (let i = 0; step && i < tick.steps; i++) {
     previous = current;
-    current = step(current, input.frame(), input.takeStart());
+    current = step(current, input.frame(current), input.takeStart());
   }
   return { state: { carry: tick.carry, previous, current }, alpha: tick.alpha };
 }

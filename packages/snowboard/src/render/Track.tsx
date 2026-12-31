@@ -1,6 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { type RefObject, useEffect, useMemo } from 'react';
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DynamicDrawUsage,
+  Mesh,
+  type Object3D,
+} from 'three';
 
 import {
   createTrack,
@@ -11,6 +18,7 @@ import {
   trackStrip,
 } from '../core/track.ts';
 
+const TRAIL_NAME = 'snow-trail';
 const CAPACITY = 1024;
 const GROOVE_COLOUR = new Color('#8f9fbd');
 const LIP_COLOUR = new Color('#ffffff');
@@ -38,6 +46,12 @@ function upload(attribute: BufferAttribute, count: number) {
 }
 
 const shade = new Color();
+const laidVertices = new WeakMap<BufferGeometry, number>();
+
+export function trailVertices(scene: Object3D): number {
+  const trail = scene.getObjectByName(TRAIL_NAME);
+  return trail instanceof Mesh ? (laidVertices.get(trail.geometry) ?? 0) : 0;
+}
 
 type Props = { feed: RefObject<TrackInput>; seconds: number };
 
@@ -59,10 +73,11 @@ export function Track({ feed, seconds }: Props) {
     upload(colours, laid.alphas.length * 4);
     upload(strip.index, laid.indices.length);
     strip.geometry.setDrawRange(0, laid.indices.length);
+    laidVertices.set(strip.geometry, laid.alphas.length);
   });
 
   return (
-    <mesh geometry={strip.geometry} frustumCulled={false}>
+    <mesh name={TRAIL_NAME} geometry={strip.geometry} frustumCulled={false}>
       <meshBasicMaterial
         vertexColors
         transparent

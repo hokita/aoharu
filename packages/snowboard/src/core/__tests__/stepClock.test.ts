@@ -118,6 +118,8 @@ describe('nextRunStart', () => {
 describe('statsLines with the hitch log', () => {
   it('ends the panel with the worst frames of the run', () => {
     const hitch = {
+      start: 14_200,
+      end: 14_251,
       at: 12.2,
       total: 51,
       physics: 4,
@@ -134,12 +136,12 @@ describe('statsLines with the hitch log', () => {
         textureMegabytes: 23.46,
         physics: null,
         run: { minFps: 47 },
-        hitches: { worst: [hitch], collections: 4 },
+        hitches: { worst: [hitch], collections: 4, full: 1 },
       },
       'medium',
     );
     expect(lines.slice(-3)).toEqual([
-      'gc 4',
+      'gc 4 · full 1 (iOS unverified)',
       '#1 12.2 s · 51 ms · segment',
       '#1 phys 4.0 · js 2.0 · draw 6.0 · wait 39.0',
     ]);

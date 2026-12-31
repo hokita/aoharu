@@ -634,3 +634,73 @@ canvas {
     display: none;
   }
 }
+
+.bench,
+.bench-progress {
+  position: absolute;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  font:
+    12px / 1.35 ui-monospace,
+    Menlo,
+    monospace;
+}
+
+.bench {
+  background: #fff;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto
+    max(12px, env(safe-area-inset-left));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  pointer-events: auto;
+}
+
+.bench h2 {
+  margin: 0 0 6px;
+  font-size: inherit;
+}
+
+.bench p {
+  margin: 0;
+}
+
+.bench-pass + .bench-pass {
+  margin-top: 6px;
+}
+
+.bench svg {
+  display: block;
+  width: 100%;
+  height: 24px;
+}
+
+.bench polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.bench line {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.bench .on-time {
+  stroke: #3f4a58;
+  stroke-dasharray: 2 2;
+}
+
+.bench .two-frames {
+  stroke: var(--accent);
+}
+
+.bench-progress {
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}

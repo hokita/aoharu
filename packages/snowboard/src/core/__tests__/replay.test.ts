@@ -10,7 +10,7 @@ describe('replay', () => {
   it('presses start on the first step only and never steers', () => {
     const input = replayInput();
     expect([input.takeStart(), input.takeStart(), input.takeStart()]).toEqual([true, false, false]);
-    expect(input.frame()).toEqual({
+    expect(input.frame(startGame())).toEqual({
       keys: new Set(),
       stick: null,
       lift: null,

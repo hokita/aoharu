@@ -2,6 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { isSilent, VOLUME_STEPS } from '../audio/settings.ts';
+import { benchPlan, passSettings } from '../core/benchPlan.ts';
 import { startClips } from '../core/clips.ts';
 import { createFrameJournal } from '../core/frameJournal.ts';
 import { menuKey } from '../core/menuKeys.ts';
@@ -21,6 +22,8 @@ import { SKY } from '../core/sky.ts';
 import { createStepClock, type FrameSample, nextRunStart } from '../core/stepClock.ts';
 import { TITLE } from '../core/title.ts';
 import { forcedTier, replaySeconds, showsStats } from '../debug/flags.ts';
+import { BenchCard } from './BenchCard.tsx';
+import { BenchDriver } from './BenchDriver.tsx';
 import { FrameStats } from './FrameStats.tsx';
 import { GameScene } from './GameScene.tsx';
 import { Hud } from './Hud.tsx';
@@ -35,6 +38,7 @@ import { SunLight } from './SunLight.tsx';
 import { FOG_DENSITY, installSkyFog } from './skyFog.ts';
 import { TextureCap } from './TextureCap.tsx';
 import { TouchControls } from './TouchControls.tsx';
+import { useBench } from './useBench.ts';
 import { useInputFrame } from './useInputFrame.ts';
 import { useMusic } from './useMusic.ts';
 
@@ -84,7 +88,8 @@ export function GamePage() {
   const [replayDriven] = useState(replayInput);
   const [replayDone, setReplayDone] = useState(false);
   const finishReplay = useCallback(() => setReplayDone(true), []);
-  const [pinnedTier] = useState(() => forcedTier(window.location.search) !== null);
+  const [benching] = useState(() => benchPlan(window.location.search) !== null);
+  const [pinnedTier] = useState(() => forcedTier(window.location.search) !== null || benching);
   const [stats] = useState(() => showsStats(window.location.search));
   const [tier, setTier] = useState<Tier>(startingTier);
   const tierWatch = useRef(startTierWatch(tier));
@@ -93,12 +98,27 @@ export function GamePage() {
   const [phase, setPhase] = useState<Phase>('ready');
   const [journal] = useState(() => (stats ? createFrameJournal() : undefined));
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
-  const settings = TIERS[tier];
-  const music = useMusic({ enabled: replay === null, phase, paused, speed });
+  const playerRide = replay === null && !benching;
+  const music = useMusic({ enabled: playerRide, phase, paused, speed });
   const silent = isSilent(music.settings);
   const { toggleMute } = music;
+  const [clock] = useState(createStepClock);
+  const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
+  const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
+  const pause = useCallback(() => setPaused(true), []);
+  const resume = useCallback(() => setPaused(false), []);
+  const quit = useCallback((href: string) => window.location.assign(href), []);
+  const restart = useCallback(() => {
+    setPaused(false);
+    setRestarts((count) => count + 1);
+    tierWatch.current = restartTierWatch(tierWatch.current);
+    clock.restart();
+  }, [clock]);
+
+  const bench = useBench(window.location.search, restart);
+  const settings = passSettings(TIERS[tier], bench.pass?.off ?? null, window.devicePixelRatio);
   const scene = {
-    input: replay === null ? input : replayDriven,
+    input: bench.plan ? bench.input : replay === null ? input : replayDriven,
     clips,
     onClips: setClips,
     phase,
@@ -118,18 +138,6 @@ export function GamePage() {
     trackSeconds: settings.trackSeconds,
     journal,
   };
-  const [clock] = useState(createStepClock);
-  const [physicsReadyAt, setPhysicsReadyAt] = useState<number | null>(null);
-  const markReady = useCallback(() => setPhysicsReadyAt(seconds()), []);
-  const pause = useCallback(() => setPaused(true), []);
-  const resume = useCallback(() => setPaused(false), []);
-  const quit = useCallback((href: string) => window.location.assign(href), []);
-  const restart = useCallback(() => {
-    setPaused(false);
-    setRestarts((count) => count + 1);
-    tierWatch.current = restartTierWatch(tierWatch.current);
-    clock.restart();
-  }, [clock]);
 
   const countedRestarts = useRef(restarts);
   useEffect(() => {
@@ -139,7 +147,7 @@ export function GamePage() {
   }, [phase, restarts]);
 
   useEffect(() => {
-    if (replay !== null) return;
+    if (!playerRide) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat) return;
       const action = menuKey(event.code);
@@ -149,7 +157,12 @@ export function GamePage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [replay, restart, toggleMute]);
+  }, [playerRide, restart, toggleMute]);
+
+  const beginBench = bench.begin;
+  useEffect(() => {
+    if (physicsReadyAt !== null) beginBench();
+  }, [physicsReadyAt, beginBench]);
 
   return (
     <LoadFailed>
@@ -158,14 +171,14 @@ export function GamePage() {
         data-replay={replay === null ? undefined : replayDone ? 'done' : 'running'}
       >
         <Canvas
-          frameloop={replay === null && !paused ? 'always' : 'never'}
+          frameloop={replay === null && !paused && !bench.done ? 'always' : 'never'}
           shadows
-          dpr={[1, settings.pixelRatio]}
+          dpr={[Math.min(1, settings.pixelRatio), settings.pixelRatio]}
           camera={{ near: 0.1, far: 200 }}
           aria-label={TITLE}
         >
           <color attach="background" args={[SKY.horizon]} />
-          <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />
+          {settings.fog && <fogExp2 attach="fog" args={[SKY.horizon, FOG_DENSITY]} />}
           <hemisphereLight args={['#dbe6ff', SKY.snowBounce, 1.5]} />
           <SunLight shadows={settings.shadows} mapSize={settings.shadowMapSize} />
           <TextureCap cap={settings.textureCap} />
@@ -176,6 +189,16 @@ export function GamePage() {
               <PhysicsGame {...scene} onReady={markReady} clock={clock} />
             </Suspense>
           </Suspense>
+          {bench.pass && !bench.done && (
+            <BenchDriver
+              key={bench.index}
+              pass={bench.pass}
+              ready={physicsReadyAt !== null && bench.begun}
+              airborne={phase === 'air'}
+              rideSeconds={bench.input.rideSeconds}
+              onDone={bench.passDone}
+            />
+          )}
           {replay !== null && (
             <ReplayDriver seconds={replay} ready={physicsReadyAt !== null} onDone={finishReplay} />
           )}
@@ -199,13 +222,22 @@ export function GamePage() {
           balance={balance}
           grinding={phase === 'grind'}
           ready={phase === 'ready'}
-          onPause={replay === null ? pause : null}
-          music={replay === null ? { silent, onToggle: toggleMute } : null}
+          onPause={playerRide ? pause : null}
+          music={playerRide ? { silent, onToggle: toggleMute } : null}
         />
         <BuildLabel />
         {stats && <Stats sample={sample} tier={tier} corner="right" />}
         <TouchControls input={input} charge={charge} phase={phase} />
-        {phase === 'ready' && !paused && <ReadyHint touch={coarsePointer()} />}
+        {phase === 'ready' && !paused && !bench.plan && <ReadyHint touch={coarsePointer()} />}
+        {bench.plan && (
+          <BenchCard
+            plan={bench.plan}
+            index={bench.index}
+            results={bench.results}
+            done={bench.done}
+            tier={tier}
+          />
+        )}
         {paused && (
           <PauseMenu
             onResume={resume}
