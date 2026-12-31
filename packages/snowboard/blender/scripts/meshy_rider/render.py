@@ -1,7 +1,6 @@
 import math
 
 import bpy
-from mathutils import Vector
 
 from common.render import STANCE_VIEW, VIEWS, aim, setup_scene, shoot
 from sheet.compare import figure, side_by_side
@@ -10,16 +9,16 @@ from sheet.prep import crop_view
 from sheet.views import SHEET, VIEWS as SHEET_VIEWS
 
 from .feet import foot_positions, frames, use_action
+from .soles import sole_points
 
-BINDING_HEIGHT = 0.15
 CLIP_VIEW = 35.0
 FRAME_STEP = 2
 SHEET_TO_RENDER = {'front': 'front', 'side': 'side', 'back': 'back', 'posed': 'stance'}
 
 
 def place_board(board, rig):
-    front, back = foot_positions(rig)
-    middle = (front + back) / 2 - Vector((0, 0, BINDING_HEIGHT))
+    front, back = sole_points(*foot_positions(rig))
+    middle = (front + back) / 2
     along = front - back
     board.location = middle
     board.rotation_mode = 'XYZ'

@@ -163,6 +163,33 @@ def keep_markers_as_joints(rig):
         rig.data.bones[name].use_deform = True
 
 
+def foot_parts(side):
+    return (f'{side}Foot', f'{side}ToeBase')
+
+
+def rigid_boot_side(rig, body, foot, side):
+    ankle = (rig.matrix_world @ foot.head_local).z
+    names = {group.index: group.name for group in body.vertex_groups}
+    groups = list(body.vertex_groups)
+    target = body.vertex_groups.get(foot.name) or body.vertex_groups.new(name=foot.name)
+    for vertex in body.data.vertices:
+        if not vertex.groups or (body.matrix_world @ vertex.co).z >= ankle:
+            continue
+        strongest = names[max(vertex.groups, key=lambda g: g.weight).group]
+        if not strongest.endswith(foot_parts(side)):
+            continue
+        for group in groups:
+            group.remove([vertex.index])
+        target.add([vertex.index], 1.0, 'REPLACE')
+
+
+def rigid_boots(rig, body):
+    for side in ('Left', 'Right'):
+        foot = next((bone for bone in rig.data.bones if bone.name.endswith(f'{side}Foot')), None)
+        if foot:
+            rigid_boot_side(rig, body, foot, side)
+
+
 def reskin(rig, body):
     stop_tip_bones_deforming(rig)
     proxy = merged_proxy(body)
@@ -172,5 +199,6 @@ def reskin(rig, body):
     finally:
         bpy.data.objects.remove(proxy)
     follow_spine_in_torso(rig, body)
+    rigid_boots(rig, body)
     normalise(body)
     keep_markers_as_joints(rig)

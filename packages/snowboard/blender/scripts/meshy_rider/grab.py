@@ -7,10 +7,12 @@ from mathutils import Matrix, Quaternion
 from .clips import add_clip, hold_at, two_frame_hold
 from .feet import FRONT, NOSE as NOSE_END, REAR, TAIL, Lean, pin_feet, pose_bone, use_action
 from .posture import BoardFrame, face, point_bone, turn, two_bone
+from .soles import MEAN_BINDING_HEIGHT
 
 EDGE = 0.13
 NOSE = 0.55
-GRIP_HEIGHT = -0.085
+GRIP_ABOVE_BOARD = 0.065
+GRIP_HEIGHT = GRIP_ABOVE_BOARD - MEAN_BINDING_HEIGHT
 REACH = 0.97
 MAX_BEND = math.radians(80)
 BEND_STEPS = 40

@@ -15,6 +15,7 @@ from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
 from .seams import smooth_seams
 from .skin import reskin
+from .soles import flatten_feet, rest_feet
 from .source_mesh import swap_body
 from .uv import base_colour_image
 
@@ -50,6 +51,9 @@ def build_rider(raw):
     grind_clip(rig, bpy.data.actions[STANCE], width)
     for name, lean in PRESSES.items():
         press_clip(rig, bpy.data.actions[STANCE], name, lean, width)
+    rest = rest_feet(rig)
+    for track in rig.animation_data.nla_tracks:
+        flatten_feet(rig, bpy.data.actions[track.name], rest)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
     swap_body(rig, body, raw / 'character.mesh.glb')
