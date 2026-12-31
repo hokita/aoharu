@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from meshy_rider.hair_tone import fade_heights, fade_samples, hair_colours, lifted_occlusion
+from meshy_rider.hair_tone import fade_heights, fade_samples, hair_colours
 
 FADE = (0.27, 0.05)
 HAIR = np.array([0.03, 0.035, 0.04])
@@ -50,11 +50,6 @@ class FadeHeightsTest(unittest.TestCase):
         start, full = fade_heights(landmarks)
         self.assertTrue(1.46 < start < 1.52)
         self.assertLess(full, 1.46)
-
-
-class LiftedOcclusionTest(unittest.TestCase):
-    def test_occlusion_keeps_only_part_of_its_darkening(self):
-        np.testing.assert_allclose(lifted_occlusion(np.array([1.0, 0.5, 0.0]), 0.2), [1.0, 0.9, 0.8])
 
 
 class FadeSamplesTest(unittest.TestCase):

@@ -14,6 +14,7 @@ def export_glb(path, image_format='AUTO'):
         export_yup=True,
         export_apply=False,
         export_morph=False,
+        export_attributes=True,
         export_force_sampling=True,
         export_image_format=image_format,
         export_copyright='aoharu',

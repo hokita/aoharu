@@ -2,6 +2,7 @@ import bpy
 import numpy as np
 
 from .face_region import LANDMARKS, face_normals, face_region, transferred_region
+from .hair_mask import mark_hair
 from .hair_tone import tone_hair
 from .head_merge import joined
 from .head_swap import face_colours, import_generated_head, skin_by_colour
@@ -124,7 +125,7 @@ def export(parts, out):
     bpy.ops.object.select_all(action='DESELECT')
     for part in parts:
         part.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_image_format='AUTO')
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', use_selection=True, export_image_format='AUTO', export_attributes=True)
 
 
 def prepare_garments(rigged, mesh, original, generated_head, out):
@@ -142,7 +143,9 @@ def prepare_garments(rigged, mesh, original, generated_head, out):
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
     tone_face(parts[HEAD], face, sources[HEAD])
-    hair_samples = tone_hair(parts[HEAD], set(range(len(parts[HEAD].data.polygons))) - face, palette)
+    hair = set(range(len(parts[HEAD].data.polygons))) - face
+    hair_samples = tone_hair(parts[HEAD], hair, palette)
+    mark_hair(parts[HEAD], hair)
     moved = {'regions': {**garment_samples(body, parts, samples), **hair_samples}}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)

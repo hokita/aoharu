@@ -9,7 +9,6 @@ from .uv import base_colour_image
 
 FADE_START_ABOVE_MOUTH = 0.65
 FADE_FULL_BELOW_MOUTH = 0.23
-HAIR_OCCLUSION = 0.2
 BANDS = 24
 
 
@@ -31,10 +30,6 @@ def fade_heights(landmarks=LANDMARKS):
     mouth = landmarks['mouth'][2]
     span = eyes - mouth
     return mouth + FADE_START_ABOVE_MOUTH * span, mouth - FADE_FULL_BELOW_MOUTH * span
-
-
-def lifted_occlusion(occlusion, strength=HAIR_OCCLUSION):
-    return 1 - strength * (1 - occlusion)
 
 
 def fade_blend(heights, fade):
@@ -72,7 +67,7 @@ def tone_hair(obj, faces, palette):
     heights = points[covered][:, 2]
     pixels[covered, :3] = linear_to_srgb(np.clip(hair_colours(linear, heights, hair, tips, fade_heights()), 0, 1))
     store(image, pixels)
-    lift_hair_occlusion(obj, faces)
+    clear_hair_occlusion(obj, faces)
     rows, cols = np.nonzero(covered)
     return fade_samples(rows, cols, fade_blend(heights, fade_heights()), size)
 
@@ -83,10 +78,10 @@ def store(image, pixels):
     image.pack()
 
 
-def lift_hair_occlusion(obj, faces):
+def clear_hair_occlusion(obj, faces):
     image = bpy.data.images[f'{obj.name}_orm']
     size = image.size[0]
     pixels = np.array(image.pixels[:], np.float32).reshape(size, size, 4)
     _, _, covered = texel_surface(obj, faces, size)
-    pixels[covered, 0] = lifted_occlusion(pixels[covered, 0])
+    pixels[covered, 0] = 1.0
     store(image, pixels)
