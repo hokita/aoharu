@@ -95,11 +95,11 @@ export function passHeadline({
   airs,
 }: Pick<PassResult, 'summary' | 'collections' | 'full' | 'airs'>): string {
   return [
-    `min ${summary.minFps} fps`,
+    `>33 ${summary.over33.length}`,
+    `>25 ${summary.over25.length}`,
     `p95 ${summary.p95.toFixed(1)}`,
     `p99 ${summary.p99.toFixed(1)} ms`,
-    `>25 ${summary.over25.length}`,
-    `>33 ${summary.over33.length}`,
+    `min ${summary.minFps} fps`,
     `gc ${collections}/${full}`,
     `airs ${airs}`,
     ...(summary.compiles > 0 ? [`new shaders ${summary.compiles}`] : []),
@@ -111,4 +111,10 @@ export function slowFrameLine(times: number[]): string | null {
   const shown = times.slice(0, SLOW_TIMES_SHOWN).map((time) => time.toFixed(1));
   const more = times.length > SLOW_TIMES_SHOWN ? ' …' : '';
   return `>33 ms at ${shown.join(' ')}${more} s`;
+}
+
+export function newestProgram(programs: readonly { id: number }[]): number {
+  let newest = 0;
+  for (const program of programs) newest = Math.max(newest, program.id);
+  return newest;
 }

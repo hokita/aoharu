@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { type BenchFrame, frameStrip, growthText, summarizePass } from '../benchStats.ts';
+import {
+  type BenchFrame,
+  frameStrip,
+  growthText,
+  newestProgram,
+  summarizePass,
+} from '../benchStats.ts';
 
 const steady = (seconds: number, ms = 1000 / 60): BenchFrame[] => {
   const frames: BenchFrame[] = [];
@@ -68,5 +74,21 @@ describe('growthText', () => {
     expect(growthText([first, last])).toBe(
       'geometries 40→44 · textures 12→12 · programs 20→20 · draws 30→31 · trail 0→96',
     );
+  });
+});
+
+describe('newestProgram', () => {
+  it('is the highest id among the programs in use', () => {
+    expect(newestProgram([{ id: 3 }, { id: 9 }, { id: 5 }])).toBe(9);
+  });
+
+  it('rises when a material swaps to a fresh program even though the count stays the same', () => {
+    const before = newestProgram([{ id: 1 }, { id: 2 }]);
+    const after = newestProgram([{ id: 1 }, { id: 3 }]);
+    expect(after).toBeGreaterThan(before);
+  });
+
+  it('is zero with no programs', () => {
+    expect(newestProgram([])).toBe(0);
   });
 });

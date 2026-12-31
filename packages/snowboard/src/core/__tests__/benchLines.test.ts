@@ -13,9 +13,9 @@ const summary = {
 };
 
 describe('passHeadline', () => {
-  it('reads the run minimum, the percentiles, the long frames and the collections in one line', () => {
+  it('leads with the frames over 33 and 25 ms, then the percentiles, the run minimum and the collections', () => {
     expect(passHeadline({ summary, collections: 30, full: 1, airs: 3 })).toBe(
-      'min 41 fps · p95 17.4 · p99 21.1 ms · >25 2 · >33 1 · gc 30/1 · airs 3',
+      '>33 1 · >25 2 · p95 17.4 · p99 21.1 ms · min 41 fps · gc 30/1 · airs 3',
     );
   });
 });

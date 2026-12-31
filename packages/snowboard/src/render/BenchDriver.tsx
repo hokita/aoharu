@@ -7,6 +7,7 @@ import {
   type BenchFrame,
   frameStrip,
   type Growth,
+  newestProgram,
   type PassResult,
   summarizePass,
 } from '../core/benchStats.ts';
@@ -21,7 +22,7 @@ const BEFORE_EVERY_OTHER_FRAME_CALLBACK = -1;
 type Measured = {
   startedAt: number | null;
   last: number | null;
-  programs: number;
+  newestProgram: number;
   hiddenSince: number | null;
   hiddenMs: number;
   frames: BenchFrame[];
@@ -56,7 +57,7 @@ export function BenchDriver({ pass, ready, airborne, rideSeconds, onDone }: Prop
   const measured = useRef<Measured>({
     startedAt: null,
     last: null,
-    programs: 0,
+    newestProgram: 0,
     hiddenSince: null,
     hiddenMs: 0,
     frames: [],
@@ -114,9 +115,9 @@ export function BenchDriver({ pass, ready, airborne, rideSeconds, onDone }: Prop
     if (!ready || state.done || document.hidden) return;
     const now = performance.now();
     const ride = rideSeconds() - RUN_SETTLE_SECONDS;
-    const programs = gl.info.programs?.length ?? 0;
-    const compiled = programs > state.programs;
-    state.programs = programs;
+    const newest = newestProgram(gl.info.programs ?? []);
+    const compiled = newest > state.newestProgram;
+    state.newestProgram = newest;
     if (ride <= 0) {
       state.last = now;
       return;
