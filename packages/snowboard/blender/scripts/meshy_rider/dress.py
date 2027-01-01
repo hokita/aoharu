@@ -2,7 +2,6 @@ import bpy
 
 from .head_neck import drop_neck_mark
 from .part_skin import skin_parts
-from .skin import reskin
 
 
 def import_garments(path):
@@ -28,8 +27,7 @@ def dress(rig, body, path):
     bpy.context.view_layer.update()
     try:
         parts = import_garments(path)
-        reskin(rig, body)
-        skin_parts(rig, parts, body)
+        skin_parts(rig, parts)
         for part in parts.values():
             drop_neck_mark(part)
         bpy.data.objects.remove(body)

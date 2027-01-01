@@ -3,7 +3,7 @@ from typing import NamedTuple
 import bpy
 import numpy as np
 
-from .feet import use_action
+from .feet import frames, use_action
 
 STRETCHED = 1.5
 SQUASHED = 0.6
@@ -131,6 +131,45 @@ def joint_shares(rig, meshes, joints=JOINTS, poses=POSES):
     finally:
         rig.data.pose_position = shown
     return {name: dict(zip(SHARES, (float(v) for v in total / len(poses)))) for name, total in totals.items()}
+
+
+def dominant_bones(mesh, triangles):
+    names = [group.name for group in mesh.vertex_groups]
+    weights = np.zeros((len(mesh.data.vertices), len(names)))
+    for vertex in mesh.data.vertices:
+        for group in vertex.groups:
+            weights[vertex.index, group.group] = group.weight
+    return np.array(names)[weights[triangles].sum(1).argmax(1)]
+
+
+def damaged_share(rest, posed, areas):
+    stretches = principal_stretches(rest, posed)
+    damaged = (stretches[:, 0] > STRETCHED) | (stretches[:, 1] < SQUASHED)
+    return float(areas[damaged].sum() / areas.sum())
+
+
+def zone_damage(rig, mesh, bones, step):
+    shown = rig.data.pose_position
+    rig.data.pose_position = 'REST'
+    bpy.context.view_layer.update()
+    rest = world_points([mesh])[0]
+    triangles = triangles_of(mesh)
+    triangles = triangles[solid(rest, triangles)]
+    triangles = triangles[np.isin(dominant_bones(mesh, triangles), bones)]
+    areas = rest_areas(rest[triangles])
+    rig.data.pose_position = 'POSE'
+    found = {}
+    try:
+        for action in sorted(bpy.data.actions, key=lambda action: action.name):
+            use_action(rig, action)
+            worst = (0.0, 0)
+            for frame in frames(action)[::step]:
+                bpy.context.scene.frame_set(frame)
+                worst = max(worst, (damaged_share(rest[triangles], world_points([mesh])[0][triangles], areas), frame))
+            found[action.name] = worst
+    finally:
+        rig.data.pose_position = shown
+    return found
 
 
 def allowed(baseline, name, share):

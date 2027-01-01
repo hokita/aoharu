@@ -183,8 +183,8 @@
     {
       "view": "stance right",
       "region": "jacket",
-      "share": 0.3094,
-      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31"
+      "share": 0.289,
+      "reason": "the jacket colour map is encoded UASTC instead of ETC1S (k61): its texels are crisp where ETC1S blended orange, blue and pale jacket into skin-like and boots-like colours; only jacket_diffuse changed (face, boots, pants and glove textures are byte-identical), so the skin and boots shares fall and jacket and accent rise by the same texels; in-game orange of the jacket is 8.9% at the start screen and 11.1% on the ride (shipped 9.6 and 11.0, ETC1S 7.7 and 9.8); k61, 2026-12-31; then the jacket hem and lower back now follow the hips instead of the thighs (k79): in stance the hem hangs at its modelled length rather than being dragged down the front of the thighs, so a band of pants shows below it; the jacket textures and triangles are unchanged; hip stretch falls from 10.7/9.5% to 1.9/1.3% of the area and the grabs lose the ballooned back; 2027-01-01"
     },
     {
       "view": "stance right",
@@ -221,6 +221,18 @@
       "region": "accent",
       "share": 0.0648,
       "reason": "the k53 hair piece changes how much of the orange hood lining it hides in the riding pose; accent % against the 7b1d11e build: stance front 6.19 to 6.48, stance left 7.19 to 6.83, rest front 5.79 to 5.84; 2027-01-01"
+    },
+    {
+      "view": "stance front",
+      "region": "dark",
+      "share": 0.514,
+      "reason": "the jacket hem and lower back now follow the hips instead of the thighs (k79): in stance the hem hangs at its modelled length rather than being dragged down the front of the thighs, so a band of pants shows below it; the jacket textures and triangles are unchanged; hip stretch falls from 10.7/9.5% to 1.9/1.3% of the area and the grabs lose the ballooned back; 2027-01-01"
+    },
+    {
+      "view": "stance front",
+      "region": "jacket",
+      "share": 0.314,
+      "reason": "the jacket hem and lower back now follow the hips instead of the thighs (k79): in stance the hem hangs at its modelled length rather than being dragged down the front of the thighs, so a band of pants shows below it; the jacket textures and triangles are unchanged; hip stretch falls from 10.7/9.5% to 1.9/1.3% of the area and the grabs lose the ballooned back; 2027-01-01"
     }
   ]
 }

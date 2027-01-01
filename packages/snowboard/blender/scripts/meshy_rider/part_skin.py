@@ -26,7 +26,9 @@ MIN_WEIGHT = 0.01
 SLEEVE_BLEND = 0.06
 SEAM_REACH = 0.03
 CUFF_FADE = 0.04
-HEM_BAND = 0.2
+HEM_BAND = 0.12
+THIGH = 'UpLeg'
+HIPS = 'Hips'
 TORSO_PART = 'jacket'
 BOOTS_PART = 'boots'
 PANTS_PART = 'pants'
@@ -210,15 +212,14 @@ def take_from_surface(target, source, rim_tree, band):
             set_weights(target, vert.index, mix(sample(point), vertex_weights(target, vert.index), share))
 
 
-def follow_layer_beneath(outer, inner, body, band=HEM_BAND):
+def follow_layer_beneath(outer, inner, band=HEM_BAND):
     inner_tree = kd_tree(world_points(inner))
     outer_points = world_points(outer)
     rim = [i for i in boundary_indices(outer) if inner_tree.find(outer_points[i])[2] <= SEAM_GAP]
     if not rim:
         return
     rim_tree = kd_tree([outer_points[i] for i in rim])
-    take_from_surface(inner, body, rim_tree, band)
-    take_from_surface(outer, inner, rim_tree, band)
+    take_from_surface(inner, outer, rim_tree, band)
 
 
 def skin_vertices(part):
@@ -261,6 +262,17 @@ def torso_with_sleeves(rig, jacket, blend):
         set_weights(jacket, index, mix(heat, vertex_weights(jacket, index), share))
 
 
+def off_the_thighs(rig, part):
+    hips = next(bone.name for bone in rig.data.bones if bone.name.endswith(HIPS))
+    for vert in part.data.vertices:
+        weights = vertex_weights(part, vert.index)
+        thigh = sum(weight for name, weight in weights.items() if name.endswith(THIGH))
+        if thigh > 0:
+            kept = {name: weight for name, weight in weights.items() if not name.endswith(THIGH)}
+            kept[hips] = kept.get(hips, 0.0) + thigh
+            set_weights(part, vert.index, kept)
+
+
 def tidy(part):
     for vert in part.data.vertices:
         set_weights(part, vert.index, vertex_weights(part, vert.index))
@@ -274,7 +286,7 @@ def follow_rig(rig, part):
     part.modifiers.new('Armature', 'ARMATURE').object = rig
 
 
-def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
+def skin_parts(rig, parts, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     stop_tip_bones_deforming(rig)
     for name, part in parts.items():
         if name == HEAD_PART:
@@ -283,6 +295,7 @@ def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
             heat_skin(rig, part)
         if name == TORSO_PART:
             torso_with_sleeves(rig, part, blend)
+            off_the_thighs(rig, part)
         if name == BOOTS_PART:
             rigid_boots(rig, part)
         tidy(part)
@@ -292,10 +305,9 @@ def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
         present = [parts[o] for o in outers if o in parts]
         if inner in parts and present:
             match_seams(parts[inner], present, reach, neck_skin(rig, parts[inner]) if inner == HEAD_PART else None)
-    if body is not None:
-        for outer, inner in LAYERS:
-            if outer in parts and inner in parts:
-                follow_layer_beneath(parts[outer], parts[inner], body)
+    for outer, inner in LAYERS:
+        if outer in parts and inner in parts:
+            follow_layer_beneath(parts[outer], parts[inner])
     for part in parts.values():
         follow_rig(rig, part)
     keep_markers_as_joints(rig)
