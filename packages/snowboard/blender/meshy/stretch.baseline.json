@@ -49,20 +49,14 @@
   {
    "joint": "neck",
    "share": "stretched",
-   "value": 9.21,
-   "reason": "k82 moves the Neck joint 4.8 cm forward from the back of the neck into it and skins the rider against the fitted joints; the zone follows the joint, so it now holds the chin and the front of the neck (93 head and 150 jacket triangles) instead of the back collar (18 and 839). On those same triangles the shipped rider is 10.2 stretched and 5.2 squashed, k82 9.2 and 4.0; on the back collar the zone used to hold, 2.6 and 14.2 against 1.7 and 18.2, under the hood. Views into the collar that see inside the jacket drop in every clip (fall 10.5% to 5.7%, grab nose 11.2% to 5.3%), and game viewer views of every clip from three sides match the shipped rider apart from the head, which now sits upright over the chest; k82, 2027-01-01"
+   "value": 8.83,
+   "reason": "k82 moves the Neck joint 4.8 cm forward from the back of the neck into it and skins the rider against the fitted joints; the zone follows the joint, so it now holds the chin and the front of the neck (93 head and 150 jacket triangles) instead of the back collar (18 and 839). On those same triangles the shipped rider is 10.2 stretched and 5.2 squashed, k82 9.2 and 4.0; on the back collar the zone used to hold, 2.6 and 14.2 against 1.7 and 18.2, under the hood. Views into the collar that see inside the jacket drop in every clip (fall 10.5% to 5.7%, grab nose 11.2% to 5.3%), and game viewer views of every clip from three sides match the shipped rider apart from the head, which now sits upright over the chest; k82, 2027-01-01. k79 part 2 keeps the clavicles in human range and brings it to 8.83; 2027-01-01"
   },
   {
    "joint": "elbow.R",
    "share": "squashed",
-   "value": 8.38,
-   "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31"
-  },
-  {
-   "joint": "shoulder.L",
-   "share": "squashed",
-   "value": 28.86,
-   "reason": "k82 skins the jacket against the fitted Neck and Head joints, and bone heat moves upper-chest weight from the chest (Spine2 1966 to 1393) to both shoulders and the neck; the left shoulder squashes more in carve left (30 to 40), landing (31 to 42) and grab nose (36 to 43) while the right shoulder improves (stance stretch 14 to 8, fall squash 33 to 21), so both shoulders together go from 46.5 to 47.8 squashed and 31.3 to 29.4 stretched; game viewer front, back and side views at carve left, carve right, landing and grab nose match the shipped rider at the shoulder; k82, 2027-01-01"
+   "value": 8.62,
+   "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31. k79 part 2 keeps the clavicles in human range and re-solves each arm to keep the wrist, so the elbow bends a little further in carve right (3.1 to 4.3) and jump (7.8 to 9.1) and less in landing (12.6 to 12.3); game viewer front, back and side views of those clips match the shipped rider at the elbow; 2027-01-01"
   }
  ]
 }

@@ -7,6 +7,7 @@ from .brake import brake_clip
 from .clips import merge_clips
 from .drift import remove_drift
 from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_feet, steady_range
+from .girdle import limit_girdle
 from .grab import GRABS, grab_clip
 from .grind import grind_clip
 from .press import PRESSES, press_clip
@@ -38,6 +39,7 @@ def build_rider(raw):
     clips = [bpy.data.actions[track.name] for track in rig.animation_data.nla_tracks]
     for action in clips:
         remove_drift(rig, action)
+        limit_girdle(rig, action)
     width = foot_spread(rig, bpy.data.actions[STANCE])[0]
     ready_clip(rig, bpy.data.actions[STANCE], width)
     for action in clips:
