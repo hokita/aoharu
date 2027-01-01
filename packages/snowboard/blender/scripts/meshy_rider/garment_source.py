@@ -1,6 +1,7 @@
 import bpy
 import numpy as np
 
+from .cuffs import clean_cuffs
 from .face_region import LANDMARKS, face_normals, face_region, transferred_region
 from .hair_mask import mark_hair
 from .head_neck import filler_faces, mark_neck
@@ -19,6 +20,7 @@ from .parts import bake_sources, grown, split_by_label, split_faces
 from .retopo import surface_copy
 from .skin import reskin
 from .source_mesh import DETAIL_REACH, import_mesh, merge_seams, register, swap_body
+from .uv import base_colour_image
 
 FACE_SCALE = 2.2
 UPLOAD_FACE_SCALE = 3.5
@@ -153,6 +155,7 @@ def prepare_garments(rigged, mesh, original, generated_head, out):
             unwrap_garment(part)
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
+    clean_cuffs(parts['jacket'], base_colour_image(parts['jacket']), parts['gloves'])
     tone_face(parts[HEAD], face, sources[HEAD])
     hair = set(range(len(parts[HEAD].data.polygons))) - face - filler
     hair_samples = tone_hair(parts[HEAD], hair, palette)
