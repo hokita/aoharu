@@ -5,6 +5,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform, intersect_point_line
 from mathutils.kdtree import KDTree
 
+from .head_neck import neck_marked
 from .head_skin import below_head_joint, rigid_head
 from .head_swap import face_colours, skin_by_colour
 from .skin import (
@@ -226,7 +227,7 @@ def skin_vertices(part):
 
 
 def neck_skin(rig, part):
-    return below_head_joint(rig, part, skin_vertices(part))
+    return below_head_joint(rig, part, skin_vertices(part) | neck_marked(part))
 
 
 def heat_skin(rig, part):
@@ -277,7 +278,7 @@ def skin_parts(rig, parts, body=None, blend=SLEEVE_BLEND, reach=SEAM_REACH):
     stop_tip_bones_deforming(rig)
     for name, part in parts.items():
         if name == HEAD_PART:
-            rigid_head(rig, part, skin_vertices(part))
+            rigid_head(rig, part, skin_vertices(part) | neck_marked(part))
         else:
             heat_skin(rig, part)
         if name == TORSO_PART:

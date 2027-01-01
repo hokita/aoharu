@@ -6,6 +6,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from common.scene import reset_scene
+from meshy_rider.head_neck import mark_neck
 from meshy_rider.part_skin import CUFF_FADE, MIN_WEIGHT, follow_boots, follow_layer_beneath, kept_sleeve_share, match_seams, skin_parts, sleeve_share, surface_weights
 
 ARM = [(Vector((0.17, 0, 1.3)), Vector((0.45, 0, 1.3)))]
@@ -13,6 +14,7 @@ CORE = [(Vector((0, 0, 1.0)), Vector((0, 0, 1.4)))]
 BLEND = 0.06
 REACH = 0.03
 SKIN = (1.0, 0.71, 0.62)
+HAIR = (0.12, 0.12, 0.14)
 HEAD_JOINT = 1.38
 
 
@@ -322,6 +324,17 @@ class SkinParts(unittest.TestCase):
         skin_parts(self.rig, {'head': head, 'jacket': hood})
         above = [v.index for v in head.data.vertices if v.co.z > HEAD_JOINT]
         self.assertEqual([weights_of(head, i) for i in above], [own[i] for i in above])
+
+    def test_a_marked_neck_blends_into_the_neck_while_unmarked_hair_stays_on_the_head(self):
+        reset_scene()
+        self.rig = rig()
+        head = painted(tube('head', (0, 0, 0), 0.1, 1.3, 1.45), HAIR)
+        mark_neck(head, {p.index for p in head.data.polygons if p.center.z < 1.33})
+        skin_parts(self.rig, {'head': head})
+        lowest = min(head.data.vertices, key=lambda v: v.co.z)
+        unmarked_low = min((v for v in head.data.vertices if v.co.z > 1.34), key=lambda v: v.co.z)
+        self.assertIn('mixamorig:Neck', weights_of(head, lowest.index))
+        self.assertEqual(weights_of(head, unmarked_low.index), {'mixamorig:Head': 1.0})
 
     def test_tip_bones_and_markers_move_nothing(self):
         for part in self.parts.values():

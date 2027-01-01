@@ -1,5 +1,6 @@
 import bpy
 
+from .head_neck import drop_neck_mark
 from .part_skin import skin_parts
 from .skin import reskin
 
@@ -29,6 +30,8 @@ def dress(rig, body, path):
         parts = import_garments(path)
         reskin(rig, body)
         skin_parts(rig, parts, body)
+        for part in parts.values():
+            drop_neck_mark(part)
         bpy.data.objects.remove(body)
     finally:
         rig.data.pose_position = shown

@@ -3,6 +3,7 @@ import numpy as np
 
 from .face_region import LANDMARKS, face_normals, face_region, transferred_region
 from .hair_mask import mark_hair
+from .head_neck import filler_faces, mark_neck
 from .hair_tone import tone_hair
 from .head_merge import joined
 from .head_swap import face_colours, import_generated_head, skin_by_colour
@@ -26,6 +27,7 @@ ORM_SHARE = 2
 HEAD = 'head'
 FACE_TRIANGLES = 4_000
 HAIR_TRIANGLES = 16_000
+FILLER_TRIANGLES = 1_500
 SKIN = 'skin'
 
 
@@ -59,10 +61,16 @@ def shape_head(head, body, masks, pixels, face_scale=FACE_SCALE):
     return face | skin_faces(head, body, masks, pixels)
 
 
-def old_face(head, source, body, masks, pixels):
+def carried_piece(head, source, faces, name):
+    carried = grown(transferred_region(head, faces, source), face_neighbours(source), SEAM_RINGS)
+    return split_faces(head, faces, f'{name}_high'), split_faces(source, carried, f'{name}_source')
+
+
+def old_pieces(head, source, body, masks, pixels):
     region = head_region(head, body, masks, pixels)
-    carried = grown(transferred_region(head, region, source), face_neighbours(source), SEAM_RINGS)
-    return split_faces(head, region, 'face_high'), split_faces(source, carried, 'face_source')
+    regions, _ = face_samples(head, body, masks, pixels)
+    filler = filler_faces(region, regions, face_centres(head))
+    return carried_piece(head, source, region, 'face'), carried_piece(head, source, filler, 'filler')
 
 
 def generated_hair(path):
@@ -82,16 +90,19 @@ def reduced(obj, triangles):
 
 
 def merged_head(old_head, old_source, body, masks, pixels, generated):
-    face_high, face_source = old_face(old_head, old_source, body, masks, pixels)
+    (face_high, face_source), (filler_high, filler_source) = old_pieces(old_head, old_source, body, masks, pixels)
     bpy.data.objects.remove(old_head)
     bpy.data.objects.remove(old_source)
     hair_source = generated_hair(generated)
-    head, leading = joined(reduced(face_high, FACE_TRIANGLES), reduced(hair_source, HAIR_TRIANGLES), HEAD)
-    face = set(range(leading))
+    kept, face_end = joined(reduced(face_high, FACE_TRIANGLES), reduced(filler_high, FILLER_TRIANGLES), HEAD)
+    head, filler_end = joined(kept, reduced(hair_source, HAIR_TRIANGLES), HEAD)
+    face, filler = set(range(face_end)), set(range(face_end, filler_end))
     unwrap_head(head, face, FACE_SCALE)
-    source, _ = joined(face_source, hair_source, f'{HEAD}_source')
+    kept_source, _ = joined(face_source, filler_source, f'{HEAD}_kept_source')
+    source, _ = joined(kept_source, hair_source, f'{HEAD}_source')
     bpy.data.objects.remove(face_high)
-    return source, head, face
+    bpy.data.objects.remove(filler_high)
+    return source, head, face, filler
 
 
 def fresh_material(part):
@@ -135,7 +146,7 @@ def prepare_garments(rigged, mesh, original, generated_head, out):
     wear_paletted_texture(high, body)
     sources = bake_sources(high, labels, face_neighbours(high), SEAM_RINGS)
     parts = split_by_label(high, labels)
-    sources[HEAD], parts[HEAD], face = merged_head(parts.pop(HEAD), sources[HEAD], body, masks, pixels, generated_head)
+    sources[HEAD], parts[HEAD], face, filler = merged_head(parts.pop(HEAD), sources[HEAD], body, masks, pixels, generated_head)
     for name, part in parts.items():
         if name != HEAD:
             shape_garment(part, SPECS[name])
@@ -143,9 +154,10 @@ def prepare_garments(rigged, mesh, original, generated_head, out):
     for name, part in parts.items():
         bake_garment(sources[name], part, list(parts.values()))
     tone_face(parts[HEAD], face, sources[HEAD])
-    hair = set(range(len(parts[HEAD].data.polygons))) - face
+    hair = set(range(len(parts[HEAD].data.polygons))) - face - filler
     hair_samples = tone_hair(parts[HEAD], hair, palette)
     mark_hair(parts[HEAD], hair)
+    mark_neck(parts[HEAD], filler)
     moved = {'regions': {**garment_samples(body, parts, samples), **hair_samples}}
     for obj in [o for o in bpy.data.objects if o not in parts.values()]:
         bpy.data.objects.remove(obj)
