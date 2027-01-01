@@ -17,6 +17,7 @@ from .wobble import wobble_clip
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
 from .neck_fit import armature_points, fit_neck
+from .neck_range import limit_neck
 from .soles import flatten_feet, rest_feet
 
 STANCE = 'stance'
@@ -56,6 +57,7 @@ def build_rider(raw):
     wobble_clip(rig, bpy.data.actions[STANCE], width)
     rest = rest_feet(rig)
     for track in rig.animation_data.nla_tracks:
+        limit_neck(rig, bpy.data.actions[track.name])
         flatten_feet(rig, bpy.data.actions[track.name], rest)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'

@@ -2,11 +2,12 @@ import math
 from typing import NamedTuple
 
 import bpy
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Quaternion, Vector
 
 from .feet import frames, pose_bone, use_action
+from .hands import hold_hand, place_hand, set_rotation
 from .neck_fit import deformation
-from .posture import key_rotation, point_bone, two_bone
+from .posture import key_rotation
 
 ELEVATION = math.radians(45)
 DEPRESSION = math.radians(10)
@@ -86,11 +87,6 @@ def rotation_for(angles, rest):
     return rest.rotation_difference(direction) @ Quaternion(rest, angles.roll)
 
 
-def set_rotation(bone, rotation):
-    bone.matrix = Matrix.LocRotScale(bone.head.copy(), rotation, bone.matrix.to_scale())
-    bpy.context.view_layer.update()
-
-
 def limit_side(rig, side, frame):
     clavicle = pose_bone(rig, f'{side}Shoulder')
     rest = rest_direction(clavicle)
@@ -98,20 +94,11 @@ def limit_side(rig, side, frame):
     allowed = limited(angles)
     if not outside(angles, allowed):
         return
-    arm = pose_bone(rig, f'{side}Arm')
-    forearm = pose_bone(rig, f'{side}ForeArm')
-    hand = pose_bone(rig, f'{side}Hand')
-    shoulder, elbow, wrist = arm.head.copy(), forearm.head.copy(), hand.head.copy()
-    hand_rotation = hand.matrix.to_quaternion()
-    lengths = ((elbow - shoulder).length, (wrist - elbow).length)
+    held = hold_hand(rig, side)
     carried = deformation(clavicle.parent) @ rotation_for(allowed, rest).to_matrix()
     set_rotation(clavicle, (carried @ clavicle.bone.matrix_local.to_3x3()).to_quaternion())
     key_rotation(clavicle, frame)
-    upper, lower = two_bone(arm.head, wrist, lengths, elbow - (shoulder + wrist) / 2)
-    point_bone(arm, upper, frame)
-    point_bone(forearm, lower, frame)
-    set_rotation(hand, hand_rotation)
-    key_rotation(hand, frame)
+    place_hand(rig, held, frame)
 
 
 def limit_girdle(rig, action):

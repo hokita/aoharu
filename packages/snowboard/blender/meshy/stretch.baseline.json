@@ -49,14 +49,14 @@
   {
    "joint": "neck",
    "share": "stretched",
-   "value": 8.83,
-   "reason": "k82 moves the Neck joint 4.8 cm forward from the back of the neck into it and skins the rider against the fitted joints; the zone follows the joint, so it now holds the chin and the front of the neck (93 head and 150 jacket triangles) instead of the back collar (18 and 839). On those same triangles the shipped rider is 10.2 stretched and 5.2 squashed, k82 9.2 and 4.0; on the back collar the zone used to hold, 2.6 and 14.2 against 1.7 and 18.2, under the hood. Views into the collar that see inside the jacket drop in every clip (fall 10.5% to 5.7%, grab nose 11.2% to 5.3%), and game viewer views of every clip from three sides match the shipped rider apart from the head, which now sits upright over the chest; k82, 2027-01-01. k79 part 2 keeps the clavicles in human range and brings it to 8.83; 2027-01-01"
+   "value": 8.6,
+   "reason": "k82 moves the Neck joint 4.8 cm forward from the back of the neck into it and skins the rider against the fitted joints; the zone follows the joint, so it now holds the chin and the front of the neck (93 head and 150 jacket triangles) instead of the back collar (18 and 839). On those same triangles the shipped rider is 10.2 stretched and 5.2 squashed, k82 9.2 and 4.0; on the back collar the zone used to hold, 2.6 and 14.2 against 1.7 and 18.2, under the hood. Views into the collar that see inside the jacket drop in every clip (fall 10.5% to 5.7%, grab nose 11.2% to 5.3%), and game viewer views of every clip from three sides match the shipped rider apart from the head, which now sits upright over the chest; k82, 2027-01-01. k79 part 2 keeps the clavicles in human range and brings it to 8.83; 2027-01-01. k86 keeps the head within a natural neck range against the chest and brings it to 8.59"
   },
   {
    "joint": "elbow.R",
    "share": "squashed",
-   "value": 8.62,
-   "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31. k79 part 2 keeps the clavicles in human range and re-solves each arm to keep the wrist, so the elbow bends a little further in carve right (3.1 to 4.3) and jump (7.8 to 9.1) and less in landing (12.6 to 12.3); game viewer front, back and side views of those clips match the shipped rider at the elbow; 2027-01-01"
+   "value": 8.88,
+   "reason": "the same inner-elbow fold cells as the shipped rider (front inner 3.83 against 3.75); visibility-weighted squash 0.88 against the shipped 0.87; game viewer close-ups at carve left and fall match the shipped rider; k52, 2026-12-31. k79 part 2 keeps the clavicles in human range and re-solves each arm to keep the wrist, so the elbow bends a little further in carve right (3.1 to 4.3) and jump (7.8 to 9.1) and less in landing (12.6 to 12.3); game viewer front, back and side views of those clips match the shipped rider at the elbow; 2027-01-01. k86 turns the chest up to 20 degrees to take the head yaw past 55 degrees and re-solves both arms to keep the wrists, so in grab nose the right elbow bends further (8.9 to 11.1) while carve left (16.0 to 15.7) eases; game viewer views of grab nose from the side and front match 9252bdf at the elbow"
   }
  ]
 }
