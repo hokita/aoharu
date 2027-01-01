@@ -5,7 +5,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from common.scene import reset_scene
-from meshy_rider.skin import SkinningFailed, blend_torso, reskin
+from meshy_rider.skin import SkinningFailed, TorsoBand, blend_torso, reskin
 
 BONES = {
     'mixamorig:Hips': (None, (0, 0, 0.9), (0, 0, 1.0)),
@@ -187,3 +187,19 @@ class BlendTorsoTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TorsoBandTest(unittest.TestCase):
+    def setUp(self):
+        reset_scene()
+        self.rig = build_rig()
+
+    def test_the_band_ends_where_the_chest_ends_when_the_neck_joint_sits_forward(self):
+        before = TorsoBand(self.rig)
+        bpy.context.view_layer.objects.active = self.rig
+        bpy.ops.object.mode_set(mode='EDIT')
+        self.rig.data.edit_bones['mixamorig:Neck'].head = (0, -0.06, 1.3)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        after = TorsoBand(self.rig)
+        self.assertLess((after.up - before.up).length, 1e-6)
+        self.assertAlmostEqual(after.top, before.top, places=6)

@@ -21,12 +21,11 @@ def import_garments(path):
     return parts
 
 
-def dress(rig, body, path):
+def dress(rig, body, parts):
     shown = rig.data.pose_position
     rig.data.pose_position = 'REST'
     bpy.context.view_layer.update()
     try:
-        parts = import_garments(path)
         skin_parts(rig, parts)
         for part in parts.values():
             drop_neck_mark(part)

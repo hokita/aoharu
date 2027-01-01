@@ -10,11 +10,12 @@ from .feet import HEEL_EDGE, Lean, carve_range, foot_spread, landing_range, pin_
 from .grab import GRABS, grab_clip
 from .grind import grind_clip
 from .press import PRESSES, press_clip
-from .dress import dress
+from .dress import dress, import_garments
 from .mesh import decimate, import_meshes, join, shrink_textures
 from .wobble import wobble_clip
 from .posture import HEEL_SIDE, TOE_SIDE, ride_posture
 from .ready import ready_clip
+from .neck_fit import armature_points, fit_neck
 from .soles import flatten_feet, rest_feet
 
 STANCE = 'stance'
@@ -56,7 +57,9 @@ def build_rider(raw):
         flatten_feet(rig, bpy.data.actions[track.name], rest)
     body = next(child for child in rig.children if child.type == 'MESH')
     body.name = 'body'
-    dress(rig, body, raw / 'garments.glb')
+    parts = import_garments(raw / 'garments.glb')
+    fit_neck(rig, armature_points(rig, parts['head']))
+    dress(rig, body, parts)
     return rig
 
 

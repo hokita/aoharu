@@ -173,8 +173,9 @@ class BuildRiderTest(unittest.TestCase):
         self.assertEqual(found, want)
 
     def test_every_garment_has_its_own_base_colour_and_packed_occlusion_roughness_metal(self):
+        raw = raw_folder()
         reset_scene()
-        rig = build_rider(raw_folder())
+        rig = build_rider(raw)
         for part in (child for child in rig.children if child.type == 'MESH'):
             self.assertEqual(len(part.data.materials), 1)
             nodes = part.data.materials[0].node_tree.nodes
@@ -185,16 +186,18 @@ class BuildRiderTest(unittest.TestCase):
             self.assertEqual(len(packed), 2, part.name)
 
     def test_the_rider_is_reskinned_without_tip_bones(self):
+        raw = raw_folder()
         reset_scene()
-        rig = build_rider(raw_folder())
+        rig = build_rider(raw)
         tips = [bone.name for bone in rig.data.bones if not bone.children]
         self.assertTrue(tips)
         self.assertFalse([name for name in tips if rig.data.bones[name].use_deform and name not in MARKER_BONES])
 
 
     def test_the_rider_shades_smoothly_across_her_normal_splits(self):
+        raw = raw_folder()
         reset_scene()
-        rig = build_rider(raw_folder())
+        rig = build_rider(raw)
         for part in (child for child in rig.children if child.type == 'MESH'):
             self.assertEqual(normal_gaps(part.data), [], part.name)
 

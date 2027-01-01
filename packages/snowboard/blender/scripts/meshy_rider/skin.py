@@ -85,19 +85,20 @@ def spine_chain(rig):
     bone = next(b for b in rig.data.bones if b.name.endswith('Hips'))
     chain = [bone]
     while True:
-        upper = next((c for c in bone.children if 'Spine' in c.name or c.name.endswith('Neck')), None)
-        if upper is None or upper.name.endswith('Neck'):
-            return chain, upper
+        upper = next((c for c in bone.children if 'Spine' in c.name), None)
+        if upper is None:
+            return chain
         chain.append(upper)
         bone = upper
 
 
 class TorsoBand:
     def __init__(self, rig):
-        self.chain, neck = spine_chain(rig)
+        self.chain = spine_chain(rig)
         self.base = self.chain[0].head_local.copy()
-        self.up = (neck.head_local - self.base).normalized()
-        self.top = (neck.head_local - self.base).length
+        chest_top = self.chain[-1].tail_local
+        self.up = (chest_top - self.base).normalized()
+        self.top = (chest_top - self.base).length
         shoulder = next(b for b in rig.data.bones if b.name.endswith('LeftArm')).head_local - self.base
         side = shoulder - self.up * shoulder.dot(self.up)
         self.half_width = side.length
