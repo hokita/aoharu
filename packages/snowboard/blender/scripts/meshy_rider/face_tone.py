@@ -20,6 +20,13 @@ SOURCE_LIP_RED = (0.15, 0.165)
 LIP_RED = (0.13, 0.17)
 WARMTH = np.array([0.009, 0.027])
 CHROMA_GAIN = 1.6
+LIT_LIGHT = (0.78, 0.9)
+LIT_GAIN = 0.7
+BLUSH = np.array([-0.003, 0.012])
+CHEEK_DROP = 0.45
+CHEEK_OUT = 0.008
+CHEEK_CORE = 0.012
+CHEEK_REACH = 0.03
 TO_YCC = np.array([[0.299, 0.587, 0.114], [-0.1687, -0.3313, 0.5], [0.5, -0.4187, -0.0813]])
 TO_RGB = np.linalg.inv(TO_YCC)
 
@@ -34,15 +41,27 @@ def smoothstep(edges, value):
     return t * t * (3 - 2 * t)
 
 
-def toned(source, goal, goal_weight):
+def cheek_weight(points, landmarks=LANDMARKS):
+    eyes_z = (landmarks['right_eye'][2] + landmarks['left_eye'][2]) / 2
+    drop = CHEEK_DROP * (eyes_z - landmarks['mouth'][2])
+    weight = np.zeros(len(points))
+    for name, outward in (('right_eye', -1), ('left_eye', 1)):
+        centre = np.array([landmarks[name][0] + outward * CHEEK_OUT, eyes_z - drop])
+        distance = np.linalg.norm(points[:, [0, 2]] - centre, axis=1)
+        weight = np.maximum(weight, 1 - smoothstep((CHEEK_CORE, CHEEK_REACH), distance))
+    return weight
+
+
+def toned(source, goal, goal_weight, blush=None):
     s, g = ycc(source), ycc(goal)
     skin = smoothstep(SKIN_RED, s[:, 2]) * smoothstep(SKIN_LIGHT, s[:, 0]) * (1 - smoothstep(SOURCE_LIP_RED, s[:, 2]))
     weight = goal_weight * smoothstep(GOAL_RED, g[:, 2]) * smoothstep(GOAL_LIGHT, g[:, 0])
     chroma = (s[:, 1:] + WARMTH) * (1 - weight[:, None]) + g[:, 1:] * weight[:, None]
     lip = smoothstep(LIP_RED, chroma[:, 1])
-    gain = CHROMA_GAIN + (1 - CHROMA_GAIN) * lip
+    gain = (CHROMA_GAIN + LIT_GAIN * smoothstep(LIT_LIGHT, s[:, 0])) * (1 - lip) + lip
+    cheeks = np.zeros(len(s)) if blush is None else blush
     out = s.copy()
-    out[:, 1:] = s[:, 1:] + (chroma * gain[:, None] - s[:, 1:]) * skin[:, None]
+    out[:, 1:] = s[:, 1:] + (chroma * gain[:, None] + BLUSH * (cheeks * (1 - lip))[:, None] - s[:, 1:]) * skin[:, None]
     return np.clip(out @ TO_RGB.T, 0.0, 1.0).astype(np.float32)
 
 
@@ -129,7 +148,7 @@ def tone_face(obj, faces, source, goal_path=GOAL_SHEET):
     affine = goal_affine([LANDMARKS[name] for name in GOAL_LANDMARKS], list(GOAL_LANDMARKS.values()))
     samples, inside = goal_samples(goal, affine, points[covered])
     weight = smoothstep(FACING, normals[covered] @ FRONT) * inside
-    pixels[covered, :3] = toned(nearest_colours(source, points[covered]), samples, weight)
+    pixels[covered, :3] = toned(nearest_colours(source, points[covered]), samples, weight, cheek_weight(points[covered]))
     image.pixels.foreach_set(pixels.ravel())
     image.update()
     image.pack()

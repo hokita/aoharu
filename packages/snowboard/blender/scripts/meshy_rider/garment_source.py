@@ -10,6 +10,7 @@ from .head_merge import joined
 from .head_swap import face_colours, import_generated_head, skin_by_colour
 from .mesh import decimate
 from .face_tone import tone_face
+from .fringe import trim_fringe
 from .garment_bake import bake_from, bake_occlusion, pack_orm
 from .garment_mesh import SPECS, normal_size, shape_garment, wire_maps
 from .garment_palette import garment_samples
@@ -96,6 +97,7 @@ def merged_head(old_head, old_source, body, masks, pixels, generated):
     bpy.data.objects.remove(old_head)
     bpy.data.objects.remove(old_source)
     hair_source = generated_hair(generated)
+    trim_fringe(hair_source, face_high)
     kept, face_end = joined(reduced(face_high, FACE_TRIANGLES), reduced(filler_high, FILLER_TRIANGLES), HEAD)
     head, filler_end = joined(kept, reduced(hair_source, HAIR_TRIANGLES), HEAD)
     face, filler = set(range(face_end)), set(range(face_end, filler_end))
